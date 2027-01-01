@@ -1422,7 +1422,7 @@ fn dependency_boundary_complete_inventory(
     let source_inputs = @publication_host.client_effect_direct_sources_unit_inputs(
       publication,
     )
-    let fund = (_, _) => true
+    let fund = (_, _, _) => true
     let (producer_invocation, producer_inputs) = @publication_host.issue_completed_client_effect_unit_evidence(
       @publication_host.CapturedPreview(
         plan.prepared,

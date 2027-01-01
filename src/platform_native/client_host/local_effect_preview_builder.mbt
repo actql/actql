@@ -998,6 +998,12 @@ fn build_native_local_effect_preview(
     .map_err(issue => NativeLocalEffectProposalIssue::PreviewBody(issue))
     .require_native_local_preview_proposal(report)
   let identity = @publication.authored_effect_preview_identity(authored)
+  let (_, _, correlation_depth) = @effect.effect_dispatch_key_codec_limits()
+  construction.prepare_body_result(
+    native_local_effect_key_scan_capacity(correlation_depth).bind(layout => {
+      @execution.execution_capacity(0L, layout.0)
+    }),
+  ).require_native_local_preview_proposal(report)
   let capacity = @local.installed_effect_preview_dispatch_capacity(identity)
     .map_err(issue => {
       match issue {
@@ -1184,20 +1190,37 @@ fn NativeLocalEffectCaptureConstruction::fund_create_row_inventory(
   if count == 0 || count > limits.max_nodes {
     raise NativeLocalEffectPreviewIssue::TargetUnavailable
   }
+  guard native_local_effect_key_scan_capacity(limits.max_depth)
+    is Some((scan, _)) else {
+    report(Managed(InsufficientCapacity))
+    raise NativeLocalEffectPreviewIssue::TargetUnavailable
+  }
+  self
+  .prepare_body_result(@execution.execution_capacity(0L, scan))
+  .require_native_local_preview_proposal(report)
   let mut remaining = limits.max_wire_bytes
   let mut largest = 128
+  let mut largest_keys = 0
+  let mut largest_key = 0
   for (selector, wire) in rows {
     guard selector == "null" &&
-      @scalar.admit_utf8_length(wire, remaining) is Ok(bytes) else {
+      @source.preflight_json_source_with_key_extent(wire, {
+        max_input_bytes: remaining,
+        max_nodes: limits.max_nodes,
+        max_depth: limits.max_depth,
+      })
+      is Some((geometry, keys, key)) else {
       raise NativeLocalEffectPreviewIssue::TargetUnavailable
     }
-    remaining -= bytes
-    largest = Int32::max(largest, bytes)
+    remaining -= geometry.input_bytes
+    largest = Int32::max(largest, geometry.input_bytes)
+    largest_keys = Int32::max(largest_keys, keys)
+    largest_key = Int32::max(largest_key, key)
   }
   let nodes = Int32::min(limits.max_nodes, largest + 2)
   let depth = Int32::min(limits.max_depth, nodes)
-  guard @local.installed_effect_normalized_dependency_capacity(
-      largest, nodes, depth,
+  guard @local.installed_effect_normalized_dependency_capacity_with_key_extent(
+      largest, nodes, depth, largest_keys, largest_key,
     )
     is Some(codec) &&
     @encode.hash_writer_construction_inventory(nodes, depth) is Some(hash) &&

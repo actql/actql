@@ -744,7 +744,7 @@ pub fn prepare_client_keyed_native_left_relation(
           max_bytes,
           max_nodes,
           max_depth,
-          before_body=Some(before_body),
+          before_body=Some((name, shape, _, _) => before_body(name, shape)),
         ) {
         Ok(value) => value
         Err(issue) => return Err(funding.refusal.unwrap_or(Identity(issue)))
@@ -818,7 +818,7 @@ pub fn prepare_client_keyed_native_left_relation(
           max_bytes,
           max_nodes,
           max_depth,
-          before_body=Some(before_body),
+          before_body=Some((name, shape, _, _) => before_body(name, shape)),
         ) {
         Ok(value) => value
         Err(issue) => return Err(funding.refusal.unwrap_or(Identity(issue)))

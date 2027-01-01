@@ -641,6 +641,99 @@ fn installed_effect_publication_cid(
 }
 
 ///|
+// The synchronous writer measures the existing recovery descriptors before
+// the original CID encoder needs to normalize their names. No JSON parse or
+// duplicate recovery table is needed. Site and publication remain distinct
+// original wires; the actual Site is nested only under its fixed wrapper.
+fn registered_effect_recovery_capacity(
+  site : Bytes,
+  publication : Bytes?,
+  recovery : @installed_effect.InstalledEffectMutationRecovery,
+  binding_value_units : Int64,
+  limits : @checkpoint.WireLimits,
+  fund : (Int64, Int64) -> Bool,
+) -> @execution.ExecutionCapacity? {
+  let publication_bytes = publication.map_or(0, bytes => bytes.length())
+  let units = site.length().to_int64() + publication_bytes.to_int64()
+  guard units <= limits.max_wire_bytes.to_int64() &&
+    native_local_effect_key_scan_capacity(limits.max_depth) is Some((scan, _)) &&
+    @encode.measuring_key_writer_construction_extent(
+      limits.max_nodes, limits.max_depth,
+    )
+    is Some(measuring) &&
+    @execution.preparation_representation_cost({
+      record_headers: measuring.record_headers,
+      reference_slots: measuring.reference_slots,
+      scalar_words: measuring.scalar_words,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(measure) &&
+    fund(0L, Int64::max(scan, measure)) else {
+    return None
+  }
+  let site_keys = @source.observe_json_wire_structure(site, limits.max_depth)
+  let (publication_keys, publication_longest) = match publication {
+    None => (0, 0)
+    Some(wire) => {
+      let shape = @source.observe_json_wire_structure(wire, limits.max_depth)
+      (shape.key_bytes, shape.largest_key_bytes)
+    }
+  }
+  let (written, write_keys, write_longest) = try {
+    let writer = @encode.construction_key_measuring_writer(
+      2147483647,
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    defer @encode.cancel_writer(writer)
+    @encode.emit_json(Json::array(recovery.writes), writer)
+    @encode.finish_construction_key_measurement(writer)
+  } catch {
+    _ => return None
+  }
+  // These are the two closed envelopes built below. Their scalar values use
+  // the existing input backing; only property names enter the key dimension.
+  let wire_keys = "versioncontextCidruntimeBundleCidmetadataCidsite"
+  let generation_keys = "versionsiteBindingCidenvironmentCidwrites"
+  let fixed_keys = wire_keys.length() + generation_keys.length()
+  let keys = site_keys.key_bytes.to_int64() +
+    publication_keys.to_int64() +
+    write_keys.to_int64() +
+    fixed_keys.to_int64()
+  let largest = Int32::max(
+    "runtimeBundleCid".length(),
+    Int32::max(
+      site_keys.largest_key_bytes,
+      Int32::max(publication_longest, write_longest),
+    ),
+  )
+  // Two derived CIDs have fixed 71-byte spellings. Each of the nine
+  // fields adds at most six punctuation bytes across the two objects.
+  let wrapper_bytes = fixed_keys.to_int64() + 2L * 71L + 9L * 6L + 4L
+  let scalar_units = binding_value_units +
+    recovery.site_binding_version.length().to_int64() +
+    recovery.generation_version.length().to_int64()
+  guard @execution.checked_preparation_add_product(
+      units + wrapper_bytes + written.bytes.to_int64(),
+      scalar_units,
+      6L,
+    )
+    is Some(bytes) &&
+    bytes > 0L &&
+    bytes <= 2147483647L else {
+    return None
+  }
+  @local.installed_effect_normalized_dependency_capacity_with_key_extent(
+    bytes.to_int(),
+    Int32::min(bytes.to_int(), limits.max_nodes),
+    limits.max_depth,
+    keys.to_int(),
+    largest,
+  )
+}
+
+///|
 /// Reproduce the Site binding before consuming a saved request. The runtime,
 /// signed configuration files and checked Environment supply the preimage.
 fn NativeRegisteredMutationOriginal::recovery_binding(
@@ -652,17 +745,20 @@ fn NativeRegisteredMutationOriginal::recovery_binding(
 ) -> (Json, String)? {
   let installed = self.installation
   let limits = native_checkpoint_limits()
-  let units = installed.site.length().to_int64() +
-    (if self.publication_cid is None {
-      installed.publication.length().to_int64()
-    } else {
-      0L
-    })
-  guard units <= limits.max_wire_bytes.to_int64() &&
-    @local.installed_effect_normalized_dependency_capacity(
-      units.to_int(),
-      Int32::min(units.to_int(), limits.max_nodes),
-      limits.max_depth,
+  let recovery = self.codec.recovery
+  let publication = if self.publication_cid is None {
+    Some(installed.publication)
+  } else {
+    None
+  }
+  guard registered_effect_recovery_capacity(
+      installed.site,
+      publication,
+      recovery,
+      context_cid.length().to_int64() + runtime_cid.length().to_int64() +
+      environment_cid.length().to_int64(),
+      limits,
+      fund,
     )
     is Some(capacity) &&
     fund(capacity.retained_bytes, capacity.execution_bytes) else {
@@ -680,7 +776,6 @@ fn NativeRegisteredMutationOriginal::recovery_binding(
   ) catch {
     _ => return None
   }
-  let recovery = self.codec.recovery
   guard metadata_cid is Some(metadata_cid) &&
     @installed_effect.installed_http_effect_value_cid({
       "version": Json(recovery.site_binding_version),

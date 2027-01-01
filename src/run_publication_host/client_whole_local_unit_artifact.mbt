@@ -156,7 +156,7 @@ fn client_whole_model_import_relations(
         max_bytes,
         max_nodes,
         max_depth,
-        before_body=Some(fund_body),
+        before_body=Some((name, shape, _, _) => fund_body(name, shape)),
       ) {
       Ok(value) => relations.push((scope, value))
       Err(issue) => return Err(Relation(issue))
@@ -335,7 +335,7 @@ pub fn prepare_client_whole_local_unit_publication(
         max_bytes,
         max_nodes,
         max_depth,
-        before_body=Some(backed),
+        before_body=Some((name, shape, _, _) => backed(name, shape)),
       ) {
       Ok(value) => value
       Err(issue) => return Err(Relation(issue))
@@ -350,7 +350,7 @@ pub fn prepare_client_whole_local_unit_publication(
         max_nodes,
         max_depth,
         before_body=if owner.model is Some(_) || !imports.is_empty() {
-          Some(backed)
+          Some((name, shape, _, _) => backed(name, shape))
         } else {
           None
         },

@@ -90,7 +90,7 @@ pub fn issue_result_manifest(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  funding~ : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)? = None,
+  funding~ : ((Int32) -> Bool, (Int32, Int32, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, ResultManifestIssuanceIssue] {
   issue_result_manifest_with_inputs(
     run_definition,
@@ -135,7 +135,7 @@ fn issue_result_manifest_with_inputs(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  funding : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)?,
+  funding : ((Int32) -> Bool, (Int32, Int32, Int32, Int32, Int32) -> Bool)?,
 ) -> Result[PublicationContract, ResultManifestIssuanceIssue] {
   if run_definition.name != "run_definition" ||
     invocation.name != "run_invocation" {
@@ -185,7 +185,9 @@ fn issue_result_manifest_with_inputs(
   })
   // Keep the original whole-body emission bounds and failure order without
   // materializing text that would immediately parse the admitted children.
-  let writer = @encode.measuring_writer(max_wire_bytes, max_nodes, max_depth) catch {
+  let writer = @encode.construction_key_measuring_writer(
+    max_wire_bytes, max_nodes, max_depth,
+  ) catch {
     _ => return Err(ManifestIssuanceEncoding)
   }
   emit_result_manifest_body(
@@ -196,16 +198,19 @@ fn issue_result_manifest_with_inputs(
   ) catch {
     _ => return Err(ManifestIssuanceEncoding)
   }
-  let (bytes, nodes, depth) = @encode.finish_measurement_usage(writer) catch {
+  let (geometry, keys, largest_key) = @encode.finish_construction_key_measurement(
+    writer,
+  ) catch {
     _ => return Err(ManifestIssuanceEncoding)
   }
+  let { bytes, nodes, depth, .. } = geometry
   if nodes > max_nodes - 1 {
     return Err(ManifestIssuanceContract(InvalidWire))
   }
   // The same measuring writer has returned before the first text, grammar,
   // or sealed contract constructor runs. The paired inputs remain live.
   if funding is Some((_, before_material)) &&
-    !before_material(bytes, nodes, depth) {
+    !before_material(bytes, nodes, depth, keys, largest_key) {
     return Err(ManifestIssuanceEncoding)
   }
   // Only the bounded root/key skeleton needs admission. Replace its existing

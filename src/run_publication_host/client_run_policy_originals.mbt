@@ -77,16 +77,18 @@ pub fn client_task_policy_construction_capacity(
     }
     Measure(keys, depth) => {
       guard @encode.text_writer_live_key_inventory(0, keys, depth)
+        is Some(original) &&
+        @encode.measuring_key_writer_construction_extent(keys, depth)
         is Some(writer) else {
         return None
       }
       (
         client_run_decode_units(0L, 0L, 0L, 0L, 0L),
         client_run_decode_units(
-          writer.record_headers,
-          writer.reference_slots,
-          writer.scalar_words,
-          writer.owned_utf16_units,
+          Int64::max(original.record_headers, writer.record_headers),
+          Int64::max(original.reference_slots, writer.reference_slots),
+          Int64::max(original.scalar_words, writer.scalar_words),
+          original.owned_utf16_units,
           0L,
         ),
       )
@@ -207,7 +209,7 @@ fn capture_run_policy_collection(
       8192,
       64,
       retain_catalog=true,
-      before_body=Some(funding.before_admit),
+      before_body=Some((b, n, d, _, _) => (funding.before_admit)(b, n, d)),
       before_emit=Some(funding.before_emit),
       before_catalog_emit=Some(funding.before_emit),
       before_measure=Some(funding.before_measure),

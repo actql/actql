@@ -120,7 +120,7 @@ pub fn issue_keyed_source_acquisition_scope(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, Int32, Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if key_set.name != "request_key_set" ||
     contract_string(key_set, "source_view_contract_cid") !=
@@ -178,7 +178,7 @@ pub fn issue_derived_input_relation(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, Int32, Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if scope.name != "acquisition_scope" ||
     contract_string(evidence.derivation, "scope_cid") != Some(scope.identity) {
@@ -230,7 +230,7 @@ pub fn issue_computed_input_relation(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, Int32, Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if scope.name != "acquisition_scope" ||
     contract_string(evidence.derivation, "scope_cid") != Some(scope.identity) {
@@ -277,15 +277,15 @@ fn seal_input_relation(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, Int32, Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if before_body is Some(back) {
-    let measure = @encode.construction_measuring_writer(
+    let measure = @encode.construction_key_measuring_writer(
       max_bytes, max_nodes, max_depth,
     ) catch {
       _ => return Err(Encoding)
     }
-    let shape = try {
+    let (shape, keys, largest) = try {
       emit_acquisition_relation_body(
         measure,
         producer,
@@ -300,14 +300,14 @@ fn seal_input_relation(
         provenance_kind,
         provenance,
       )
-      @encode.finish_construction_measurement(measure)
+      @encode.finish_construction_key_measurement(measure)
     } catch {
       _ => {
         @encode.cancel_writer(measure)
         return Err(Encoding)
       }
     }
-    if !back("acquisition_relation", shape) {
+    if !back("acquisition_relation", shape, keys, largest) {
       return Err(Encoding)
     }
   }

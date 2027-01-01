@@ -164,7 +164,7 @@ pub fn issue_effect_free_run_receipt(
   max_nodes : Int32,
   max_depth : Int32,
   content_generations~ : Array[BoundContentGeneration] = [],
-  funding~ : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)? = None,
+  funding~ : ((Int64) -> Bool, (Int32, Int32, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, RunReceiptIssuanceIssue] {
   issue_effect_free_run_receipt_selected(
     admission,
@@ -230,7 +230,7 @@ fn issue_effect_free_run_receipt_selected(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  funding : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)?,
+  funding : ((Int64) -> Bool, (Int32, Int32, Int32, Int32, Int32) -> Bool)?,
 ) -> Result[PublicationContract, RunReceiptIssuanceIssue] {
   if run_definition.name != "run_definition" ||
     invocation.name != "run_invocation" ||
@@ -438,17 +438,18 @@ fn issue_effect_free_run_receipt_selected(
   }
   let (body_bytes, body_nodes, body_depth) = if funding
     is Some((_, before_material)) {
-    let (bytes, nodes, depth) = try {
-      let measure = @encode.measuring_writer(
+    let (geometry, keys, largest_key) = try {
+      let measure = @encode.construction_key_measuring_writer(
         max_wire_bytes, max_nodes, max_depth,
       )
       defer @encode.cancel_writer(measure)
       emit(measure)
-      @encode.finish_measurement_usage(measure)
+      @encode.finish_construction_key_measurement(measure)
     } catch {
       _ => return Err(ReceiptIssuanceEncoding)
     }
-    if !before_material(bytes, nodes, depth) {
+    let { bytes, nodes, depth, .. } = geometry
+    if !before_material(bytes, nodes, depth, keys, largest_key) {
       return Err(ReceiptIssuanceEncoding)
     }
     (bytes, nodes, depth)

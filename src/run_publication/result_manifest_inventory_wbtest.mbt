@@ -137,7 +137,7 @@ test "all 100 original Result Artifacts fit the selected record and fail one byt
     funding=Some(
       (
         count => count == 100,
-        (wire, nodes, depth) => {
+        (wire, nodes, depth, _, _) => {
           allocations.push((wire, nodes, depth))
           true
         },

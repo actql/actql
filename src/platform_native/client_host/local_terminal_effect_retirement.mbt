@@ -706,6 +706,11 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
     saved_effect_preview_wire_cid(fields) is Ok(preview_wire_cid) else {
     return Err(CustodyLost)
   }
+  let limits = saved_effect_review_wire_limits(store.effect_capture_max_bytes())
+  guard native_local_effect_key_scan_capacity(limits.max_depth)
+    is Some((scan, scan_block)) else {
+    return Err(CapacityExceeded)
+  }
   let mut capture_retained = retained
   let wire = match
     store.observe_effect_capture(
@@ -718,6 +723,8 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
           1,
           _ => Some(layout),
           additional_retained=retained,
+          initial_workspace=scan,
+          initial_block=scan_block,
         )
         .map(bytes => {
           capture_retained = bytes
@@ -732,14 +739,8 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
     Err(issue) => return Err(PublicationObservation(issue))
   }
   // Use the existing capture wire decoder and construction shape.
-  let limits = saved_effect_review_wire_limits(store.effect_capture_max_bytes())
-  guard saved_effect_capture_geometry(wire, limits) is Ok(geometry) &&
-    @local.installed_effect_contract_response_construction_capacity(
-      geometry.input_bytes,
-      geometry.node_upper,
-      geometry.depth_upper,
-    )
-    is Some(construction) &&
+  guard saved_effect_capture_codec_capacity(wire, limits)
+    is Ok((geometry, construction)) &&
     native_saved_material_input_raw(geometry.input_utf16_units) is Some(block) &&
     @execution.checked_preparation_add_product(
       capture_retained,

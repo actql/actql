@@ -601,7 +601,7 @@ fn issue_test_literal_effect_member(
       bytes,
       nodes,
       depth,
-      (_, _) => true,
+      (_, _, _) => true,
     ) {
     Ok((invocation, None)) => Ok(invocation)
     Ok((_, Some(_))) => Err(NotSourceFree)

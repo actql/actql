@@ -907,6 +907,7 @@ fn check_ordinary_whole_local_unit_handoff(
     )
   }
   let program = @strategy.graph_program(prepared.graph)
+  let key_extent : Ref[(Int32, Int32)?] = Ref(None)
   let observes = issue_original_scope_result_import_observations(
     program,
     call_scope,
@@ -914,12 +915,21 @@ fn check_ordinary_whole_local_unit_handoff(
     65536,
     8192,
     64,
-    before_body=Some((label, geometry) => {
+    before_body=Some((label, geometry, source) => {
+      guard source is MeasuredKeys(keys, largest) else { return false }
+      key_extent.val = Some((keys, largest))
       label == "result_import_observation" && geometry.bytes > 0
     }),
   ).unwrap()
   assert_eq(observes.length(), 1)
   assert_true(physical_equal(observes[0].input, original))
+  let (_, keys, largest) = @source.preflight_json_source_with_key_extent(observes[0].wire, {
+    max_input_bytes: 65536,
+    max_nodes: 8192,
+    max_depth: 64,
+  }).unwrap()
+  assert_eq(key_extent.val, Some((keys, largest)))
+  assert_true(largest > 0 && keys < @utf8.encode(observes[0].wire).length())
   let imported = [(original.interface, artifact, manifest)]
   let derived = client_whole_model_import_relations(imported, 65536, 8192, 64, (
     label,
@@ -1096,7 +1106,7 @@ fn check_ordinary_whole_local_unit_handoff(
       65536,
       8192,
       64,
-      before_body=Some((_, _) => {
+      before_body=Some((_, _, _) => {
         funding.val += 1
         true
       }),
@@ -1112,7 +1122,7 @@ fn check_ordinary_whole_local_unit_handoff(
       65536,
       8192,
       64,
-      before_body=Some((_, _) => {
+      before_body=Some((_, _, _) => {
         funding.val += 1
         call_scope.result_inputs.clear()
         true

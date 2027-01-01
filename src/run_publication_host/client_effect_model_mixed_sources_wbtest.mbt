@@ -631,7 +631,7 @@ test "a restored inline Source retains the live Model evidence before and after 
         10000,
         100,
         saved_scope=Some(saved),
-        before_body=Some((kind, _) => {
+        before_body=Some((kind, _, _) => {
           if kind == "acquisition_scope" {
             current.val = false
           }

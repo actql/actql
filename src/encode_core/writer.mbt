@@ -33,6 +33,7 @@ priv enum OutputSink {
   MeasureOutput
   MeasureRowOutput(Int32, Ref[Int32])
   GeometryOutput(ConstructionGeometryState)
+  KeyGeometryOutput(ConstructionGeometryState, ConstructionKeyCensus)
   // Only the closed managed dependency measurer uses this sink. Its keys
   // must already be in canonical order; the existing ordered lane verifies
   // uniqueness without an input-sized key Map. It retains no output text.
@@ -365,6 +366,7 @@ pub fn cancel_writer(w : Writer) -> Unit {
     MeasureOutput
     | MeasureRowOutput(_, _)
     | GeometryOutput(_)
+    | KeyGeometryOutput(_, _)
     | WorkGeometryOutput(_, _, _)
     | HashOutput(_)
     | WorkHashOutput(_, _) => ()
@@ -503,6 +505,7 @@ fn ascii(w : Writer, text : String) -> Unit raise EncodeFailure {
     MeasureOutput
     | MeasureRowOutput(_, _)
     | GeometryOutput(_)
+    | KeyGeometryOutput(_, _)
     | WorkGeometryOutput(_, _, _) => ()
     CompareOutput(output) | WorkCompareOutput(output, _) =>
       compare_range(output, text, 0, text.length())
@@ -638,6 +641,7 @@ fn quoted_contents(
           MeasureOutput
           | MeasureRowOutput(_, _)
           | GeometryOutput(_)
+    | KeyGeometryOutput(_, _)
           | WorkGeometryOutput(_, _, _) => ()
           CompareOutput(output) | WorkCompareOutput(output, _) =>
             if scalar < 65536 {
@@ -676,7 +680,11 @@ fn quoted(
   key~ : Bool = false,
 ) -> Unit raise EncodeFailure {
   ascii(w, "\"")
+  let before = w.remaining_bytes
   quoted_contents(w, text, 0, text.length()) |> ignore
+  if key {
+    observe_construction_key_extent(w, before - w.remaining_bytes)
+  }
   ascii(w, "\"")
   observe_construction_text(w, text.length(), value=!key)
 }
@@ -710,6 +718,7 @@ fn ascii_span(
     MeasureOutput
     | MeasureRowOutput(_, _)
     | GeometryOutput(_)
+    | KeyGeometryOutput(_, _)
     | WorkGeometryOutput(_, _, _) => ()
     CompareOutput(output) | WorkCompareOutput(output, _) =>
       compare_range(output, text, start, end)
@@ -1172,6 +1181,9 @@ pub fn advance_ordered_key(
       }
       ascii(w, "\"")
       cursor.position = 0
+      if w.output is KeyGeometryOutput(_, census) {
+        census.start_remaining = w.remaining_bytes
+      }
       cursor.phase = 2
       false
     }
@@ -1180,6 +1192,9 @@ pub fn advance_ordered_key(
         Int32::min(64, cursor.text.length() - cursor.position)
       cursor.position = quoted_contents(w, cursor.text, cursor.position, end)
       if cursor.position == cursor.text.length() {
+        if w.output is KeyGeometryOutput(_, census) {
+          observe_construction_key_extent(w, census.start_remaining - w.remaining_bytes)
+        }
         finish_ordered_key(w, cursor.text)
         cursor.done = true
         true
@@ -1252,6 +1267,7 @@ pub fn ordered_prepared_ascii_key(
   if plain_hash {
     update_ordered_key(w, key.name)
   } else {
+    observe_construction_key_extent(w, key.name.length())
     complete_ordered_key(w, key.name)
   }
 }
@@ -1269,7 +1285,9 @@ pub fn ordered_key(w : Writer, name : String) -> Unit raise EncodeFailure {
       ascii(w, ",")
     }
     ascii(w, "\"")
+    let before = w.remaining_bytes
     quoted_contents(w, name, 0, name.length()) |> ignore
+    observe_construction_key_extent(w, before - w.remaining_bytes)
     finish_ordered_key(w, name)
     return
   }
@@ -1399,6 +1417,7 @@ pub fn finish_measurement_usage(
   guard w.output is MeasureOutput ||
     w.output is MeasureRowOutput(_, _) ||
     w.output is GeometryOutput(_) ||
+    w.output is KeyGeometryOutput(_, _) ||
     w.output is WorkGeometryOutput(_, _, _) else {
     fail(w, InvalidStructure)
   }
@@ -1508,6 +1527,7 @@ pub fn finish_hash_metrics(
     | MeasureOutput
     | MeasureRowOutput(_, _)
     | GeometryOutput(_)
+    | KeyGeometryOutput(_, _)
     | WorkGeometryOutput(_, _, _)
     | WorkTextOutput(_, _)
     | BufferedTextOutput(_)

@@ -449,7 +449,9 @@ fn build_client_effect_keyed_generic_dependency_bodies(
               max_nodes,
               retain_catalog=true,
               retained_body_keys=Some(seen),
-              before_body=funding,
+              before_body=funding.map(prepare => {
+                (b, n, d, _, _) => prepare(b, n, d)
+              }),
               admitted_body=policy_receiver,
             ).map_err(issue => Static(issue)),
           )
@@ -518,7 +520,7 @@ fn build_client_effect_keyed_generic_dependency_bodies(
                 remaining,
                 max_nodes,
                 max_depth,
-                funding,
+                funding.map(prepare => (b, n, d, _, _) => prepare(b, n, d)),
               ).map_err(issue => Static(issue)),
             )
             require_generic_keyed_dependency(

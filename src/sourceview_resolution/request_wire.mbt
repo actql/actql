@@ -123,11 +123,30 @@ pub fn parameterized_request_canonical_geometry(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[@encode.EncodingConstructionGeometry, RequestWireIssue] {
-  canonical_request_fields_geometry(
+  measure_canonical_request_fields(
     request.fields,
-    max_bytes,
-    max_nodes,
-    max_depth,
+    () => @encode.construction_measuring_writer(max_bytes, max_nodes, max_depth),
+    @encode.finish_construction_measurement,
+  )
+}
+
+///|
+/// Canonical Request geometry and the key spelling sizes from the same emit.
+pub fn parameterized_request_canonical_key_geometry(
+  request : ParameterizedRequest,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (@encode.EncodingConstructionGeometry, Int32, Int32),
+  RequestWireIssue,
+] {
+  measure_canonical_request_fields(
+    request.fields,
+    () => {
+      @encode.construction_key_measuring_writer(max_bytes, max_nodes, max_depth)
+    },
+    @encode.finish_construction_key_measurement,
   )
 }
 
@@ -139,26 +158,20 @@ pub fn parameterized_keyed_static_request_geometry(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[@encode.EncodingConstructionGeometry, RequestWireIssue] {
-  canonical_request_fields_geometry(
+  measure_canonical_request_fields(
     value.fields,
-    max_bytes,
-    max_nodes,
-    max_depth,
+    () => @encode.construction_measuring_writer(max_bytes, max_nodes, max_depth),
+    @encode.finish_construction_measurement,
   )
 }
 
 ///|
-fn canonical_request_fields_geometry(
+fn[T] measure_canonical_request_fields(
   fields : Array[ParameterizedRequestField],
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[@encode.EncodingConstructionGeometry, RequestWireIssue] {
-  let writer = @encode.construction_measuring_writer(
-    max_bytes, max_nodes, max_depth,
-  ) catch {
-    issue => return Err(Encoding(issue))
-  }
+  create : () -> @encode.Writer raise @encode.EncodeFailure,
+  finish : (@encode.Writer) -> T raise @encode.EncodeFailure,
+) -> Result[T, RequestWireIssue] {
+  let writer = create() catch { issue => return Err(Encoding(issue)) }
   match emit_bound_request_fields(canonical_request_fields(fields), writer) {
     Err(issue) => {
       @encode.cancel_writer(writer)
@@ -166,7 +179,7 @@ fn canonical_request_fields_geometry(
     }
     Ok(_) => ()
   }
-  let geometry = @encode.finish_construction_measurement(writer) catch {
+  let geometry = finish(writer) catch {
     issue => {
       @encode.cancel_writer(writer)
       return Err(Encoding(issue))

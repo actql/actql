@@ -267,7 +267,7 @@ pub fn prepare_client_whole_local_unit_invocation(
         max_bytes,
         max_nodes,
         max_depth,
-        Some(fund_body),
+        Some((name, geometry, _) => fund_body(name, geometry)),
       ) {
       Ok((cid, _)) => observations.push(cid)
       Err(ForeignInput) => return Err(ForeignResultImport)
@@ -294,7 +294,7 @@ pub fn prepare_client_whole_local_unit_invocation(
     max_bytes,
     max_nodes,
     max_depth,
-    before_body=Some((name, geometry) => {
+    before_body=Some((name, geometry, _) => {
       fund_body(name, geometry) &&
       client_whole_local_unit_publication_current(original)
     }),

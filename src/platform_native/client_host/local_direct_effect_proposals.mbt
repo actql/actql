@@ -251,15 +251,25 @@ pub fn native_local_effect_dependency_measurement_bytes(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Int64? {
-  @encode.hash_writer_construction_inventory(max_nodes, max_depth).bind(inventory => {
+  guard @encode.hash_writer_construction_inventory(max_nodes, max_depth) is Some(hash) &&
+    @encode.measuring_key_writer_construction_extent(max_nodes, max_depth) is Some(measure) &&
     @execution.preparation_representation_cost({
-      record_headers: inventory.record_headers,
-      reference_slots: inventory.reference_slots,
-      scalar_words: inventory.scalar_words,
-      owned_utf16_units: inventory.owned_utf16_units,
-      owned_wire_bytes: inventory.owned_wire_bytes,
-    })
-  })
+      record_headers: hash.record_headers,
+      reference_slots: hash.reference_slots,
+      scalar_words: hash.scalar_words,
+      owned_utf16_units: hash.owned_utf16_units,
+      owned_wire_bytes: hash.owned_wire_bytes,
+    }) is Some(hash_bytes) &&
+    @execution.preparation_representation_cost({
+      record_headers: measure.record_headers + 4L,
+      reference_slots: measure.reference_slots + 4L,
+      scalar_words: measure.scalar_words + 8L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }) is Some(measure_bytes) else {
+    return None
+  }
+  Some(Int64::max(hash_bytes, measure_bytes))
 }
 
 ///|
@@ -614,10 +624,8 @@ pub fn prepare_native_local_direct_effect_proposals(
       )
       observed_imports += 1
     }
-    let fund = (_, shape) => {
-      let (bytes, nodes, depth) = @encode.construction_geometry_usage(shape)
-      construction.prepare_canonical(report, bytes, nodes, depth)
-    }
+    let fund = construction.canonical_dependency_funding(1024, 20, report)
+      .require_native_local_effect_proposal(report)
     let source = match (admitted_sources, occurrences) {
       (Some(_), _) | (None, None) => admitted_sources
       (None, Some(occurrences)) =>
@@ -1153,21 +1161,8 @@ fn observe_native_local_effect_result_import(
   guard held.construction is Some(construction) else {
     raise NativeLocalEffectProposalStop::ImportsUnavailable
   }
-  let measuring = native_local_effect_dependency_measurement_bytes(1024, 20).unwrap_or_else(() => {
-      raise NativeLocalEffectProposalStop::ImportsUnavailable
-    },
-  )
-  construction
-  .resize_result(
-    construction.recipe,
-    construction.retained,
-    Int64::max(construction.workspace, measuring),
-  )
-  .require_native_local_effect_proposal(report)
-  let before_body = (_, shape) => {
-    let (bytes, nodes, depth) = @encode.construction_geometry_usage(shape)
-    construction.prepare_canonical(report, bytes, nodes, depth)
-  }
+  let before_body = construction.canonical_dependency_funding(1024, 20, report)
+    .require_native_local_effect_proposal(report)
   let observed = @host.issue_client_effect_result_import_observation(
       prepared,
       held.inputs,
@@ -1195,10 +1190,8 @@ fn prepare_native_local_effect_result_imports(
   guard held.construction is Some(construction) else {
     raise NativeLocalEffectProposalStop::ImportsUnavailable
   }
-  let before_body = (_, shape) => {
-    let (bytes, nodes, depth) = @encode.construction_geometry_usage(shape)
-    construction.prepare_canonical(report, bytes, nodes, depth)
-  }
+  let before_body = construction.canonical_dependency_funding(1024, 20, report)
+    .require_native_local_effect_proposal(report)
   @host.issue_client_effect_imported_evidence(
     prepared,
     held.inputs,

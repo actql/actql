@@ -698,6 +698,8 @@ pub fn installed_effect_content_provider(ClientInstalledEffectContentPreparation
 
 pub fn installed_effect_contract_response_construction_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_effect_contract_response_construction_capacity_with_key_extent(Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn installed_effect_control_wire_bound(Int32, Int32) -> Result[Int32, ClientInstalledManagedRunIssue]
 
 pub fn installed_effect_debug_control_runnable(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, Int32) -> Result[Bool, @physical_strategy_host.CapturedTaskControlIssue]
@@ -750,6 +752,8 @@ pub fn installed_effect_model_unit_parent(ClientInstalledManagedRun, ClientInsta
 
 pub fn installed_effect_normalized_dependency_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
+pub fn installed_effect_normalized_dependency_capacity_with_key_extent(Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
+
 pub fn installed_effect_opaque_boundary_footprint_capacity(String, String, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_operation_child_ceiling(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan) -> Int32?
@@ -773,6 +777,8 @@ pub fn installed_effect_received_source_ledger(ClientInstalledManagedRun, @run_p
 pub fn installed_effect_registered_capture_codec(ClientInstalledEffectManagedPlan, member_index? : Int32) -> @source_value.ParseLimits?
 
 pub fn installed_effect_response_buffer_construction_capacity(Int32, response_buffer? : InstalledEffectResponseBuffer) -> @execution_relation.ExecutionCapacity?
+
+pub fn installed_effect_response_capacity_with_key_extent(@execution_relation.ExecutionCapacity, Int32, Int32, Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_source_acquisition_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 

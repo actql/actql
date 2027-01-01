@@ -27,7 +27,7 @@ priv struct ConstructionGeometryState {
 }
 
 ///|
-/// Same writer and validation, with six additional construction counters.
+/// Same writer and validation, with construction and key extent counters.
 /// Other sinks and the existing plain measuring writer retain their layout.
 pub fn construction_measuring_writer(
   max_bytes : Int32,
@@ -46,6 +46,32 @@ pub fn construction_measuring_writer(
       strings: 0,
       text_units: 0,
     }),
+  )
+}
+
+///|
+priv struct ConstructionKeyCensus {
+  mut key_bytes : Int32
+  mut largest_key_bytes : Int32
+  mut start_remaining : Int32
+}
+
+///|
+/// Observe the key spans in the same bounded emission without changing the
+/// layout of a measuring writer whose caller only uses structural geometry.
+pub fn construction_key_measuring_writer(
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Writer raise EncodeFailure {
+  create_writer(
+    max_bytes,
+    max_nodes,
+    max_depth,
+    KeyGeometryOutput(
+      { arrays: 0, objects: 0, fields: 0, largest_object: 0, strings: 0, text_units: 0 },
+      { key_bytes: 0, largest_key_bytes: 0, start_remaining: 0 },
+    ),
   )
 }
 
@@ -184,7 +210,7 @@ pub fn finish_construction_measurement(
   active(writer)
   construction_work_step(writer, 1)
   let state = match writer.output {
-    GeometryOutput(state) | WorkGeometryOutput(state, _, _) => state
+    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) => state
     _ => fail(writer, InvalidStructure)
   }
   finish_state(writer)
@@ -202,6 +228,27 @@ pub fn finish_construction_measurement(
 }
 
 ///|
+/// Complete the same original measurement with raw UTF-8 key spelling
+/// totals. Opaque embedded measurements keep their full byte upper bound.
+pub fn finish_construction_key_measurement(
+  writer : Writer,
+) -> (EncodingConstructionGeometry, Int32, Int32) raise EncodeFailure {
+  guard writer.output is KeyGeometryOutput(_, census) else {
+    fail(writer, InvalidStructure)
+  }
+  let geometry = finish_construction_measurement(writer)
+  (geometry, census.key_bytes, census.largest_key_bytes)
+}
+
+///|
+fn observe_construction_key_extent(writer : Writer, bytes : Int32) -> Unit {
+  if writer.output is KeyGeometryOutput(_, census) {
+    census.key_bytes += bytes
+    census.largest_key_bytes = Int32::max(census.largest_key_bytes, bytes)
+  }
+}
+
+///|
 /// Compose SAME-emitter construction DATA. This cannot emit text/hash or
 /// create an EncodedDocument. A caller without subtree shape uses the original
 /// emit_measurement, whose unknown categories remain independently bounded by
@@ -212,6 +259,7 @@ pub fn emit_construction_measurement(
 ) -> Unit raise EncodeFailure {
   active(writer)
   guard writer.output is GeometryOutput(_) ||
+    writer.output is KeyGeometryOutput(_, _) ||
     writer.output is WorkGeometryOutput(_, _, _) else {
     fail(writer, InvalidStructure)
   }
@@ -245,7 +293,7 @@ pub fn emit_construction_measurement(
 ///|
 fn observe_construction_container(writer : Writer, object~ : Bool) -> Unit {
   match writer.output {
-    GeometryOutput(state) | WorkGeometryOutput(state, _, _) =>
+    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) =>
       if object {
         state.objects += 1
       } else {
@@ -258,7 +306,7 @@ fn observe_construction_container(writer : Writer, object~ : Bool) -> Unit {
 ///|
 fn observe_construction_field(writer : Writer) -> Unit {
   match writer.output {
-    GeometryOutput(state) | WorkGeometryOutput(state, _, _) => state.fields += 1
+    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) => state.fields += 1
     _ => ()
   }
 }
@@ -270,8 +318,10 @@ fn observe_embedded_construction(
   bytes : Int32,
   shape : EncodingConstructionGeometry?,
 ) -> Unit {
+  // Opaque embedded measurements have no key-spelling evidence.
+  observe_construction_key_extent(writer, bytes)
   match writer.output {
-    GeometryOutput(state) | WorkGeometryOutput(state, _, _) =>
+    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) => {
       match shape {
         Some(value) => {
           state.arrays += value.arrays
@@ -294,6 +344,7 @@ fn observe_embedded_construction(
           state.largest_object = Int32::max(state.largest_object, nodes - 1)
         }
       }
+    }
     _ => ()
   }
 }
@@ -301,7 +352,7 @@ fn observe_embedded_construction(
 ///|
 fn observe_construction_object_end(writer : Writer, fields : Int32) -> Unit {
   match writer.output {
-    GeometryOutput(state) | WorkGeometryOutput(state, _, _) =>
+    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) =>
       state.largest_object = Int32::max(state.largest_object, fields)
     _ => ()
   }
@@ -317,7 +368,7 @@ fn observe_construction_text(
   value~ : Bool,
 ) -> Unit {
   match writer.output {
-    GeometryOutput(state) | WorkGeometryOutput(state, _, _) => {
+    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) => {
       state.text_units += units
       if value {
         state.strings += 1

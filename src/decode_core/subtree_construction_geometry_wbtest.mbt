@@ -24,6 +24,7 @@ test "subtree constructor geometry reads exact original span excluding adjacent 
     total_utf16: 4L,
     work: 12L,
   })
+  assert_eq(observe_subtree_key_utf16(selected), (3L, 1))
   assert_eq(observe_subtree_size(selected), (6, 3L))
   assert_eq(object_length(root), Some(3))
   assert_eq(field_at(root, 2).unwrap().0, "tail")

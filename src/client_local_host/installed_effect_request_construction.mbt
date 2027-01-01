@@ -74,7 +74,7 @@ pub fn installed_json_effect_response_construction_capacity(
 }
 
 ///|
-fn installed_effect_response_capacity_with_key_extent(
+pub fn installed_effect_response_capacity_with_key_extent(
   provider : @execution.ExecutionCapacity,
   bytes : Int32,
   nodes : Int32,
@@ -143,11 +143,29 @@ pub fn installed_effect_contract_response_construction_capacity(
   nodes : Int32,
   depth : Int32,
 ) -> @execution.ExecutionCapacity? {
-  guard installed_json_effect_response_construction_capacity(
+  installed_effect_contract_response_construction_capacity_with_key_extent(
+    bytes, nodes, depth, bytes, bytes,
+  )
+}
+
+///|
+/// Quote the original Ledger/contract parser with the observed key spelling
+/// from its own wire. The retained Receipt/Ledger family floor remains shared
+/// with the caller that has only a declared pre-arrival cap.
+pub fn installed_effect_contract_response_construction_capacity_with_key_extent(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  key_bytes : Int32,
+  largest_key_bytes : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard installed_effect_response_capacity_with_key_extent(
       @execution.execution_capacity(0L, 0L).unwrap(),
       bytes,
       nodes,
       depth,
+      key_bytes,
+      largest_key_bytes,
     )
     is Some(peak) &&
     @source.json_tree_retained_construction_extent(
@@ -176,7 +194,12 @@ pub fn installed_effect_contract_response_construction_capacity(
   // that already retained overlap a second time on every nested entry.
   @execution.execution_capacity(
     Int64::max(retained, @execution.execution_capacity_retained_bytes(family)),
-    @execution.execution_capacity_execution_bytes(peak),
+    // The family also covers the overlapping returned bodies and their
+    // non-Unicode recovery work. A small key must not erase that peak.
+    Int64::max(
+      @execution.execution_capacity_execution_bytes(family),
+      @execution.execution_capacity_execution_bytes(peak),
+    ),
   )
 }
 

@@ -137,7 +137,7 @@ pub fn checked_infer_model_result_dependency_count(CheckedInferModelInputs) -> I
 
 pub fn checked_infer_model_result_dependency_matches(CheckedInferModelInputs, BuiltResultInterface, Int32, Int32) -> Bool
 
-pub fn checked_local_catalog_dependency_body(CheckedProgram, Int32, String, String, Int32, Int32, Int32, before_body? : ((Int32, Int32, Int32) -> Bool)?) -> Result[CheckedLocalDependencyBody, LocalDependencyBodyIssue]
+pub fn checked_local_catalog_dependency_body(CheckedProgram, Int32, String, String, Int32, Int32, Int32, before_body? : ((Int32, Int32, Int32, Int32, Int32) -> Bool)?) -> Result[CheckedLocalDependencyBody, LocalDependencyBodyIssue]
 
 pub fn checked_local_catalog_selection_geometry(CheckedLocalCatalogSelection) -> (Int32, Int32, Int32)?
 

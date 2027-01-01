@@ -79,6 +79,8 @@ pub fn parse_yaml_bytes_preserving(Bytes, ParseLimits, source_path? : String) ->
 
 pub fn parse_yaml_measured(String, ParseLimits, source_path? : String) -> Result[ParsedSource, ParseError]
 
+pub fn preflight_json_source_with_key_extent(String, ParseLimits) -> (JsonSourceGeometry, Int32, Int32)?
+
 pub fn preflight_json_source_with_width(String, ParseLimits, data_keys? : Bool) -> (JsonSourceGeometry, Int32?)?
 
 pub fn replay_canonical_object(String, ParseLimits, (CanonicalObjectToken) -> Unit raise @encode_core.EncodeFailure, observe_span? : (Int32, Int32) -> Unit) -> Unit raise @encode_core.EncodeFailure

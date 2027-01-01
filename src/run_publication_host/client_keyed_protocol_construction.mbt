@@ -305,10 +305,12 @@ fn with_keyed_dependency_collection(
   }
   // The original slot selection (up to H1/R3), its Result, the completion
   // and the read-back Result are temporary within the same funded frame.
+  // The existing measuring writer now also carries its key census and
+  // original shape. Charge the extra controls in the same collection frame.
   let controls = @execution.preparation_representation_cost({
-    record_headers: 4L,
-    reference_slots: 8L,
-    scalar_words: 4L,
+    record_headers: 9L,
+    reference_slots: 12L,
+    scalar_words: 30L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()

@@ -921,7 +921,7 @@ test "saved Capture uses exact UTF8 and outer JSON geometry with escaped origina
     max_nodes: 32,
     max_depth: 8,
   }
-  let geometry = saved_effect_capture_geometry(wire, limits).unwrap()
+  let (geometry, _, _) = saved_effect_capture_geometry(wire, limits).unwrap()
   let syntax : @source.ParseLimits = {
     max_input_bytes: bytes,
     max_nodes: geometry.node_upper,
@@ -960,4 +960,96 @@ test "saved Capture uses exact UTF8 and outer JSON geometry with escaped origina
     })
     is Err(_),
   )
+}
+
+///|
+test "saved Effect codec quotes actual key spelling independently of its large value" {
+  let wire = "{\"rows\":[{\"amount\":\"" + String::make(6000, '日') + "\"}]}"
+  let limits : @checkpoint.WireLimits = {
+    max_wire_bytes: 18100,
+    max_nodes: 100,
+    max_depth: 8,
+  }
+  let (geometry, codec) = saved_effect_capture_codec_capacity(wire, limits).unwrap()
+  let whole = @local.installed_effect_contract_response_construction_capacity(
+    geometry.input_bytes,
+    geometry.node_upper,
+    geometry.depth_upper,
+  ).unwrap()
+  assert_eq(codec.retained_bytes, whole.retained_bytes)
+  assert_true(codec.execution_bytes < whole.execution_bytes)
+  let (same_shape, keys, longest) = @source.preflight_json_source_with_key_extent(
+    wire,
+    {
+      max_input_bytes: geometry.input_bytes,
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+    },
+  ).unwrap()
+  assert_eq(same_shape, geometry)
+  assert_eq(keys, 10)
+  assert_eq(longest, 6)
+  assert_true(
+    saved_effect_capture_codec_capacity(wire, {
+      ..limits,
+      max_wire_bytes: geometry.input_bytes - 1,
+    })
+    is Err(Journal(CustodyLost)),
+  )
+}
+
+///|
+test "Effect dependency construction charges the same key extent from a retained or measured body" {
+  let wire = "{\"résumé\":\"" +
+    String::make(2000, '日') +
+    "\",\"tag\":\"x\"}"
+  let bytes = @utf8.encode(wire).length()
+  let old = @local.installed_effect_canonical_body_capacity(bytes, 3, 1).unwrap()
+  let from_wire : Array[@execution.ExecutionCapacity] = []
+  assert_true(
+    native_local_effect_fund_canonical_body(
+      bytes,
+      3,
+      1,
+      @host.OriginalWire(wire),
+      capacity => {
+        from_wire.push(capacity.unwrap())
+        true
+      },
+    ),
+  )
+  let from_writer : Array[@execution.ExecutionCapacity] = []
+  assert_true(
+    native_local_effect_fund_canonical_body(
+      bytes,
+      3,
+      1,
+      @host.MeasuredKeys(11, 8),
+      capacity => {
+        from_writer.push(capacity.unwrap())
+        true
+      },
+    ),
+  )
+  assert_eq(from_wire.length(), 2)
+  assert_eq(from_writer.length(), 1)
+  assert_eq(from_wire[0].retained_bytes, 0L)
+  assert_eq(from_wire[1].retained_bytes, from_writer[0].retained_bytes)
+  assert_eq(from_wire[1].execution_bytes, from_writer[0].execution_bytes)
+  assert_eq(from_wire[1].retained_bytes, old.retained_bytes)
+  assert_true(from_wire[1].execution_bytes < old.execution_bytes)
+  let calls = Ref(0)
+  assert_false(
+    native_local_effect_fund_canonical_body(
+      bytes,
+      3,
+      1,
+      @host.OriginalWire(wire),
+      _ => {
+        calls.val += 1
+        false
+      },
+    ),
+  )
+  assert_eq(calls.val, 1)
 }

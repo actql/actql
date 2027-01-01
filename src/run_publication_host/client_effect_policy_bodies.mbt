@@ -6,7 +6,7 @@ pub fn prepared_client_effect_publication_policy_bodies(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : ((Int32, Int32, Int32, Int32, Int32) -> Bool)? = None,
   retained_body_keys~ : Map[String, String]? = None,
   retain_catalog~ : Bool = true,
   before_measure~ : ((Int32, Int32) -> Bool)? = None,
@@ -39,7 +39,7 @@ pub fn prepared_client_publication_policy_bodies(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : ((Int32, Int32, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[Array[(String, String, String)], @checked.LocalDependencyBodyIssue] {
   guard prepared_client_publication_data_policy_cid(value) is Some(cid) else {
     return Err(MissingDependency)
@@ -63,7 +63,7 @@ fn checked_client_publication_policy_bodies(
   max_nodes : Int32,
   max_depth : Int32,
   retain_catalog~ : Bool = false,
-  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : ((Int32, Int32, Int32, Int32, Int32) -> Bool)? = None,
   retained_body_keys~ : Map[String, String]? = None,
   admitted_body~ : ((@publication.CapturedEffectDependencyBody, Int32) -> Result[
     Unit,
@@ -129,7 +129,7 @@ fn checked_client_source_policy_bodies(
   work : Int32,
   retain_catalog~ : Bool = false,
   retained_body_keys~ : Map[String, String]? = None,
-  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : ((Int32, Int32, Int32, Int32, Int32) -> Bool)? = None,
   admitted_body~ : ((@publication.CapturedEffectDependencyBody, Int32) -> Result[
     Unit,
     @checked.LocalDependencyBodyIssue,
@@ -145,11 +145,6 @@ fn checked_client_source_policy_bodies(
   let mut remaining = max_bytes
   let bodies : Array[(String, String, String)] = []
   let seen : Map[String, Bool] = Map([])
-  let emit_funding = if before_emit is Some(_) {
-    before_emit
-  } else {
-    before_body
-  }
   fn retain(
     identity : String,
     live_keys : Int32,
@@ -168,7 +163,7 @@ fn checked_client_source_policy_bodies(
     if seen.contains(identity) {
       return Ok(())
     }
-    if emit_funding is Some(prepare) {
+    let (keys, largest) = if before_emit is Some(_) || before_body is Some(_) {
       if before_measure is Some(fund) {
         if !fund(live_keys, Int32::min(max_depth, emitter_depth)) {
           return Err(BudgetExceeded)
@@ -180,21 +175,29 @@ fn checked_client_source_policy_bodies(
       // Traverse this SAME checked policy emitter without allocating output.
       // Existing callers fund the measuring Writer at entry. Scoped callers
       // fund it above, then fund the exact owned body after measurement.
-      let measure = @encode.measuring_writer(remaining, max_nodes, max_depth) catch {
+      let measure = @encode.construction_key_measuring_writer(remaining, max_nodes, max_depth) catch {
         _ => return Err(BudgetExceeded)
       }
       emit(measure) catch {
         issue => return Err(Encoding(issue))
       }
-      let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure) catch {
+      let (shape, keys, largest) = @encode.finish_construction_key_measurement(measure) catch {
         issue => return Err(Encoding(issue))
       }
-      if !prepare(bytes, nodes, depth) {
+      let { bytes, nodes, depth, .. } = shape
+      let funded = match before_emit {
+        Some(prepare) => prepare(bytes, nodes, depth)
+        None => before_body.map_or(true, prepare => prepare(bytes, nodes, depth, keys, largest))
+      }
+      if !funded {
         return Err(BudgetExceeded)
       }
       if current is Some(available) && !available() {
         return Err(ForeignBody)
       }
+      (keys, largest)
+    } else {
+      (0, 0)
     }
     // Only immutable wire and usage cross to the hash, parser and receiver.
     // The policy collector's own seen/selection backing stays live outside.
@@ -214,7 +217,7 @@ fn checked_client_source_policy_bodies(
       if "sha256:" + @sha.hex(@utf8.encode(wire)) != identity {
         return Err(ForeignBody)
       }
-      if before_body is Some(prepare) && !prepare(bytes, nodes, depth) {
+      if before_body is Some(prepare) && !prepare(bytes, nodes, depth, keys, largest) {
         return Err(BudgetExceeded)
       }
       if current is Some(available) && !available() {
@@ -474,7 +477,7 @@ fn capture_checked_client_catalog_dependency(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((Int32, Int32, Int32) -> Bool)?,
+  before_body : ((Int32, Int32, Int32, Int32, Int32) -> Bool)?,
   before_emit~ : ((Int32, Int32, Int32) -> Bool)? = None,
   current~ : (() -> Bool)? = None,
 ) -> Result[
@@ -484,11 +487,8 @@ fn capture_checked_client_catalog_dependency(
   let mut bytes = 0
   let mut nodes = 0
   let mut depth = 0
-  let emit_funding = if before_emit is Some(_) {
-    before_emit
-  } else {
-    before_body
-  }
+  let mut keys = 0
+  let mut largest = 0
   let mut lost_current = false
   let original = match
     @checked.checked_local_catalog_dependency_body(
@@ -499,11 +499,17 @@ fn capture_checked_client_catalog_dependency(
       max_bytes,
       max_nodes,
       max_depth,
-      before_body=Some((b, n, d) => {
+      before_body=Some((b, n, d, k, m) => {
         bytes = b
         nodes = n
         depth = d
-        if emit_funding is Some(prepare) && !prepare(b, n, d) {
+        keys = k
+        largest = m
+        let funded = match before_emit {
+          Some(prepare) => prepare(b, n, d)
+          None => before_body.map_or(true, prepare => prepare(b, n, d, k, m))
+        }
+        if !funded {
           return false
         }
         if current is Some(available) && !available() {
@@ -516,7 +522,7 @@ fn capture_checked_client_catalog_dependency(
     Ok(value) => value
     Err(issue) => return Err(if lost_current { ForeignBody } else { issue })
   }
-  if before_body is Some(prepare) && !prepare(bytes, nodes, depth) {
+  if before_body is Some(prepare) && !prepare(bytes, nodes, depth, keys, largest) {
     return Err(BudgetExceeded)
   }
   if current is Some(available) && !available() {

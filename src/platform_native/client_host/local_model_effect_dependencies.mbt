@@ -318,8 +318,11 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
         max_nodes,
         max_depth,
         retained_body_keys=Some(seen),
-        before_body=Some((bytes, nodes, depth) => {
-          construction.prepare_canonical(report, bytes, nodes, depth)
+        before_body=Some((bytes, nodes, depth, keys, largest) => {
+          construction.prepare_body(
+            report,
+            @local.installed_effect_canonical_body_capacity_with_key_extent(bytes, nodes, depth, keys, largest),
+          )
         }),
       )
       .map_err(issue => NativeLocalEffectProposalIssue::PolicyDependency(issue))

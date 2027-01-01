@@ -50,6 +50,8 @@ pub fn construction_census_mode(Writer) -> Bool
 
 pub fn construction_geometry_usage(EncodingConstructionGeometry) -> (Int32, Int32, Int32)
 
+pub fn construction_key_measuring_writer(Int32, Int32, Int32) -> Writer raise EncodeFailure
+
 pub fn construction_measuring_writer(Int32, Int32, Int32) -> Writer raise EncodeFailure
 
 pub fn construction_work_active(Writer) -> Bool
@@ -90,6 +92,8 @@ pub fn finish_buffered_usage(Writer) -> (Int32, Int32, Int32) raise EncodeFailur
 
 pub fn finish_comparison_usage(Writer) -> (Bool, Int32, Int32, Int32) raise EncodeFailure
 
+pub fn finish_construction_key_measurement(Writer) -> (EncodingConstructionGeometry, Int32, Int32) raise EncodeFailure
+
 pub fn finish_construction_measurement(Writer) -> EncodingConstructionGeometry raise EncodeFailure
 
 pub fn finish_document(Writer) -> EncodedDocument raise EncodeFailure
@@ -123,6 +127,8 @@ pub fn keep_buffered_hash_only(Writer) -> Unit raise EncodeFailure
 pub fn key(Writer, String) -> Unit raise EncodeFailure
 
 pub fn measurement_operation_construction_extent() -> MeasurementOperationConstruction
+
+pub fn measuring_key_writer_construction_extent(Int32, Int32) -> @decode_shape.CollectionConstructionExtent?
 
 pub fn measuring_row_writer(Int32, Int32, Int32, Int32) -> Writer raise EncodeFailure
 

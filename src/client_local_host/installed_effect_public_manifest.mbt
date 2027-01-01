@@ -13,7 +13,7 @@ pub fn installed_effect_normalized_dependency_capacity(
 }
 
 ///|
-fn installed_effect_normalized_dependency_capacity_with_key_extent(
+pub fn installed_effect_normalized_dependency_capacity_with_key_extent(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,

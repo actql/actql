@@ -87,7 +87,7 @@ pub fn issue_original_local_model_unit_acquired_evidence(
     })
   }
   let funded = before_body.map(fund => {
-    (kind, geometry) => fund(kind, geometry) && current()
+    (kind, geometry, _) => fund(kind, geometry) && current()
   })
   let result = @publication_host.issue_effect_model_unit_acquisition(
     value.observations,
@@ -316,7 +316,7 @@ pub fn issue_preconsumer_original_model_acquired_evidence(
     return Err(Invocation(Encoding))
   }
   guard current() else { return Err(Invocation(ForeignCapturedInput)) }
-  let funded = (kind, geometry) => before_body(kind, geometry) && current()
+  let funded = (kind, geometry, _) => before_body(kind, geometry) && current()
   let members = outputs.map(owner => {
     let held = owner.input.held
     @publication_host.ClientEffectModelUnitMemberInput::{

@@ -136,7 +136,7 @@ pub fn issue_client_whole_model_unit_invocation(
       max_bytes,
       max_nodes,
       max_depth,
-      before_body=Some(backed),
+      before_body=Some((name, geometry, _) => backed(name, geometry)),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -177,7 +177,7 @@ pub fn issue_client_whole_model_unit_invocation(
     max_bytes,
     max_nodes,
     max_depth,
-    before_body=Some((name, geometry) => {
+    before_body=Some((name, geometry, _) => {
       fund_body(name, geometry) && (original.current)()
     }),
   )

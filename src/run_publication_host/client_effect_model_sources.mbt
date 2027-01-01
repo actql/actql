@@ -45,7 +45,7 @@ fn build_model_effect_direct_sources(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
 ) -> Result[
   Array[ClientEffectAcquiredEvidence],
   ClientEffectAcquiredEvidenceIssue,
@@ -102,8 +102,8 @@ fn build_model_effect_direct_sources(
     }
     if before_body is Some(back) {
       if input.original is Whole(original) {
-        let shape = match
-          @acquisition.parameterized_request_canonical_geometry(
+        let (shape, keys, largest) = match
+          @acquisition.parameterized_request_canonical_key_geometry(
             @acquisition.source_acquisition_request(original),
             max_bytes,
             max_nodes,
@@ -112,7 +112,7 @@ fn build_model_effect_direct_sources(
           Ok(value) => value
           Err(_) => return Err(Invocation(Encoding))
         }
-        if !back("request_values", shape) {
+        if !back("request_values", shape, MeasuredKeys(keys, largest)) {
           return Err(Invocation(Encoding))
         }
       }
@@ -120,7 +120,7 @@ fn build_model_effect_direct_sources(
         input.observation,
       )
       let shapes = match
-        @publication.source_unit_metadata_construction_geometry(
+        @publication.source_unit_metadata_key_geometry(
           [source],
           [logical],
           [@query.captured_source_relation_row_count(input.identity)],
@@ -133,8 +133,8 @@ fn build_model_effect_direct_sources(
         Ok(value) => value
         Err(issue) => return Err(Relation(issue))
       }
-      for (kind, shape) in shapes {
-        if !back(kind, shape) {
+      for (kind, (shape, keys, largest)) in shapes {
+        if !back(kind, shape, MeasuredKeys(keys, largest)) {
           return Err(Invocation(Encoding))
         }
       }

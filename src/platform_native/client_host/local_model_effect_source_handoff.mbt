@@ -220,7 +220,7 @@ fn NativeLocalFileEffectWork::materialize_preconsumer_effect_units(
       ) {
       None
     } else {
-      let fund = (name, shape) => {
+      let fund = (name, shape, _) => {
         @local.installed_effect_imported_model_evidence_body_capacity(
           name,
           shape,

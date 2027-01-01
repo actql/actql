@@ -76,7 +76,7 @@ fn issue_prepared_effect_model_unit_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
 ) -> Result[ClientEffectModelUnitEvidence, ClientEffectAcquiredEvidenceIssue] {
   let observations = []
   let seen_observations : Set[String] = Set([])
@@ -159,7 +159,7 @@ fn issue_prepared_effect_model_unit_evidence(
       max_bytes,
       max_nodes,
       max_depth,
-      before_body~,
+      before_body=before_body.map(prepare => (kind, shape, keys, largest) => prepare(kind, shape, MeasuredKeys(keys, largest))),
     )
   } else {
     @publication.issue_combined_acquisition_scope(
@@ -167,7 +167,7 @@ fn issue_prepared_effect_model_unit_evidence(
       max_bytes,
       max_nodes,
       max_depth,
-      before_body~,
+      before_body=before_body.map(prepare => (kind, shape, keys, largest) => prepare(kind, shape, MeasuredKeys(keys, largest))),
     )
   }
   guard members.all(model_input => {
@@ -203,7 +203,7 @@ pub fn issue_effect_model_unit_acquisition(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
 ) -> Result[ClientEffectModelUnitAcquisition, ClientEffectAcquiredEvidenceIssue] {
   guard observations.members.length() == originals.length() &&
     observations.current() else {
@@ -215,7 +215,7 @@ pub fn issue_effect_model_unit_acquisition(
     }
   }
   let funded = before_body.map(fund => {
-    (kind, geometry) => fund(kind, geometry) && observations.current()
+    (kind, geometry, keys) => fund(kind, geometry, keys) && observations.current()
   })
   let compiled = observations.compiled
   let scoped_inputs = match
@@ -1139,7 +1139,7 @@ fn model_scope_relations(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
 ) -> Result[
   (
     Array[@publication.PublicationContract],

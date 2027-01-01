@@ -13,7 +13,7 @@ fn capture_keyed_observed_requests(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
 ) -> Array[ClientKeyedObservedRequest]? {
   let count = match lookup.replayed {
     Some((NativePages(pages), _, _)) => pages.length()
@@ -31,13 +31,13 @@ fn capture_keyed_observed_requests(
           return None
         }
         let wire = try {
-          let measuring = @encode.construction_measuring_writer(
+          let measuring = @encode.construction_key_measuring_writer(
             max_bytes, max_nodes, max_depth,
           )
           defer @encode.cancel_writer(measuring)
           @canonical.emit_value(values, measuring)
-          let geometry = @encode.finish_construction_measurement(measuring)
-          if before_body is Some(fund) && !fund("request_values", geometry) {
+          let (geometry, keys, largest) = @encode.finish_construction_key_measurement(measuring)
+          if before_body is Some(fund) && !fund("request_values", geometry, MeasuredKeys(keys, largest)) {
             return None
           }
           let writer = @encode.writer(

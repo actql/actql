@@ -9,7 +9,7 @@ fn issue_source_free_model_client_effect_evidence(
   max_nodes : Int32,
   max_depth : Int32,
   saved_scope~ : ClientInferSavedCallScope? = None,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
 ) -> Result[
   ClientEffectModelAcquiredEvidence,
   ClientEffectAcquiredEvidenceIssue,
@@ -197,7 +197,7 @@ test "restored source-free Model evidence keeps the original empty acquisition a
       1000,
       20,
       saved_scope=Some(saved),
-      before_body=Some((kind, _) => {
+      before_body=Some((kind, _, _) => {
         if kind == "acquisition_scope" {
           live.val = false
         }

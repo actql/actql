@@ -120,70 +120,116 @@ pub(all) struct JsonWireStructure {
 }
 
 ///|
+priv struct JsonKeyCensus {
+  objects : FixedArray[Bool]
+  mut expects_key : Bool
+  mut reading_key : Bool
+  mut current_bytes : Int32
+  mut total_bytes : Int32
+  mut largest_bytes : Int32
+  mut depth_exceeded : Bool
+}
+
+///|
+fn new_json_key_census(max_depth : Int32) -> JsonKeyCensus {
+  {
+    objects: FixedArray::make(max_depth, false),
+    expects_key: false,
+    reading_key: false,
+    current_bytes: 0,
+    total_bytes: 0,
+    largest_bytes: 0,
+    depth_exceeded: false,
+  }
+}
+
+///|
+// The same role scan accepts one raw byte or one already validated UTF-16
+// scalar. Count a pending key before the grammar checks the following colon.
+fn observe_json_key_scalar(
+  census : JsonKeyCensus,
+  state : JsonGeometryState,
+  unit : Int32,
+  bytes : Int32,
+  offset : Int32,
+) -> Unit {
+  if census.depth_exceeded || (offset == 0 && unit == 0xfeff) {
+    return
+  }
+  if state.in_string {
+    if census.reading_key {
+      if unit == 0x22 && !state.escaped {
+        census.total_bytes += census.current_bytes
+        census.largest_bytes = Int32::max(
+          census.largest_bytes,
+          census.current_bytes,
+        )
+        census.reading_key = false
+      } else {
+        census.current_bytes += bytes
+      }
+    }
+    return
+  }
+  match unit {
+    0x7b | 0x5b => {
+      guard state.depth < census.objects.length() else {
+        census.depth_exceeded = true
+        return
+      }
+      let object = unit == 0x7b
+      census.objects[state.depth] = object
+      census.expects_key = object
+    }
+    0x2c =>
+      census.expects_key = state.depth > 0 && census.objects[state.depth - 1]
+    0x22 => {
+      census.reading_key = census.expects_key
+      census.expects_key = false
+      census.current_bytes = 0
+    }
+    0x20 | 0x09 | 0x0a | 0x0d => ()
+    _ => census.expects_key = false
+  }
+}
+
+///|
 pub fn observe_json_wire_structure(
   body : Bytes,
   max_depth : Int32,
 ) -> JsonWireStructure {
   let state = empty_json_geometry()
-  let containers = FixedArray::make(
-    Int32::min(body.length(), max_depth).max(0),
-    false,
-  )
-  let mut expects_key = false
-  let mut reading_key = false
-  let mut key_bytes = 0
-  let mut largest_key_bytes = 0
+  let keys = new_json_key_census(Int32::min(body.length(), max_depth).max(0))
   for offset in 0..<body.length() {
     let byte = body[offset].to_int()
-    let in_string = state.in_string
-    if !in_string {
-      match byte {
-        0x7b | 0x5b => {
-          guard state.depth < containers.length() else {
-            return {
-              node_upper: body.length(),
-              key_bytes: body.length(),
-              largest_key_bytes: body.length(),
-              objects: state.objects,
-              arrays: state.arrays,
-              fields: state.fields,
-              quoted_tokens: state.quotes,
-              atoms: state.atoms,
-              depth_exceeded: true,
-            }
-          }
-          let object = byte == 0x7b
-          containers[state.depth] = object
-          expects_key = object
-        }
-        0x2c => expects_key = state.depth > 0 && containers[state.depth - 1]
-        0x22 => {
-          reading_key = expects_key
-          expects_key = false
-        }
-        0x20 | 0x09 | 0x0a | 0x0d => ()
-        _ => expects_key = false
-      }
+    observe_json_key_scalar(keys, state, byte, 1, offset)
+    if keys.depth_exceeded {
+      break
     }
     observe_json_wire_scalar(state, None, byte, 1, offset)
-    // A key is normalized when its quote closes, before the parser checks
-    // the colon. Count it even when the original document ends there.
-    if reading_key && in_string && !state.in_string {
-      key_bytes += state.current_quoted
-      largest_key_bytes = Int32::max(largest_key_bytes, state.current_quoted)
-      reading_key = false
-    }
   }
   {
-    node_upper: state.node_upper,
-    key_bytes,
-    largest_key_bytes,
+    node_upper: if keys.depth_exceeded {
+      body.length()
+    } else {
+      state.node_upper
+    },
+    key_bytes: if keys.depth_exceeded {
+      body.length()
+    } else {
+      keys.total_bytes
+    },
+    largest_key_bytes: if keys.depth_exceeded {
+      body.length()
+    } else {
+      keys.largest_bytes
+    },
     objects: state.objects,
     arrays: state.arrays,
     fields: state.fields,
     quoted_tokens: state.quotes,
     atoms: state.atoms,
-    depth_exceeded: false,
+    depth_exceeded: keys.depth_exceeded,
   }
 }
 
@@ -345,14 +391,15 @@ pub fn advance_json_source_preflight(
   value : JsonSourcePreflight,
   quantum : Int32,
 ) -> Result[JsonSourcePreflightPoll, JsonSourcePreflightIssue] {
-  advance_json_source_preflight_observing_width(value, quantum, None)
+  advance_json_source_preflight_observing(value, quantum, None, None)
 }
 
 ///|
-fn advance_json_source_preflight_observing_width(
+fn advance_json_source_preflight_observing(
   value : JsonSourcePreflight,
   quantum : Int32,
   width : JsonObjectWidth?,
+  keys : JsonKeyCensus?,
 ) -> Result[JsonSourcePreflightPoll, JsonSourcePreflightIssue] {
   if quantum < 1 {
     return Err(InvalidQuantum)
@@ -362,15 +409,26 @@ fn advance_json_source_preflight_observing_width(
   while !cursor.preflight_done && work < quantum {
     work += 1
     let offset = cursor.preflight_offset
+    let bytes = cursor.preflight_bytes
     if json_preflight_step(cursor) is Some(error) {
       cancel_json_source_preflight(value)
       return Ok(JsonSourceFailed(error, work~))
     }
     if cursor.preflight_offset > offset {
+      let unit = cursor.document.parser.source[offset].to_int()
+      if keys is Some(census) {
+        observe_json_key_scalar(
+          census,
+          value.geometry,
+          unit,
+          cursor.preflight_bytes - bytes,
+          offset,
+        )
+      }
       observe_json_wire_scalar(
         value.geometry,
         width,
-        cursor.document.parser.source[offset].to_int(),
+        unit,
         cursor.preflight_offset - offset,
         offset,
       )
@@ -414,7 +472,7 @@ pub fn preflight_json_source_with_width(
   let observer = Some(width)
   while true {
     match
-      advance_json_source_preflight_observing_width(cursor, 4096, observer) {
+      advance_json_source_preflight_observing(cursor, 4096, observer, None) {
       Ok(JsonSourceReady(geometry, ..)) => {
         let largest = if geometry.depth_upper <= width.fields.length() {
           Some(width.largest)
@@ -423,6 +481,34 @@ pub fn preflight_json_source_with_width(
         }
         return Some((geometry, largest))
       }
+      Ok(JsonSourceContinue(..)) => ()
+      _ => return None
+    }
+  } nobreak {
+    None
+  }
+}
+
+///|
+/// Measure raw key spelling during the original borrowed String preflight.
+/// The caller funds one depth-sized boolean array and the census controls
+/// before entry. The normal decoder still validates grammar and admission.
+pub fn preflight_json_source_with_key_extent(
+  source : String,
+  limits : ParseLimits,
+) -> (JsonSourceGeometry, Int32, Int32)? {
+  guard start_json_source_preflight(source, limits, data_keys=true)
+    is Ok(cursor) else {
+    return None
+  }
+  defer cancel_json_source_preflight(cursor)
+  let keys = new_json_key_census(Int32::min(limits.max_depth, source.length()))
+  let observer = Some(keys)
+  while true {
+    match
+      advance_json_source_preflight_observing(cursor, 4096, None, observer) {
+      Ok(JsonSourceReady(geometry, ..)) if !keys.depth_exceeded =>
+        return Some((geometry, keys.total_bytes, keys.largest_bytes))
       Ok(JsonSourceContinue(..)) => ()
       _ => return None
     }

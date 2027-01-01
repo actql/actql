@@ -666,7 +666,7 @@ fn prepare_declared_file_lookup_dependencies(
           max_nodes,
           max_depth,
           Some(physical_source),
-          Some((bytes, nodes, depth) => before(bytes, nodes, depth, None)),
+          Some((bytes, nodes, depth, _) => before(bytes, nodes, depth, None)),
           serial~,
           retain_catalog=!defer_catalog,
         ) {

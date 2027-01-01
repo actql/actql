@@ -145,13 +145,15 @@ test "Effect-free original policy closure is unchanged by a public Result alias"
 test "checked policy body construction yields exact original dimensions before output and preserves refusal" {
   let prepared = multi_source_prepared(multi_source_program)
   let observed : Array[(Int32, Int32, Int32)] = []
+  let key_extents : Array[(Int32, Int32)] = []
   let bodies = prepared_client_publication_policy_bodies(
     prepared,
     65536,
     8192,
     64,
-    before_body=Some((bytes, nodes, depth) => {
+    before_body=Some((bytes, nodes, depth, keys, largest) => {
       observed.push((bytes, nodes, depth))
+      key_extents.push((keys, largest))
       true
     }),
   ).unwrap()
@@ -166,6 +168,12 @@ test "checked policy body construction yields exact original dimensions before o
     "sha256:bfb29a3ad6c5f1f3e72e2a59b17ee8df772f88fa8b37ee0f958d6b07cb20c670",
   )
   assert_eq(observed[0].0, @utf8.encode(root.2).length())
+  let (_, keys, largest) = @source.preflight_json_source_with_key_extent(
+    root.2,
+    { max_input_bytes: 65536, max_nodes: 8192, max_depth: 64, },
+  ).unwrap()
+  assert_eq(key_extents[0], (keys, largest))
+  assert_true(largest > 0 && largest < keys && keys < observed[0].0)
   let calls = Ref(0)
   assert_true(
     prepared_client_publication_policy_bodies(
@@ -173,7 +181,7 @@ test "checked policy body construction yields exact original dimensions before o
       65536,
       8192,
       64,
-      before_body=Some((_, _, _) => {
+      before_body=Some((_, _, _, _, _) => {
         calls.val += 1
         false
       }),
@@ -195,7 +203,7 @@ test "checked policy body construction yields exact original dimensions before o
     64,
     retain_catalog=true,
     retained_body_keys=Some(retained),
-    before_body=Some((_, _, _) => {
+    before_body=Some((_, _, _, _, _) => {
       calls.val += 1
       false
     }),

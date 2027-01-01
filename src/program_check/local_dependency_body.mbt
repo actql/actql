@@ -49,7 +49,7 @@ pub fn checked_local_catalog_dependency_body(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : ((Int32, Int32, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[CheckedLocalDependencyBody, LocalDependencyBodyIssue] {
   guard local_catalog_selection_role(role) is Some((section, _)) else {
     return Err(MissingDependency)
@@ -69,12 +69,16 @@ pub fn checked_local_catalog_dependency_body(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  guard checked_local_catalog_selection_geometry(selected)
-    is Some((bytes, nodes, depth)) else {
+  guard checked_local_catalog_selected_member(selected) is Some(item) else {
     return Err(MissingDependency)
   }
-  if before_body is Some(prepare) && !prepare(bytes, nodes, depth) {
-    return Err(BudgetExceeded)
+  if before_body is Some(prepare) {
+    let (bytes, nodes, depth) = @environment.member_emission_geometry(item)
+    let (key_units, largest) = @decode.observe_subtree_key_utf16(@environment.member_body(item))
+    // The canonical constructor consumes decoded names from this same owner.
+    if key_units > bytes.to_int64() || !prepare(bytes, nodes, depth, key_units.to_int(), largest) {
+      return Err(BudgetExceeded)
+    }
   }
   finish_checked_local_catalog_selection(
     selected, max_bytes, max_nodes, max_depth,

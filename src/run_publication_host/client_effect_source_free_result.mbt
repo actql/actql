@@ -361,7 +361,7 @@ fn issue_completed_effect_preconsumer_unit(
   max_nodes : Int32,
   max_depth : Int32,
   max_work : Int32,
-  fund : (String, @encode.EncodingConstructionGeometry) -> Bool,
+  fund : (String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
   let {
     owner,
@@ -442,8 +442,8 @@ fn issue_completed_effect_preconsumer_unit(
     }
     direct_evidence.push(part)
   }
-  let original_fund = (name, geometry) => {
-    fund(name, geometry) &&
+  let original_fund = (name, geometry, keys) => {
+    fund(name, geometry, keys) &&
     @strategy.captured_effect_local_unit_inputs_match_run(inputs, captured) &&
     direct_evidence.all(value => value.custody.current()) &&
     keyed.map(value => value.custody.current()).unwrap_or(true)
@@ -666,14 +666,14 @@ pub fn issue_preconsumer_computed_effect_results(
           max_bytes,
           max_nodes,
           max_depth,
-          before_body=Some(fund_body),
+          before_body=Some((kind, geometry, _) => fund_body(kind, geometry)),
         )
         is Ok(invocation) &&
         @publication.issue_empty_acquisition_scope(
           max_bytes,
           max_nodes,
           max_depth,
-          before_body=Some(fund_body),
+          before_body=Some((name, shape, _, _) => fund_body(name, shape)),
         )
         is Ok(scope) else {
         return Err(ForeignInvocation)

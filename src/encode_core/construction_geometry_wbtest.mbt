@@ -136,3 +136,27 @@ test "construction DATA rejects negative String census and preserves composition
     _ => assert_true(false)
   }
 }
+
+///|
+test "key census uses the original quoted UTF8 extent for ordered and unordered fields" {
+  for ordered in [false, true] {
+    let writer = construction_key_measuring_writer(100000, 20, 4)
+    if ordered {
+      begin_ordered_object(writer)
+      ordered_key(writer, "a\n")
+      string_value(writer, String::make(2000, '日'))
+      ordered_key(writer, "日😀")
+    } else {
+      begin_object(writer)
+      key(writer, "a\n")
+      string_value(writer, String::make(2000, '日'))
+      key(writer, "日😀")
+    }
+    null_value(writer)
+    end_object(writer)
+    let (geometry, keys, largest) = finish_construction_key_measurement(writer)
+    assert_true(geometry.bytes > 6000)
+    assert_eq(keys, 10)
+    assert_eq(largest, 7)
+  }
+}

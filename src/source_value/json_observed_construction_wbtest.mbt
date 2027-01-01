@@ -105,3 +105,38 @@ test "observed Source quote separates single-key workspace from whole document a
   let parsed = observed_source_parse(original).unwrap()
   assert_eq(parsed.usage.nodes, 2)
 }
+
+///|
+test "borrowed JSON key extent excludes values and preserves UTF8 and escaped spellings" {
+  let limits = { max_input_bytes: 1000000, max_nodes: 10000, max_depth: 64, }
+  let wire = "{\"日😀\":[\"" +
+    String::make(10000, '日') +
+    "\",{\"e\\u0301\":1}]}"
+  let (shape, key_bytes, largest) = preflight_json_source_with_key_extent(
+    wire, limits,
+  ).unwrap()
+  let bytes = @utf8.encode(wire)
+  let other = observe_json_wire_structure(bytes, limits.max_depth)
+  assert_eq(shape.input_bytes, bytes.length())
+  assert_eq(shape.node_upper, other.node_upper)
+  assert_eq(key_bytes, 14)
+  assert_eq(largest, 7)
+  assert_eq(key_bytes, other.key_bytes)
+  assert_eq(largest, other.largest_key_bytes)
+  assert_true(
+    preflight_json_source_with_key_extent(wire, {
+      ..limits,
+      max_input_bytes: bytes.length() - 1,
+    })
+    is None,
+  )
+  assert_true(
+    preflight_json_source_with_key_extent(wire, { ..limits, max_depth: 2, })
+    is None,
+  )
+  let (_, pending_bytes, pending_largest) = preflight_json_source_with_key_extent(
+    "{\"é\"", limits,
+  ).unwrap()
+  assert_eq(pending_bytes, 2)
+  assert_eq(pending_largest, 2)
+}

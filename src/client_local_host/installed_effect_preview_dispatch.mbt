@@ -117,6 +117,8 @@ pub fn installed_effect_preview_dispatch_capacity(
   let mut rows = 0L
   let mut text = 0L
   let mut largest = 1
+  let mut most_key_bytes = 0
+  let mut largest_key_bytes = 0
   for index in 0..<members {
     guard @publication.effect_preview_member_kind(preview, index) is Some(kind) &&
       @publication.effect_preview_row_count(preview, index) is Some(count) else {
@@ -124,7 +126,7 @@ pub fn installed_effect_preview_dispatch_capacity(
     }
     rows += count.to_int64()
     for row in 0..<count {
-      let (bytes, units) = if kind == "command" && count > 1 {
+      let (bytes, units, keys, largest_key) = if kind == "command" && count > 1 {
         // The key constructor quotes the admitted row CID for each Command
         // row of a multirow member, rather than using its collection target.
         guard @publication.effect_preview_row_identity(preview, index, row)
@@ -133,19 +135,35 @@ pub fn installed_effect_preview_dispatch_capacity(
           return Err(InvalidRowKey)
         }
         let units = identity.length() + 2
-        (units, units.to_int64())
+        (units, units.to_int64(), 0, 0)
       } else {
         guard @publication.effect_preview_row_correlation_wire(
             preview, index, row,
-          )
-          is Some(correlation) &&
-          @scalar.admit_utf8_length(correlation, max_key_bytes) is Ok(bytes) &&
-          bytes > 0 else {
+          ) is Some(correlation) else {
           return Err(InvalidRowKey)
         }
-        (bytes, correlation.length().to_int64())
+        let (bytes, keys, largest_key) = match @source.preflight_json_source_with_key_extent(correlation, {
+          max_input_bytes: max_key_bytes,
+          max_nodes: max_key_nodes,
+          max_depth: max_key_depth,
+        }) {
+          Some((geometry, keys, largest_key)) if geometry.input_bytes > 0 =>
+            (geometry.input_bytes, keys, largest_key)
+          _ => {
+            // Keep the original constructor's response for malformed rows.
+            // The old bound remains valid when no key extent was proved.
+            guard @scalar.admit_utf8_length(correlation, max_key_bytes) is Ok(bytes) &&
+              bytes > 0 else {
+              return Err(InvalidRowKey)
+            }
+            (bytes, bytes, bytes)
+          }
+        }
+        (bytes, correlation.length().to_int64(), keys, largest_key)
       }
       largest = Int32::max(largest, bytes)
+      most_key_bytes = Int32::max(most_key_bytes, keys)
+      largest_key_bytes = Int32::max(largest_key_bytes, largest_key)
       text += units
     }
   }
@@ -180,8 +198,8 @@ pub fn installed_effect_preview_dispatch_capacity(
     is Some(retained) &&
     @execution.preparation_representation_cost(vectors)
     is Some(temporary_vectors) &&
-    installed_effect_contract_response_construction_capacity(
-      largest, nodes, depth,
+    installed_effect_contract_response_construction_capacity_with_key_extent(
+      largest, nodes, depth, most_key_bytes, largest_key_bytes,
     )
     is Some(parser) &&
     @encode.hash_writer_live_key_inventory(4, depth + 1) is Some(hash) &&

@@ -193,7 +193,7 @@ test "Manifest material preserves complete wire CID and tighter-bound failures" 
             calls.push(1)
             refusal != 1
           },
-          (bytes, nodes, depth) => {
+          (bytes, nodes, depth, _, _) => {
             measured = Some((bytes, nodes, depth))
             calls.push(2)
             refusal != 2
@@ -232,7 +232,7 @@ test "Manifest material preserves complete wire CID and tighter-bound failures" 
           changed.clear()
           true
         },
-        (_, _, _) => abort("Inventory shape changed during funding"),
+        (_, _, _, _, _) => abort("Inventory shape changed during funding"),
       ),
     ),
   )

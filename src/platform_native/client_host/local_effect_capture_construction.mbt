@@ -192,17 +192,35 @@ pub fn NativeLocalEffectCaptureConstruction::retain_wire(
   self : Self,
   wire : String,
 ) -> Result[Unit, NativeLocalEffectProposalIssue] {
-  let bytes = match @scalar.admit_utf8_length(wire, 16384) {
-    Ok(value) => Int32::max(1, value)
-    Err(_) => return Err(Managed(InsufficientCapacity))
+  let limits : @source.ParseLimits = {
+    max_input_bytes: 16384,
+    max_nodes: 1024,
+    max_depth: 20,
   }
-  self.prepare_body_result(
-    @local.installed_effect_canonical_body_capacity(
-      bytes,
-      Int32::min(1024, bytes),
-      Int32::min(20, bytes),
-    ),
-  )
+  guard native_local_effect_key_scan_capacity(limits.max_depth)
+    is Some((workspace, _)) else {
+    return Err(Managed(InsufficientCapacity))
+  }
+  self
+  .prepare_body_result(@execution.execution_capacity(0L, workspace))
+  .bind(_ => {
+    guard @source.preflight_json_source_with_key_extent(wire, limits)
+      is Some((geometry, keys, largest)) else {
+      return Err(Managed(InsufficientCapacity))
+    }
+    // Keep the old node/depth quote ceilings. Admission remains with the
+    // already-issued contract and the caller's original semantic checks.
+    let bytes = Int32::max(1, geometry.input_bytes)
+    self.prepare_body_result(
+      @local.installed_effect_canonical_body_capacity_with_key_extent(
+        bytes,
+        Int32::min(1024, bytes),
+        Int32::min(20, bytes),
+        keys,
+        largest,
+      ),
+    )
+  })
 }
 
 ///|
@@ -395,17 +413,27 @@ pub fn native_local_effect_contract_extent_walk_capacity(
 }
 
 ///|
-pub fn NativeLocalEffectCaptureConstruction::prepare_canonical(
+// Reserve the synchronous KeyGeometry writer and the callback input before
+// the checked issuer starts. Its body and key extent are funded separately.
+fn NativeLocalEffectCaptureConstruction::canonical_dependency_funding(
   self : Self,
+  max_nodes : Int32,
+  max_depth : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-  bytes : Int32,
-  nodes : Int32,
-  depth : Int32,
-) -> Bool {
-  self.prepare_body(
-    report,
-    @local.installed_effect_canonical_body_capacity(bytes, nodes, depth),
-  )
+) -> Result[
+  (String, @encode.EncodingConstructionGeometry, @host.ClientEffectDependencyKeySource) -> Bool,
+  NativeLocalEffectProposalIssue,
+] {
+  self.prepare_body_result(
+    native_local_effect_dependency_measurement_bytes(max_nodes, max_depth).bind(bytes => {
+      @execution.execution_capacity(0L, bytes)
+    }),
+  ).map(_ => (_, shape, keys) => {
+    let { bytes, nodes, depth, .. } = shape
+    native_local_effect_fund_canonical_body(bytes, nodes, depth, keys, capacity => {
+      self.prepare_body(report, capacity)
+    })
+  })
 }
 
 ///|
@@ -520,7 +548,7 @@ pub fn native_local_effect_lookup_measure_workspace(
 ) -> @execution.ExecutionCapacity? {
   let operation = @encode.measurement_operation_construction_extent()
   guard native_local_effect_lookup_emitter_workspace(depth) is Some(emitter) &&
-    @encode.measuring_writer_construction_extent(live_keys, depth)
+    @encode.measuring_key_writer_construction_extent(live_keys, depth)
     is Some(writer) &&
     @execution.preparation_representation_cost({
       record_headers: writer.record_headers +
@@ -619,20 +647,50 @@ fn NativeLocalEffectCaptureConstruction::snapshot_dependency_funding(
   self : Self,
   report : (NativeLocalEffectProposalIssue) -> Unit,
   key_extent : (Int32, Int32),
-) -> (String, Int32, Int32, Int32) -> Bool {
-  (kind, bytes, nodes, depth) => {
-    if kind == "relation_value" {
-      let (keys, largest) = key_extent
-      self.prepare_body(
-        report,
-        @local.installed_effect_canonical_body_capacity_with_key_extent(
-          bytes, nodes, depth, keys, largest,
-        ),
-      )
+) -> (String, String, Int32, Int32, Int32) -> Bool {
+  (kind, wire, bytes, nodes, depth) => {
+    let source : @host.ClientEffectDependencyKeySource = if kind == "relation_value" {
+      // The same live export already supplies the exact wrapped rows extent.
+      MeasuredKeys(key_extent.0, key_extent.1)
     } else {
-      self.prepare_canonical(report, bytes, nodes, depth)
+      OriginalWire(wire)
+    }
+    native_local_effect_fund_canonical_body(bytes, nodes, depth, source, capacity => {
+      self.prepare_body(report, capacity)
+    })
+  }
+}
+
+///|
+// Original wire and measured keys describe the same body. Fund the borrowed
+// scan before reading it; the existing semantic parser still owns refusal.
+fn native_local_effect_fund_canonical_body(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  source : @host.ClientEffectDependencyKeySource,
+  prepare : (@execution.ExecutionCapacity?) -> Bool,
+) -> Bool {
+  let (keys, largest) = match source {
+    MeasuredKeys(keys, largest) => (keys, largest)
+    OriginalWire(wire) => {
+      if !prepare(native_local_effect_key_scan_capacity(depth).bind(layout => {
+          @execution.execution_capacity(0L, layout.0)
+        })) {
+        return false
+      }
+      // A refused lexical observation leaves the original backing quote and
+      // typed body rejection in place, including malformed data precedence.
+      @source.preflight_json_source_with_key_extent(wire, {
+        max_input_bytes: bytes,
+        max_nodes: nodes,
+        max_depth: depth,
+      }).map_or((bytes, bytes), value => (value.1, value.2))
     }
   }
+  prepare(@local.installed_effect_canonical_body_capacity_with_key_extent(
+    bytes, nodes, depth, keys, largest,
+  ))
 }
 
 ///|

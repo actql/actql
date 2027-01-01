@@ -52,7 +52,7 @@ test "policy receiver gets complete original admitted bodies with exact preconst
     retain_catalog=true,
     before_emit=Some(prepare_emit),
     before_catalog_emit=Some(prepare_emit),
-    before_body=Some((bytes, nodes, depth) => {
+    before_body=Some((bytes, nodes, depth, _, _) => {
       dimensions.push((bytes, nodes, depth))
       true
     }),
@@ -110,7 +110,7 @@ test "policy constructor or parser refusal cannot transfer an admitted body" {
       64,
       1000,
       retain_catalog=true,
-      before_body=Some((_, _, _) => {
+      before_body=Some((_, _, _, _, _) => {
         calls.val += 1
         calls.val != refuse
       }),
@@ -138,7 +138,7 @@ test "policy constructor or parser refusal cannot transfer an admitted body" {
       1000,
       retain_catalog=true,
       before_emit=Some(prepare),
-      before_body=Some(prepare),
+      before_body=Some((b, n, d, _, _) => prepare(b, n, d)),
       current=Some(() => phases.val < lost_after),
       admitted_body=Some((_, _) => {
         received.val += 1

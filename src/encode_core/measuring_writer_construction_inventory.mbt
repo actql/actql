@@ -40,3 +40,19 @@ pub fn measuring_writer_construction_extent(
   }
   @shape.add_collection_construction_extents(frames, finish)
 }
+
+///|
+/// The key measuring writer retains the existing six geometry counters and
+/// its three-word key observer, and returns two key extents with geometry.
+pub fn measuring_key_writer_construction_extent(
+  live_keys : Int32,
+  depth : Int32,
+) -> @shape.CollectionConstructionExtent? {
+  measuring_writer_construction_extent(live_keys, depth).bind(extent => {
+    @shape.add_collection_construction_extents(extent, {
+      record_headers: 4L,
+      reference_slots: 3L,
+      scalar_words: 20L,
+    })
+  })
+}

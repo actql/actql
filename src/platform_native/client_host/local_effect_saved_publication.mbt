@@ -10,6 +10,24 @@ pub(all) enum NativeLocalSavedEffectPublicationIssue {
 }
 
 ///|
+// Before physical writes, the final outcome/receipt fields are not yet
+// available. Only that extension retains its original complete wire upper
+// bound. The already admitted Receipt and schemas have their own key census.
+fn saved_effect_publication_extension_bytes(
+  rows : Int64,
+  members : Int32,
+  results : Int32,
+) -> Int64? {
+  guard @execution.checked_preparation_add_product(1024L, rows, 800L)
+    is Some(bytes) &&
+    @execution.checked_preparation_add_product(bytes, members.to_int64(), 512L)
+    is Some(bytes) else {
+    return None
+  }
+  @execution.checked_preparation_add_product(bytes, results.to_int64(), 4096L)
+}
+
+///|
 // Closed receipt emitters add scalar CID/ordinal/state fields, not arbitrary
 // provider JSON. Preserve the original receipt's encoder usage and count the
 // appended member/row/final controls separately from their wire bytes.
@@ -41,11 +59,7 @@ fn saved_effect_publication_geometry(
   // fields. Final Run receipt adds three scalar CID fields to the SAME old
   // receipt. The extra result/control allowance covers publication bindings.
   // The byte envelope also includes escaping and the existing result wires.
-  guard @execution.checked_preparation_add_product(1024L, rows, 800L)
-    is Some(bytes) &&
-    @execution.checked_preparation_add_product(bytes, members.to_int64(), 512L)
-    is Some(bytes) &&
-    @execution.checked_preparation_add_product(bytes, results.to_int64(), 4096L)
+  guard saved_effect_publication_extension_bytes(rows, members, results)
     is Some(bytes) &&
     @execution.checked_preparation_add_product(
       bytes,
@@ -391,6 +405,39 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_i
   }
   let members = @publication.effect_preview_member_count(original.preview)
   let results = original.definitions.length()
+  let live_retained = read.owner._retained_constructor_bytes
+  // One bounded lexical scanner reads each immutable original sequentially.
+  // It borrows each existing String instead of materializing another wire.
+  guard native_local_effect_key_scan_capacity(original.wire_limits.max_depth)
+    is Some((scan, raw_scan)) &&
+    @execution.checked_preparation_add_product(live_retained, scan, 1L)
+    is Some(scan_peak) else {
+    return Err(Construction)
+  }
+  match
+    resources.host.prepare_domain_original_read_construction(
+      resources.read,
+      live_retained,
+      scan_peak,
+      Int64::max(scan, raw_scan),
+    ) {
+    Ok(_) => ()
+    Err(issue) =>
+      return Err(
+        Original(HostAttestationOriginal(OriginalResources(@arena.Read(issue)))),
+      )
+  }
+  // saved_effect_review_contract admitted the exact computation Receipt with
+  // its owned canonical wire. Reading this original does not replay an emitter.
+  guard saved_effect_capture_geometry(
+      @publication.publication_contract_json(original.receipt),
+      original.wire_limits,
+    )
+    is Ok((_, receipt_keys, receipt_longest)) else {
+    return Err(Construction)
+  }
+  let mut observed_keys = receipt_keys.to_int64()
+  let mut observed_longest = receipt_longest
   let mut schema_wire_bytes = 0L
   let mut schema_nodes = 0L
   let mut schema_depth = 0
@@ -417,6 +464,21 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_i
       is Some(next_fields) else {
       return Err(Construction)
     }
+    guard saved_effect_capture_geometry(
+        original.schema_wires[index],
+        original.wire_limits,
+      )
+      is Ok((_, keys, longest)) &&
+      @execution.checked_preparation_add_product(
+        observed_keys,
+        keys.to_int64(),
+        1L,
+      )
+      is Some(total) else {
+      return Err(Construction)
+    }
+    observed_keys = total
+    observed_longest = Int32::max(observed_longest, longest)
     schema_nodes = next_nodes
     schema_fields = next_fields
     schema_depth = Int32::max(schema_depth, depth)
@@ -464,20 +526,29 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_i
     )
     is Some(preparation_bytes) &&
     preparation_bytes <= 2147483647L &&
-    @local.installed_effect_contract_response_construction_capacity(
+    @local.installed_effect_contract_response_construction_capacity_with_key_extent(
       preparation_bytes.to_int(),
       results + 6,
       2,
+      0,
+      0,
     )
     is Some(preparation) else {
     return Err(Construction)
   }
-  let semantic = match
-    @local.installed_effect_contract_response_construction_capacity(
-      bytes, nodes, depth,
-    ) {
-    Some(value) => value
-    None => return Err(Construction)
+  guard saved_effect_publication_extension_bytes(rows, members, results)
+    is Some(extension) &&
+    @execution.checked_preparation_add_product(observed_keys, extension, 1L)
+    is Some(total_keys) &&
+    @local.installed_effect_contract_response_construction_capacity_with_key_extent(
+      bytes,
+      nodes,
+      depth,
+      Int64::min(bound, total_keys).to_int(),
+      Int64::min(bound, Int64::max(extension, observed_longest.to_int64())).to_int(),
+    )
+    is Some(semantic) else {
+    return Err(Construction)
   }
   let mut snapshot_nodes = 1
   let mut snapshot_depth = 1

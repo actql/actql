@@ -74,6 +74,18 @@ fn registered_saved_mutation_material(
     profile_file.body.length(),
     fund,
   ).bind(mapping => {
+    let version_key = "version"
+    let registration_key = "registration"
+    let principal_key = "principal"
+    let connection_key = "connection"
+    let site_key = "siteOriginalCid"
+    let profile_key = "profileOriginalCid"
+    let keys = version_key.length() +
+      registration_key.length() +
+      principal_key.length() +
+      connection_key.length() +
+      site_key.length() +
+      profile_key.length()
     guard effect_mutation_binding_units(mapping, selection, [
         connector_id,
         installation.principal,
@@ -82,21 +94,27 @@ fn registered_saved_mutation_material(
       ])
       is Some(binding_units) &&
       binding_units <= 2147482623 &&
-      @local.installed_effect_normalized_dependency_capacity(
+      @local.installed_effect_normalized_dependency_capacity_with_key_extent(
         1024 + binding_units,
         24,
         4,
+        keys,
+        profile_key.length(),
       )
       is Some(capacity) &&
       fund(capacity.retained_bytes, capacity.execution_bytes) &&
-      @installed_effect.installed_http_effect_value_cid({
-        "version": "actql-installed-effect-original/0.1",
-        "registration": Json(installation.registration),
-        "principal": Json(installation.principal),
-        "connection": Json(binding.connection),
-        "siteOriginalCid": Json(site_file.content_cid),
-        "profileOriginalCid": Json(profile_file.content_cid),
-      })
+      @installed_effect.installed_http_effect_value_cid(
+        Json::object(
+          Map([
+            (version_key, Json("actql-installed-effect-original/0.1")),
+            (registration_key, Json(installation.registration)),
+            (principal_key, Json(installation.principal)),
+            (connection_key, Json(binding.connection)),
+            (site_key, Json(site_file.content_cid)),
+            (profile_key, Json(profile_file.content_cid)),
+          ]),
+        ),
+      )
       is Some(installation_cid) else {
       return Err(ConfigurationLimit)
     }

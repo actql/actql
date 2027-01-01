@@ -1,4 +1,12 @@
 ///|
+/// Key accounting input borrowed from the same Effect dependency. A completed
+/// measuring writer can supply the key extent before any wire is allocated.
+pub(all) enum ClientEffectDependencyKeySource {
+  OriginalWire(String)
+  MeasuredKeys(Int32, Int32)
+}
+
+///|
 pub(all) enum ClientEffectDependencyCaptureIssue {
   ForeignInput
   ForeignExport
@@ -121,7 +129,7 @@ pub fn admit_client_effect_dependency_capture(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : ((String, String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue] {
   if !client_effect_dependency_capture_matches(
       materials, inputs, artifact, local_result,
@@ -183,7 +191,7 @@ pub fn admit_client_effect_unit_dependency_capture(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : ((String, String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue] {
   let original = () => {
     artifact.custody is AcquiredUnit(owner) &&
@@ -227,7 +235,7 @@ fn capture_client_effect_dependency_bodies(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, Int32, Int32, Int32) -> Bool)?,
+  before_body : ((String, String, Int32, Int32, Int32) -> Bool)?,
   original : () -> Bool,
 ) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue] {
   if max_bytes < 1 ||
@@ -253,7 +261,7 @@ fn capture_client_effect_dependency_bodies(
         remaining,
         max_nodes,
         max_depth,
-        effect_dependency_body_funding(kind, before_body),
+        effect_dependency_body_funding(kind, () => wire, before_body),
         original,
         wire_extent=measured,
         wire_depth=measured_depth,
@@ -337,7 +345,11 @@ fn capture_client_effect_dependency_bodies(
         remaining,
         max_nodes,
         max_depth,
-        effect_dependency_body_funding(kind, before_body),
+        effect_dependency_body_funding(
+          kind,
+          () => @publication.publication_contract_json(contract),
+          before_body,
+        ),
         original,
       ) {
       Ok((body, bytes)) => {
@@ -382,10 +394,11 @@ fn capture_client_effect_dependency_bodies(
 ///|
 fn effect_dependency_body_funding(
   kind : String,
-  before_body : ((String, Int32, Int32, Int32) -> Bool)?,
+  wire : () -> String,
+  before_body : ((String, String, Int32, Int32, Int32) -> Bool)?,
 ) -> ((Int32, Int32, Int32) -> Bool)? {
   before_body.map(prepare => {
-    (bytes, nodes, depth) => prepare(kind, bytes, nodes, depth)
+    (bytes, nodes, depth) => prepare(kind, wire(), bytes, nodes, depth)
   })
 }
 

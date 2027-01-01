@@ -76,3 +76,23 @@ pub fn observe_subtree_construction_geometry(
     work,
   }
 }
+
+///|
+/// Normalization input from the original admitted subtree. Use decoded key
+/// units, never a value String, source span or a caller-supplied field name.
+/// No Source parse, normalized copy or key collection is built here.
+pub fn observe_subtree_key_utf16(root : Cursor) -> (Int64, Int32) {
+  let (nodes, _) = observe_subtree_size(root)
+  let mut units = 0L
+  let mut largest = 0
+  for index in root.index..<(root.index + nodes) {
+    if root.tree[index].value is ObjectValue(fields) {
+      for field in fields {
+        let size = field.key.length()
+        units += size.to_int64()
+        largest = Int32::max(largest, size)
+      }
+    }
+  }
+  (units, largest)
+}

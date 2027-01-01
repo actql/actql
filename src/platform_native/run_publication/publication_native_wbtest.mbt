@@ -302,11 +302,23 @@ test "shared publication record issuance preserves exact refusal and forgets it 
       let funding : NativePublicationRecordFunding = {
         manifest: (
           _ => if manifest && inventory { reject() } else { true },
-          (_, _, _) => if manifest && !inventory { reject() } else { true },
+          (_, _, _, _, _) => {
+            if manifest && !inventory {
+              reject()
+            } else {
+              true
+            }
+          },
         ),
         receipt: (
           _ => if !manifest && inventory { reject() } else { true },
-          (_, _, _) => if !manifest && !inventory { reject() } else { true },
+          (_, _, _, _, _) => {
+            if !manifest && !inventory {
+              reject()
+            } else {
+              true
+            }
+          },
         ),
         capacity_refusal,
       }

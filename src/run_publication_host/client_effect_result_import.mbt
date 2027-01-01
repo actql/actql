@@ -61,7 +61,7 @@ pub fn issue_client_effect_result_import_observation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
 ) -> Result[ClientEffectResultImportObservation, ClientEffectResultImportIssue] {
   issue_original_effect_result_import_observation(
     owner,
@@ -143,7 +143,7 @@ fn issue_original_effect_result_import_observation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
 ) -> Result[ClientEffectResultImportObservation, ClientEffectResultImportIssue] {
   let consumer = @strategy.captured_effect_result_import_consumer(captured)
   let producer = @strategy.captured_effect_result_import_producer(captured)
@@ -260,7 +260,7 @@ fn issue_imported_client_effect_local_invocation_body(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
   original : ClientEffectImportOriginal,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   if !effect_result_import_custody_matches(custody, custody, owner) {
@@ -405,7 +405,7 @@ fn issue_original_scope_result_import_observations(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
 ) -> Result[
   Array[ClientScopeResultImportObservation],
   ClientEffectLocalInvocationIssue,
@@ -468,7 +468,7 @@ fn encode_scope_result_import_observations(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
 ) -> Result[
   Array[ClientScopeResultImportObservation],
   ClientEffectLocalInvocationIssue,
@@ -514,15 +514,15 @@ fn encode_client_result_import(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
 ) -> Result[(String, String), ClientEffectResultImportIssue] {
   if before_body is Some(back) {
-    let measure = @encode.construction_measuring_writer(
+    let measure = @encode.construction_key_measuring_writer(
       max_bytes, max_nodes, max_depth,
     ) catch {
       _ => return Err(Encoding)
     }
-    let shape = try {
+    let (shape, keys, largest) = try {
       emit_client_effect_result_import(
         measure,
         consumer,
@@ -532,14 +532,14 @@ fn encode_client_result_import(
         artifact_cid,
         Some(consumer),
       )
-      @encode.finish_construction_measurement(measure)
+      @encode.finish_construction_key_measurement(measure)
     } catch {
       _ => {
         @encode.cancel_writer(measure)
         return Err(Encoding)
       }
     }
-    if !back("result_import_observation", shape) {
+    if !back("result_import_observation", shape, MeasuredKeys(keys, largest)) {
       return Err(Encoding)
     }
     if !current() {

@@ -330,9 +330,11 @@ pub fn installed_effect_imported_model_evidence_frame_capacity(
     })
     is Some(retained) &&
     @execution.preparation_representation_cost({
-      record_headers: 0L,
-      reference_slots: 0L,
-      scalar_words: 0L,
+      // One extra key measurement with its result and up to four co-held
+      // per-Source geometry pairs; the underlying Writer is in control.
+      record_headers: 8L,
+      reference_slots: 7L,
+      scalar_words: 28L,
       // Scope key: three admitted CIDs and two commas. Count intermediate
       // concatenations as well as the key stored in the temporary Map.
       owned_utf16_units: 3L * (3L * 71L + 2L) * max_nodes.to_int64(),

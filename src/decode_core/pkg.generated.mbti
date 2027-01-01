@@ -102,6 +102,8 @@ pub fn observe_subtree_construction_geometry(Cursor) -> SubtreeConstructionGeome
 
 pub fn observe_subtree_geometry(Cursor, Array[String]) -> SubtreeGeometry
 
+pub fn observe_subtree_key_utf16(Cursor) -> (Int64, Int32)
+
 pub fn observe_subtree_size(Cursor) -> (Int32, Int64)
 
 pub fn open_object(Cursor) -> Result[ObjectView, Issue]

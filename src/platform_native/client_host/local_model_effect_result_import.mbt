@@ -263,6 +263,8 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
       keyed = Some(@host.ManagedLookup(lookup))
     }
   }
+  let fund = construction.canonical_dependency_funding(1024, 20, report)
+    .require_native_local_effect_proposal(report)
   let (invocation, evidence) = @host.issue_completed_client_effect_unit_evidence(
       @host.CapturedPreview(
         prepared,
@@ -277,10 +279,7 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
       16384,
       1024,
       20,
-      (_, shape) => {
-        let (bytes, nodes, depth) = @encode.construction_geometry_usage(shape)
-        construction.prepare_canonical(report, bytes, nodes, depth)
-      },
+      fund,
     )
     .map_err(issue => NativeLocalEffectProposalIssue::Imports(issue))
     .require_native_local_effect_proposal(report)

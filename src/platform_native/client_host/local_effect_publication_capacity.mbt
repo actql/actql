@@ -52,7 +52,7 @@ fn native_local_effect_public_manifest_inventory(
       map_entries: 2L * count64,
     })
     is Some(inventory) &&
-    @encode.measuring_writer_construction_extent(count + 4, depth)
+    @encode.measuring_key_writer_construction_extent(count + 4, depth)
     is Some(writer) else {
     return None
   }
@@ -71,6 +71,8 @@ fn native_local_effect_public_manifest_capacity(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
+  key_bytes : Int32,
+  largest_key : Int32,
   max_bytes : Int32,
   max_nodes : Int32,
   inventory : Int64,
@@ -83,10 +85,17 @@ fn native_local_effect_public_manifest_capacity(
     sealed_nodes.to_int64(),
     count.to_int64() + 6L,
   ).to_int()
-  guard @local.installed_effect_canonical_body_capacity(
+  let self_key = "result_manifest_cid".length()
+  let keys = Int64::min(
+    sealed_bytes.to_int64(),
+    key_bytes.to_int64() + self_key.to_int64(),
+  ).to_int()
+  guard @local.installed_effect_canonical_body_capacity_with_key_extent(
       sealed_bytes,
       skeleton_nodes,
       Int32::min(2, depth),
+      keys,
+      Int32::min(keys, Int32::max(largest_key, self_key)),
     )
     is Some(skeleton) &&
     @encode.text_writer_live_key_inventory(sealed_bytes, 0, depth)
@@ -155,7 +164,7 @@ fn native_local_effect_receipt_inventory(
       map_entries: 0L,
     })
     is Some(input) &&
-    @encode.measuring_writer_construction_extent(27, depth) is Some(writer) &&
+    @encode.measuring_key_writer_construction_extent(27, depth) is Some(writer) &&
     @encode.hash_writer_live_key_inventory(0, depth) is Some(comparison) else {
     return None
   }
@@ -179,6 +188,8 @@ fn native_local_effect_receipt_body_capacity(
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
+  key_bytes : Int32,
+  largest_key : Int32,
   max_bytes : Int32,
   max_nodes : Int32,
   inventory : Int64,
@@ -188,8 +199,17 @@ fn native_local_effect_receipt_body_capacity(
   // parser. Retain that actual full returned tree and wire.
   let sealed_bytes = Int64::min(max_bytes.to_int64(), bytes.to_int64() + 100L).to_int()
   let sealed_nodes = Int64::min(max_nodes.to_int64(), nodes.to_int64() + 1L).to_int()
-  guard @local.installed_effect_canonical_body_capacity(
-      sealed_bytes, sealed_nodes, depth,
+  let self_key = "receipt_identity_cid".length()
+  let keys = Int64::min(
+    sealed_bytes.to_int64(),
+    key_bytes.to_int64() + self_key.to_int64(),
+  ).to_int()
+  guard @local.installed_effect_canonical_body_capacity_with_key_extent(
+      sealed_bytes,
+      sealed_nodes,
+      depth,
+      keys,
+      Int32::min(keys, Int32::max(largest_key, self_key)),
     )
     is Some(body) &&
     @encode.text_writer_live_key_inventory(sealed_bytes, 27, depth)
@@ -312,7 +332,7 @@ fn native_publication_manifest_funding(
   max_nodes : Int32,
   max_depth : Int32,
   reserve : (@execution.ExecutionCapacity?) -> Bool,
-) -> ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool) {
+) -> ((Int32) -> Bool, (Int32, Int32, Int32, Int32, Int32) -> Bool) {
   let mut inventory = 0L
   let count = Ref(0)
   let before_inventory = fn(length) {
@@ -327,13 +347,15 @@ fn native_publication_manifest_funding(
       false
     }
   }
-  let before_material = fn(bytes, nodes, depth) {
+  let before_material = fn(bytes, nodes, depth, keys, largest_key) {
     reserve(
       native_local_effect_public_manifest_capacity(
         count.val,
         bytes,
         nodes,
         depth,
+        keys,
+        largest_key,
         max_bytes,
         max_nodes,
         inventory,
@@ -349,7 +371,7 @@ fn native_publication_receipt_funding(
   max_nodes : Int32,
   max_depth : Int32,
   reserve : (@execution.ExecutionCapacity?) -> Bool,
-) -> ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool) {
+) -> ((Int64) -> Bool, (Int32, Int32, Int32, Int32, Int32) -> Bool) {
   let mut inventory = 0L
   let before_inventory = fn(slots) {
     let capacity = native_local_effect_receipt_inventory(slots, max_depth)
@@ -360,10 +382,10 @@ fn native_publication_receipt_funding(
       false
     }
   }
-  let before_material = fn(bytes, nodes, depth) {
+  let before_material = fn(bytes, nodes, depth, keys, largest_key) {
     reserve(
       native_local_effect_receipt_body_capacity(
-        bytes, nodes, depth, max_bytes, max_nodes, inventory,
+        bytes, nodes, depth, keys, largest_key, max_bytes, max_nodes, inventory,
       ),
     )
   }

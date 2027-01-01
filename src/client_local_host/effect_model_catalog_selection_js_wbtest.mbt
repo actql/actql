@@ -71,7 +71,7 @@ test "managed Model Catalog selects from admitted 4097 metadata and preserves le
       1000000,
       100000,
       100,
-      before_body=Some((_, _, _) => {
+      before_body=Some((_, _, _, _, _) => {
         callbacks.val += 1
         true
       }),

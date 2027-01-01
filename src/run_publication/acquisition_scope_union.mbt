@@ -15,7 +15,7 @@ pub fn issue_combined_acquisition_scope(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, Int32, Int32) -> Bool)? = None,
   observed_requests~ : (PublicationContract, Array[String])? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if scopes.is_empty() {
@@ -100,7 +100,7 @@ pub fn issue_empty_acquisition_scope(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, Int32, Int32) -> Bool)? = None,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   seal_acquisition_scope_entries(max_bytes, max_nodes, max_depth, before_body, _ => {
     ()
@@ -112,25 +112,25 @@ fn seal_acquisition_scope_entries(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry, Int32, Int32) -> Bool)?,
   emit : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
 ) -> Result[PublicationContract, AcquisitionRelationIssue] {
   if before_body is Some(back) {
-    let measure = @encode.construction_measuring_writer(
+    let measure = @encode.construction_key_measuring_writer(
       max_bytes, max_nodes, max_depth,
     ) catch {
       _ => return Err(Encoding)
     }
-    let shape = try {
+    let (shape, keys, largest) = try {
       emit_acquisition_scope_body(measure, emit)
-      @encode.finish_construction_measurement(measure)
+      @encode.finish_construction_key_measurement(measure)
     } catch {
       _ => {
         @encode.cancel_writer(measure)
         return Err(Encoding)
       }
     }
-    if !back("acquisition_scope", shape) {
+    if !back("acquisition_scope", shape, keys, largest) {
       return Err(Encoding)
     }
   }
@@ -164,6 +164,48 @@ pub fn source_unit_metadata_construction_geometry(
   Array[(String, @encode.EncodingConstructionGeometry)],
   AcquisitionRelationIssue,
 ] {
+  measure_source_unit_metadata(
+    sources, inputs, rows, retention, max_nodes, include_union,
+    () => @encode.construction_measuring_writer(max_bytes, max_nodes, max_depth),
+    @encode.finish_construction_measurement,
+  )
+}
+
+///|
+pub fn source_unit_metadata_key_geometry(
+  sources : Array[RunEvidenceValue],
+  inputs : Array[RunEvidenceValue],
+  rows : Array[Int32],
+  retention : PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  include_union~ : Bool = true,
+) -> Result[
+  Array[(String, (@encode.EncodingConstructionGeometry, Int32, Int32))],
+  AcquisitionRelationIssue,
+] {
+  measure_source_unit_metadata(
+    sources, inputs, rows, retention, max_nodes, include_union,
+    () => @encode.construction_key_measuring_writer(max_bytes, max_nodes, max_depth),
+    @encode.finish_construction_key_measurement,
+  )
+}
+
+///|
+fn[T] measure_source_unit_metadata(
+  sources : Array[RunEvidenceValue],
+  inputs : Array[RunEvidenceValue],
+  rows : Array[Int32],
+  retention : PublicationContract,
+  max_nodes : Int32,
+  include_union : Bool,
+  create : () -> @encode.Writer raise @encode.EncodeFailure,
+  finish : (@encode.Writer) -> T raise @encode.EncodeFailure,
+) -> Result[
+  Array[(String, T)],
+  AcquisitionRelationIssue,
+] {
   if sources.is_empty() ||
     sources.length() > max_nodes ||
     sources.length() != inputs.length() ||
@@ -171,7 +213,7 @@ pub fn source_unit_metadata_construction_geometry(
     retention.name != "result_retention_policy" {
     return Err(WrongEvidence)
   }
-  let bodies : Array[(String, @encode.EncodingConstructionGeometry)] = []
+  let bodies : Array[(String, T)] = []
   let mut active : @encode.Writer? = None
   try {
     for index, source in sources {
@@ -184,31 +226,25 @@ pub fn source_unit_metadata_construction_geometry(
       let producer = evidence_string(source.value, "source_contract_cid").unwrap()
       let policy = evidence_string(source.value, "effective_data_policy_cid").unwrap()
       if contract_string(retention, "effective_data_policy_cid") != Some(policy) {
-        let writer = @encode.construction_measuring_writer(
-          max_bytes, max_nodes, max_depth,
-        )
+        let writer = create()
         active = Some(writer)
         emit_result_retention_for_data_policy(writer, retention, policy)
         bodies.push(
           (
             "result_retention_policy",
-            @encode.finish_construction_measurement(writer),
+            finish(writer),
           ),
         )
       }
-      let writer = @encode.construction_measuring_writer(
-        max_bytes, max_nodes, max_depth,
-      )
+      let writer = create()
       active = Some(writer)
       emit_acquisition_scope_body(writer, writer => {
         emit_acquisition_scope_entry(writer, producer, Some(producer), None)
       })
       bodies.push(
-        ("acquisition_scope", @encode.finish_construction_measurement(writer)),
+        ("acquisition_scope", finish(writer)),
       )
-      let writer = @encode.construction_measuring_writer(
-        max_bytes, max_nodes, max_depth,
-      )
+      let writer = create()
       active = Some(writer)
       emit_occurrence_ordering_evidence_body(
         producer,
@@ -217,11 +253,9 @@ pub fn source_unit_metadata_construction_geometry(
         writer,
       )
       bodies.push(
-        ("ordering_evidence", @encode.finish_construction_measurement(writer)),
+        ("ordering_evidence", finish(writer)),
       )
-      let writer = @encode.construction_measuring_writer(
-        max_bytes, max_nodes, max_depth,
-      )
+      let writer = create()
       active = Some(writer)
       emit_acquisition_relation_body(
         writer,
@@ -240,16 +274,14 @@ pub fn source_unit_metadata_construction_geometry(
       bodies.push(
         (
           "acquisition_relation",
-          @encode.finish_construction_measurement(writer),
+          finish(writer),
         ),
       )
     }
     if !include_union {
       return Ok(bodies)
     }
-    let writer = @encode.construction_measuring_writer(
-      max_bytes, max_nodes, max_depth,
-    )
+    let writer = create()
     active = Some(writer)
     emit_acquisition_scope_body(writer, writer => {
       for source in sources {
@@ -258,7 +290,7 @@ pub fn source_unit_metadata_construction_geometry(
       }
     })
     bodies.push(
-      ("acquisition_scope", @encode.finish_construction_measurement(writer)),
+      ("acquisition_scope", finish(writer)),
     )
     Ok(bodies)
   } catch {

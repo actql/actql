@@ -252,8 +252,8 @@ struct NativeRunPublicationService {
 
 ///|
 pub(all) struct NativePublicationRecordFunding {
-  manifest : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)
-  receipt : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)
+  manifest : ((Int32) -> Bool, (Int32, Int32, Int32, Int32, Int32) -> Bool)
+  receipt : ((Int64) -> Bool, (Int32, Int32, Int32, Int32, Int32) -> Bool)
   capacity_refusal : Ref[@local.ClientClosedValuesPreparationIssue?]
 }
 

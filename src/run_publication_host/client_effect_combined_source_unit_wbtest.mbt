@@ -5,7 +5,7 @@ fn issue_scope_model_result_import_observations(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
 ) -> Result[
   Array[ClientScopeResultImportObservation],
   ClientEffectLocalInvocationIssue,
@@ -37,7 +37,7 @@ fn live_model_scope_imports(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
 ) -> Result[
   Array[ClientScopeResultImportObservation],
   ClientEffectAcquiredEvidenceIssue,
@@ -1945,14 +1945,14 @@ fn combined_source_unit_completed_fixture(
       }
       let funded = Ref(false)
       assert_true(
-        proof([], (_, _) => {
+        proof([], (_, _, _) => {
           funded.val = true
           false
         })
         is Err(Invocation(MissingCapturedInput)),
       )
       assert_false(funded.val)
-      let admitted = proof([OriginalDirect(combined.original)], (_, _) => true).unwrap()
+      let admitted = proof([OriginalDirect(combined.original)], (_, _, _) => true).unwrap()
       let expected = client_effect_combined_source_unit_dependency_bodies(
         combined,
       ).filter(body => body.0 == "source_evidence")
@@ -2947,7 +2947,7 @@ fn combined_source_unit_completed_fixture(
             100000,
             10000,
             100,
-            before_body=Some(fn(_, _) {
+            before_body=Some(fn(_, _, _) {
               entered.val += 1
               scope.result_inputs[1] = imported
               true
@@ -3168,7 +3168,7 @@ fn combined_source_unit_completed_fixture(
           let offered_manifest = Ref(producer)
           let acquire = (
             count : Int32,
-            fund : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
+            fund : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
           ) => {
             issue_effect_model_unit_acquisition(
               unit,
@@ -3212,7 +3212,7 @@ fn combined_source_unit_completed_fixture(
           assert_true(
             acquire(
               1,
-              Some((_, _) => {
+              Some((_, _, _) => {
                 available.val = false
                 expired_during_construction.val = true
                 refused_reentry.val = live.for_scope(rebound) is None &&
@@ -3247,7 +3247,7 @@ fn combined_source_unit_completed_fixture(
           assert_true(
             acquire(
               1,
-              Some((_, _) => {
+              Some((_, _, _) => {
                 bound.val = false
                 true
               }),
@@ -3303,7 +3303,7 @@ fn combined_source_unit_completed_fixture(
             100000,
             10000,
             100,
-            before_body=Some(fn(kind, shape) {
+            before_body=Some(fn(kind, shape, _) {
               valid_shapes.val = valid_shapes.val &&
                 shape.bytes > 0 &&
                 shape.nodes > 0
@@ -3340,7 +3340,7 @@ fn combined_source_unit_completed_fixture(
                 100000,
                 10000,
                 100,
-                before_body=Some(fn(_, _) {
+                before_body=Some(fn(_, _, _) {
                   let slot = entered.val
                   entered.val += 1
                   slot != position

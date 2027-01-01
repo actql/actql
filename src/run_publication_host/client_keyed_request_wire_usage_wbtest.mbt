@@ -151,7 +151,7 @@ test "observed requests borrow live wires and read the same values from Native s
     1000000,
     10000,
     100,
-    Some((kind, geometry) => {
+    Some((kind, geometry, _) => {
       measured.val += 1
       kind == "request_values" && geometry.bytes > 0
     }),
@@ -169,7 +169,7 @@ test "observed requests borrow live wires and read the same values from Native s
       1000000,
       10000,
       100,
-      Some((_, _) => false),
+      Some((_, _, _) => false),
     )
     is None,
   )

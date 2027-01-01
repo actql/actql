@@ -189,7 +189,7 @@ fn build_client_keyed_lookup_request_identity(
       max_nodes,
       max_depth,
       before_body=funding.map(value => {
-        (name, shape) => value.before_contract(name, shape)
+        (name, shape, _, _) => value.before_contract(name, shape)
       }),
     ) {
     Ok(scope) => scope

@@ -828,13 +828,13 @@ pub fn issue_captured_effect_dependency_inventory(Array[CapturedEffectDependency
 
 pub fn issue_captured_source_input_relation(RunEvidenceValue, RunEvidenceValue, String, Int32, PublicationContract, Int32, Int32, Int32) -> Result[(PublicationContract, PublicationContract, PublicationContract), AcquisitionRelationIssue]
 
-pub fn issue_combined_acquisition_scope(Array[PublicationContract], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?, observed_requests? : (PublicationContract, Array[String])?) -> Result[PublicationContract, AcquisitionRelationIssue]
+pub fn issue_combined_acquisition_scope(Array[PublicationContract], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry, Int32, Int32) -> Bool)?, observed_requests? : (PublicationContract, Array[String])?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_complete_local_result_artifact(String, String, ResultOrderingEvidence, PublicationContract, Int64, Int32, Int32, Int32) -> Result[PublicationContract, ResultArtifactIssuanceIssue]
 
 pub fn issue_complete_result_artifact(PublicationContract, PublicationContract, ResultOrderingEvidence, PublicationContract, Int64, Int32, Int32, Int32) -> Result[PublicationContract, ResultArtifactIssuanceIssue]
 
-pub fn issue_computed_input_relation(ResultOrderingEvidence, PublicationContract, PublicationContract, Int32, String, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
+pub fn issue_computed_input_relation(ResultOrderingEvidence, PublicationContract, PublicationContract, Int32, String, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry, Int32, Int32) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_confirmed_cancelled_unpublished_run_state_wire(String, String, Array[String], Int32, Int32, Int32) -> Result[String, RunStateIssue]
 
@@ -846,7 +846,7 @@ pub fn issue_delivery_record(PublicationContract, PublicationContract?, String, 
 
 pub fn issue_delivery_start_record(PublicationContract, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
-pub fn issue_derived_input_relation(PublicationContract, ResultOrderingEvidence, PublicationContract, PublicationContract, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
+pub fn issue_derived_input_relation(PublicationContract, ResultOrderingEvidence, PublicationContract, PublicationContract, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry, Int32, Int32) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_durable_result_binding(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, String, Array[String], String, String, String, Int64, Int64, String, Int32, Int32, Int32, schema_original? : CapturedEffectDependencyBody?) -> Result[PublicationContract, DurableResultBindingIssue]
 
@@ -856,7 +856,7 @@ pub fn issue_durable_result_binding_from_view(PublicationContract, PublicationCo
 
 pub fn issue_effect_free_captured_run(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, Array[CapturedResultSnapshot], Array[PendingSourceStateAdvance], RunEvidenceValue, Array[RunEvidenceValue], Int32, Int32, Int32, content_generations? : Array[BoundContentGeneration]) -> Result[PublicationContract, CapturedRunIssuanceIssue]
 
-pub fn issue_effect_free_run_receipt(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue, Array[PublicationContract], Array[PublicationContract], PublicationContract, RunEvidenceValue, Array[String], Array[String], Array[RunEvidenceValue], Array[RunEvidenceValue], Array[String], Int32, Int32, Int32, content_generations? : Array[BoundContentGeneration], funding? : ((Int64) -> Bool, (Int32, Int32, Int32) -> Bool)?) -> Result[PublicationContract, RunReceiptIssuanceIssue]
+pub fn issue_effect_free_run_receipt(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue, Array[PublicationContract], Array[PublicationContract], PublicationContract, RunEvidenceValue, Array[String], Array[String], Array[RunEvidenceValue], Array[RunEvidenceValue], Array[String], Int32, Int32, Int32, content_generations? : Array[BoundContentGeneration], funding? : ((Int64) -> Bool, (Int32, Int32, Int32, Int32, Int32) -> Bool)?) -> Result[PublicationContract, RunReceiptIssuanceIssue]
 
 pub fn issue_effect_free_run_receipt_from_views(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue, PublicationContract, RunEvidenceValue, EffectFreeRunReceiptViews, Int32, Int32, Int32) -> Result[PublicationContract, RunReceiptIssuanceIssue]
 
@@ -890,7 +890,7 @@ pub fn issue_effectful_final_run_receipt(PublicationContract, PublicationContrac
 
 pub fn issue_effectful_final_run_receipt_view(PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, ArrayView[String], Int32, Int32, Int32, prepared_capture? : PreparedCapturedEffectRun?) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue]
 
-pub fn issue_empty_acquisition_scope(Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
+pub fn issue_empty_acquisition_scope(Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry, Int32, Int32) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_file_lookup_transport(PublicationContract, @encode_core.EncodedDocument, Int32, Int32, Int32, before_body? : (Int32, Int32, Int32) -> Bool) -> Result[PublicationContract, PublicationContractIssue]
 
@@ -902,7 +902,7 @@ pub fn issue_interactive_entry_breakpoint_profile(RunEvidenceValue, Int32, (Int3
 
 pub fn issue_interactive_relation_sample_admission(PublicationContract, PublicationContract, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, RunEvidenceValue, String, String, String, Int32, Int32, Int32, expected_breakpoint_map_cid? : String) -> Result[(RunEvidenceValue, RunEvidenceValue, RunEvidenceValue), RunEvidenceValueIssue]
 
-pub fn issue_keyed_source_acquisition_scope(String, String, PublicationContract, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
+pub fn issue_keyed_source_acquisition_scope(String, String, PublicationContract, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry, Int32, Int32) -> Bool)?) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_local_debug_resume_receipt(PublicationContract, RunEvidenceValue, String, Int32, String, Int32, Int32, Int32) -> Result[RunEvidenceValue, RunControlReadIssue]
 
@@ -942,7 +942,7 @@ pub fn issue_publication_request_from_view(PublicationContract, ArrayView[Public
 
 pub fn issue_result_delivery_receipt(PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int64, String, Int32, Int32, Int32) -> Result[PublicationContract, DeliveryIssuanceIssue]
 
-pub fn issue_result_manifest(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Int32, Int32, Int32, funding? : ((Int32) -> Bool, (Int32, Int32, Int32) -> Bool)?) -> Result[PublicationContract, ResultManifestIssuanceIssue]
+pub fn issue_result_manifest(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], Int32, Int32, Int32, funding? : ((Int32) -> Bool, (Int32, Int32, Int32, Int32, Int32) -> Bool)?) -> Result[PublicationContract, ResultManifestIssuanceIssue]
 
 pub fn issue_result_manifest_from_views(PublicationContract, PublicationContract, ArrayView[PublicationContract], ArrayView[PublicationContract], Int32, Int32, Int32) -> Result[PublicationContract, ResultManifestIssuanceIssue]
 
@@ -1689,6 +1689,8 @@ pub fn source_capture_holding_cid(String, String) -> String?
 pub fn source_effect_catalog_dependencies(RunEvidenceValue) -> Result[Array[(String, String)], CapturedEffectDependencyIssue]
 
 pub fn source_unit_metadata_construction_geometry(Array[RunEvidenceValue], Array[RunEvidenceValue], Array[Int32], PublicationContract, Int32, Int32, Int32, include_union? : Bool) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], AcquisitionRelationIssue]
+
+pub fn source_unit_metadata_key_geometry(Array[RunEvidenceValue], Array[RunEvidenceValue], Array[Int32], PublicationContract, Int32, Int32, Int32, include_union? : Bool) -> Result[Array[(String, (@encode_core.EncodingConstructionGeometry, Int32, Int32))], AcquisitionRelationIssue]
 
 pub fn[E] stage_publication_store_first_delivery((String, Bytes), PublicationContract, PublicationContract, PublicationContract, (Int64?, DeliveryGrantUsageClaim), (String, String, Int64?, Bytes) -> Result[Int64, E], E) -> Result[Unit, E]
 

@@ -69,7 +69,7 @@ fn issue_source_free_effect_unit_invocation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   let (unit_definition_cid, used_values_cid, local_contracts_cid, policy_cid) = match
     checked_source_free_effect_unit(owner, unit, custody) {
@@ -169,15 +169,15 @@ fn[Owner] issue_client_local_unit_invocation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry) -> Bool)? = None,
+  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
 ) -> Result[ClientLocalUnitInvocation[Owner], ClientEffectLocalInvocationIssue] {
   if before_body is Some(back) {
-    let measure = @encode.construction_measuring_writer(
+    let measure = @encode.construction_key_measuring_writer(
       max_wire_bytes, max_nodes, max_depth,
     ) catch {
       _ => return Err(Encoding)
     }
-    let shape = try {
+    let (shape, keys, largest) = try {
       emit_client_effect_local_invocation(
         measure,
         unit_definition_cid,
@@ -187,14 +187,14 @@ fn[Owner] issue_client_local_unit_invocation(
         observations,
         Some(unit_definition_cid),
       )
-      @encode.finish_construction_measurement(measure)
+      @encode.finish_construction_key_measurement(measure)
     } catch {
       _ => {
         @encode.cancel_writer(measure)
         return Err(Encoding)
       }
     }
-    if !back("local_computation", shape) {
+    if !back("local_computation", shape, MeasuredKeys(keys, largest)) {
       return Err(Encoding)
     }
   }

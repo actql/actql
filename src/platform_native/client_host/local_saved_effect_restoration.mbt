@@ -252,16 +252,39 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let preview_geometry = match
+  guard self.capture.original_resources is Some(preview_resources) &&
+    native_local_effect_key_scan_capacity(wire_limits.max_depth)
+    is Some((scan, scan_block)) &&
+    @execution.checked_preparation_add_product(
+      self._retained_constructor_bytes,
+      scan,
+      1L,
+    )
+    is Some(scan_peak) else {
+    return Err(ConfigurationLimit)
+  }
+  match
+    preview_resources.host.prepare_domain_original_read_construction(
+      preview_resources.read,
+      self._retained_constructor_bytes,
+      scan_peak,
+      Int64::max(scan, scan_block),
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(OriginalResources(@arena.Read(issue)))
+  }
+  let (preview_geometry, keys, longest) = match
     saved_effect_capture_geometry(original_review_wire, wire_limits) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  guard @local.installed_json_effect_response_construction_capacity(
+  guard @local.installed_effect_response_capacity_with_key_extent(
       capacity,
       preview_geometry.input_bytes,
       preview_geometry.node_upper,
       preview_geometry.depth_upper,
+      keys,
+      longest,
     )
     is Some(capacity) else {
     return Err(ConfigurationLimit)
@@ -344,11 +367,17 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
       restoration.schema_cursors.push(schema)
       let usage = @decode.admission_usage(schema)
       let bytes = @decode.cursor_span(schema).end_byte
-      guard @local.installed_json_effect_response_construction_capacity(
+      // Canonical cursor admission normalizes these original decoded keys.
+      // Its UTF16 input bound is independent of the parser/encoder wire bound.
+      let (key_utf16, longest_key) = @decode.observe_subtree_key_utf16(schema)
+      guard key_utf16 <= bytes.to_int64() &&
+        @local.installed_effect_response_capacity_with_key_extent(
           @execution.execution_capacity(0L, 0L).unwrap(),
           bytes,
           usage.nodes,
           usage.depth,
+          key_utf16.to_int(),
+          longest_key,
         )
         is Some(construction) &&
         @execution.add_execution_capacity(restoration.capacity, construction)
@@ -633,6 +662,7 @@ fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
     restoration.packet.definition,
     cid,
     key,
+    wire_limits.max_depth,
   )
   let captured = match read {
     Ok(value) => value
@@ -659,17 +689,12 @@ fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
   guard !self.retired && restoration.phase is Prepared else {
     return Err(StoreOperationCapture(OriginalResourceScopePending))
   }
-  let geometry = match saved_effect_capture_geometry(captured, wire_limits) {
+  let (_, construction) = match
+    saved_effect_capture_codec_capacity(captured, wire_limits) {
     Ok(value) => value
     Err(issue) => return Err(StoreOperationCapture(issue))
   }
-  guard @local.installed_effect_contract_response_construction_capacity(
-      geometry.input_bytes,
-      geometry.node_upper,
-      geometry.depth_upper,
-    )
-    is Some(construction) &&
-    saved_effect_capture_then_restore_capacity(
+  guard saved_effect_capture_then_restore_capacity(
       construction,
       restoration.capacity,
       @execution.execution_capacity_retained_bytes(restoration.capacity) -
@@ -720,10 +745,15 @@ fn NativeLocalSavedEffectReview::read_saved_effect_capture(
   definition : @publication.PublicationContract,
   cid : String,
   key : Bytes,
+  max_depth : Int32,
 ) -> Result[String, NativeLocalAdoptionIssue] {
   match self.saved_capture_store_current() {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  guard native_local_effect_key_scan_capacity(max_depth)
+    is Some((scan, scan_block)) else {
+    return Err(ConfigurationLimit)
   }
   self.store
   .observe_effect_capture(
@@ -736,6 +766,8 @@ fn NativeLocalSavedEffectReview::read_saved_effect_capture(
           1,
           _ => Some(layout),
           additional_retained=self._retained_constructor_bytes,
+          initial_workspace=scan,
+          initial_block=scan_block,
         ) {
         Ok(retained) => self._retained_constructor_bytes = retained
         Err(Original(issue)) => return Err(issue)
@@ -752,34 +784,90 @@ fn NativeLocalSavedEffectReview::read_saved_effect_capture(
 }
 
 ///|
+// The Store Read owns the authenticated wire. Its existing layout funds the
+// borrowed scan before the constructor quote is selected. The depth-sized
+// fixed array and its scalar result do not survive into any decoder.
+fn native_local_effect_key_scan_capacity(depth : Int32) -> (Int64, Int64)? {
+  let controls = @source.json_source_preflight_control_extent()
+  guard depth > 0 &&
+    @shape.collection_construction_extent({
+      records: controls.record_headers + 4L,
+      record_references: controls.reference_slots + 8L,
+      record_words: controls.scalar_words + 12L,
+      reference_arrays: 0L,
+      reference_items: 0L,
+      scalar_arrays: 1L,
+      scalar_items: depth.to_int64(),
+      maps: 0L,
+      map_entries: 0L,
+    })
+    is Some(layout) &&
+    @execution.preparation_representation_cost({
+      record_headers: layout.record_headers,
+      reference_slots: layout.reference_slots,
+      scalar_words: layout.scalar_words,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(workspace) else {
+    return None
+  }
+  Some(
+    (
+      workspace,
+      @resources.managed_fixed_value_array_placement(depth.to_int64(), 8L),
+    ),
+  )
+}
+
+///|
+fn saved_effect_capture_codec_capacity(
+  wire : String,
+  limits : @checkpoint.WireLimits,
+) -> Result[
+  (@source.JsonSourceGeometry, @execution.ExecutionCapacity),
+  NativeLocalAdoptionIssue,
+] {
+  let (geometry, keys, longest) = match
+    saved_effect_capture_geometry(wire, limits) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  // This outer codec preserves keys. Use the same conservative construction
+  // family to include downstream re-admission of its canonical inventory and
+  // body subtrees, whose key spellings are bounded by this original document.
+  guard @local.installed_effect_contract_response_construction_capacity_with_key_extent(
+      geometry.input_bytes,
+      geometry.node_upper,
+      geometry.depth_upper,
+      keys,
+      longest,
+    )
+    is Some(construction) else {
+    return Err(ConfigurationLimit)
+  }
+  Ok((geometry, construction))
+}
+
+///|
 // The authenticated raw wire remains funded by the Read. Its scalar scan
 // supplies the entered constructor's quote without building a second tree.
 fn saved_effect_capture_geometry(
   wire : String,
   limits : @checkpoint.WireLimits,
-) -> Result[@source.JsonSourceGeometry, NativeLocalAdoptionIssue] {
-  let preflight = match
-    @source.start_json_source_preflight(
-      wire,
-      {
-        max_input_bytes: limits.max_wire_bytes,
-        max_nodes: limits.max_nodes,
-        max_depth: limits.max_depth,
-      },
-      data_keys=true,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(Journal(CustodyLost))
+) -> Result[
+  (@source.JsonSourceGeometry, Int32, Int32),
+  NativeLocalAdoptionIssue,
+] {
+  match
+    @source.preflight_json_source_with_key_extent(wire, {
+      max_input_bytes: limits.max_wire_bytes,
+      max_nodes: limits.max_nodes,
+      max_depth: limits.max_depth,
+    }) {
+    Some(observed) => Ok(observed)
+    None => Err(Journal(CustodyLost))
   }
-  defer @source.cancel_json_source_preflight(preflight)
-  while true {
-    match @source.advance_json_source_preflight(preflight, 4096) {
-      Ok(@source.JsonSourceContinue(..)) => continue
-      Ok(@source.JsonSourceReady(value, ..)) => return Ok(value)
-      _ => return Err(Journal(CustodyLost))
-    }
-  }
-  Err(Journal(CustodyLost))
 }
 
 ///|

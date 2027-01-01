@@ -296,7 +296,7 @@ test "Run Receipt issuer embeds exact admitted evidence and Result inventory" {
             called.push(1)
             refusal != 1
           },
-          (bytes, nodes, depth) => {
+          (bytes, nodes, depth, _, _) => {
             geometry = Some((bytes, nodes, depth))
             called.push(2)
             sources.push(unrelated)
@@ -594,7 +594,7 @@ test "a listing Receipt embeds sealed Source evidence within the adopted record 
       funding=Some(
         (
           slots => slots > 0L,
-          (bytes, _, _) => {
+          (bytes, _, _, _, _) => {
             measured.val = bytes
             reserve
           },

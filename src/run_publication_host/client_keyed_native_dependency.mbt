@@ -31,7 +31,7 @@ pub fn client_keyed_lookup_native_dependency_bodies(
   max_nodes : Int32,
   max_depth : Int32,
   physical_source~ : (String, String)? = None,
-  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : ((Int32, Int32, Int32, ClientEffectDependencyKeySource) -> Bool)? = None,
   before_emit~ : ((Int32, Int32, Int32, Bool) -> Bool)? = None,
   before_tables~ : ((Int32, Int64, Int64) -> Bool)? = None,
   before_measure~ : ((Int32, Int32) -> Bool)? = None,
@@ -76,7 +76,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
   max_nodes : Int32,
   max_depth : Int32,
   physical_source : (String, String)?,
-  before_body : ((Int32, Int32, Int32) -> Bool)?,
+  before_body : ((Int32, Int32, Int32, ClientEffectDependencyKeySource) -> Bool)?,
   serial~ : KeyedDependencySerialFunding? = None,
   retain_catalog~ : Bool = true,
   before_emit~ : ((Int32, Int32, Int32, Bool) -> Bool)? = None,
@@ -199,6 +199,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     wire : String,
     wire_usage : (Int32, Int32, Int32)?,
     scope : NativeLookupAppendScope,
+    measured_keys : ClientEffectDependencyKeySource?,
   ) -> Unit raise NativeLookupDependencyStop {
     require_native_lookup_dependency(fund_key(kind, cid))
     let key = kind + "\u0000" + cid
@@ -217,7 +218,9 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     let funding = if !(scope is StandaloneWire) && serial is Some(funding) {
       funding.before
     } else {
-      before_body
+      before_body.map(prepare => (b, n, d) => {
+        prepare(b, n, d, measured_keys.unwrap_or_else(() => OriginalWire(wire)))
+      })
     }
     let (body, bytes) = require_native_lookup_dependency(
       admit_client_effect_dependency_capture_body(
@@ -258,7 +261,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     cid : String,
     wire : String,
   ) -> Unit raise NativeLookupDependencyStop {
-    append_measured(kind, cid, wire, None, StandaloneWire)
+    append_measured(kind, cid, wire, None, StandaloneWire, None)
   }
   fn contract(
     kind : String,
@@ -277,6 +280,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
       } else {
         StandaloneWire
       },
+      None,
     )
   }
   fn evidence(
@@ -289,6 +293,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
       @publication.run_evidence_value_json(value),
       @publication.run_evidence_value_wire_usage(value),
       StandaloneWire,
+      None,
     )
   }
   fn receive_policy_body(
@@ -322,11 +327,12 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     }
   }
   let policy_receiver = Some(receive_policy_body)
-  let emit_funding = if before_emit is Some(prepare) {
-    Some((bytes, nodes, depth) => prepare(bytes, nodes, depth, false))
-  } else {
-    before_body
-  }
+  let emit_funding = before_emit.map(prepare => {
+    fn(bytes, nodes, depth) { prepare(bytes, nodes, depth, false) }
+  })
+  let body_funding = before_body.map(prepare => {
+    (b, n, d, k, m) => prepare(b, n, d, MeasuredKeys(k, m))
+  })
   let policy_emit_funding = before_emit.map(prepare => {
     fn(bytes, nodes, depth) { prepare(bytes, nodes, depth, true) }
   })
@@ -342,7 +348,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     emitter_depth : Int32,
     produce : (@encode.Writer) -> Unit raise @encode.EncodeFailure,
   ) -> Unit raise NativeLookupDependencyStop {
-    if emit_funding is Some(prepare) {
+    let keys = if emit_funding is Some(_) || body_funding is Some(_) {
       if before_measure is Some(fund) {
         if !fund(live_keys, Int32::min(max_depth, emitter_depth)) {
           raise NativeLookupDependencyStop(ConstructionRefused)
@@ -351,19 +357,27 @@ fn keyed_lookup_native_dependency_bodies_from_original(
           raise NativeLookupDependencyStop(ForeignInput)
         }
       }
-      let measure = try {
-        let writer = @encode.measuring_writer(remaining, max_nodes, max_depth)
+      let (measure, keys, largest) = try {
+        let writer = @encode.construction_key_measuring_writer(remaining, max_nodes, max_depth)
         produce(writer)
-        @encode.finish_measurement_usage(writer)
+        @encode.finish_construction_key_measurement(writer)
       } catch {
         _ => raise NativeLookupDependencyStop(Dependency(InvalidBody))
       }
-      if !prepare(measure.0, measure.1, measure.2) {
+      let { bytes, nodes, depth, .. } = measure
+      let funded = match emit_funding {
+        Some(prepare) => prepare(bytes, nodes, depth)
+        None => body_funding.map_or(true, prepare => prepare(bytes, nodes, depth, keys, largest))
+      }
+      if !funded {
         raise NativeLookupDependencyStop(ConstructionRefused)
       }
       if !original_current() {
         raise NativeLookupDependencyStop(ForeignInput)
       }
+      Some((bytes, nodes, depth, keys, largest))
+    } else {
+      None
     }
     let (wire, bytes, nodes, depth) = try {
       let writer = @encode.writer(remaining, max_nodes, max_depth)
@@ -372,13 +386,16 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     } catch {
       _ => raise NativeLookupDependencyStop(Dependency(InvalidBody))
     }
-    append_measured(
-      kind,
-      cid,
-      wire,
-      Some((bytes, nodes, depth)),
-      StandaloneWire,
-    )
+    let key_source = match keys {
+      Some((b, n, d, keys, largest)) => {
+        if (b, n, d) != (bytes, nodes, depth) {
+          raise NativeLookupDependencyStop(Dependency(InvalidBody))
+        }
+        Some(MeasuredKeys(keys, largest))
+      }
+      None => None
+    }
+    append_measured(kind, cid, wire, Some((bytes, nodes, depth)), StandaloneWire, key_source)
   }
   fn carrier(
     original : @carrier.Carrier,
@@ -509,7 +526,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     guard @canonical.object_field(keyed.left_node, "pipeline") is Some(pipeline) else {
       return Err(ForeignInput)
     }
-    if emit_funding is None {
+    if emit_funding is None && body_funding is None {
       let pipeline_wire = @canonical.stringify_value(
         pipeline, remaining, max_nodes, max_depth,
       )
@@ -598,6 +615,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
         page.body,
         None,
         ReturnedWire,
+        None,
       )
     }
     guard @environment.lookup_execution_policy(
@@ -633,12 +651,12 @@ fn keyed_lookup_native_dependency_bodies_from_original(
       ] {
       if policy is Some(policy) {
         let funding = match serial {
-          None => before_body
+          None => body_funding
           Some(policy_funding) => {
             if !(policy_funding.begin_batch)(bodies.length()) {
               raise NativeLookupDependencyStop(ConstructionRefused)
             }
-            policy_funding.before
+            policy_funding.before.map(prepare => (b, n, d, _, _) => prepare(b, n, d))
           }
         }
         {
@@ -656,11 +674,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
               admitted_body=policy_receiver,
               before_emit=policy_emit_funding,
               before_measure~,
-              before_catalog_emit=if before_emit is Some(_) {
-                emit_funding
-              } else {
-                None
-              },
+              before_catalog_emit=emit_funding,
               current~,
             ).map_err(issue => Static(issue)),
           )
@@ -712,7 +726,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
           cid == original_cid {
           // The physical descriptor owns this implementation-only view;
           // the logical checked Source Catalog need not contain it.
-          append_measured(kind, cid, original_wire, None, ReturnedWire)
+          append_measured(kind, cid, original_wire, None, ReturnedWire, None)
         } else if retain_catalog &&
           [
             "source_contract", "source_view_contract", "data_policy", "request_schema",
@@ -728,7 +742,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
                 remaining,
                 max_nodes,
                 max_depth,
-                before_body,
+                body_funding,
                 before_emit=emit_funding,
                 current~,
               ).map_err(issue => Static(issue)),
@@ -739,12 +753,12 @@ fn keyed_lookup_native_dependency_bodies_from_original(
             continue
           }
           let funding = match serial {
-            None => before_body
+            None => body_funding
             Some(catalog) => {
               if !(catalog.begin_batch)(bodies.length()) {
                 raise NativeLookupDependencyStop(ConstructionRefused)
               }
-              catalog.before
+              catalog.before.map(prepare => (b, n, d, _, _) => prepare(b, n, d))
             }
           }
           {
@@ -766,6 +780,7 @@ fn keyed_lookup_native_dependency_bodies_from_original(
               @checked.checked_local_dependency_body_json(body),
               None,
               CatalogWire,
+              None,
             )
           }
           if serial is Some(catalog) && !(catalog.record)(bodies) {
