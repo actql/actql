@@ -2827,8 +2827,25 @@ fn request_plain_captured_model_case(
       f.occurrence,
     )
     let first = @strategy.graph_captured_prefix(original.graph)
-    assert_eq((model_task, unit, model_step), (2, 0, 4))
-    assert_eq(first, 1)
+    assert_eq((unit, model_step), (0, 4))
+    let operand = @publication_host.client_infer_occurrence_operand_slot(
+      f.occurrence,
+    ).unwrap()
+    let incoming = original.graph
+      .data_iter()
+      .filter(edge => {
+        @strategy.data_edge_consumer(edge) == model_task &&
+        @strategy.data_edge_input(edge) == operand
+      })
+      .collect()
+    guard incoming is [edge] &&
+      @strategy.data_edge_input_origin(edge) ==
+      @execution.OperationOperand(model_step, 0) &&
+      @graph.graph_data_producer_target_matches(original.graph, edge) else {
+      fail("the checked Model operand must receive its original Compute output")
+    }
+    let producer = @strategy.data_edge_producer(edge)
+    assert_true(first <= producer && producer < model_task)
     let current = () => {
       installed_captured_local_tasks_current(
         run,
@@ -2850,7 +2867,8 @@ fn request_plain_captured_model_case(
       captured_source=Some(original),
       prepare_source_receipt=(_, _) => Ok(None),
     ).unwrap()
-    let slots = @strategy.host_task_steps(first, 1)
+    // The checked Model Task owns the next boundary after this prefix.
+    let slots = @strategy.host_task_steps(first, model_task)
     for turn = NextTask {
       match work.drive_until_wait(slots, 7, turn, _ => (), _ => ()) {
         Ok(AwaitAuthorization(plan)) => {
@@ -2859,10 +2877,12 @@ fn request_plain_captured_model_case(
           continue StartAfterInputs(plan)
         }
         Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
-        Ok(AfterTaskCommit(task)) => {
-          assert_eq(task, 1)
-          break
-        }
+        Ok(AfterTaskCommit(task)) =>
+          if task == producer {
+            break
+          } else {
+            continue NextTask
+          }
         _ => fail("original middle Compute must commit before Model")
       }
     }
@@ -2872,6 +2892,7 @@ fn request_plain_captured_model_case(
       model_task,
       10000,
       10000,
+      input_index=operand,
       borrow_managed=work.borrow_original_predecessors(dag),
     ).unwrap()
     let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
