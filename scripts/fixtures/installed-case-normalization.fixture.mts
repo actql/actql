@@ -56,7 +56,7 @@ export async function installedCaseNormalizationCases(duckdb: DuckDBConnection):
     cases.push({name, source, format, resultName: format === 'sql' ? 'main' : 'answer',
       program: format === 'sql' ? 'original.sql' : 'original.aql', csv: true, secondTable: false,
       csvInputs, expectedPosts: [], expectedRows, store,
-      expectedStoreBody: store ? oracle.map(row => JSON.stringify({id: publicColumn(row.id, 'number'), x: row.x})).join('\n') + '\n' : null,
+      expectedStoreBody: store ? oracle.map(row => JSON.stringify({id: publicColumn(row.id, 'string'), x: row.x})).join('\n') + '\n' : null,
       attachmentRows: store ? oracle.length : null});
   }
   for (const form of ['searched', 'simple'] as const) {
