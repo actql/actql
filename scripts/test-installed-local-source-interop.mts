@@ -97,12 +97,12 @@ const internalResult = selection === '--engine-internal-result' &&
 const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
 const modelCancellationSdkOnly = selection === '--model-send-cancellation' &&
   extra.length === 1 && extra[0] === 'sdk';
-const twoDirectLookupSdkOnly = selection === '--project-shared-lookup-two-direct-inputs' &&
-  extra.length === 1 && extra[0] === 'sdk';
+const sharedLookupSdkOnly = (selection === '--project-shared-lookup-two-direct-inputs' ||
+  selection === '--project-shared-lookup-joined-listing') && extra.length === 1 && extra[0] === 'sdk';
 if (internalResult) assert(engineStoreDefaultsFile && isAbsolute(engineStoreDefaultsFile));
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeModelApprovalEntry !== undefined ||
   engineAcceptanceOutput !== undefined || internalResult !== undefined || modelCancellationSdkOnly ||
-  twoDirectLookupSdkOnly) &&
+  sharedLookupSdkOnly) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' || selection === '--file-effect-with-unused-model' ||
@@ -126,6 +126,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-model-approval-csv-int64' || selection === '--project-shared-lookup-model-approval' ||
     selection === '--project-shared-lookup-model-imports' ||
     selection === '--project-shared-lookup-two-direct-inputs' ||
+    selection === '--project-shared-lookup-joined-listing' ||
     selection === '--project-shared-lookup-model-settlement-cuts' ||
     selection === '--project-independent-lookup-models' ||
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' ||
@@ -6631,6 +6632,41 @@ const sharedLookupModelStoreProgram = (() => {
   };
 })();
 
+const joinedListingShapes = ['join', 'top-k-by', 'cross-join'] as const;
+
+function sharedLookupJoinedListingProgram(shape: typeof joinedListingShapes[number]) {
+  const [listing, main] = sharedLookupModelStoreProgram.stages;
+  const [lookup, ...remaining] = main.steps;
+  assert('join' in lookup && lookup.join);
+  const listedFields = {listing_name: 'left.path', listing_ref: 'left.resource', listing_version: 'left.version'};
+  const preceding = shape === 'top-k-by' ? [
+    {from: 'listed', top_k_by: {partition_by: [], k: 1, by: [{path: 'desc'}]}, as: 'top_listed'},
+    {from: 'top_listed', select: [{listing_name: 'path'}, {listing_ref: 'resource'},
+      {listing_version: 'version'}], as: 'lookup_left'},
+  ] : [shape === 'cross-join' ? {
+    from: 'listed', cross_join: {with: 'events', right_rows: 'one', max_output_rows: 1, select: listedFields},
+    as: 'lookup_left',
+  } : {
+    from: 'listed', join: {with: 'events', kind: 'inner', cardinality: 'one_to_one', max_output_rows: 1,
+      on: [{left: 'path', right: 'name'}], select: listedFields}, as: 'lookup_left',
+  }];
+  const inputs = shape === 'top-k-by' ? main.inputs : {
+    ...main.inputs, events: {connector: 'local', resource: 'events', view: 'records'},
+  };
+  const selectedListing = shape === 'top-k-by' ? {...listing, inputs: {files: {
+    ...listing.inputs.files, request: {glob: null, paths: ['events.csv', 'first']},
+  }}} : listing;
+  return {...sharedLookupModelStoreProgram, id: `shared-file-lookup-reference-${shape}`, stages: [
+    selectedListing, {...main, inputs, steps: [
+      ...preceding,
+      {...lookup, from: 'lookup_left', join: {...lookup.join,
+        on: [{left: 'listing_ref', right: 'resource'}, {left: 'listing_version', right: 'version'}],
+        select: {id: 'left.listing_name', text: 'right.path'}}},
+      ...remaining,
+    ]},
+  ]};
+}
+
 const sharedLookupModelResultProgram = (() => {
   const [listing, main] = sharedLookupModelStoreProgram.stages;
   const [join, unique, first, second] = main.steps;
@@ -7271,6 +7307,8 @@ const sharedLookupTwoDirectApprovals = [
   {selection: 'shared-lookup-two-direct-cli', entry: 'cli', receivers: 'two-direct'},
   {selection: 'shared-lookup-two-direct-sdk', entry: 'sdk', receivers: 'two-direct'},
 ] as const;
+const sharedLookupJoinedListingApprovals = joinedListingShapes.flatMap(shape =>
+  (['cli', 'sdk'] as const).map(entry => ({selection: `shared-lookup-${shape}-listing-${entry}` as const, entry, shape})));
 const independentLookupApprovals = [
   {selection: 'independent-lookup-store-cli', entry: 'cli', output: 'store'},
   {selection: 'independent-lookup-store-sdk', entry: 'sdk', output: 'store'},
@@ -7285,6 +7323,7 @@ type ProjectModelApprovalSelection = 'all' | 'without-large-file' | 'cli' | 'sdk
   | typeof filteredCsvApprovals[number]['selection'] | typeof sharedLookupApprovals[number]['selection']
   | typeof sharedLookupImportApprovals[number]['selection']
   | typeof sharedLookupTwoDirectApprovals[number]['selection']
+  | typeof sharedLookupJoinedListingApprovals[number]['selection']
   | typeof independentLookupApprovals[number]['selection']
   | 'csv-int64' | 'read-only-effect';
 
@@ -7609,8 +7648,9 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   const sharedLookupImports = [...sharedLookupImportApprovals, ...sharedLookupTwoDirectApprovals]
     .find(({selection}) => selection === cases);
   const twoDirectLookup = sharedLookupImports?.receivers === 'two-direct';
+  const joinedListingLookup = sharedLookupJoinedListingApprovals.find(({selection}) => selection === cases);
   const independentLookup = independentLookupApprovals.find(({selection}) => selection === cases);
-  const sharedLookupEntry = independentLookup?.entry ?? sharedLookupImports?.entry ??
+  const sharedLookupEntry = independentLookup?.entry ?? joinedListingLookup?.entry ?? sharedLookupImports?.entry ??
     sharedLookupApprovals.find(({selection}) => selection === cases)?.entry;
   const valuesResultEntry = cases.startsWith('values-result-') ? (cases.endsWith('-cli') ? 'cli' : 'sdk') : undefined;
   const twoStageValuesResult = cases.startsWith('values-result-two-stage-');
@@ -7848,6 +7888,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           : independentLookup ? canonicalText(independentLookupModelProgram(independentLookup.output))
           : sharedPureLookup ? canonicalText(settlementCut !== undefined
             ? sharedLookupSettlementCutProgram : sharedLookupModelResultProgram)
+          : joinedListingLookup ? canonicalText(sharedLookupJoinedListingProgram(joinedListingLookup.shape))
           : sharedLookup ? canonicalText(sharedLookupImports
             ? sharedLookupModelImportStoreProgram(sharedLookupImports.receivers) : sharedLookupModelStoreProgram)
           : jsonValuesStore ? canonicalText(valuesModelStoreJsonProgram)
@@ -7868,6 +7909,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             ...(independentLookup ? {secondTable: true, csvInputs: independentLookupCsvInputs,
               ...(engineStoreDefaultsFile ? {engineStoreDefaultsFile} : {})} : {}),
             ...(twoDirectLookup ? {secondTable: true, csvInputs: sharedLookupTwoDirectCsvInputs} : {}),
+            ...(joinedListingLookup?.shape === 'join' ? {csvInputs: {events: sharedLookupTwoDirectCsvInputs.events}} : {}),
+            ...(joinedListingLookup?.shape === 'cross-join' ? {csvInputs: {events: 'id,name\n1,first\n'}} : {}),
           }} : {})}), {flag: 'wx'});
         const runtime = await realpath(runtimeArguments[0] ?? join(localNode, '_build/local-runtime'));
         await execFileAsync(process.execPath, [installer, project, endpoint, sourceSha, scenario, certificate,
@@ -8951,7 +8994,8 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         assert.equal(restGets, 0);
         if (units || sharedLookup) assert.deepEqual({modelSends, restGets}, {modelSends: sendsBeforeColdRead, restGets: getsBeforeColdRead});
         const verified = {
-          projectModelApproval: independentLookup?.selection ?? sharedLookupImports?.selection ?? unitName ?? name,
+          projectModelApproval: independentLookup?.selection ?? joinedListingLookup?.selection ??
+            sharedLookupImports?.selection ?? unitName ?? name,
           runId, modelSends: modelSends - before, restGets, coldPid: cold.pid,
           ...(filteredCsv ? {scenario: store ? 'csv-store-model-filtered' : 'csv-model-filtered'} : {}),
           ...sharedLookupReport,
@@ -9808,12 +9852,13 @@ try {
   } else if (selection === '--project-model-approval-csv') {
     await checkProjectCsvModelApproval();
   } else if (selection === '--project-shared-lookup-model-approval' || selection === '--project-shared-lookup-model-imports' ||
-    selection === '--project-shared-lookup-two-direct-inputs') {
+    selection === '--project-shared-lookup-two-direct-inputs' || selection === '--project-shared-lookup-joined-listing') {
     const failures = [];
     const approvals = selection === '--project-shared-lookup-model-imports' ? sharedLookupImportApprovals
-      : selection === '--project-shared-lookup-two-direct-inputs' ? sharedLookupTwoDirectApprovals : sharedLookupApprovals;
+      : selection === '--project-shared-lookup-two-direct-inputs' ? sharedLookupTwoDirectApprovals
+      : selection === '--project-shared-lookup-joined-listing' ? sharedLookupJoinedListingApprovals : sharedLookupApprovals;
     for (const {entry, selection: approval} of approvals) {
-      if (twoDirectLookupSdkOnly && entry !== 'sdk') continue;
+      if (sharedLookupSdkOnly && entry !== 'sdk') continue;
       try {
         await checkProjectModelApproval(approval);
       } catch (cause) {
