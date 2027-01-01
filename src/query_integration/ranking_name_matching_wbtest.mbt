@@ -91,6 +91,7 @@ fn ranking_name_owner(
   candidate : String,
   rank : String,
   tie~ : String? = None,
+  tail~ : String = "",
 ) -> @lower.BoundPrepared {
   let produced = @pipeline.ProducedInput(
     @pipeline.produced_input(
@@ -114,11 +115,13 @@ fn ranking_name_owner(
         }) +
         (if tie is Some(_) {
           "\"score_policy\":{\"weighted_sum\":{\"left\":0.5,\"right\":0.5}}," +
-          "\"score_contract\":{\"domain\":\"unit.v1\",\"normalization\":\"unit.v1\",\"range\":[0,1]}}}]"
+          "\"score_contract\":{\"domain\":\"unit.v1\",\"normalization\":\"unit.v1\",\"range\":[0,1]}}}"
         } else {
           "\"score_policy\":{\"rrf\":{\"rank_constant\":1," +
-          "\"weights\":[1,1],\"rank_window\":2}}}}]"
-        }),
+          "\"weights\":[1,1],\"rank_window\":2}}}}"
+        }) +
+        tail +
+        "]",
       ),
       [("left", produced), ("right", produced)],
       None,

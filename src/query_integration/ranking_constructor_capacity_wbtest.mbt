@@ -262,3 +262,96 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
   assert_eq(original.retained_bytes, full.retained_bytes)
   assert_eq(original.execution_bytes, full.execution_bytes)
 }
+
+///|
+test "Local Ranking chain uses complete received rows when its default startup quote is absent" {
+  let source = ranking_name_source(["bucket", "id", "rank"])
+  let owner = ranking_name_owner(
+    source,
+    ["bucket"],
+    "id",
+    "rank",
+    tail=(
+      #|,{"sort":[{"field":"id","dir":"asc","nulls":"first"}]},{"select":["id"]}
+    ),
+  )
+  let sequence = task_test_generated(owner)
+  let initial = compute_test_limits()
+  let execution = { ..initial, rows: { ..initial.rows, max_rows: 2097152, }, }
+  let measurement : @execution.FixedInputGuardMeasureLimits = {
+    max_nodes: 20000,
+    max_bytes: 1000000,
+    max_depth: 100,
+    max_work: 100000,
+  }
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
+    100,
+  ).unwrap()
+  let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  let output = ranking_name_output(source, "id", "rank", false)
+  let family_ceiling = @execution.execution_capacity(4096L, 1073741824L).unwrap()
+  for has_default in [true, false] {
+    let family = @local_connector.managed_provider_with_priced_relation_inputs(
+      selected => {
+        @execution.generated_sequence_step_count(selected) == 1 &&
+        @execution.generated_sequence_step_at(selected, 0)
+        is Some(@lower.VectorStep(_))
+      },
+      _ => Some(family_ceiling),
+      (_, _, _, _, _) => Err(@connector.InvalidLimits),
+      (_, _, _, received) => {
+        if received is Some(2) {
+          @execution.execution_capacity(4096L, 16384L)
+        } else if has_default && received is None {
+          @execution.execution_capacity(4096L, 536870912L)
+        } else {
+          None
+        }
+      },
+    )
+    let installed = @local_connector.prepare_local_compute_module(
+      registry,
+      registration,
+      [sequence],
+      execution,
+      measurement,
+      100000,
+      1,
+      managed_providers=[family],
+    ).unwrap()
+    let request = prepaid_capacity_request(
+      owner,
+      source,
+      [output, output],
+      @local_connector.local_module_managed_capacity(installed),
+    )
+    let inputs = @connector.managed_fixed_compute_request_bindings(request)
+    let default = @local_connector.local_module_metered_output_start_capacity(
+      installed, 0, sequence,
+    )
+    assert_eq(default is Some(_), has_default)
+    let unknown = @local_connector.local_module_managed_start_capacity(
+      installed,
+      0,
+      sequence,
+      inputs=[inputs[0]],
+    ).map(pair => pair.0.execution_bytes)
+    assert_eq(unknown, default.map(capacity => capacity.execution_bytes))
+    let (known, slots) = @local_connector.local_module_managed_start_capacity(
+      installed,
+      0,
+      sequence,
+      inputs~,
+    ).unwrap()
+    let full = @local_connector.local_module_capacity_for_sequence(
+      installed, 0, sequence,
+    ).unwrap()
+    assert_eq(known.retained_bytes, full.retained_bytes)
+    assert_eq(slots, execution.rows.operation_entries)
+    let ceiling = default.unwrap_or(full)
+    assert_true(known.execution_bytes < ceiling.execution_bytes)
+  }
+  @connector.close_capability_registry(registry)
+}

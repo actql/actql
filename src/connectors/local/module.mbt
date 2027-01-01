@@ -535,30 +535,38 @@ pub fn local_module_managed_start_capacity(
   sequence : @execution.GeneratedSequence,
   inputs~ : Array[@execution.ManagedInputBinding] = [],
 ) -> (@execution.ExecutionCapacity, Int32)? {
-  guard local_module_metered_output_start_capacity(installed, slot, sequence)
-    is Some(start) else {
-    return None
-  }
+  let start = local_module_metered_output_start_capacity(
+    installed, slot, sequence,
+  )
   let limits = installed.execution
   let entries = limits.rows.operation_entries
   if installed.sequences.get(slot) is Some(original) &&
     physical_equal(original, sequence) &&
+    installed.selected_default.get(slot) is Some(OriginalDefault(_)) &&
     local_received_row_bound(sequence, inputs) is Some((rows, received)) &&
     rows <= limits.rows.max_rows {
     let quote = { ..limits, rows: { ..limits.rows, max_rows: rows, }, }
-    if local_module_default_output_start_capacity(
+    // Unknown input geometry may leave the original startup quote absent.
+    // The selected provider still supplies the original complete envelope.
+    let ceiling = match start {
+      Some(_) => start
+      None => local_module_capacity_for_sequence(installed, slot, sequence)
+    }
+    if ceiling is Some(ceiling) &&
+      local_module_default_output_start_capacity(
         { ..installed, execution: quote, },
         slot,
         sequence,
         received=Some(received),
       )
       is Some(priced) &&
-      priced.retained_bytes == start.retained_bytes &&
-      priced.execution_bytes < start.execution_bytes {
+      priced.retained_bytes <= ceiling.retained_bytes &&
+      (start is None || priced.retained_bytes == ceiling.retained_bytes) &&
+      priced.execution_bytes <= ceiling.execution_bytes {
       return Some((priced, entries))
     }
   }
-  Some((start, entries))
+  start.map(capacity => (capacity, entries))
 }
 
 ///|
