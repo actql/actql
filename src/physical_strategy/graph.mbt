@@ -1432,6 +1432,15 @@ pub fn CheckedDAG::capture_count(self : Self) -> Int32 {
 ///|
 /// Captures own a completed task. A Whole port only supplies one input.
 pub fn CheckedDAG::is_capture_task(self : Self, task : Int32) -> Bool {
+  self.capture_task_before_source_bindings(task, self.supplied_slots[:])
+}
+
+///|
+fn CheckedDAG::capture_task_before_source_bindings(
+  self : Self,
+  task : Int32,
+  supplied : ArrayView[LocalInputSlot],
+) -> Bool {
   if self.source_decisions is SourceDecisionsReady(decisions) {
     guard self.original_tasks.get(task) is Some(original) &&
       decisions.by_task.get(original) is Some(receiving) else {
@@ -1444,7 +1453,7 @@ pub fn CheckedDAG::is_capture_task(self : Self, task : Int32) -> Bool {
   }
   task >= 0 &&
   task < self.captured_prefix &&
-  !self.supplied_slots.any(slot => slot.consumer == task)
+  !supplied.any(slot => slot.consumer == task)
 }
 
 ///|

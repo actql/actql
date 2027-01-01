@@ -283,3 +283,25 @@ test "a split listing Lookup supplies the right operand and only its dependent M
     @strategy.graph_keyed_model_plan_inputs_complete(graph, filter, 0),
   )
 }
+
+///|
+test "a Lookup in the first Task requires both original ports for the downstream Model plan" {
+  let (environment, _) = client_keyed_plan_test_environment()
+  let program =
+    #|{"version":"actql/0.1","id":"initial-lookup-result-model","stages":[{"id":"lookup","inputs":{"files":{"connector":"lookup-fixture","resource":"files"},"remote":{"connector":"lookup-fixture","resource":"contents","request":{"tenant":"original"}}},"steps":[{"from":"files","join":{"with":"remote","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","text":"right.text"}},"as":"joined"},{"from":"joined","assert_rows":{"unique_by":["id"]},"as":"unique"}],"results":{"rows":{"from":"unique","fields":["id","text"]}}},{"id":"model","inputs":{"input_rows":{"result":{"stage":"lookup","result":"rows"}}},"steps":[{"from":"input_rows","filter":"id <> ''","as":"selected"},{"from":"selected","infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"model","result":"rows"}}}}
+  let graph = prepare_effect_free_client_program(
+      program,
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ).unwrap().graph
+  let lookup = @strategy.graph_stage_operation_task(graph, 0, 0).unwrap()
+  let model = @strategy.graph_stage_operation_task(graph, 1, 1).unwrap()
+  assert_eq(lookup, 0)
+  assert_eq(@strategy.graph_captured_prefix(graph), 1)
+  assert_eq(@strategy.graph_task_input_count(graph, lookup), Some(2))
+  assert_true(@strategy.graph_keyed_model_plan_inputs_complete(graph, model, 1))
+  assert_false(@strategy.graph_keyed_model_plan_inputs_complete(graph, model, 0))
+  assert_eq(@strategy.graph_captured_prefix(graph), 1)
+}

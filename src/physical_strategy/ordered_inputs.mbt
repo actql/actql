@@ -3,16 +3,14 @@ fn ordered_data_inputs_complete(
   input_counts : Iter[Int32],
   data : Array[DataEdge],
   supplied_slots~ : Iter[LocalInputSlot] = Iter::empty(),
-  deferred_slot~ : LocalInputSlot? = None,
   captured_prefix~ : Int32 = 1,
-  captures~ : CheckedDAG? = None,
+  captured_task~ : (Int32) -> Bool = _ => false,
 ) -> Bool {
   if captured_prefix < 0 {
     return false
   }
   let excluded = task => {
-    task < captured_prefix ||
-    (captures is Some(graph) && graph.is_capture_task(task))
+    task < captured_prefix || captured_task(task)
   }
   let seen : Array[Array[Bool]] = []
   for count in input_counts {
@@ -35,16 +33,6 @@ fn ordered_data_inputs_complete(
     inputs[edge.input] = true
   }
   for input in supplied_slots {
-    if excluded(input.consumer) || input.consumer >= seen.length() {
-      return false
-    }
-    let inputs = seen[input.consumer]
-    if input.input < 0 || input.input >= inputs.length() || inputs[input.input] {
-      return false
-    }
-    inputs[input.input] = true
-  }
-  if deferred_slot is Some(input) {
     if excluded(input.consumer) || input.consumer >= seen.length() {
       return false
     }
@@ -90,7 +78,7 @@ pub fn graph_ordered_inputs_complete(graph : CheckedDAG) -> Bool {
     graph.data,
     supplied_slots=supplied,
     captured_prefix=graph_captured_prefix(graph),
-    captures=Some(graph),
+    captured_task=task => graph.is_capture_task(task),
   )
 }
 
@@ -141,14 +129,8 @@ fn graph_keyed_source_join(graph : CheckedDAG) -> (LocalInputSlot, Int32)? {
     }
     deferred = Some((slot, @acquisition.keyed_join_step(binding.join)))
   }
-  guard ordered_data_inputs_complete(
-    graph.input_counts_iter(),
-    graph.data,
-    supplied_slots=graph.supplied_slots_iter(),
-    deferred_slot=deferred.map(value => value.0),
-    captured_prefix=graph_captured_prefix(graph),
-    captures=Some(graph),
-  ) else {
+  guard deferred is Some((slot, _)) &&
+    graph_source_plan_inputs_complete(graph, [slot]) else {
     return None
   }
   deferred
@@ -175,8 +157,18 @@ pub fn graph_checked_source_lookup_port(
 // Plan-only coordinates from the SAME checked Direct requests. Inline Sources
 // beside an imported Unit have no produced data edge yet. Recording that exact
 // original input obligation is not a live supplied read or a completed task.
-fn graph_direct_plan_slots(graph : CheckedDAG) -> Array[LocalInputSlot]? {
+fn graph_direct_plan_slots(
+  graph : CheckedDAG,
+  required : ArrayView[LocalInputSlot],
+) -> Array[LocalInputSlot]? {
   let slots = graph.supplied_slots.copy()
+  for port in required {
+    if graph.data.any(edge => {
+        edge.consumer == port.consumer && edge.input == port.input
+      }) || !admit_planned_source_slot(slots, port) {
+      return None
+    }
+  }
   let identity = @checked.source_identity(graph.program)
   for index in 0..<@checked.source_execution_count(graph.program) {
     let check = @checked.source_execution_at(graph.program, index).unwrap()
@@ -210,7 +202,7 @@ fn graph_direct_plan_slots(graph : CheckedDAG) -> Array[LocalInputSlot]? {
       continue
     }
     for port in receiving {
-      if graph.is_capture_task(port.consumer) {
+      if graph.capture_task_before_source_bindings(port.consumer, slots[:]) {
         continue
       }
       if graph.data.any(edge => {
@@ -249,13 +241,25 @@ fn admit_planned_source_slot(
 ///|
 /// Prove the future Direct inputs of this plan without lending a live read.
 pub fn graph_direct_plan_inputs_complete(graph : CheckedDAG) -> Bool {
-  guard graph_direct_plan_slots(graph) is Some(slots) else { return false }
+  graph_source_plan_inputs_complete(graph, [])
+}
+
+///|
+// A checked Source operand that still needs delivery leaves its Task runnable.
+// The plan proves input completeness without binding physical Source receipts.
+fn graph_source_plan_inputs_complete(
+  graph : CheckedDAG,
+  required : ArrayView[LocalInputSlot],
+) -> Bool {
+  guard graph_direct_plan_slots(graph, required) is Some(slots) else {
+    return false
+  }
   ordered_data_inputs_complete(
     graph.input_counts_iter(),
     graph.data,
     supplied_slots=slots.iter(),
-    captured_prefix=graph_captured_prefix(graph),
-    captures=Some(graph),
+    captured_prefix=0,
+    captured_task=task => graph.capture_task_before_source_bindings(task, slots[:]),
   )
 }
 
@@ -275,7 +279,6 @@ pub fn graph_keyed_model_plan_inputs_complete(
     graph_task_owner(graph, consumer) is Some(owner) &&
     @lower.node_at(@lower.bound_preparation(owner), model_step) is Some(model) &&
     @lower.payload(model) is @lower.Infer(_) &&
-    graph_direct_plan_slots(graph) is Some(planned_sources) &&
     checked_plan_source_lineage(
       graph,
       interval.unit,
@@ -285,6 +288,7 @@ pub fn graph_keyed_model_plan_inputs_complete(
     return false
   }
   let mut owns_lookup = false
+  let required = []
   for index in 0..<@checked.source_execution_count(graph.program) {
     let check = @checked.source_execution_at(graph.program, index).unwrap()
     guard @checked.source_execution_kind(check)
@@ -293,18 +297,11 @@ pub fn graph_keyed_model_plan_inputs_complete(
     }
     let stage = @checked.source_execution_subject(check).stage
     let join = @acquisition.keyed_join_step(binding.join)
-    guard graph_checked_source_lookup_port(graph, check) is Some(slot) &&
-      admit_planned_source_slot(planned_sources, slot) else {
+    guard graph_checked_source_lookup_port(graph, check) is Some(slot) else {
       return false
     }
+    required.push(slot)
     owns_lookup = owns_lookup || lineage.reaches_step(stage, join)
   }
-  owns_lookup &&
-  ordered_data_inputs_complete(
-    graph.input_counts_iter(),
-    graph.data,
-    supplied_slots=planned_sources.iter(),
-    captured_prefix=graph_captured_prefix(graph),
-    captures=Some(graph),
-  )
+  owns_lookup && graph_source_plan_inputs_complete(graph, required[:])
 }
