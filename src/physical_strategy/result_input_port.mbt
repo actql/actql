@@ -305,6 +305,7 @@ fn checked_operand_provenance_from_target(
   operand : (Int32, Int32, Int32?)?,
 ) -> Result[CheckedOperandProvenance, GraphIssue] {
   let foreign = ForeignPort(task, operand.map(value => value.1).unwrap_or(0))
+  let operand_slot = operand.bind(value => value.2)
   let unit = interval.unit
   let lineage = match checked_plan_source_lineage(graph, unit, target) {
     Ok(value) => value
@@ -338,7 +339,7 @@ fn checked_operand_provenance_from_target(
     }
     if receiver.consumer == task {
       receiving_edges.push(edge_index)
-      if operand is Some((_, _, slot)) && slot == Some(receiver.input) {
+      if operand_slot == Some(receiver.input) {
         guard operand_edge is None else { return Err(foreign) }
         operand_edge = Some(edge_index)
       }
@@ -383,7 +384,7 @@ fn checked_operand_provenance_from_target(
     non_result_input_count,
     receiving_edges,
     operand_target: target,
-    operand_slot: slot,
+    operand_slot,
     operand_edge,
   })
 }
