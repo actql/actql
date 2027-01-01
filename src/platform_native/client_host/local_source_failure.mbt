@@ -1175,6 +1175,32 @@ fn NativeLocalJournalCapture::owns_returned_work_record(
 }
 
 ///|
+fn NativeLocalJournalCapture::allows_returned_work_disclosure(
+  self : Self,
+  publisher : NativeLocalPublisherBinding,
+  start : NativeValuesWorkStart,
+  material : NativeLocalAdoptionMaterial,
+) -> Bool {
+  let authority = publisher.authority
+  match authority.purpose {
+    WriteConfiguredHttps(principal, _, account)
+    | RetainReturnedWork(ConfiguredRunReader(principal, account)) =>
+      account() is Some(wire) &&
+      self.admit_configured_https_run_read_in_original_read(principal, wire)
+      is Ok(reader) &&
+      reader.scope == authority.scope
+    _ => {
+      let reader = { ..authority, purpose: ReadRunMaterials, }
+      reader.current_with_material_for(
+        start.journal(),
+        start.request(),
+        material,
+      )
+    }
+  }
+}
+
+///|
 /// Retain the original unpublished Run observation. A pending return keeps
 /// physical stop unknown. The Store has returned Business before this Write.
 fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
@@ -1675,8 +1701,7 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
       .map(observation => {
         if observation is RecordedWorkFailure(_) && returned_work {
           // This decision is for the reply after the terminal CAS.
-          let read = { ..publisher.authority, purpose: ReadRunMaterials, }
-          if !read.current_with_material_for(journal, start.request(), material) {
+          if !self.allows_returned_work_disclosure(publisher, start, material) {
             return RecordedWorkFailureWithoutRead
           }
         }
@@ -2017,6 +2042,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
     Ok(Some((saved, stopped))) if stopped || saved.is_unpublished_terminal() =>
       Some(saved)
     Ok(_) => raise failure
+    Err(Journal(Journal(AuthorizationDenied))) =>
+      raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
     Err(recording) =>
       raise NativeLocalFileEffectUnrecordedFailure(failure, recording)
   }
@@ -2066,8 +2093,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   guard journal.opening is JournalAcquired(host) else {
     return Err(Journal(Closed))
   }
-  let publisher = match
-    host.bind_original_run_publisher(
+  let bind_live_publisher = () => {
+    host
+    .bind_original_run_publisher(
       operation,
       principal,
       connection,
@@ -2076,9 +2104,8 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       policy.run_installation_name(),
       store,
       sdk_policy=policy.sdk_publication_store().map(_ => policy),
-    ) {
-    Ok(publisher) => publisher
-    Err(issue) => return Err(Publisher(issue))
+    )
+    .map_err(issue => NativeLocalFileEffectFailureStateIssue::Publisher(issue))
   }
   let source_pending = source_provider_outcome_unresolved(
     match (self.acquisition.unresolved_provider, effect_failure) {
@@ -2094,7 +2121,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
   })
   let evidence = owner.bind(work => work.terminal_evidence())
   let model_scopes = capture_returned_work_model_scopes(
-    start, models, publisher,
+    start,
+    models,
+    journal,
+    self.first.definition,
   )
   let dispatch_refusal = match evidence {
     Some(DispatchRefusal(reason)) => {
@@ -2126,6 +2156,16 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
         _ => false
       }) else {
       return Err(Journal(Journal(CustodyLost)))
+    }
+    let publisher = match
+      operation.bind_returned_effect_failure_store(
+        start,
+        self.first,
+        policy,
+        store,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Publisher(issue))
     }
     let returned_source_credentials = self.acquisition.returned_source_credentials
     let effect = Some(self.first)
@@ -2175,6 +2215,10 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     dispatch_refusal is None &&
     start is ResumedModelValuesStart(resumed) &&
     (observed || (unsettled_call && model_scopes is None)) {
+    let publisher = match bind_live_publisher() {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
     guard self.resumed_model is Some((_, group)) &&
       targets_returned &&
       owner is Some(work) &&
@@ -2225,10 +2269,15 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
       .map(proof => Some(proof))
     _ => Ok(None)
   }
-  let stopped_entry = match unfinished {
-    Some(work) if !source_pending && (observed || model_scopes is None) =>
-      work.stopped_single_file_model_entry(publisher)
-    _ => Ok(None)
+  let entered = match unfinished {
+    Some(work) if !source_pending && (observed || model_scopes is None) => {
+      let publisher = match bind_live_publisher() {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      Some((publisher, work.stopped_single_file_model_entry(publisher)))
+    }
+    _ => None
   }
   let returned = targets_returned &&
     (ports.with_request(journal, () => {
@@ -2254,6 +2303,16 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     !unsettled_call &&
     (!observed || dispatch_refusal is Some(_)) &&
     model_scopes is Some(scopes) {
+    let publisher = match
+      operation.bind_returned_effect_failure_store(
+        start,
+        self.first,
+        policy,
+        store,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Publisher(issue))
+    }
     let reason = match (effect_failure, dispatch_refusal) {
       (None, Some(refusal)) => EffectModelDispatchRefusal(self.first, refusal)
       _ => EffectRefusal(self.first, effect_failure, inventory_failure)
@@ -2286,10 +2345,23 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_failed_file_effect_in_original_
     Ok(value) => value
     Err(issue) => return Err(Journal(Journal(issue)))
   }
-  let stopped_http_entry = match (returned, stopped_entry) {
-    (false, _) => None
-    (true, Ok(entry)) => entry
-    (true, Err(issue)) => return Err(Journal(Journal(issue)))
+  let (publisher, stopped_http_entry) = match entered {
+    Some((publisher, _)) if !returned => (publisher, None)
+    Some((publisher, Ok(stopped))) => (publisher, stopped)
+    Some((_, Err(issue))) => return Err(Journal(Journal(issue)))
+    None => {
+      let original = if execution_unknown {
+        bind_live_publisher()
+      } else {
+        operation
+        .bind_returned_effect_failure_store(start, self.first, policy, store)
+        .map_err(issue => Publisher(issue))
+      }
+      match original {
+        Ok(original) => (original, None)
+        Err(issue) => return Err(issue)
+      }
+    }
   }
   journal
   .retain_original_work_failure_in_original_read(

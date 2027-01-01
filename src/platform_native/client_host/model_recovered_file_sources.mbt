@@ -636,7 +636,13 @@ fn[Input] defer_recovered_source_reservation_refusal(
     CheckpointOwner(claim) => claim.selected.reference()
     SettledOwner(original) => original.submitted.reference
   }
-  if capture_returned_work_model_scopes(start, [], publisher) is Some(scopes) {
+  if capture_returned_work_model_scopes(
+      start,
+      [],
+      journal,
+      publisher.definition,
+    )
+    is Some(scopes) {
     journal.defer_returned_work_failure(
       operation,
       start,
@@ -1342,7 +1348,12 @@ pub async fn NativeLocalFileRun::drive_original_whole_model(
     Ok(work) => Ok(CompletedOriginalWholeModelFiles(work, generations))
     Err(failure) => {
       if failure.failed_acquisition is Some(stopped) &&
-        capture_returned_work_model_scopes(stopped.start, works, publisher)
+        capture_returned_work_model_scopes(
+          stopped.start,
+          works,
+          operation.receiver.capture,
+          publisher.definition,
+        )
         is Some(scopes) {
         self.retain_source_failure(
           operation,

@@ -305,6 +305,84 @@ pub fn NativeLocalHostConnection::bind_original_run_publisher(
 }
 
 ///|
+// Select the existing Store for the original Effect Work's private stop
+// record. Its authority cannot publish, send, or read the reply. The normal
+// publication binder is still required for those operations.
+fn NativeLocalStoreOperation::bind_returned_effect_failure_store(
+  self : Self,
+  start : NativeValuesWorkStart,
+  effect : NativeLocalEffectCompilation,
+  policy : NativeLocalRunPolicyBinding,
+  store : @publication_store.Store,
+) -> Result[NativeLocalPublisherBinding, NativeLocalPublisherBindingIssue] {
+  let capture = self.receiver.capture
+  let request = start.request()
+  guard self.bridge is Some(original) &&
+    store.matches_original_operation(original) &&
+    @host.client_request_identity_relation(request, effect.request)
+    is SameRequest &&
+    policy.scope == @host.client_request_authority_scope_cid(request) &&
+    !(start is FirstValuesStart({ origin: ObservedModelTerminal, .. })) else {
+    return Err(SelectionMismatch)
+  }
+  self.with_publisher_read((host, operations) => {
+    guard physical_equal(host, policy.host) &&
+      physical_equal(host.journal, start.journal()) else {
+      return Err(SelectionMismatch)
+    }
+    let reads = Some(operations.reads)
+    let record = match host.journal.retained(request, reads~) {
+      Ok(Some(record)) if record.physical_start_claimed &&
+        record.dispatch_reserved => record
+      Ok(_) => return Err(Journal(CustodyLost))
+      Err(issue) => return Err(Journal(issue))
+    }
+    if start is FirstValuesStart(first) && !first.owns_execution(record) {
+      return Err(Journal(CustodyLost))
+    }
+    let reader = match policy.https_write {
+      None => AdoptedRunReader
+      Some(
+        {
+          authority: {
+            purpose: WriteConfiguredHttps(principal, _, account),
+            ..
+          },
+          ..
+        },
+      ) => ConfiguredRunReader(principal, account)
+      Some(_) => return Err(SelectionMismatch)
+    }
+    let authority : NativeLocalPolicyAuthority = {
+      host,
+      crypto: capture.crypto,
+      principal: policy.principal,
+      connection: policy.connection,
+      scope: policy.scope,
+      purpose: RetainReturnedWork(reader),
+      capture: Some(capture),
+      material: None,
+      transfer: None,
+      configured_read_account: None,
+    }
+    host
+    .select_original_run_publisher(
+      authority,
+      request,
+      effect.definition,
+      policy.run_installation_name(),
+      store,
+      Some(self),
+      None,
+      policy.sdk_publication_store().map(_ => policy),
+    )
+    .bind(binding => {
+      binding.require_original_publisher_run(record).map(_ => binding)
+    })
+  })
+}
+
+///|
 /// Sample one material/fence correlation using the selected publisher's same
 /// original Library and current Read. The digest retains the existing SHA-256
 /// preimage; it is DATA, never a publication grant or a replacement attempt.

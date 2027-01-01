@@ -1577,7 +1577,7 @@ fn NativeLocalJournalCapture::defer_returned_model_result_failure(
   ],
 ) -> Bool {
   guard operation.receiver.run_stop_after_return is None &&
-    capture_returned_work_model_scopes(start, works, publisher)
+    capture_returned_work_model_scopes(start, works, self, publisher.definition)
     is Some(returned) else {
     return false
   }

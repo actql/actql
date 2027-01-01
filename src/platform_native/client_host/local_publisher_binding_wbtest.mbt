@@ -172,6 +172,44 @@ test "Native Local publisher rejects submit-only Account without publication" {
     )
     is Err(Journal(AuthorizationDenied)),
   )
+  let submit = native_local_policy_authority_for(
+    host,
+    epoch_test_crypto(),
+    "operator",
+    "cli",
+    request,
+    SubmitOriginals,
+  ).unwrap()
+  let returned = host
+    .select_original_run_publisher(
+      { ..submit, purpose: RetainReturnedWork(AdoptedRunReader), },
+      request,
+      definition,
+      "publisher-submit-only.run.json",
+      store,
+      None,
+      None,
+      None,
+    )
+    .unwrap()
+  let record = host.journal.retained(request).unwrap().unwrap()
+  returned.require_original_publisher_run(record).unwrap()
+  assert_true(
+    returned.require_original_publisher_run({
+      ..record,
+      publication_binding: Some("foreign-store"),
+    })
+    is Err(SelectionMismatch),
+  )
+  let context = local_publisher_context(returned)
+  assert_false(returned.current())
+  assert_false(
+    returned.authorize_request(context, local_publisher_facts(context)),
+  )
+  assert_true(
+    host.prepare_publication_observation_authority(returned)
+    is Err(ForeignOriginal),
+  )
   host.close().unwrap()
   assert_true(store.close().unwrap())
 }

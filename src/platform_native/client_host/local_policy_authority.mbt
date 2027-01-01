@@ -4,11 +4,18 @@
 priv enum NativeLocalPolicyAuthorityPurpose {
   SubmitOriginals
   PublishRun
+  RetainReturnedWork(NativeReturnedWorkReader)
   WriteConfiguredHttps(String, String, () -> Bytes?)
   CancelConfiguredHttps(() -> Bytes?)
   ReadRunMaterials
   ReadEffectCheckpointMetadata
   ReadResultPolicy(String)
+}
+
+///|
+priv enum NativeReturnedWorkReader {
+  AdoptedRunReader
+  ConfiguredRunReader(String, () -> Bytes?)
 }
 
 ///|
@@ -162,7 +169,8 @@ fn native_local_policy_account_allowed(
     PublishRun => "publish"
     WriteConfiguredHttps(_, _, _)
     | CancelConfiguredHttps(_)
-    | ReadEffectCheckpointMetadata => return false
+    | ReadEffectCheckpointMetadata
+    | RetainReturnedWork(_) => return false
     ReadRunMaterials | ReadResultPolicy(_) => "read"
   }
   let resources = match purpose {

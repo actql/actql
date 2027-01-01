@@ -304,7 +304,8 @@ priv struct NativeReturnedWorkModelScopes {
 fn capture_returned_work_model_scopes(
   start : NativeValuesWorkStart,
   works : Array[NativeClientMockModelWork],
-  publisher : NativeLocalPublisherBinding,
+  capture : NativeLocalJournalCapture,
+  definition : @publication.PublicationContract,
 ) -> NativeReturnedWorkModelScopes? {
   let scopes = []
   let entered = []
@@ -335,10 +336,9 @@ fn capture_returned_work_model_scopes(
     let unresolved = refused is None &&
       work.active is Some(active) &&
       @infer.unknown_calls(active)
-    guard publisher.authority.capture is Some(capture) &&
-      physical_equal(work.capture, capture) &&
-      physical_equal(work.definition, publisher.definition) &&
-      @host.client_request_identity_relation(work.request, publisher.request)
+    guard physical_equal(work.capture, capture) &&
+      physical_equal(work.definition, definition) &&
+      @host.client_request_identity_relation(work.request, start.request())
       is @host.SameRequest &&
       (!work.entry_recording || entry_acknowledged || refused is Some(_)) &&
       work.entry_issue is None &&

@@ -135,10 +135,48 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  let (file, namespace_id, target_cid) = match (sdk_policy, capture) {
+  let binding = self.select_original_run_publisher(
+    authority, request, definition, installation_file, store, operation, journal_operation,
+    sdk_policy,
+  )
+  guard binding is Ok(binding) else { return binding }
+  let record = match
+    self.journal.lookup_with_reads(
+      request,
+      authority.current_for(self.journal, request),
+      reads~,
+    ) {
+    Ok(Retained(value)) => value
+    Ok(UnresolvedHistory) => return Err(Journal(CustodyLost))
+    Err(issue) => return Err(Journal(issue))
+  }
+  binding
+  .require_original_publisher_run(record)
+  .bind(_ => {
+    if binding.current() {
+      Ok(binding)
+    } else {
+      Err(AuthorizationDenied)
+    }
+  })
+}
+
+///|
+fn NativeLocalHostConnection::select_original_run_publisher(
+  self : Self,
+  authority : NativeLocalPolicyAuthority,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  installation_file : String,
+  store : @publication_store.Store,
+  operation : NativeLocalStoreOperation?,
+  journal_operation : NativeLocalStoreOperation?,
+  sdk_policy : NativeLocalRunPolicyBinding?,
+) -> Result[NativeLocalPublisherBinding, NativeLocalPublisherBindingIssue] {
+  let (file, namespace_id, target_cid) = match (sdk_policy, authority.capture) {
     (Some(policy), Some(_)) if physical_equal(policy.host, self) &&
-      policy.principal == principal &&
-      policy.connection == connection =>
+      policy.principal == authority.principal &&
+      policy.connection == authority.connection =>
       match policy.sdk_publisher_target(request, installation_file) {
         Ok(value) => value
         Err(issue) => return Err(issue)
@@ -169,28 +207,7 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  let record = match
-    self.journal.lookup_with_reads(
-      request,
-      authority.current_for(self.journal, request),
-      reads~,
-    ) {
-    Ok(Retained(value)) => value
-    Ok(UnresolvedHistory) => return Err(Journal(CustodyLost))
-    Err(issue) => return Err(Journal(issue))
-  }
-  if @publication.publication_contract_identity(record.definition) !=
-    @publication.publication_contract_identity(definition) {
-    return Err(SelectionMismatch)
-  }
-  match record.publication_binding {
-    None => return Err(Journal(CustodyLost))
-    Some(original) =>
-      if original != store_binding {
-        return Err(SelectionMismatch)
-      }
-  }
-  let binding : NativeLocalPublisherBinding = {
+  Ok({
     authority,
     request,
     definition,
@@ -203,11 +220,23 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
     store_binding,
     operation,
     journal_operation,
+  })
+}
+
+///|
+fn NativeLocalPublisherBinding::require_original_publisher_run(
+  self : Self,
+  record : NativeClientRunRecord,
+) -> Result[Unit, NativeLocalPublisherBindingIssue] {
+  if @publication.publication_contract_identity(record.definition) !=
+    @publication.publication_contract_identity(self.definition) {
+    return Err(SelectionMismatch)
   }
-  if !binding.current() {
-    return Err(AuthorizationDenied)
+  match record.publication_binding {
+    None => Err(Journal(CustodyLost))
+    Some(original) if original == self.store_binding => Ok(())
+    Some(_) => Err(SelectionMismatch)
   }
-  Ok(binding)
 }
 
 ///|
