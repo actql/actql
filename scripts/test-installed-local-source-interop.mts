@@ -105,6 +105,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
     selection === '--pure-project-mock-infer' || selection === '--read-only-effect' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
+    selection === '--static-source-explanation' ||
     selection === '--terminal-serialization-capacity' || selection === '--signed64-csv' || selection === '--signed64-sum' || selection === '--initial-fragment-work-refusal' ||
     selection === '--project-file-listing-capacity' || selection === '--empty-result-consumers' ||
     selection === '--project-file-store' || selection === '--adopted-dependent-model-reply-loss' ||
@@ -8977,6 +8978,8 @@ try {
     await checkOrderedMockFileEffect(3);
   } else if (selection === '--adopted-source-namespace') {
     await checkAdoptedSourceNamespace();
+  } else if (selection === '--static-source-explanation') {
+    await checkLocalSourceRegistrationVisibility();
   } else if (selection === '--file-create-from-model') {
     await checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true}));
   } else if (selection === '--signed64-sum') {
