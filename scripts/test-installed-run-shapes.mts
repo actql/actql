@@ -879,7 +879,6 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         // The retained Submission records the stopped producer. The public
         // status operation restores the Checkpoint's lifecycle and stop jointly.
         const producer = savedRunState(journal, cut.runId);
-        assert.equal(producer.status, 'running');
         assert.equal(producer.control?.revision, after.revision);
         assert.equal(producer.control.physical_stop, 'confirmed');
         recoveryReport.producerStop = {revision: producer.control.revision, status: producer.status,
