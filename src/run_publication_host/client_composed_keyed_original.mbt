@@ -883,6 +883,36 @@ fn client_composed_keyed_retained_observation_sources_match(
 }
 
 ///|
+/// Reuse the physical receipt of this Lookup after its receiving task commits.
+/// The consumed prefix's execution borrow may be gone, while the original
+/// Scope and Source owners still hold the Lookup observation.
+fn client_composed_keyed_completed_input_matches(
+  lookup : ClientKeyedLookupInput,
+  host : @strategy.CapturedEffectRunDAG,
+  task : Int32,
+  slot : Int32,
+  completed : ClientKeyedNativeCompletion,
+  occurrence : ClientInferOccurrence,
+  sources : Array[@query.CapturedInputSource],
+) -> Bool {
+  guard lookup.left.composed is Some(original) &&
+    original.host is Some(owner) &&
+    physical_equal(owner, host) &&
+    lookup.read is Some(read) else {
+    return false
+  }
+  @strategy.captured_effect_completed_input_matches(host, task, slot, read, custody_current=() => {
+    client_composed_keyed_retained_observation_sources_match(
+      lookup, occurrence, sources,
+    ) &&
+    lookup.read is Some(current_read) &&
+    physical_equal(current_read, read) &&
+    client_keyed_lookup_native_completion(lookup) is Some(current) &&
+    physical_equal(current, completed)
+  })
+}
+
+///|
 fn client_keyed_lookup_task_completed(lookup : ClientKeyedLookupInput) -> Bool {
   guard lookup.left.composed is Some(original) &&
     client_keyed_acquisition_coordinates(original.keyed) is Some((_, task, _)) else {

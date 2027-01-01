@@ -100,19 +100,21 @@ fn ClientEffectImportedLookupCustody::current(self : Self) -> Bool {
   match self {
     PreviewLookup(parent, lookup, host) =>
       client_effect_keyed_source_host_matches(parent, lookup, host)
-    PreconsumerLookup(host, lookup, task, slot, completed) =>
-      client_composed_keyed_lookup_matches_host(lookup, host) &&
-      lookup.read is Some(read) &&
-      @strategy.captured_effect_completed_input_matches(
+    PreconsumerLookup(host, lookup, task, slot, completed) => {
+      guard lookup.left.composed is Some(original) &&
+        client_composed_keyed_original_model_plan(original) is Some(plan) else {
+        return false
+      }
+      client_composed_keyed_completed_input_matches(
+        lookup,
         host,
         task,
         slot,
-        read,
-        custody_current=() => {
-          client_keyed_lookup_native_completion(lookup) is Some(current) &&
-          physical_equal(current, completed)
-        },
+        completed,
+        plan.occurrence,
+        original.sources,
       )
+    }
   }
 }
 

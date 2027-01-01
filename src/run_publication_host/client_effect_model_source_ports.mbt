@@ -310,7 +310,6 @@ fn model_effect_keyed_artifact_lends_original(
     sources.keyed is Some((_, observed, _)) &&
     observed.lookup.left.composed is Some(original) &&
     original.host is Some(host) &&
-    observed.lookup.read is Some(read) &&
     client_keyed_lookup_native_completion(observed.lookup) is Some(completion) &&
     bound_client_keyed_source_port(
       original.keyed,
@@ -333,23 +332,16 @@ fn model_effect_keyed_artifact_lends_original(
     Some(interface.producer_unit_definition_cid) else {
     return false
   }
-  @strategy.captured_effect_completed_input_matches(
+  client_composed_keyed_completed_input_matches(
+    observed.lookup,
     host,
     slot.consumer,
     slot.input,
-    read,
-    custody_current=() => {
-      client_composed_keyed_retained_observation_sources_match(
-        observed.lookup,
-        sources.occurrence,
-        sources.inputs.map(input => input.source),
-      ) &&
-      @strategy.captured_effect_local_unit_inputs_match_run(pin, host) &&
-      (observed.lookup.read is Some(same) && physical_equal(same, read)) &&
-      client_keyed_lookup_native_completion(observed.lookup) is Some(same) &&
-      physical_equal(same, completion)
-    },
-  )
+    completion,
+    sources.occurrence,
+    sources.inputs.map(input => input.source),
+  ) &&
+  @strategy.captured_effect_local_unit_inputs_match_run(pin, host)
 }
 
 ///|
