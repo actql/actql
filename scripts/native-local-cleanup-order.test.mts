@@ -633,7 +633,7 @@ import {
   writeFileSync(join(root, 'src/moon.pkg'), 'supported_targets = "js"\nimport { "actql/actql/arena" @initial_arena, "actql/actql/execution" @execution, "actql/actql/local_host" @local_host, "actql/actql/run_host" @run_host, "actql/actql/client_local_host" @local_values, "actql/actql/source_value" @source, "actql/actql/decode_core" @decode, "actql/actql/decode_shape" @shape, "moonbitlang/core/encoding/utf8" } for "wbtest"\n');
   const preparation = blocks('src/cmd/native_client/local_host_settings_preparation.mbt')
     .filter(body => !body.includes('fn local_host_configuration_text_file(')).join('///|');
-  const settings = ['type LocalHostSettings =', 'fn local_host_settings(']
+  const settings = ['type LocalHostSettings =', 'fn local_host_settings(', 'fn local_host_settings_from_original(']
     .map(marker => pick('src/cmd/native_client/local_adoption.mbt', marker)).join('\n');
   const input = pick('src/cmd/native_client/local.mbt', 'fn local_input_cursor(');
   const primary = pick('src/cmd/native_client/local_command_preparation.mbt', 'fn LocalCommandPreparationOriginal::retain_primary(');
