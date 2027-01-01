@@ -1,4 +1,14 @@
 ///|
+fn[T] local_stop_native_preparation(
+  issue : @local_host.NativeClientPreparationIssue,
+) -> T raise ClientStop {
+  command_preparation_diagnostic.val = local_native_preparation_diagnostic_kind(
+    issue,
+  )
+  stop("LocalPreparationNotReady")
+}
+
+///|
 fn command_diagnostic_fixture(
   supplied : String?,
 ) -> Result[

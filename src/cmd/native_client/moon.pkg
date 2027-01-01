@@ -57,10 +57,8 @@ import {
   "actql/actql/effect_application" @effect,
   "actql/actql/client_row_source_host" @row_host,
   "actql/actql/platform_native/row_source" @row_file,
-  "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/decode_core" @decode,
   "actql/actql/decode_shape" @shape,
-  "actql/actql/parameter_binding" @parameters,
   "moonbitlang/core/argparse",
   "moonbitlang/core/async",
   "moonbitlang/core/async/signal",
@@ -72,6 +70,8 @@ import {
 
 import {
   "actql/actql/execution_query" @query,
+  "actql/actql/parameter_binding" @parameters,
+  "actql/actql/physical_strategy_host" @strategy,
   "actql/actql/lowering_relation" @test_lower,
   "actql/actql/pipeline_typing" @pipeline,
   "actql/actql/sourceview_resolution" @sourceviews,

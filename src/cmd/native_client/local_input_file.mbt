@@ -38,25 +38,3 @@ fn local_input_file_location(
   }
   { root, name, }
 }
-
-///|
-fn local_input_text_file(
-  root : String,
-  selected : String,
-  maximum : Int64,
-) -> String raise ClientStop {
-  if command_preparation_invocation.val is Some(original) {
-    let location = local_input_file_location(root, selected)
-    return command_preparation_result(
-      original.text_file(
-        location.root,
-        location.name,
-        maximum,
-        ordinary_name=true,
-      ),
-      stage=Some("input-read"),
-    )
-  }
-  // Unselected legacy callers retain their original managed-name entrance.
-  text_file(root, selected, maximum)
-}

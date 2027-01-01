@@ -314,6 +314,11 @@ try {
     assert.deepEqual(lookup.ref, result.ref.run);
     assert.deepEqual(await result.execution.result('main').all(), [{answer: 42}]);
     console.log(JSON.stringify(result.ref.run));
+  } else if (action === 'explain-source-sql') {
+    const sql = await readFile(input, 'utf8');
+    const explained = await client.explain(sql, {format: 'sql'});
+    assert.equal(explained.plan.provider_io, 0);
+    console.log(JSON.stringify(explained));
   } else if (action === 'protected-alias') {
     const sql = await readFile(input, 'utf8');
     const checked = await client.check(sql, {kind: 'text', scope: 'bound_input', format: 'sql'});
@@ -3553,8 +3558,26 @@ async function checkLocalSourceRegistrationVisibility() {
       await writeFile(file, 'SELECT id FROM fixture.records');
       const checked = child([...args, 'check', ...flags, '--json'], root, env, action + '-check');
       assert.equal(JSON.parse(checked.stdout).report.verdict, 'verified');
-      const plan = child([...args, 'explain', ...flags, '--explanation-json'], root, env, action + '-explain');
-      assert.equal(JSON.parse(plan.stdout).plan.provider_io, 0);
+      const compile = ['explain', ...flags];
+      const cliPlan = JSON.parse(child([...args, ...compile, '--json'],
+        root, env, action + '-plain-explain').stdout);
+      const cliExplanation = JSON.parse(child([...args, ...compile, '--explanation-json'],
+        root, env, action + '-explain').stdout);
+      const sdkExplanation = JSON.parse(child(['--input-type=module', '-e', sdkOperation, root,
+        'explain-source-sql', file], consumer, env, action + '-sdk-explain').stdout);
+      for (const plan of [cliPlan, cliExplanation.plan, sdkExplanation.plan]) {
+        assert.equal(plan.provider_io, 0);
+        assert.equal(plan.compiled_plan_cid, sdkExplanation.plan.compiled_plan_cid);
+        assert.deepEqual(plan.logical_map, sdkExplanation.plan.logical_map);
+      }
+      const sources = (view: {context: {items: Array<{kind: string; request_kind: string}>}}) =>
+        view.context.items.filter(item => item.kind === 'source');
+      assert.deepEqual(sources(cliExplanation), sources(sdkExplanation));
+      assert.deepEqual(sources(cliExplanation).map(item => item.request_kind), ['direct']);
+      const db = new DatabaseSync(journal, {readOnly: true});
+      try {
+        assert.equal(db.prepare("SELECT 1 FROM actql_records WHERE namespace = 'client_runs' LIMIT 1").get(), undefined);
+      } finally {db.close();}
     } else {
       const observe = async (name: string) => {
         await writeFile(file, 'SELECT id FROM fixture.' + name);

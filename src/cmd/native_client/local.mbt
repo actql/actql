@@ -72,16 +72,8 @@ async fn execute_native_local(
     }
     return execute_native_local_product(matches, operation)
   }
-  // Structural and saved explanations use the admitted installation's
-  // original Read. The standalone environment view has no Run or Source.
   if operation == "check" ||
-    (
-      operation == "explain" &&
-      (
-        optional(child, "run") is Some(_) ||
-        native_static_explanation_selected(child)
-      )
-    ) ||
+    operation == "explain" ||
     operation == "adopt" ||
     operation == "connect" ||
     operation == "upgrade-policy" ||
@@ -114,21 +106,5 @@ async fn execute_native_local(
     ) {
     return execute_native_local_adoption(matches, operation, child)
   }
-  if operation != "check" && operation != "explain" {
-    stop("LocalOperationUnavailable")
-  }
-  let root = required(matches, "config-root")
-  let input_root = local_document_root(matches, root)
-  let (environment_file, evidence_cid) = local_configuration(
-    text_file(root, required(matches, "config-file"), 65536L),
-  )
-  let environment = match
-    local_admitted_check_environment(
-      text_file(root, environment_file, 65536L),
-      evidence_cid,
-    ) {
-    Some(value) => value
-    None => stop("InvalidLocalCheckEnvironment")
-  }
-  local_explain_for_environment(environment, input_root, child)
+  stop("LocalOperationUnavailable")
 }

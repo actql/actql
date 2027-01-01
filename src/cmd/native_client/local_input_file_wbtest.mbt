@@ -1,4 +1,26 @@
 ///|
+fn local_input_text_file(
+  root : String,
+  selected : String,
+  maximum : Int64,
+) -> String raise ClientStop {
+  if command_preparation_invocation.val is Some(original) {
+    let location = local_input_file_location(root, selected)
+    return command_preparation_result(
+      original.text_file(
+        location.root,
+        location.name,
+        maximum,
+        ordinary_name=true,
+      ),
+      stage=Some("input-read"),
+    )
+  }
+  // Unselected legacy callers retain their original managed-name entrance.
+  text_file(root, selected, maximum)
+}
+
+///|
 test "ordinary input paths preserve the selected Root and exact basename" {
   let relative = local_input_file_location("/project", "inputs/parameters.json")
   assert_eq(relative.root, "/project/inputs")

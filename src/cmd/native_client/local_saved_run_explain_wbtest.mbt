@@ -67,7 +67,7 @@ test "saved explain bounds an original ID without acquiring an invocation" {
 
 ///|
 test "saved explain canonicalizes the same actual compiler view before strict envelope admission" {
-  let plan = local_static_plan_view(
+  let plan = fixture_static_plan_view(
     explain_fixture(explain_fixture_chain, Json),
   ) catch {
     ClientStop(issue) => fail("saved-plan compiler fixture: " + issue)

@@ -192,16 +192,6 @@ fn[T] local_stop_submitted_preparation(
 }
 
 ///|
-fn[T] local_stop_native_preparation(
-  issue : @local_host.NativeClientPreparationIssue,
-) -> T raise ClientStop {
-  command_preparation_diagnostic.val = local_native_preparation_diagnostic_kind(
-    issue,
-  )
-  stop("LocalPreparationNotReady")
-}
-
-///|
 // Project only this original typed requirements refusal. The public diagnostic
 // keeps closed phase/dimension text, never Debug, SQL, paths or error payloads.
 fn[T] local_stop_runtime_requirements(

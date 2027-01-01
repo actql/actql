@@ -108,13 +108,14 @@ separate closed `actql-effectful-static-plan-view/0.1` for checked Effect input.
 `--json` emits that closed value directly; human output states that no Run was
 admitted.
 
-This connection covers source-free computation. The Effect envelope retains the
+Both the adopted Project and an explicit operator configuration use the same
+installed preparation for source-level explanations. The Effect envelope retains the
 original computation Plan/map and declared unit/member facts; that component is
 not a full physical Effect DAG. Mapping targets, Command Resource kinds and
 Result/Table inputs remain declarations. Actual targets/values and current
 permission/gates/approval stay unknown; sealed Preview is unavailable. Contract
 minimum none/required/not-represented is distinct from current permission.
-Source acquisition and executable Effect normalization remain unavailable here.
+Explaining the checked acquisition does not start a Source or normalize an executable Effect.
 The view reports static observation, zero Provider I/O and unknown quantities,
 with Inspect and durable controls unavailable. It neither runs the Program nor issues authority,
 opens a Result or creates a Submission. Remote mode reads the static
