@@ -58,14 +58,6 @@ fn bind_checked_effect_table_input(
 }
 
 ///|
-pub fn checked_effect_table_input_at(
-  value : CheckedEffectComputationDAG,
-  index : Int32,
-) -> CheckedEffectTableInputPort? {
-  value.table_sources_at(index).bind(value => value)
-}
-
-///|
 pub fn checked_effect_table_input_member(
   value : CheckedEffectTableInputPort,
 ) -> Int32 {

@@ -686,6 +686,18 @@ test "one terminal Content producer keeps a plural Model inventory and rejects a
   ).unwrap()
   assert_eq(compilation.compiled.infers.length(), 2)
   assert_true(compilation.compiled.serialization is Some(_))
+  assert_true(
+    issue_prepared_client_multi_infer_task_plan_graph(
+      selection.program,
+      components,
+      sequence,
+      limits.max_wire_bytes,
+      limits.max_nodes,
+      limits.max_depth,
+      source_free_policy=None,
+    )
+    is Err(UnsupportedGraph),
+  )
   let component = issue_client_terminal_model_content_component(
     selection.program,
     content,
@@ -696,15 +708,19 @@ test "one terminal Content producer keeps a plural Model inventory and rejects a
   ).unwrap()
   let replacement = issue(occurrences[1])
   assert_false(physical_equal(replacement, model))
+  let replaced = [components[0], replacement]
+  let bindings = prepare_client_task_model_bindings(selection.program, replaced).unwrap()
   assert_true(
-    issue_client_task_plan_graph(
+    issue_bound_client_task_plan_graph(
       selection.program,
       sequence,
       limits.max_wire_bytes,
       limits.max_nodes,
       limits.max_depth,
-      infers=[components[0], replacement],
-      serialization=Some(component),
+      replaced,
+      bindings,
+      Some(component),
+      EffectTaskPlan(selection.owner.graph),
     )
     is Err(UnsupportedGraph),
   )

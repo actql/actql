@@ -459,14 +459,14 @@ fn client_local_schema_proof_inventory(
       // This SAME owner was traversed once above. Resolve only the original
       // checked member Result endpoints, without another lowering/schema walk.
       // Different members still contribute their occurrences to the Plan fold.
-      for index in 0..<@strategy.checked_effect_source_count(effect) {
+      for effect_member in effect.graph_value().effect_members() {
         if remaining < 1 {
           return None
         }
         remaining -= 1
-        match @strategy.checked_effect_source_at(effect, index) {
-          None => closed_rows = None
-          Some(source) => {
+        match effect_member.input {
+          @graph.NoRelation | @graph.TablePort(_) => closed_rows = None
+          @graph.ResultPort(source) => {
             let task = @strategy.checked_effect_source_task(source)
             guard @strategy.graph_task_owner(original, task) is Some(expected) else {
               return None
@@ -490,7 +490,7 @@ fn client_local_schema_proof_inventory(
     }
   }
   if effect_sources is Some(effect) &&
-    selected_sources != @strategy.checked_effect_source_count(effect) {
+    selected_sources != effect.graph_value().effect_members().length() {
     closed_rows = None
   }
   Some({

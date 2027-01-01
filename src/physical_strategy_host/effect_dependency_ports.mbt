@@ -621,7 +621,7 @@ fn effect_dependency_depth_inventory(
     return Err(PreviewWorkLimit)
   }
   let depth = Array::make(count, -1)
-  for source in value.sources_iter() {
+  for effect in graph.effect_members() {
     if work == 0 {
       return Err(PreviewWorkLimit)
     }
@@ -629,20 +629,10 @@ fn effect_dependency_depth_inventory(
       return Err(PreviewWorkLimit)
     }
     work -= 1
-    if source is Some(source) {
-      depth[source.stage] = 0
-    }
-  }
-  for source in value.table_sources_iter() {
-    if work == 0 {
-      return Err(PreviewWorkLimit)
-    }
-    if !effect_dependency_work(work_view, 1) {
-      return Err(PreviewWorkLimit)
-    }
-    work -= 1
-    if source is Some(source) {
-      depth[source.stage] = 0
+    match effect.input {
+      @graph.ResultPort(source) => depth[source.stage] = 0
+      @graph.TablePort(source) => depth[source.stage] = 0
+      @graph.NoRelation => ()
     }
   }
   let identity = @checked.source_identity(program)

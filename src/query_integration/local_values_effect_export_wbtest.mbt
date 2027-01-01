@@ -185,13 +185,22 @@ test "Effect members keep opposite orders of the same producer and the original 
     [],
     limits,
   ).unwrap()
-  let (compilation, _, definition, bound) = compile_local_effect_dispatch_fixture(
+  let (compilation, _, _, bound) = compile_local_effect_dispatch_fixture(
     prepared,
   )
   let checked = @publication_host.prepared_client_effect_run_graph(bound)
-  assert_eq(@strategy.checked_effect_run_source_count(checked), 2)
-  let first = @strategy.checked_effect_run_source_at(checked, 0).unwrap()
-  let second = @strategy.checked_effect_run_source_at(checked, 1).unwrap()
+  assert_eq(
+    @strategy.checked_effect_run_graph(checked).effect_members().length(),
+    2,
+  )
+  guard @strategy.checked_effect_run_graph(checked).effect_members().get(0)
+    is Some({ input: ResultPort(first), .. }) else {
+    fail("missing original Effect Result port")
+  }
+  guard @strategy.checked_effect_run_graph(checked).effect_members().get(1)
+    is Some({ input: ResultPort(second), .. }) else {
+    fail("missing original Effect Result port")
+  }
   let task = @strategy.checked_effect_source_task(first)
   assert_eq(@strategy.checked_effect_source_task(second), task)
 
@@ -289,21 +298,6 @@ test "Effect members keep opposite orders of the same producer and the original 
   @execution.cancel_completed_relation_export_receipt(asc_receipt)
   @execution.cancel_completed_relation_export_receipt(desc_receipt)
   @mapped.close(captured, inputs, execution)
-
-  // Compare the same frozen fixture across builds without printing plan data.
-  let executable_digest = @sha.hex(@utf8.encode(wire))
-  let compiled_cid = @publication.publication_contract_identity(
-    @publication_host.client_effect_compilation_compiled_plan(compilation),
-  )
-  let run_cid = @publication.publication_contract_identity(definition)
-  println(
-    "ACTQL_EFFECT_ORDER_IDENTITY " +
-    executable_digest +
-    " " +
-    compiled_cid +
-    " " +
-    run_cid,
-  )
 }
 
 ///|

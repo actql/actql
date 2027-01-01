@@ -120,7 +120,10 @@ test "source-free Effect retains its exact Run while the normal Local dispatcher
     )
     let original = @strategy.captured_effect_run_dag(captured)
     let checked = @publication_host.prepared_client_effect_run_graph(bound)
-    assert_eq(@strategy.checked_effect_run_source_count(checked), 2)
+    assert_eq(
+      @strategy.checked_effect_run_graph(checked).effect_members().length(),
+      2,
+    )
     let setup = @client_local_host.configure_source_free_effect_local_retained_host(
       bound,
       captured,
@@ -156,7 +159,10 @@ test "source-free Effect retains its exact Run while the normal Local dispatcher
       },
     )
     assert_true(@strategy.captured_task_completed(original, 0))
-    assert_eq(@strategy.checked_effect_run_source_count(checked), 2)
+    assert_eq(
+      @strategy.checked_effect_run_graph(checked).effect_members().length(),
+      2,
+    )
     let pins = @strategy.pin_captured_effect_sources(captured, 2).unwrap()
     assert_eq(@strategy.captured_effect_inputs_count(pins), 2)
     for index in 0..<2 {

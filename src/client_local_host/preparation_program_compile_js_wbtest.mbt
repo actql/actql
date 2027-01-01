@@ -769,7 +769,10 @@ test "Effect Debug remaps the private write input and keeps the public Result on
   assert_eq(@strategy.graph_result_count(graph), 1)
   assert_eq(@strategy.graph_result_name(graph, 0), Some("rows"))
   assert_eq(@strategy.graph_result_task(graph, 0), Some(1))
-  let private_source = @strategy.checked_effect_source_at(checked, 0).unwrap()
+  guard checked.graph_value().effect_members().get(0)
+    is Some({ input: ResultPort(private_source), .. }) else {
+    fail("missing original Effect Result port")
+  }
   assert_eq(@strategy.checked_effect_source_task(private_source), 0)
   assert_eq(@strategy.graph_task_target(graph, 0), Some(@pipeline.Step(0)))
   let private_occurrence = @strategy.checked_effect_source_occurrence(

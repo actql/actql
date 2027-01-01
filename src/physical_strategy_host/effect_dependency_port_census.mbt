@@ -67,26 +67,22 @@ pub fn census_captured_effect_dependency_ports(
     }
     results += count
   }
-  let members = captured_effect_run_source_count(run)
+  let members = value.graph_value().effect_members()
   let mut tables = 0
-  for index in 0..<members {
+  for effect in members {
     if !work(1) {
       return Err(PreviewWorkLimit)
     }
-    if captured_effect_run_source_at(run, index) is Some(source) {
-      names += @execution.managed_result_occurrence_name(source.occurrence)
-        .length()
-        .to_int64()
+    match effect.input {
+      @graph.ResultPort(source) =>
+        names += @execution.managed_result_occurrence_name(source.occurrence)
+          .length()
+          .to_int64()
+      @graph.TablePort(_) => tables += 1
+      @graph.NoRelation => ()
     }
   }
-  for source in value.table_sources_iter() {
-    if !work(1) {
-      return Err(PreviewWorkLimit)
-    }
-    if source is Some(_) {
-      tables += 1
-    }
-  }
+  let members = members.length()
   if results > 2147483647 - members || tables > 2147483647 - results - members {
     return Err(PreviewWorkLimit)
   }

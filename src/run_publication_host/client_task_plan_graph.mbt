@@ -56,9 +56,6 @@ pub fn issue_prepared_client_task_plan_graph(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
-  if @strategy.graph_program_has_effects(value.graph) {
-    return Err(UnsupportedGraph)
-  }
   issue_client_task_plan_graph(
     value, sequence_limits, max_wire_bytes, max_nodes, max_depth,
   )
@@ -75,9 +72,6 @@ pub fn issue_prepared_client_composed_task_plan_graph(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
-  if @strategy.graph_program_has_effects(value.graph) {
-    return Err(UnsupportedGraph)
-  }
   issue_client_task_plan_graph(
     value,
     sequence_limits,
@@ -131,9 +125,6 @@ fn issue_client_multi_infer_task_plan_graph(
   (ClientTaskPlanGraph, ClientSerializationPlanGraph?),
   ClientTaskPlanGraphIssue,
 ] {
-  if @strategy.graph_program_has_effects(value.graph) {
-    return Err(UnsupportedGraph)
-  }
   guard prepared_client_composed_infer_occurrences(value) is Some(occurrences) &&
     !occurrences.is_empty() &&
     occurrences.length() == components.length() else {
@@ -165,8 +156,15 @@ fn issue_client_multi_infer_task_plan_graph(
       }
   }
   issue_bound_client_task_plan_graph(
-    value, sequence_limits, max_wire_bytes, max_nodes, max_depth, components, bindings,
+    value,
+    sequence_limits,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    components,
+    bindings,
     serialization,
+    PureTaskPlan,
   ).map(graph => {
     (graph, serialization.map(component => component.serialization))
   })
@@ -485,10 +483,23 @@ fn issue_client_task_plan_graph(
   }
   prepare_client_task_model_bindings(value, components).bind(bindings => {
     issue_bound_client_task_plan_graph(
-      value, sequence_limits, max_wire_bytes, max_nodes, max_depth, components, bindings,
+      value,
+      sequence_limits,
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+      components,
+      bindings,
       serialization,
+      PureTaskPlan,
     )
   })
+}
+
+///|
+priv enum ClientTaskPlanOwner {
+  PureTaskPlan
+  EffectTaskPlan(@strategy.CheckedEffectComputationDAG)
 }
 
 ///|
@@ -501,14 +512,22 @@ fn issue_bound_client_task_plan_graph(
   components : Array[ClientInferPlanGraph],
   bindings : ClientTaskModelBindings,
   serialization : ClientSerializationTaskComponent?,
+  owner : ClientTaskPlanOwner,
 ) -> Result[ClientTaskPlanGraph, ClientTaskPlanGraphIssue] {
   let graph = value.graph
   let count = @strategy.graph_task_count(graph)
   let effect_members = graph.effect_members()
+  let owner_matches = match owner {
+    PureTaskPlan =>
+      effect_members.is_empty() && !@strategy.graph_program_has_effects(graph)
+    EffectTaskPlan(effect) =>
+      !effect_members.is_empty() &&
+      physical_equal(graph, @strategy.checked_effect_computation_graph(effect))
+  }
   if count == 0 ||
     count > max_nodes ||
     (@strategy.graph_result_count(graph) == 0 && effect_members.is_empty()) ||
-    (@strategy.graph_program_has_effects(graph) && effect_members.is_empty()) ||
+    !owner_matches ||
     !client_task_plan_inputs_plannable(value, components) ||
     bindings.models.length() != components.length() ||
     !components.all(component => {

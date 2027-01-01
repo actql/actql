@@ -20,7 +20,7 @@ fn client_effect_source_fragment(
   let graph = prepared_client_graph(prepared)
   guard @strategy.graph_task_count(graph) == 2 &&
     @strategy.graph_captured_prefix(graph) == 1 &&
-    @strategy.checked_effect_source_count(compilation.owner.graph) == 1 &&
+    compilation.owner.graph.graph_value().effect_members().length() == 1 &&
     @strategy.graph_result_count(graph) == 1 &&
     @strategy.graph_result_task(graph, 0) == Some(1) &&
     @strategy.graph_task_target(graph, 0) is None &&

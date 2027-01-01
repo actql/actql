@@ -184,7 +184,10 @@ test "private intermediate Effect input retains its exact task without a public 
   let graph = @strategy.checked_effect_computation_graph(effects)
   assert_eq(@strategy.graph_result_count(graph), 1)
   assert_eq(@strategy.graph_result_name(graph, 0), Some("published"))
-  let input = @strategy.checked_effect_source_at(effects, 0).unwrap()
+  guard effects.graph_value().effect_members().get(0)
+    is Some({ input: ResultPort(input), .. }) else {
+    fail("missing original Effect Result port")
+  }
   assert_eq(@strategy.checked_effect_source_stage(input), 0)
   let task = @strategy.checked_effect_source_task(input)
   let effects_in_graph = graph.effect_members()
@@ -450,7 +453,7 @@ test "Effect compilation shares the checked Values Fragment issuer" {
   assert_true(
     physical_equal(@strategy.checked_effect_computation_owner(graph), owner),
   )
-  assert_eq(@strategy.checked_effect_source_count(graph), 1)
+  assert_eq(graph.graph_value().effect_members().length(), 1)
   assert_true(
     @strategy.graph_program_has_effects(
       @strategy.checked_effect_computation_graph(graph),
@@ -488,8 +491,11 @@ test "standard Client preparation retains source-free Effect closure" {
       @strategy.checked_effect_computation_graph(graph),
     ),
   )
-  assert_eq(@strategy.checked_effect_source_count(graph), 1)
-  assert_true(@strategy.checked_effect_source_at(graph, 0) is Some(_))
+  assert_eq(graph.graph_value().effect_members().length(), 1)
+  assert_true(
+    graph.graph_value().effect_members().get(0)
+    is Some({ input: ResultPort(_), .. }),
+  )
   assert_true(
     physical_equal(
       @strategy.checked_effect_computation_owner(graph),
@@ -1291,7 +1297,7 @@ test "two independent acquisitions retain the checked Effect graph owner" {
       )
       is Err(_),
     )
-    assert_eq(@strategy.checked_effect_source_count(effect_graph), 1)
+    assert_eq(effect_graph.graph_value().effect_members().length(), 1)
     assert_true(
       @run_publication_host.prepare_client_effect_query_acquisition(
         prepared, 0, 0,

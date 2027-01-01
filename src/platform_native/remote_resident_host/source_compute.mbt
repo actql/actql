@@ -131,15 +131,12 @@ fn resident_source_owner_supported(owner : ResidentSourceOwner) -> Bool {
     Pure(prepared) =>
       !@strategy.graph_program_has_effects(graph) &&
       @host.prepared_client_captured_prefix_count(prepared) > 0
-    Effect(run) =>
+    Effect(_) =>
       resident_linear_computation_graph(graph) &&
       @strategy.graph_captured_prefix(graph) == 1 &&
       @strategy.graph_task_count(graph) == 2 &&
       @strategy.graph_result_count(graph) == 1 &&
-      @strategy.checked_effect_run_source_count(
-        @host.prepared_client_effect_run_graph(run),
-      ) ==
-      1
+      graph.effect_members().length() == 1
   }
 }
 

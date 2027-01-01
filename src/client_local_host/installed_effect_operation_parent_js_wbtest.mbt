@@ -946,7 +946,10 @@ test "Effect Debug rejects a foreign physical start during an actual later Compu
     Ok((1, Stepping(0))),
   )
   assert_false(@strategy.captured_relation_sample_start_selected(dag))
-  let effect_input = @strategy.captured_effect_run_source_at(captured, 0).unwrap()
+  guard @strategy.captured_effect_run_members(captured).get(0)
+    is Some({ input: @graph.ResultPort(effect_input), .. }) else {
+    fail("missing original Effect Result port")
+  }
   let effect_task = @strategy.checked_effect_source_task(effect_input)
   assert_eq(effect_task, 1)
   let later_pause = Ref(None)

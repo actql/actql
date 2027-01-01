@@ -826,18 +826,12 @@ pub fn captured_effect_run_owner(
 }
 
 ///|
-/// Retain the checked source occurrence through capture without implying a
-/// live read pin. Physical output availability is checked at each use-site.
-pub fn captured_effect_run_source_count(value : CapturedEffectRunDAG) -> Int32 {
-  value.checked.computation.sources_count()
-}
-
-///|
-pub fn captured_effect_run_source_at(
+/// The original Effect members remain checked through capture. Reading the
+/// declaration does not pin a live output.
+pub fn captured_effect_run_members(
   value : CapturedEffectRunDAG,
-  index : Int32,
-) -> CheckedEffectSourcePort? {
-  value.checked.computation.sources_at(index).bind(source => source)
+) -> ArrayView[@graph.CheckedEffectMember] {
+  value.checked.computation.graph_value().effect_members()
 }
 
 ///|

@@ -63,12 +63,9 @@ fn verify_captured_private_table_input(
   let computation = @publication_host.prepared_client_effect_computation_graph(
     prepared,
   )
-  assert_true(@strategy.checked_effect_source_at(computation, 0) is None)
-  assert_true(
-    @strategy.checked_effect_table_input_at(computation, 0) is Some(_),
-  )
-  assert_true(@strategy.checked_effect_source_at(computation, 1) is Some(_))
-  assert_true(@strategy.checked_effect_table_input_at(computation, 1) is None)
+  let members = computation.graph_value().effect_members()
+  assert_true(members.get(0) is Some({ input: TablePort(_), .. }))
+  assert_true(members.get(1) is Some({ input: ResultPort(_), .. }))
   let (admission, run_definition, template, effect_run, subject_allowed) = if original_subject {
     let (allowed, definition, template, run) = captured_subject_compiled_run(
       prepared,

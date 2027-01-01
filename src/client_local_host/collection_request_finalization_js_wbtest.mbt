@@ -4277,9 +4277,10 @@ fn collection_node_callback_order(
     Some(original) =>
       // A Model introduces its own retained Result root. The Effect's primary
       // output is selected from its checked source ports, not that Model root.
-      @strategy.captured_effect_run_source_at(original, 0)
-      .map(@strategy.checked_effect_source_task)
-      .unwrap_or(-1)
+      match @strategy.captured_effect_run_members(original).get(0) {
+        Some({ input: @graph.ResultPort(source), .. }) => source.task
+        _ => -1
+      }
   }
   let lookup = (task : Int32) => {
     tasks

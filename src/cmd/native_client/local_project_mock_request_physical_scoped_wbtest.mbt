@@ -976,8 +976,18 @@ async fn native_mock_readme_request_payload(
                 let graph = @strategy.checked_effect_run_graph(checked)
                 assert_eq(@strategy.graph_task_count(graph), 6)
                 assert_eq(@strategy.graph_result_task(graph, 0), Some(2))
-                assert_eq(@strategy.checked_effect_run_source_count(checked), 1)
-                let source = @strategy.checked_effect_run_source_at(checked, 0).unwrap()
+                assert_eq(
+                  @strategy.checked_effect_run_graph(checked)
+                  .effect_members()
+                  .length(),
+                  1,
+                )
+                guard @strategy.checked_effect_run_graph(checked)
+                  .effect_members()
+                  .get(0)
+                  is Some({ input: ResultPort(source), .. }) else {
+                  fail("missing original Effect Result port")
+                }
                 assert_eq(@strategy.checked_effect_source_task(source), 5)
                 assert_true(
                   @strategy.graph_result_task(graph, 0) !=

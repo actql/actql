@@ -105,7 +105,7 @@ pub fn client_values_host_effect_shape(
   [
     @strategy.graph_task_count(graph),
     @strategy.graph_captured_prefix(graph),
-    @strategy.checked_effect_source_count(checked),
+    checked.graph_value().effect_members().length(),
   ]
 }
 

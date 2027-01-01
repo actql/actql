@@ -350,11 +350,9 @@ pub fn captured_effect_run_matches_checked(CapturedEffectRunDAG, @physical_strat
 
 pub fn captured_effect_run_matches_preparation(CapturedEffectRunDAG, CapturedDAG, @physical_strategy.CheckedDAG) -> Bool
 
+pub fn captured_effect_run_members(CapturedEffectRunDAG) -> ArrayView[@physical_strategy.CheckedEffectMember]
+
 pub fn captured_effect_run_owner(CapturedEffectRunDAG) -> @effect_program_binding.EffectProgramRunCandidate
-
-pub fn captured_effect_run_source_at(CapturedEffectRunDAG, Int32) -> @physical_strategy.CheckedEffectSourcePort?
-
-pub fn captured_effect_run_source_count(CapturedEffectRunDAG) -> Int32
 
 pub fn captured_effect_table_input_at(CapturedEffectInputs, Int32) -> CapturedEffectTableInput?
 
@@ -596,14 +594,6 @@ pub fn checked_effect_run_graph(@physical_strategy.CheckedEffectRunDAG) -> @phys
 
 pub fn checked_effect_run_owner(@physical_strategy.CheckedEffectRunDAG) -> @effect_program_binding.EffectProgramRunCandidate
 
-pub fn checked_effect_run_source_at(@physical_strategy.CheckedEffectRunDAG, Int32) -> @physical_strategy.CheckedEffectSourcePort?
-
-pub fn checked_effect_run_source_count(@physical_strategy.CheckedEffectRunDAG) -> Int32
-
-pub fn checked_effect_source_at(@physical_strategy.CheckedEffectComputationDAG, Int32) -> @physical_strategy.CheckedEffectSourcePort?
-
-pub fn checked_effect_source_count(@physical_strategy.CheckedEffectComputationDAG) -> Int32
-
 pub fn checked_effect_source_member(@physical_strategy.CheckedEffectSourcePort) -> Int32
 
 pub fn checked_effect_source_occurrence(@physical_strategy.CheckedEffectSourcePort) -> @execution_relation.ManagedResultOccurrence
@@ -611,8 +601,6 @@ pub fn checked_effect_source_occurrence(@physical_strategy.CheckedEffectSourcePo
 pub fn checked_effect_source_stage(@physical_strategy.CheckedEffectSourcePort) -> Int32
 
 pub fn checked_effect_source_task(@physical_strategy.CheckedEffectSourcePort) -> Int32
-
-pub fn checked_effect_table_input_at(@physical_strategy.CheckedEffectComputationDAG, Int32) -> @physical_strategy.CheckedEffectTableInputPort?
 
 pub fn checked_effect_table_input_member(@physical_strategy.CheckedEffectTableInputPort) -> Int32
 

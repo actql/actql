@@ -849,7 +849,8 @@ pub fn pin_captured_effect_source(
   member_index : Int32,
   max_pins : Int32,
 ) -> Result[CapturedEffectInput, RunIssue] {
-  guard captured_effect_run_source_at(run, member_index) is Some(source) &&
+  guard captured_effect_run_members(run).get(member_index)
+    is Some({ input: @graph.ResultPort(source), .. }) &&
     source.member_index == member_index else {
     return Err(ForeignCandidate)
   }

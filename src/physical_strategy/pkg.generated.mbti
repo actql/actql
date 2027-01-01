@@ -32,14 +32,6 @@ pub fn checked_effect_run_graph(CheckedEffectRunDAG) -> CheckedDAG
 
 pub fn checked_effect_run_owner(CheckedEffectRunDAG) -> @effect_program_binding.EffectProgramRunCandidate
 
-pub fn checked_effect_run_source_at(CheckedEffectRunDAG, Int32) -> CheckedEffectSourcePort?
-
-pub fn checked_effect_run_source_count(CheckedEffectRunDAG) -> Int32
-
-pub fn checked_effect_source_at(CheckedEffectComputationDAG, Int32) -> CheckedEffectSourcePort?
-
-pub fn checked_effect_source_count(CheckedEffectComputationDAG) -> Int32
-
 pub fn checked_effect_source_member(CheckedEffectSourcePort) -> Int32
 
 pub fn checked_effect_source_occurrence(CheckedEffectSourcePort) -> @execution_relation.ManagedResultOccurrence
@@ -47,8 +39,6 @@ pub fn checked_effect_source_occurrence(CheckedEffectSourcePort) -> @execution_r
 pub fn checked_effect_source_stage(CheckedEffectSourcePort) -> Int32
 
 pub fn checked_effect_source_task(CheckedEffectSourcePort) -> Int32
-
-pub fn checked_effect_table_input_at(CheckedEffectComputationDAG, Int32) -> CheckedEffectTableInputPort?
 
 pub fn checked_effect_table_input_member(CheckedEffectTableInputPort) -> Int32
 
@@ -274,12 +264,6 @@ pub fn CheckedDAG::task_source_decisions(Self, Int32) -> Result[ArrayView[Int32]
 type CheckedEffectComputationDAG
 pub fn CheckedEffectComputationDAG::candidate_value(Self) -> @program_check.EffectProgramStaticCandidate
 pub fn CheckedEffectComputationDAG::graph_value(Self) -> CheckedDAG
-pub fn CheckedEffectComputationDAG::sources_at(Self, Int32) -> CheckedEffectSourcePort??
-pub fn CheckedEffectComputationDAG::sources_count(Self) -> Int32
-pub fn CheckedEffectComputationDAG::sources_iter(Self) -> Iter[CheckedEffectSourcePort?]
-pub fn CheckedEffectComputationDAG::table_sources_at(Self, Int32) -> CheckedEffectTableInputPort??
-pub fn CheckedEffectComputationDAG::table_sources_count(Self) -> Int32
-pub fn CheckedEffectComputationDAG::table_sources_iter(Self) -> Iter[CheckedEffectTableInputPort?]
 
 pub struct CheckedEffectMember {
   header : @stage_syntax.EffectHeader

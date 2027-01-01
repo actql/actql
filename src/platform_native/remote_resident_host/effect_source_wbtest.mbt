@@ -66,7 +66,7 @@ test "Effect Source preparation retains the existing two-task checked owner" {
     ),
     2,
   )
-  assert_eq(@strategy.checked_effect_source_count(effects), 1)
+  assert_eq(effects.graph_value().effect_members().length(), 1)
   let requirement = resident_effect_source_requirement().unwrap()
   let facts = @planning.query_requirement_source_evidence_facts(requirement).unwrap()
   let values = @planning.query_source_evidence_fact_values(facts)

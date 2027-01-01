@@ -310,21 +310,6 @@ pub fn CheckedEffectMember::producer_task(self : CheckedEffectMember) -> Int32? 
 }
 
 ///|
-pub fn checked_effect_source_count(
-  value : CheckedEffectComputationDAG,
-) -> Int32 {
-  value.graph.effect_members.length()
-}
-
-///|
-pub fn checked_effect_source_at(
-  value : CheckedEffectComputationDAG,
-  index : Int32,
-) -> CheckedEffectSourcePort? {
-  value.sources_at(index).bind(source => source)
-}
-
-///|
 pub fn checked_effect_source_member(value : CheckedEffectSourcePort) -> Int32 {
   value.member_index
 }
@@ -381,19 +366,6 @@ pub fn checked_effect_run_owner(
   value : CheckedEffectRunDAG,
 ) -> @effect_binding.EffectProgramRunCandidate {
   value.run
-}
-
-///|
-pub fn checked_effect_run_source_count(value : CheckedEffectRunDAG) -> Int32 {
-  checked_effect_source_count(value.computation)
-}
-
-///|
-pub fn checked_effect_run_source_at(
-  value : CheckedEffectRunDAG,
-  index : Int32,
-) -> CheckedEffectSourcePort? {
-  checked_effect_source_at(value.computation, index)
 }
 
 ///|

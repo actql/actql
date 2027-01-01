@@ -829,8 +829,11 @@ fn public_effect_mapping_closure(
     )
     return
   }
-  assert_eq(@strategy.checked_effect_source_count(graph_owner), 2)
-  let first_source = @strategy.checked_effect_source_at(graph_owner, 0).unwrap()
+  assert_eq(graph_owner.graph_value().effect_members().length(), 2)
+  guard graph_owner.graph_value().effect_members().get(0)
+    is Some({ input: ResultPort(first_source), .. }) else {
+    fail("missing original Effect Result port")
+  }
   assert_eq(@strategy.checked_effect_source_member(first_source), 0)
   assert_eq(
     @strategy.checked_effect_source_stage(first_source),
@@ -893,7 +896,10 @@ fn public_effect_mapping_closure(
       ).unwrap(),
     ),
   )
-  assert_true(@strategy.checked_effect_source_at(graph_owner, 1) is None)
+  assert_true(
+    graph_owner.graph_value().effect_members().get(1)
+    is Some({ input: TablePort(_) | NoRelation, .. }),
+  )
   if split_before {
     assert_eq(
       @strategy.graph_task_count(
@@ -1121,14 +1127,13 @@ fn public_effect_mapping_closure(
       is Err(UnsupportedGraph),
     )
   }
-  assert_eq(@strategy.checked_effect_run_source_count(checked_run), 2)
-  assert_true(
-    physical_equal(
-      @strategy.checked_effect_run_source_at(checked_run, 0).unwrap(),
-      first_source,
-    ),
-  )
-  assert_true(@strategy.checked_effect_run_source_at(checked_run, 1) is None)
+  let members = @strategy.checked_effect_run_graph(checked_run).effect_members()
+  assert_eq(members.length(), 2)
+  guard members.get(0) is Some({ input: ResultPort(source), .. }) else {
+    fail("missing original Effect Result port")
+  }
+  assert_true(physical_equal(source, first_source))
+  assert_true(members.get(1) is Some({ input: TablePort(_) | NoRelation, .. }))
   assert_true(
     physical_equal(@strategy.checked_effect_run_owner(checked_run), run_owner),
   )

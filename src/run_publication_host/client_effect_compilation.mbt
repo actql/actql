@@ -332,7 +332,7 @@ fn issue_bound_client_effect_compilation(
   if units < 1 ||
     count == 0 ||
     count > max_nodes ||
-    @strategy.checked_effect_source_count(owner.graph) != count {
+    owner.graph.graph_value().effect_members().length() != count {
     return Err(UnsupportedProgram)
   }
   let checked = @checked.effect_program_static_checked_computation(
@@ -458,6 +458,7 @@ fn issue_bound_client_effect_compilation(
       selection.models(),
       bindings,
       serialization,
+      EffectTaskPlan(owner.graph),
     ) {
     Ok(graph) => graph
     Err(issue) => return Err(Graph(issue))

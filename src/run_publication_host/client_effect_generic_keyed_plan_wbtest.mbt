@@ -886,10 +886,13 @@ test "split keyed Effect gives its Named Result and Writer their original produc
   let interval = @strategy.graph_task_interval(graph, task).unwrap()
   assert_eq((interval.first, interval.end), (join, join + 1))
   assert_eq(@strategy.graph_result_task(graph, 0), Some(task))
-  let writer = @strategy.checked_effect_source_at(owner.graph, 0).unwrap()
+  guard owner.graph.graph_value().effect_members().get(0)
+    is Some({ input: ResultPort(writer), .. }) else {
+    fail("missing original Effect Result port")
+  }
   let writer_task = @strategy.checked_effect_source_task(writer)
   let writer_step = join + 1
-  assert_eq(@strategy.checked_effect_source_count(owner.graph), 1)
+  assert_eq(owner.graph.graph_value().effect_members().length(), 1)
   assert_eq(
     @strategy.graph_stage_operation_task(graph, interval.unit, writer_step),
     Some(writer_task),
