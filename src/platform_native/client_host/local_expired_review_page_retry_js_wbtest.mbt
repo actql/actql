@@ -1161,11 +1161,13 @@ test "a cancelled Model claim belongs to Model reconciliation before the Effect 
             read_error: issue => issue,
             save_error: issue => issue,
           }
-          let model : NativeLocalRunReconciliationPorts[String] = {
+          let model : NativeLocalRunReconciliationPorts[
+            NativeLocalCheckpointSelection,
+          ] = {
             stopped: _ => {
               abort("Model must not be recovered as a stopped Effect")
             },
-            model: selected => selected.checkpoint_cid,
+            model: selected => selected,
             read_access: _ => abort("Model must not enter ReadAccess"),
             effect: _ => abort("Model must not enter Effect"),
             observe: () => abort("The original Model claim still exists"),
@@ -1181,8 +1183,43 @@ test "a cancelled Model claim belongs to Model reconciliation before the Effect 
               model,
             )
             .unwrap()
-          guard selected == checkpoint else {
+          guard selected.checkpoint_cid == checkpoint else {
             abort("Reconciliation must select the original Model checkpoint")
+          }
+          let live = capture
+            .select_original_model_resume_in_original_read(
+              selected, principal, connection, namespace_id, "1970-01-01T00:00:30.999Z",
+            )
+            .unwrap()
+          guard live is ObserveOriginalModelResume(saved) &&
+            saved.owner_observation() is Some(observation) &&
+            observation.status == @publication.Resuming &&
+            !observation.physical_stop_confirmed &&
+            saved.cancellation_requested() &&
+            saved.control_revision() == revision + 1L else {
+            abort(
+              "The held Model claim must be observed from its original Journal without a writer",
+            )
+          }
+          let expired = capture
+            .select_original_model_resume_in_original_read(
+              selected, principal, connection, namespace_id, "1970-01-01T00:00:31.000Z",
+            )
+            .unwrap()
+          guard expired is OpenOriginalModelResumeStore(candidate) &&
+            candidate.action is ClaimOriginalModelWork &&
+            candidate.selected.checkpoint_cid == checkpoint else {
+            abort(
+              "An expired claim can only nominate the exact original for fenced Store work",
+            )
+          }
+          guard capture.select_original_model_resume_in_original_read(
+              selected, principal, connection, "other-namespace", "1970-01-01T00:00:30.999Z",
+            )
+            is Err(Journal(ForeignRun)) else {
+            abort(
+              "A different namespace must not observe or claim the saved Run",
+            )
           }
           let (_, after) = capture
             .lookup_retained_sdk_run_in_original_read(

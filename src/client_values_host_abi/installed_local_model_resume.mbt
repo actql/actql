@@ -130,60 +130,6 @@ priv struct InstalledLocalModelResumeOriginal {
 }
 
 ///|
-// Reserve the original Request before opening the Store on its retained
-// execution. The SDK owner keeps cleanup duty from the first acquisition.
-fn InstalledLocalSdkLease::open_original_model_resume_request(
-  self : Self,
-  journal : @installed_host.NativeLocalJournalCapture,
-  selected : @installed_host.NativeLocalCheckpointSelection,
-  retain : (InstalledLocalSubmission) -> Unit,
-  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
-) -> Result[InstalledLocalModelResumeOriginal, InstalledLocalRuntimeIssue] {
-  let original = self.original
-  guard self.connection.is_open() &&
-    original.runtime is Some(runtime) &&
-    original.foreground_submission() is None &&
-    original.saved_read is None &&
-    original.checkpoint_answer is None else {
-    return Err(Adoption(OriginalResourceScopePending))
-  }
-  installed_checkpoint_run_policy(journal, runtime, answer_origin).bind(policy => {
-    guard policy.sdk_publication_store() is Some(installation) else {
-      return Err(Adoption(CustodyLost))
-    }
-    let (principal, connection) = policy.subjects()
-    journal
-    .read_original_model_resume_intent_in_original_read(
-      selected,
-      principal,
-      connection,
-      installation.namespace_id,
-    )
-    .map_err(issue => Adoption(issue))
-    .bind(intent => {
-      let input : InstalledLocalSubmissionInput = {
-        admitted_intent: Some(intent),
-      }
-      open_installed_model_completion_request(
-        original,
-        self.connection,
-        journal,
-        runtime,
-        policy,
-        installation,
-        input,
-        retain,
-      ).map_err(issue => {
-        match issue {
-          Journal(cause) => Adoption(cause)
-          _ => Submission(issue)
-        }
-      })
-    })
-  })
-}
-
-///|
 fn open_installed_model_completion_request(
   original : InstalledLocalRuntime,
   connection : @host.ClientLocalConnectionLease,
@@ -279,16 +225,56 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
   let observed = journal
     .with_original_read(
       host => {
-        self
-        .open_original_model_resume_request(
+        guard self.connection.is_open() else {
+          return Err(Adoption(OriginalResourceScopePending))
+        }
+        let policy = match
+          installed_checkpoint_run_policy(journal, runtime, answer_origin) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        guard policy.sdk_publication_store() is Some(installation) else {
+          return Err(Adoption(CustodyLost))
+        }
+        let (principal, connection) = policy.subjects()
+        let selected_work = match
+          journal.select_original_model_resume_in_original_read(
+            selected,
+            principal,
+            connection,
+            installation.namespace_id,
+            clock(),
+          ) {
+          Ok(@installed_host.ObserveOriginalModelResume(saved)) =>
+            return Ok(saved.model_resume_observation())
+          Ok(@installed_host.OpenOriginalModelResumeStore(work)) => work
+          Err(issue) => return Err(Adoption(issue))
+        }
+        let original = self.original
+        guard original.foreground_submission() is None &&
+          original.saved_read is None &&
+          original.checkpoint_answer is None else {
+          return Err(Adoption(OriginalResourceScopePending))
+        }
+        open_installed_model_completion_request(
+          original,
+          self.connection,
           journal,
-          selected,
+          runtime,
+          policy,
+          installation,
+          { admitted_intent: Some(selected_work.intent()), },
           submission => {
             submission.read_metadata = Some((journal, metadata))
             owner.val = Some(submission)
           },
-          answer_origin,
         )
+        .map_err(issue => {
+          match issue {
+            Journal(cause) => Adoption(cause)
+            _ => Submission(issue)
+          }
+        })
         .bind(original => {
           let submission = original.submission
           guard submission.parent is Some(parent) else {
@@ -297,7 +283,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
           journal
           .prepare_original_model_resume_driver(
             runtime,
-            selected,
+            selected_work,
             {
               parent,
               input: original.input,
@@ -441,8 +427,14 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
     .bind(value => value)
   guard owner.val is Some(submission) &&
     self.original.submission_slot(submission) is Some(_) else {
-    ignore(journal.return_original_read_metadata(metadata))
-    return observed
+    let returned = journal.return_original_read_metadata(metadata)
+    return observed.bind(value => {
+      if returned {
+        Ok(value)
+      } else {
+        Err(Adoption(OriginalResourceScopePending))
+      }
+    })
   }
   if observed
     is Ok(

@@ -1,22 +1,93 @@
 ///|
-/// Read the original submitted intent for the resumed Work's request scope.
-/// The same RunRead guards the Submission and Checkpoint in one snapshot.
-/// Opening the Store, restoring inputs and claiming the Run happen later.
-pub fn NativeLocalJournalCapture::read_original_model_resume_intent_in_original_read(
+/// A saved observation is available without opening the publication Store.
+pub(all) enum NativeOriginalModelResumeRead {
+  ObserveOriginalModelResume(NativeClientSavedRunState)
+  OpenOriginalModelResumeStore(NativeOriginalModelResumeStoreSelection)
+}
+
+///|
+/// The existing writer revalidates this selection before any mutation.
+struct NativeOriginalModelResumeStoreSelection {
+  selected : NativeLocalCheckpointSelection
+  intent : @host.ClientSubmittedIntent
+  action : OriginalModelResumeStoreAction
+}
+
+///|
+priv enum OriginalModelResumeStoreAction {
+  ClaimOriginalModelWork
+  ReadOriginalModelProof
+}
+
+///|
+pub fn NativeOriginalModelResumeStoreSelection::intent(
+  self : Self,
+) -> @host.ClientSubmittedIntent {
+  self.intent
+}
+
+///|
+/// First inspect the exact original's saved state under current RunRead.
+/// Only a possible claim or a Store-backed proof reaches the Store owner.
+pub fn NativeLocalJournalCapture::select_original_model_resume_in_original_read(
   self : Self,
   selected : NativeLocalCheckpointSelection,
   principal : String,
   connection : String,
   namespace_id : String,
-) -> Result[@host.ClientSubmittedIntent, NativeLocalAdoptionIssue] {
+  at : String,
+) -> Result[NativeOriginalModelResumeRead, NativeLocalAdoptionIssue] {
   guard selected.kind == @checkpoint.ModelInvocation else {
     return Err(Journal(ForeignRun))
   }
-  self
-  .read_checkpoint_resume_submission(
-    selected, principal, connection, namespace_id,
+  guard @values.timestamp_epoch_milliseconds(at) is Some(now) else {
+    return Err(InvalidInput)
+  }
+  self.with_checkpoint_resume_submission(
+    selected,
+    principal,
+    connection,
+    namespace_id,
+    (submission, checkpoint, run, reads) => {
+      match checkpoint.state.status {
+        @publication.Resuming => {
+          guard checkpoint.recoverable_model_resume() is Some((definition, _)) &&
+            definition == selected.run_definition_cid &&
+            checkpoint.resume_intent is Some(intent) else {
+            return Err(ForeignRun)
+          }
+          if !intent.resume_claim_live_at(now) {
+            return Ok(
+              OpenOriginalModelResumeStore({
+                selected,
+                intent: submission.intent,
+                action: ClaimOriginalModelWork,
+              }),
+            )
+          }
+        }
+        @publication.WaitingCheckpoint | @publication.NeedsReconciliation => ()
+        status =>
+          if !@checkpoint.run_outcome_terminal(status) {
+            return Err(ForeignRun)
+          }
+      }
+      restore_native_saved_run_state(submission, run, reads).bind(restored => {
+        match restored {
+          (Some(state), _) => Ok(ObserveOriginalModelResume(state))
+          (None, true) =>
+            Ok(
+              OpenOriginalModelResumeStore({
+                selected,
+                intent: submission.intent,
+                action: ReadOriginalModelProof,
+              }),
+            )
+          (None, false) => Err(CustodyLost)
+        }
+      })
+    },
   )
-  .map(original => original.0.intent)
 }
 
 ///|
@@ -36,9 +107,7 @@ pub fn NativeLocalJournalCapture::read_target_resume_input_in_original_read(
     return Err(Journal(ForeignRun))
   }
   self
-  .read_checkpoint_resume_submission(
-    selected, principal, connection, namespace_id,
-  )
+  .read_target_resume_submission(selected, principal, connection, namespace_id)
   .map(original => {
     let run = original.2
     let window = @publication.run_definition_lifetime(run.definition).bind(lifetime => {
@@ -77,9 +146,7 @@ pub fn NativeLocalJournalCapture::read_target_resume_preparation_in_original_rea
     return Err(Journal(ForeignRun))
   }
   self
-  .read_checkpoint_resume_submission(
-    selected, principal, connection, namespace_id,
-  )
+  .read_target_resume_submission(selected, principal, connection, namespace_id)
   .bind(original => {
     let (submitted, checkpoint, _) = original
     self
@@ -181,7 +248,7 @@ fn confirm_target_read_effect_preparation(
 }
 
 ///|
-fn NativeLocalJournalCapture::read_checkpoint_resume_submission(
+fn NativeLocalJournalCapture::read_target_resume_submission(
   self : Self,
   selected : NativeLocalCheckpointSelection,
   principal : String,
@@ -195,6 +262,34 @@ fn NativeLocalJournalCapture::read_checkpoint_resume_submission(
   ),
   NativeLocalAdoptionIssue,
 ] {
+  self.with_checkpoint_resume_submission(
+    selected,
+    principal,
+    connection,
+    namespace_id,
+    (submission, checkpoint, run, _) => {
+      guard selected.allows_resume(run, checkpoint) else {
+        return Err(ForeignRun)
+      }
+      Ok((submission, checkpoint, run))
+    },
+  )
+}
+
+///|
+fn[T] NativeLocalJournalCapture::with_checkpoint_resume_submission(
+  self : Self,
+  selected : NativeLocalCheckpointSelection,
+  principal : String,
+  connection : String,
+  namespace_id : String,
+  project : (
+    NativeClientSubmittedIntentRecord,
+    @host.ClientCheckpointJournalRecord,
+    NativeClientRunRecord,
+    NativeClientJournalReadAccess,
+  ) -> Result[T, NativeClientRunJournalIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
   self.with_original_journal_queries((host, queries) => {
     let material = match
       self.current_original_adoption_material(host, queries) {
@@ -226,6 +321,7 @@ fn NativeLocalJournalCapture::read_checkpoint_resume_submission(
           namespace_id,
           reads,
         )
+        .bind(pair => project(pair.0, pair.1, pair.2, reads))
         .map_err(issue => Journal(issue))
       })
       .bind(intent => current().map(_ => intent))
@@ -252,14 +348,13 @@ fn NativeClientRunJournal::checkpoint_resume_submission_locked(
   let scope = @host.client_request_authority_scope_cid(request)
   let reference = selected.reference()
   self
-  .verify_submission_locked(epoch, reference, scope, true, reads=Some(reads))
-  .bind(_ => self.retained_submission_with_run(reference, reads=Some(reads)))
+  .read_exact_saved_run_locked(epoch, reference, request, scope, reads)
   .bind(original => {
-    guard original is Some((submission, Some(run))) &&
-      @publication.run_definition_namespace(run.definition) ==
+    let (submission, run) = original
+    guard @publication.run_definition_namespace(run.definition) ==
       Some(namespace_id) &&
       run.checkpoint is Some(checkpoint) &&
-      selected.matches_resume(run, submission) else {
+      selected.matches_resume_original(run, checkpoint, submission) else {
       return Err(ForeignRun)
     }
     Ok((submission, checkpoint, run))
@@ -272,21 +367,38 @@ fn NativeLocalCheckpointSelection::matches_resume(
   run : NativeClientRunRecord,
   submission : NativeClientSubmittedIntentRecord,
 ) -> Bool {
-  guard submission.reference.wire == self.reference.wire &&
-    submission.run_admission is Some(admission) &&
-    admission.run_definition_cid == self.run_definition_cid &&
-    @host.client_request_identity_relation(self.request, admission.request)
-    is @host.SameRequest &&
-    @host.client_request_identity_relation(self.request, run.request)
-    is @host.SameRequest &&
-    @publication.publication_contract_identity(run.definition) ==
-    self.run_definition_cid &&
-    run.checkpoint is Some(checkpoint) &&
-    checkpoint.artifact.checkpoint_cid == self.checkpoint_cid &&
-    checkpoint.artifact.checkpoint.kind == self.kind &&
-    checkpoint.artifact.checkpoint.checkpoint_id == self.checkpoint_id else {
-    return false
-  }
+  run.checkpoint is Some(checkpoint) &&
+  self.matches_resume_original(run, checkpoint, submission) &&
+  self.allows_resume(run, checkpoint)
+}
+
+///|
+fn NativeLocalCheckpointSelection::matches_resume_original(
+  self : Self,
+  run : NativeClientRunRecord,
+  checkpoint : @host.ClientCheckpointJournalRecord,
+  submission : NativeClientSubmittedIntentRecord,
+) -> Bool {
+  submission.reference.wire == self.reference.wire &&
+  submission.run_admission is Some(admission) &&
+  admission.run_definition_cid == self.run_definition_cid &&
+  @host.client_request_identity_relation(self.request, admission.request)
+  is @host.SameRequest &&
+  @host.client_request_identity_relation(self.request, run.request)
+  is @host.SameRequest &&
+  @publication.publication_contract_identity(run.definition) ==
+  self.run_definition_cid &&
+  checkpoint.artifact.checkpoint_cid == self.checkpoint_cid &&
+  checkpoint.artifact.checkpoint.kind == self.kind &&
+  checkpoint.artifact.checkpoint.checkpoint_id == self.checkpoint_id
+}
+
+///|
+fn NativeLocalCheckpointSelection::allows_resume(
+  self : Self,
+  run : NativeClientRunRecord,
+  checkpoint : @host.ClientCheckpointJournalRecord,
+) -> Bool {
   match self.kind {
     @checkpoint.ModelInvocation =>
       checkpoint.recoverable_model_resume() is Some((definition_cid, _)) &&

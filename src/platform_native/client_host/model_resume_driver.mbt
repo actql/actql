@@ -238,6 +238,13 @@ pub enum NativeOriginalModelResumeStart {
 }
 
 ///|
+pub fn NativeClientSavedRunState::model_resume_observation(
+  self : Self,
+) -> NativeOriginalModelResumeStart {
+  OriginalModelResumeObserved(self)
+}
+
+///|
 /// Store contention keeps the original producer in charge. The caller can
 /// reobserve the authorized Run only once its own failed acquisition returns.
 pub fn native_model_resume_after_store_open_refusal(
@@ -318,7 +325,7 @@ fn[Input] NativeLocalJournalCapture::observe_model_resume_in_original_read(
 pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_driver(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
-  selected : NativeLocalCheckpointSelection,
+  selection : NativeOriginalModelResumeStoreSelection,
   request : NativeOriginalModelResumeRequest[Input],
   approval : (
     @host.ClientModelResumePreparationOriginal,
@@ -354,6 +361,13 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
   guard request.store_record_bytes > 0L &&
     request.store_record_bytes <= 2147483647L else {
     return Err(issue(ResumeStoreRecordLimit))
+  }
+  let selected = selection.selected
+  if selection.action is ReadOriginalModelProof {
+    return self
+      .observe_model_resume_in_original_read(selected, request)
+      .map(saved => saved.model_resume_observation())
+      .map_err(issue)
   }
   let (principal, connection) = request.subjects
   let operation = request.operation
@@ -431,7 +445,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       | OriginalModelNotClaimed(@host.ModelClaimNeedsObservation) =>
         return self
           .observe_model_resume_in_original_read(selected, request)
-          .map(saved => OriginalModelResumeObserved(saved))
+          .map(saved => saved.model_resume_observation())
           .map_err(issue)
       OriginalModelNotClaimed(reason) =>
         return Ok(OriginalModelResumeNotClaimed(reason))

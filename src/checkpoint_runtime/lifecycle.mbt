@@ -114,6 +114,15 @@ fn valid_binding(binding : ResumeBinding) -> Bool {
 }
 
 ///|
+/// A saved claim is busy only while its original lease remains live.
+pub fn ResumeIntentView::resume_claim_live_at(
+  self : Self,
+  now_ms : Int64,
+) -> Bool {
+  self.state == ResumeClaimed && now_ms < self.lease_expires_ms
+}
+
+///|
 /// Claim a resume intent with a strictly higher fencing generation. A claim
 /// is refused while another claimant holds an unexpired lease. If the bound
 /// authorization context or environment binding changed while waiting, the
@@ -142,7 +151,7 @@ pub fn decide_resume_claim(
   match intent.state {
     ResumeCompleted => return Ok(ClaimCompleted)
     ResumeClaimed =>
-      if now_ms < intent.lease_expires_ms {
+      if intent.resume_claim_live_at(now_ms) {
         return Ok(ClaimBusy)
       }
     ResumePending => ()

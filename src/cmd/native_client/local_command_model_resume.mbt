@@ -5,8 +5,8 @@ priv struct LocalInitialModelReplay {
 }
 
 ///|
-priv enum LocalOriginalModelReplay {
-  CheckpointModelReplay(@local_host.NativeLocalCheckpointSelection)
+priv enum LocalOriginalModelReplay[Checkpoint] {
+  CheckpointModelReplay(Checkpoint)
   InitialModelReplay(
     @local_host.NativeClientOriginalRunSelection,
     LocalInitialModelReplay,
@@ -164,20 +164,25 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
       }
     },
     (_, reply) => {
-      if !observe_after_return &&
-        reply is Ok(Some(ResumeState(wire) | ResumeWaiting(wire))) {
+      if !observe_after_return && reply is Ok(Some(value)) &&
+        @local_host.native_model_resume_observation(Some(value), None) is Some((wire, _)) {
         return (wire, false)
       }
+      let store_failure = self.business.bind(business => business.store_failure)
       let writer_busy = reply is Err(_) &&
-        self.business.bind(business => business.store_failure) is Some(failure) &&
+        store_failure is Some(failure) &&
         @local_host.native_model_resume_after_store_open_refusal(
           failure.issue(),
         )
         is Some(_)
       let stopped = Ref(None)
-      command_preparation_result(
-        self.close_business_children(Some(run => stopped.val = Some(run))),
+      let returned = self.close_business_children(
+        Some(run => stopped.val = Some(run)),
       )
+      if returned is Err(_) && reply is Err(_) && store_failure is Some(failure) {
+        self.retain_primary(CommandBusinessStore(failure.issue()))
+      }
+      command_preparation_result(returned)
       if writer_busy && observe_after_return && stopped.val is None {
         return ("", true)
       }
@@ -222,7 +227,9 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   host : @local_host.NativeLocalHostConnection,
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
-  selected : LocalOriginalModelReplay,
+  selected : LocalOriginalModelReplay[
+    @local_host.NativeLocalCheckpointSelection,
+  ],
   input_root : String,
   command : String,
   child : @argparse.Matches,
@@ -256,25 +263,33 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
   let (installation, managed_path) = local_original_model_store_selection(
     capture, configuration,
   )
-  guard installation.store_record_bytes > 0L &&
-    installation.store_record_bytes <= 2147483647L else {
-    stop("LocalOriginalModelPreparationUnavailable")
-  }
-  let (reference, intent) = match selected {
+  let (reference, intent, continuation) = match selected {
     CheckpointModelReplay(checkpoint) =>
-      (
-        checkpoint.reference(),
+      match
         local_host_result(
-          capture.read_original_model_resume_intent_in_original_read(
+          capture.select_original_model_resume_in_original_read(
             checkpoint,
             principal,
             connection,
             installation.namespace_id,
+            local_utc_now(),
           ),
-        ),
-      )
+        ) {
+        @local_host.ObserveOriginalModelResume(saved) =>
+          return Some(ResumeObserved(saved))
+        @local_host.OpenOriginalModelResumeStore(work) =>
+          (checkpoint.reference(), work.intent(), CheckpointModelReplay(work))
+      }
     InitialModelReplay(original, replay) =>
-      (original.reference(), replay.intent)
+      (
+        original.reference(),
+        replay.intent,
+        InitialModelReplay(original, replay),
+      )
+  }
+  guard installation.store_record_bytes > 0L &&
+    installation.store_record_bytes <= 2147483647L else {
+    stop("LocalOriginalModelPreparationUnavailable")
   }
   let input : LocalCommandBusinessInput = {
     root: input_root,
@@ -454,12 +469,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
       ClientStop(message) => Err(CommandApplication(message))
     }
   }
-  let execution = match selected {
-    CheckpointModelReplay(checkpoint) => {
+  let execution = match continuation {
+    CheckpointModelReplay(work) => {
       let resumed = command_preparation_result(
         capture.prepare_original_model_resume_driver(
           runtime,
-          checkpoint,
+          work,
           request,
           (saved, compiled) => {
             let policy = local_registered_checkpoint_policy(
@@ -499,7 +514,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           return run()
         }
         @local_host.OriginalModelResumeObserved(state) =>
-          return Some(ResumeState(state.wire()))
+          return Some(ResumeObserved(state))
         @local_host.OriginalModelResumeNotClaimed(_) =>
           stop("LocalOriginalModelClaimUnavailable")
       }

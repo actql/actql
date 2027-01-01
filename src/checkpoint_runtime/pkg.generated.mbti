@@ -467,6 +467,7 @@ pub(all) struct ResumeIntentView {
   claimant : String
   lease_expires_ms : Int64
 }
+pub fn ResumeIntentView::resume_claim_live_at(Self, Int64) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ResumeIssue {

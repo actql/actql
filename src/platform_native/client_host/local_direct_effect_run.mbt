@@ -1243,6 +1243,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
 pub(all) enum NativeModelResumeReply {
   ResumeState(String)
   ResumeWaiting(String)
+  ResumeObserved(NativeClientSavedRunState)
 }
 
 ///|
@@ -1261,6 +1262,8 @@ pub fn native_model_resume_observation(
     (Some(WaitingRun(wire)), _) => Some((wire, true))
     (None, Some(ResumeWaiting(wire))) => Some((wire, true))
     (None, Some(ResumeState(wire))) => Some((wire, false))
+    (None, Some(ResumeObserved(saved))) =>
+      Some((saved.wire(), saved.has_published_manifest()))
     (None, None) => None
   }
 }

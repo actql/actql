@@ -934,6 +934,27 @@ fn NativeClientRunJournal::read_selected_saved_run_locked(
   (NativeClientSubmittedIntentRecord, NativeClientRunRecord),
   NativeClientRunJournalIssue,
 ] {
+  self.read_exact_saved_run_locked(
+    epoch,
+    original.reference,
+    original.request,
+    original.scope,
+    reads,
+  )
+}
+
+///|
+fn NativeClientRunJournal::read_exact_saved_run_locked(
+  self : Self,
+  epoch : NativeClientEpochAuthority,
+  reference : NativeClientSubmissionReference,
+  request : @host.ClientRequestIdentity,
+  scope : String,
+  reads : NativeClientJournalReadAccess,
+) -> Result[
+  (NativeClientSubmittedIntentRecord, NativeClientRunRecord),
+  NativeClientRunJournalIssue,
+] {
   // A prior reference lookup can cache only the identity-bearing columns.
   // This snapshot must read the Run and its retained observation together.
   // Re-read the physical row and its companions. Only immutable decoding
@@ -944,20 +965,8 @@ fn NativeClientRunJournal::read_selected_saved_run_locked(
     self.operation_run_identity = identity
   }
   self
-  .verify_submission_locked(
-    epoch,
-    original.reference,
-    original.scope,
-    true,
-    reads=Some(reads),
-  )
-  .bind(_ => {
-    self.saved_run_state_locked(
-      original.reference,
-      original.request,
-      reads=Some(reads),
-    )
-  })
+  .verify_submission_locked(epoch, reference, scope, true, reads=Some(reads))
+  .bind(_ => self.saved_run_state_locked(reference, request, reads=Some(reads)))
 }
 
 ///|
