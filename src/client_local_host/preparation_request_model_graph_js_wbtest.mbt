@@ -5872,7 +5872,7 @@ test "first Content operation borrows the checked Result without a Compute prefi
   for rows in ["[]", "[{\"id\":1}]"] {
     for
       ordering in [
-        "\"preserve_order\":true", "\"order_by\":[{\"id\":\"asc\",\"nulls\":\"last\"}]",
+        "\"preserve_order\":true", "\"order_by\":[{\"field\":\"id\",\"dir\":\"asc\",\"nulls\":\"last\"}]",
       ] {
       let prepared = @publication_host.prepare_effect_free_client_program(
         preceding + rows + receiving + ordering + output,
