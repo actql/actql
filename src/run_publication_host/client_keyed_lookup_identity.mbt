@@ -1,16 +1,12 @@
 ///|
-// Completed Model tasks surrender execution reads. Request metadata remains
+// The completed Lookup JOIN surrenders execution reads. Request metadata remains
 // borrowed from the same response holding and original Source inventory.
 fn client_keyed_lookup_request_metadata_current(
   lookup : ClientKeyedLookupInput,
 ) -> Bool {
   if lookup.left.composed is Some(original) &&
-    original.host is Some(host) &&
     client_composed_keyed_original_model_plan(original) is Some(plan) &&
-    @strategy.captured_task_completed(
-      @strategy.captured_effect_run_dag(host),
-      plan.task,
-    ) {
+    client_keyed_lookup_task_completed(lookup) {
     return client_composed_keyed_retained_observation_sources_match(
       lookup,
       plan.occurrence,

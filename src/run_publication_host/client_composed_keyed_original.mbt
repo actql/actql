@@ -689,7 +689,7 @@ pub fn client_composed_keyed_request_retained_model_parent(
 }
 
 ///|
-// Once the Model task commits, its execution reads are gone. A ContentRef
+// Once the checked Lookup JOIN task commits, its execution reads are gone. A ContentRef
 // already issued for this response still borrows the confirmed holding and
 // the original Source inventory. This check never selects a new request.
 pub fn client_composed_keyed_content_matches_model_parent(
@@ -700,13 +700,9 @@ pub fn client_composed_keyed_content_matches_model_parent(
   ledger : @resources.Ledger,
 ) -> Bool {
   if request.left.composed is Some(original) &&
-    original.host is Some(host) &&
-    @strategy.captured_task_completed(
-      @strategy.captured_effect_run_dag(host),
-      plan.task,
-    ) {
+    request.assembly_accounting is Some(lookup) &&
+    client_keyed_lookup_task_completed(lookup) {
     return request.io_complete &&
-      request.assembly_accounting is Some(lookup) &&
       physical_equal(lookup.left, request.left) &&
       physical_equal(original.compiled, compiled) &&
       physical_equal(original.definition, definition) &&

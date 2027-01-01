@@ -3693,7 +3693,7 @@ async fn original_composed_keyed_consumer(
     )
   }
 
-  if publication_identity {
+  let original_request_metadata = if publication_identity {
     let keys = match
       @publication_host.client_keyed_lookup_request_identity(
         lookup, 16384, 1024, 20,
@@ -3755,6 +3755,9 @@ async fn original_composed_keyed_consumer(
       )
       is Ok(_),
     )
+    Some(keys)
+  } else {
+    None
   }
   if whole {
     assert_true(
@@ -4186,6 +4189,60 @@ async fn original_composed_keyed_consumer(
   }
   assert_true(@strategy.captured_task_completed(dag, lookup_task))
   assert_false(@strategy.captured_task_completed(dag, model_task))
+  if original_request_metadata is Some(before) {
+    // The JOIN is complete and the original Model receiver is still waiting.
+    // Its delivered Content and metadata must use the same retained response.
+    assert_true(
+      @publication_host.client_keyed_lookup_input_identity(lookup) is None,
+    )
+    assert_false(
+      @publication_host.client_composed_keyed_request_retained_model_parent(
+        request,
+        model.compiled,
+        model.definition,
+        model.graph,
+        ledger,
+      ),
+    )
+    assert_true(
+      @publication_host.client_composed_keyed_content_matches_model_parent(
+        request,
+        model.compiled,
+        model.definition,
+        model.graph,
+        ledger,
+      ),
+    )
+    let other = @resources.create_ledger(@resources.ledger_limits(ledger)).unwrap()
+    assert_false(
+      @publication_host.client_composed_keyed_content_matches_model_parent(
+        request,
+        model.compiled,
+        model.definition,
+        model.graph,
+        other,
+      ),
+    )
+    let after = @publication_host.client_keyed_lookup_request_identity(
+      lookup, 16384, 1024, 20,
+    ).unwrap()
+    let (keys_before, static_before, cid_before, scope_before) = @publication_host.client_keyed_lookup_request_identity_parts(
+      before,
+    )
+    let (keys_after, static_after, cid_after, scope_after) = @publication_host.client_keyed_lookup_request_identity_parts(
+      after,
+    )
+    assert_eq(
+      @publication.publication_contract_json(keys_before),
+      @publication.publication_contract_json(keys_after),
+    )
+    assert_eq(static_before, static_after)
+    assert_eq(cid_before, cid_after)
+    assert_eq(
+      @publication.publication_contract_json(scope_before),
+      @publication.publication_contract_json(scope_after),
+    )
+  }
   let model_owner = @publication_host.client_infer_occurrence_preparation(
     model._occurrence,
   )
@@ -4635,6 +4692,15 @@ async fn original_composed_keyed_consumer(
     )
   }
   if publication_identity {
+    assert_false(
+      @publication_host.client_composed_keyed_content_matches_model_parent(
+        request,
+        model.compiled,
+        model.definition,
+        model.graph,
+        ledger,
+      ),
+    )
     assert_true(
       @publication_host.client_keyed_lookup_request_identity(
         lookup, 16384, 1024, 20,
