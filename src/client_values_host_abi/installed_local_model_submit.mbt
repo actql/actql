@@ -561,8 +561,25 @@ fn InstalledLocalSubmission::original_model_execution(
         } else {
           None
         }
-        self
-        .run_original_model(
+        // Deferred terminal work can already have returned the live Read.
+        let ready_reply = fn() -> Result[String, InstalledLocalSubmissionIssue] {
+          guard @installed_host.native_client_submitted_run_admission(accepted)
+            is Some(admitted) &&
+            durability is Some(original_durability) else {
+            return Err(PublicationUnavailable)
+          }
+          installed_local_ready_outcome_for_journal(
+            original_durability,
+            admitted,
+            submitted.reference,
+            input.intent(),
+            selection.namespace_id,
+            @host.client_request_authority_scope_cid(request),
+          ).map(outcome => {
+            installed_local_submit_reply(submitted, "recorded", outcome)
+          })
+        }
+        let evaluated = self.run_original_model(
           host,
           operation,
           publisher,
@@ -584,7 +601,10 @@ fn InstalledLocalSubmission::original_model_execution(
           ports.clock,
           yield_turn,
         )
-        .bind(outcome => {
+        if evaluated is Err(ModelWork(Model(Model(UnknownCalls)))) {
+          self.model.submitted_returned_reply = Some(ready_reply())
+        }
+        evaluated.bind(outcome => {
           if outcome is ModelStateObserved(state) {
             return (ports.finish)(accepted, state, None)
           }
@@ -621,7 +641,7 @@ fn InstalledLocalSubmission::original_model_execution(
                     stage => {
                       (ports.retain)(stage)
                       if stage is ObservedCapacityFailure(state) {
-                        self.model.submitted_capacity_reply = Some(
+                        self.model.submitted_returned_reply = Some(
                           (ports.finish)(accepted, state, None),
                         )
                       }
@@ -636,23 +656,7 @@ fn InstalledLocalSubmission::original_model_execution(
                 })
               })
           }
-          // The submitter returns this original admission only after cleanup.
-          // Deferred terminal work can already have returned the live Read.
-          guard @installed_host.native_client_submitted_run_admission(accepted)
-            is Some(admitted) &&
-            durability is Some(original_durability) else {
-            return Err(PublicationUnavailable)
-          }
-          installed_local_ready_outcome_for_journal(
-            original_durability,
-            admitted,
-            submitted.reference,
-            input.intent(),
-            selection.namespace_id,
-            @host.client_request_authority_scope_cid(request),
-          ).map(outcome => {
-            installed_local_submit_reply(submitted, "recorded", outcome)
-          })
+          ready_reply()
         })
       })
     },

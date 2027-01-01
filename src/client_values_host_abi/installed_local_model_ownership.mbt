@@ -32,7 +32,7 @@ priv struct InstalledLocalModelOwnership {
   mut answer_return : InstalledModelAnswerReturn?
   mut publication : @installed_host.NativeResumedModelPublication?
   mut acknowledged_capacity_failure : Bool
-  mut submitted_capacity_reply : Result[String, InstalledLocalSubmissionIssue]?
+  mut submitted_returned_reply : Result[String, InstalledLocalSubmissionIssue]?
 }
 
 ///|
@@ -48,13 +48,38 @@ fn installed_local_model_ownership() -> InstalledLocalModelOwnership {
     answer_return: None,
     publication: None,
     acknowledged_capacity_failure: false,
-    submitted_capacity_reply: None,
+    submitted_returned_reply: None,
   }
 }
 
 ///|
 fn InstalledLocalModelOwnership::has_work(self : Self) -> Bool {
   !self.work.is_empty() || self.reads is Some(_) || self.ready is Some(_)
+}
+
+///|
+/// Release the original admission after cleanup has confirmed its stop.
+/// Unknown transport outcomes stay unknown in the Run state.
+fn InstalledLocalModelOwnership::reply_after_return(
+  self : Self,
+  reply : Result[String, InstalledLocalRuntimeIssue],
+  returned : @installed_host.NativeStoppedRun?,
+) -> Result[String, InstalledLocalRuntimeIssue] {
+  guard self.submitted_returned_reply is Some(ready) else { return reply }
+  let stopped = returned.bind(run => run.returned_unpublished())
+  let confirmed = if reply
+    is Err(Submission(ModelWork(Model(Model(UnknownCalls))))) {
+    stopped is Some(saved) &&
+    saved.cancellation_requested() &&
+    saved.owner_observation() is Some({ status: NeedsReconciliation, .. })
+  } else {
+    self.acknowledged_capacity_failure || stopped is Some(_)
+  }
+  if confirmed {
+    ready.map_err(issue => Submission(issue))
+  } else {
+    reply
+  }
 }
 
 ///|

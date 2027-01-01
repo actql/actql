@@ -412,7 +412,7 @@ async fn InstalledLocalSubmission::run_file_effect(
         ).map(reply => reply.stringify())
     }
     if outcome.awaiting_failure && outcome.failure is Some(_) {
-      self.model.submitted_capacity_reply = Some(reply)
+      self.model.submitted_returned_reply = Some(reply)
       return Err(PublicationUnavailable)
     }
     reply
