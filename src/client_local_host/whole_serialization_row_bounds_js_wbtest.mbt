@@ -740,22 +740,27 @@ test "Whole Serialization uses each checked JOIN producer and receiving port" {
   let (parent, prepared, contracts, task, sequence) = whole_serialization_bound_fixture(
     text,
   )
+  let (_, step) = @publication_host.prepared_client_serialization_occurrences(
+      prepared,
+    )[0]
   let bindings = @publication_host.prepared_client_serialization_upstream_inputs(
-    prepared, task, 2, 100000,
+    prepared, task, step, 2, 100000,
   ).unwrap()
+  let (left, _) = bindings.get(0).unwrap()
+  let (right, _) = bindings.get(1).unwrap()
   let upstream = [
     prepare_terminal_serialization_upstream(
       prepared,
       task,
       1,
-      bindings[1],
+      (right.source_input.unwrap(), right.target),
       contracts,
     ).unwrap(),
     prepare_terminal_serialization_upstream(
       prepared,
       task,
       0,
-      bindings[0],
+      (left.source_input.unwrap(), left.target),
       contracts,
     ).unwrap(),
   ]
@@ -788,6 +793,92 @@ async test "Whole Serialization keeps three checked upstream results on their or
     is [(_, step)] else {
     fail("the checked Content occurrence")
   }
+  let graph = @publication_host.prepared_client_graph(prepared)
+  guard graph
+    .data_iter()
+    .find_first(edge => {
+      edge.consumer == task && edge.operation_input == Some((step, 0))
+    })
+    is Some(terminal_edge) else {
+    fail("the Content operand must receive its checked prefix")
+  }
+  assert_true(terminal_edge.source_input is None)
+  let prefix_task = terminal_edge.producer
+  assert_true(
+    terminal_edge.target is @pipeline.Step(previous) &&
+    @strategy.graph_task_interval(graph, prefix_task) is Some(prefix) &&
+    @strategy.graph_task_interval(graph, task) is Some(terminal) &&
+    prefix.unit == terminal.unit &&
+    previous >= prefix.first &&
+    previous < prefix.end &&
+    step >= terminal.first &&
+    step < terminal.end,
+  )
+  assert_eq(
+    @strategy.graph_task_unit_index(graph, prefix_task),
+    @strategy.graph_task_unit_index(graph, task),
+  )
+  assert_eq(@strategy.graph_task_input_count(graph, task), Some(1))
+  assert_eq(@strategy.graph_task_input_count(graph, prefix_task), Some(3))
+  let with_side = text.replace(
+    old="\"id\":\"second\"",
+    new=(
+      #| "id":"side","inputs":{"copy":{"result":{"stage":"first","result":"rows"}}},"steps":[{"select":["id"],"as":"copied"}],"results":{"rows":{"from":"copied","fields":["id"]}}},{"id":"second"
+    ),
+  )
+  let (side_parent, _, side_owner, _) = request_whole_source_fixture(
+    text=with_side,
+    reserve_plan=false,
+  )
+  let side_graph = @publication_host.prepared_client_graph(side_owner)
+  let side_task = @strategy.graph_stage_operation_task(side_graph, 1, 0).unwrap()
+  assert_eq(
+    @strategy.graph_task_count(side_graph),
+    @strategy.graph_task_count(graph) + 1,
+  )
+  assert_eq(
+    @strategy.graph_data_count(side_graph),
+    @strategy.graph_data_count(graph) + 1,
+  )
+  assert_true(side_graph.data_iter().any(edge => edge.consumer == side_task))
+  let (side_terminal, side_step) = @publication_host.prepared_client_serialization_occurrences(
+      side_owner,
+    )[0]
+  let side_inputs = @publication_host.prepared_client_serialization_upstream_inputs(
+    side_owner, side_terminal, side_step, 3, 100000,
+  ).unwrap()
+  assert_eq(side_inputs.length(), 3)
+  for producer, binding in side_inputs {
+    let (edge, _) = binding
+    assert_not_eq(producer, side_task)
+    assert_not_eq(edge.consumer, side_task)
+  }
+  abort_request_preparation_after_cleanup(side_parent).unwrap()
+  let duplicate = text.replace(
+    old="\"second\":{\"result\":{\"stage\":\"second\",\"result\":\"rows\"}}",
+    new="\"second\":{\"result\":{\"stage\":\"first\",\"result\":\"rows\"}}",
+  )
+  let missing = text.replace(
+    old="\"third\":{\"result\":{\"stage\":\"third\",\"result\":\"rows\"}}",
+    new="\"third\":{\"connector\":\"pure-provider\",\"resource\":\"records\"}",
+  )
+  for document in [duplicate, missing] {
+    let (rejected_parent, _, rejected, _) = request_whole_source_fixture(
+      text=document,
+      reserve_plan=false,
+    )
+    guard @publication_host.prepared_client_serialization_occurrences(rejected)
+      is [(receiver, step)] else {
+      fail("the checked Content occurrence")
+    }
+    assert_true(
+      @publication_host.prepared_client_serialization_upstream_inputs(
+        rejected, receiver, step, 3, 100000,
+      )
+      is None,
+    )
+    abort_request_preparation_after_cleanup(rejected_parent).unwrap()
+  }
   let component = @publication_host.issue_prepared_client_acquired_serialization_plan_graph(
     prepared,
     task,
@@ -803,16 +894,54 @@ async test "Whole Serialization keeps three checked upstream results on their or
   let direct = @publication_host.client_serialization_plan_direct_occurrences(
     component, prepared,
   ).unwrap()
+  let upstream_inputs = @publication_host.client_serialization_plan_upstream_inputs(
+    component, prepared,
+  ).unwrap()
+  let mut bindings = 0
+  for upstream_input in upstream_inputs {
+    let (producer, binding) = upstream_input
+    let (slot, target, occurrence) = binding
+    assert_true(
+      graph
+      .data_iter()
+      .any(edge => {
+        edge.consumer == prefix_task &&
+        edge.producer == producer &&
+        edge.source_input == Some(slot) &&
+        edge.target == target
+      }),
+    )
+    assert_eq(
+      @publication_host.client_direct_acquisition_occurrence_at(
+        direct,
+        occurrence.unwrap(),
+      ).map(original => original.2),
+      Some(producer),
+    )
+    bindings += 1
+  }
+  assert_eq(bindings, 3)
   assert_eq(
     @publication_host.client_direct_acquisition_occurrence_count(direct),
     3,
   )
   assert_true(
     @publication_host.client_serialization_plan_upstream_input(
-      component, prepared, 3,
+      component, prepared, task,
     )
     is None,
   )
+  let (foreign_parent, _, foreign, _) = request_whole_source_fixture(
+    text~,
+    reserve_plan=false,
+  )
+  assert_true(
+    @publication_host.client_serialization_plan_upstream_inputs(
+      component, foreign,
+    )
+    is None,
+  )
+  abort_request_preparation_after_cleanup(foreign_parent).unwrap()
   let declaration = pure_provider_declaration()
   let sources = []
   let demand = installed_serialization_source_requirement(
@@ -864,19 +993,29 @@ async test "Whole Serialization keeps three checked upstream results on their or
     )
     is Err(ForeignOriginal),
   )
-  let upstream = Array::makei(3, producer => {
+  assert_true(
+    prepare_installed_managed_whole_serialization_sources_plan(
+      prepared,
+      request,
+      component,
+      [sources[0], sources[2]],
+      [4096L, 4096L],
+      [4096L, 4096L],
+      contracts,
+    )
+    is Err(ForeignOriginal),
+  )
+  let upstream = Array::makei(3, index => {
+    let (_, _, producer) = @publication_host.client_direct_acquisition_occurrence_at(
+      direct, index,
+    ).unwrap()
     guard @publication_host.client_serialization_plan_upstream_input(
         component, prepared, producer,
       )
       is Some((input, target, Some(acquisition))) else {
       fail("the checked producer must retain its original capture position")
     }
-    assert_eq(
-      @publication_host.client_direct_acquisition_occurrence_at(
-        direct, acquisition,
-      ).map(original => original.2),
-      Some(producer),
-    )
+    assert_eq(acquisition, index)
     prepare_terminal_serialization_upstream(
       prepared,
       task,

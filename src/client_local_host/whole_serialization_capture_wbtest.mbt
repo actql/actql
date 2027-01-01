@@ -235,13 +235,14 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
   ).unwrap()
   let prefix = if split {
     let bindings = @publication_host.prepared_client_serialization_upstream_inputs(
-      prepared, task, 1, 100000,
+      prepared, task, step, 1, 100000,
     ).unwrap()
+    let (edge, _) = bindings.get(0).unwrap()
     let upstream = prepare_terminal_serialization_upstream(
       prepared,
       task,
       0,
-      bindings[0],
+      (edge.source_input.unwrap(), edge.target),
       contracts,
     ).unwrap()
     let inputs = prepare_whole_serialization_prefix_inputs(

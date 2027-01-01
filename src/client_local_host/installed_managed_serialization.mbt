@@ -199,24 +199,26 @@ fn prepare_installed_managed_serialization(
       whole_inputs else {
       return Err(ForeignOriginal)
     }
-    let serialized_task = component.task
-    for task in 0..<serialized_task {
-      if @publication_host.client_serialization_plan_upstream_input(
-          component, prepared, task,
+    guard @publication_host.client_serialization_plan_upstream_inputs(
+        component, prepared,
+      )
+      is Some(inputs) else {
+      return Err(ForeignOriginal)
+    }
+    for upstream_input in inputs {
+      let (task, binding) = upstream_input
+      let (input, target, _) = binding
+      guard prepare_terminal_serialization_upstream(
+          prepared,
+          component.task,
+          task,
+          (input, target),
+          contracts,
         )
-        is Some((input, target, _)) {
-        guard prepare_terminal_serialization_upstream(
-            prepared,
-            serialized_task,
-            task,
-            (input, target),
-            contracts,
-          )
-          is Some(producer) else {
-          return Err(Unsupported)
-        }
-        upstream.push(producer)
+        is Some(producer) else {
+        return Err(Unsupported)
       }
+      upstream.push(producer)
     }
     let terminal_owner = @execution.generated_sequence_owner(sequence)
     for index in 0..<whole_inputs {

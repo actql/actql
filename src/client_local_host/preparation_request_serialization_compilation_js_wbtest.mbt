@@ -956,9 +956,11 @@ test "foreign Content compiler tuple cannot consume the pending original prefix 
 }
 
 ///|
-async test "the original mixed VALUES and File Result retains both original inputs and writes all Content bytes" {
-  let text =
-    #|{"version":"actql/0.1","id":"effect-import-values-and-file","stages":[{"id":"values_seed","inputs":{},"steps":[{"values":{"schema":{"name":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"name":"first","text":"from-values"}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["name","text"]}}},{"id":"capture","inputs":{"source_4":{"connector":"local","resource":"events","view":"records"}},"steps":[{"from":"source_4","filter":{"eq":[{"field":"id"},{"literal":1}]}},{"select":["id","name"],"as":"aql_capture_0"}],"results":{"source":{"from":"aql_capture_0","fields":["id","name"]}}},{"id":"main","inputs":{"left_rows":{"result":{"stage":"values_seed","result":"rows"}},"right_rows":{"result":{"stage":"capture","result":"source"}}},"steps":[{"from":"left_rows","join":{"with":"right_rows","kind":"inner","cardinality":"one_to_one","on":[{"left":"name","right":"name"}],"select":{"outcome":"left.text","source_name":"right.name"}},"as":"projected"},{"as":"attachment","serialize":{"format":"jsonl","fields":["outcome","source_name"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},"order_by":[{"field":"outcome","dir":"asc","nulls":"last"}]},"from":"projected"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+let mixed_file_serialization_document : String =
+  #|{"version":"actql/0.1","id":"effect-import-values-and-file","stages":[{"id":"values_seed","inputs":{},"steps":[{"values":{"schema":{"name":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"name":"first","text":"from-values"}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["name","text"]}}},{"id":"capture","inputs":{"source_4":{"connector":"local","resource":"events","view":"records"}},"steps":[{"from":"source_4","filter":{"eq":[{"field":"id"},{"literal":1}]}},{"select":["id","name"],"as":"aql_capture_0"}],"results":{"source":{"from":"aql_capture_0","fields":["id","name"]}}},{"id":"main","inputs":{"left_rows":{"result":{"stage":"values_seed","result":"rows"}},"right_rows":{"result":{"stage":"capture","result":"source"}}},"steps":[{"from":"left_rows","join":{"with":"right_rows","kind":"inner","cardinality":"one_to_one","on":[{"left":"name","right":"name"}],"select":{"outcome":"left.text","source_name":"right.name"}},"as":"projected"},{"as":"attachment","serialize":{"format":"jsonl","fields":["outcome","source_name"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},"order_by":[{"field":"outcome","dir":"asc","nulls":"last"}]},"from":"projected"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+
+///|
+fn mixed_file_serialization_environment() -> @checked.CheckEnvironment {
   let connections = @publication_host.admit_client_project_connections(
     (
       #|{"version":"actql-connectors/0.1","connections":{"local":{"connector":"local","root":"../data","resourceClassifications":{"events":"internal"},"tables":{"events":{"format":"csv","path":"events.csv","key":["id"],"columns":{"id":"int64","name":"string"}}}}}}
@@ -986,15 +988,132 @@ async test "the original mixed VALUES and File Result retains both original inpu
       #|{"version":"actql-execution-account-config/0.1","account_id":"local","entries":[{"entry_id":"read-local","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["local"]},"resource":{"any_of":["events"]},"operation":{"any_of":["read"]},"exclusions":[]}]}
     ),
   ).unwrap()
-  let environment = @publication_host.prepare_funded_client_project_local_file_check(
-      catalog_domain_environment(),
-      [catalog],
-      account,
-      "operator",
-      _ => Ok(()),
-      issue => issue,
-      store_targets=[],
-    ).unwrap().environment
+  @publication_host.prepare_funded_client_project_local_file_check(
+    catalog_domain_environment(),
+    [catalog],
+    account,
+    "operator",
+    _ => Ok(()),
+    issue => issue,
+    store_targets=[],
+  ).unwrap().environment
+}
+
+///|
+async test "an intermediate checked File Result feeds terminal serialization on the ordinary graph route" {
+  let text = mixed_file_serialization_document
+    .replace(
+      old="\"id\":\"main\"",
+      new=(
+        #| "id":"computed","inputs":{"input_rows":{"result":{"stage":"capture","result":"source"}}},"steps":[{"select":["id","name"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id","name"]}}},{"id":"main"
+      ),
+    )
+    .replace(
+      old="\"right_rows\":{\"result\":{\"stage\":\"capture\",\"result\":\"source\"}}",
+      new="\"right_rows\":{\"result\":{\"stage\":\"computed\",\"result\":\"rows\"}}",
+    )
+  let (parent, child, _, input) = registration_parent_fixture(
+    text~,
+    environment=Some(mixed_file_serialization_environment()),
+  )
+  guard finish_program_check_preparation(child) is @checked.Checked(_) else {
+    fail("the declared CSV and intermediate Result must check")
+  }
+  let prepared = compile_program_check_preparation(
+    child,
+    @publication_host.client_standard_program_preparation_limits(),
+  )
+  continue_request_program_preparation(parent, input).unwrap() |> ignore
+  let holder = borrow_request_content_plan_input(parent, input).unwrap()
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let manifests = request_program_module_manifests()
+  let compilation_limits = @publication_host.client_standard_pure_compilation_limits()
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    fail("the checked Content occurrence")
+  }
+  let component = prepare_request_acquired_serialization_graph(
+    parent,
+    input,
+    task,
+    step,
+    1,
+    512,
+    true,
+    contracts,
+    manifests~,
+    compilation_limits~,
+  )
+  let direct = @publication_host.client_serialization_plan_direct_occurrences(
+    component, prepared,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_direct_acquisition_occurrence_count(direct),
+    1,
+  )
+  let (_, _, acquired_task) = @publication_host.client_direct_acquisition_occurrence_at(
+    direct, 0,
+  ).unwrap()
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let computed = @strategy.graph_stage_operation_task(graph, 2, 0).unwrap()
+  assert_not_eq(acquired_task, computed)
+  assert_true(
+    graph
+    .data_iter()
+    .any(edge => edge.producer == acquired_task && edge.consumer == computed),
+  )
+  assert_true(
+    graph
+    .data_iter()
+    .any(edge => edge.producer == computed && edge.consumer == task),
+  )
+  assert_true(
+    @publication_host.client_serialization_plan_upstream_inputs(
+      component, prepared,
+    )
+    is None,
+  )
+  assert_true(
+    installed_serialization_source_requirement(prepared, component, direct)
+    is CheckedRoute,
+  )
+  let compilation = prepare_request_serialization_compilation(
+    parent,
+    input,
+    component,
+    contracts,
+    manifests~,
+    compilation_limits~,
+  )
+  assert_true(
+    @publication_host.client_task_compilation_serialization(compilation)
+    is Some(original) &&
+    physical_equal(original, component),
+  )
+  let request = @publication_host.prepare_source_free_client_request_identity(
+    prepared,
+    "sha256:" + "a".repeat(64),
+    "checked-file-serialization",
+  ).unwrap()
+  let (selected, routes) = reserve_request_file_source_inputs(
+    parent, input, request,
+  ).unwrap()
+  assert_true(physical_equal(selected, direct))
+  assert_eq(routes.length(), 1)
+  assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+  abort_request_preparation_after_cleanup(parent).unwrap()
+  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+}
+
+///|
+async test "the original mixed VALUES and File Result retains both original inputs and writes all Content bytes" {
+  let text = mixed_file_serialization_document
+  let environment = mixed_file_serialization_environment()
   let (parent, child, _, input) = registration_parent_fixture(
     text~,
     environment=Some(environment),

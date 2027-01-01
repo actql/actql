@@ -16,22 +16,32 @@ pub fn graph_result_input_port(
 }
 
 ///|
+priv enum CheckedDataInputBinding {
+  ResultImport(@checked.BuiltResultInterface, @ports.ResultPort)
+  UnitStep(Int32)
+  DeclaredData
+}
+
+///|
 fn checked_graph_result_input_port(
   graph : CheckedDAG,
   edge : DataEdge,
   unit : Int32,
 ) -> Result[@ports.ResultPort?, GraphIssue] {
-  checked_graph_result_input_binding(graph, edge, unit).map(binding => {
-    binding.map(value => value.1)
+  checked_graph_data_input_binding(graph, edge, unit).map(binding => {
+    match binding {
+      ResultImport(_, port) => Some(port)
+      UnitStep(_) | DeclaredData => None
+    }
   })
 }
 
 ///|
-fn checked_graph_result_input_binding(
+fn checked_graph_data_input_binding(
   graph : CheckedDAG,
   edge : DataEdge,
   unit : Int32,
-) -> Result[(@checked.BuiltResultInterface, @ports.ResultPort)?, GraphIssue] {
+) -> Result[CheckedDataInputBinding, GraphIssue] {
   let consumer = data_edge_consumer(edge)
   let foreign = ForeignPort(consumer, data_edge_input(edge))
   guard graph_task_owner(graph, consumer) is Some(owner) else {
@@ -54,7 +64,14 @@ fn checked_graph_result_input_binding(
       }
       match @lower.node_input_target(node, position) {
         Some(@pipeline.Input(index)) => index
-        Some(@pipeline.Step(_)) => return Ok(None)
+        Some(@pipeline.Step(previous)) => {
+          guard edge.source_input is None &&
+            edge.target == @pipeline.Step(previous) &&
+            graph_stage_operation_task(graph, unit, previous) == Some(edge.producer) else {
+            return Err(foreign)
+          }
+          return Ok(UnitStep(previous))
+        }
         None => return Err(foreign)
       }
     }
@@ -66,7 +83,7 @@ fn checked_graph_result_input_binding(
   }
   let (interface, producer) = match completeness.binding {
     @checked.Imported(interface, producer) => (interface, producer)
-    _ => return Ok(None)
+    _ => return Ok(DeclaredData)
   }
   guard @pipeline.input_at(@lower.pipeline(prepared), index) is Some((name, _)) &&
     @pipeline.input_producer(@lower.pipeline(prepared), index) is Some(actual) &&
@@ -92,7 +109,7 @@ fn checked_graph_result_input_binding(
     !physical_equal(@ports.port_input(port), producer) {
     return Err(foreign)
   }
-  Ok(Some((interface, port)))
+  Ok(ResultImport(interface, port))
 }
 
 ///|
@@ -233,11 +250,13 @@ pub fn checked_operand_provenance(
         operand_edge = Some(edge_index)
       }
     }
-    guard receiver.source_input is Some(_) else { continue }
-    match checked_graph_result_input_binding(graph, receiver, unit) {
-      Ok(None) => ()
+    match checked_graph_data_input_binding(graph, receiver, unit) {
+      Ok(DeclaredData) => ()
+      Ok(UnitStep(previous)) => {
+        guard lineage.reaches_step(unit, previous) else { return Err(foreign) }
+      }
       Err(issue) => return Err(issue)
-      Ok(Some((interface, port))) => {
+      Ok(ResultImport(interface, port)) => {
         guard by_name.get(interface.input_name) is Some((ordinal, original)) &&
           physical_equal(interface, original) else {
           return Err(foreign)

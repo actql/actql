@@ -35,6 +35,7 @@ import {
   "actql/actql/query_program",
   "actql/actql/query_syntax",
   "actql/actql/relation_join_shape",
+  "actql/actql/relation_results",
   "actql/actql/relation_schema",
   "actql/actql/relation_typing",
   "actql/actql/remote_credential",
@@ -2323,6 +2324,8 @@ pub fn client_serialization_plan_matches_program(ClientSerializationPlanGraph, P
 
 pub fn client_serialization_plan_upstream_input(ClientSerializationPlanGraph, PreparedClientProgram, Int32) -> (Int32, @pipeline_typing.Target, Int32?)?
 
+pub fn client_serialization_plan_upstream_inputs(ClientSerializationPlanGraph, PreparedClientProgram) -> Iter[(Int32, (Int32, @pipeline_typing.Target, Int32?))]?
+
 pub fn client_serialization_recovery_matches_infer(ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientInferOccurrence, @run_publication.BoundContentGeneration) -> Bool
 
 pub fn client_serialization_relation_producer(@physical_strategy.CheckedDAG, Int32, @lowering_relation.PreparedSerialization) -> (Int32, Int32)?
@@ -3699,7 +3702,7 @@ pub fn prepared_client_serialization_occurrences(PreparedClientProgram) -> Array
 
 pub fn prepared_client_serialization_policy_construction(PreparedClientProgram, Int32) -> Result[@program_check.SerializationPolicyConstruction, ClientSerializationPlanGraphIssue]
 
-pub fn prepared_client_serialization_upstream_inputs(PreparedClientProgram, Int32, Int32, Int32) -> Array[(Int32, @pipeline_typing.Target)]?
+pub fn prepared_client_serialization_upstream_inputs(PreparedClientProgram, Int32, Int32, Int32, Int32) -> Map[Int32, (@physical_strategy.DataEdge, @relation_results.ResultPort)]?
 
 pub fn prepared_client_source_evidence_facts(PreparedClientProgram, Int32, Int32) -> @query_planning.QuerySourceEvidenceFacts?
 

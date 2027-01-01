@@ -115,6 +115,12 @@ fn installed_serialization_source_requirement(
   component : @publication_host.ClientSerializationPlanGraph,
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
 ) -> ModelSourceRequirement {
+  if @publication_host.client_serialization_plan_upstream_inputs(
+      component, prepared,
+    )
+    is None {
+    return CheckedRoute
+  }
   let graph = @publication_host.prepared_client_graph(prepared)
   let count = @publication_host.client_direct_acquisition_occurrence_count(
     occurrences,
