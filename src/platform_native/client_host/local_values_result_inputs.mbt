@@ -1,24 +1,24 @@
 ///|
 // The captured Unit owns the original pins. Each view is keyed by its exact
 // checked Result within those pins, even when two names share one Task.
-priv struct NativeValuesResultInputExports {
+priv struct NativeTaskResultInputExports {
   pins : @strategy.CapturedCompletedUnitResults
   views : Map[Int32, @local.LocalWholeUnitResultExport]
   mut returned : Bool
 }
 
 ///|
-priv struct NativeValuesResultInputs {
+priv struct NativeTaskResultInputs {
   first_receiver : Int32
   // One index over the checked receiving slots of this original Run.
   mut edges : (FixedArray[Int32], FixedArray[Int32])?
-  units : Map[Int32, NativeValuesResultInputExports]
+  units : Map[Int32, NativeTaskResultInputExports]
 }
 
 ///|
 // The checked graph has forward edges. Find the first pending actual Result
 // receiver without borrowing capacity or constructing a receiving index.
-fn native_values_first_result_receiver(
+fn native_first_task_result_receiver(
   run : @strategy.CapturedDAG,
 ) -> Result[Int32?, @local.LocalValuesExecutionIssue] {
   let graph = @strategy.captured_dag_graph(run)
@@ -42,7 +42,7 @@ fn native_values_first_result_receiver(
 }
 
 ///|
-fn native_values_result_input_edges(
+fn native_task_result_input_edges(
   graph : @strategy_view.CheckedDAG,
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> (FixedArray[Int32], FixedArray[Int32])? {
@@ -106,7 +106,7 @@ fn native_values_result_input_edges(
 }
 
 ///|
-fn close_native_values_result_inputs(inputs : NativeValuesResultInputs) -> Bool {
+fn NativeTaskResultInputs::close(inputs : Self) -> Bool {
   let units = inputs.units
   inputs.edges = None
   let mut returned = true
@@ -128,20 +128,17 @@ fn close_native_values_result_inputs(inputs : NativeValuesResultInputs) -> Bool 
 }
 
 ///|
-fn NativeClientValuesWork::stage_result_inputs(
-  self : Self,
-  owner : @local.ClientInstalledManagedRun,
-  task : Int32,
-  selected : @local.LocalTaskPreparation,
-  inputs : NativeValuesResultInputs,
-  quantum : Int32,
-  max_rounds : Int32,
-) -> Result[Unit, @local.LocalValuesExecutionIssue] {
-  let run = self.run
-  guard @local.local_task_preparation_matches(selected, run, task) else {
-    return Err(Fenced)
-  }
-  let receives = match inputs.edges {
+fn NativeTaskResultInputs::new(
+  run : @strategy.CapturedDAG,
+) -> Result[NativeTaskResultInputs?, @local.LocalValuesExecutionIssue] {
+  native_first_task_result_receiver(run).map(first => {
+    first.map(first_receiver => { first_receiver, edges: None, units: Map([]), })
+  })
+}
+
+///|
+fn NativeTaskResultInputs::receives(inputs : Self, task : Int32) -> Bool {
+  match inputs.edges {
     None => task == inputs.first_receiver
     Some((offsets, edges)) =>
       for offset in offsets[task]..<offsets[task + 1] {
@@ -152,18 +149,33 @@ fn NativeClientValuesWork::stage_result_inputs(
         false
       }
   }
-  if !receives {
-    return Ok(())
+}
+
+///|
+fn[P] NativeTaskResultInputs::stage(
+  inputs : Self,
+  run : @strategy.CapturedDAG,
+  owner : @local.ClientInstalledManagedRun,
+  request : @host.ClientRequestIdentity,
+  task : Int32,
+  selected : @local.LocalTaskPreparation,
+  quantum : Int32,
+  max_rounds : Int32,
+  backing : @resources.PreparationDependencyFunding[P],
+  current : () -> Bool,
+) -> Result[Unit, @local.LocalValuesExecutionIssue] {
+  guard @local.local_task_preparation_matches(selected, run, task) else {
+    return Err(Fenced)
   }
-  guard self.require_current() is Ok(_) else { return Err(Fenced) }
-  let graph = @strategy.captured_dag_graph(run)
-  guard self.publication_entry_limits() is Some((entries, _)) &&
-    self.dependency_funding() is Ok(backing) else {
+  guard current() else { return Err(Fenced) }
+  guard @local.installed_unit_result_entry_limit(owner, request, run)
+    is Some(entries) else {
     return Err(UnsupportedGraph)
   }
+  let graph = @strategy.captured_dag_graph(run)
   let refusal : Ref[@local.LocalValuesExecutionIssue?] = Ref(None)
   let fund = capacity => {
-    if self.require_current() is Err(_) {
+    if !current() {
       refusal.val = Some(Fenced)
       return false
     }
@@ -181,7 +193,7 @@ fn NativeClientValuesWork::stage_result_inputs(
         false
       }
       Ok(_) =>
-        if self.require_current() is Ok(_) {
+        if current() {
           true
         } else {
           refusal.val = Some(Fenced)
@@ -190,7 +202,7 @@ fn NativeClientValuesWork::stage_result_inputs(
     }
   }
   if inputs.edges is None {
-    inputs.edges = native_values_result_input_edges(graph, fund)
+    inputs.edges = native_task_result_input_edges(graph, fund)
   }
   guard inputs.edges is Some((offsets, edges)) else {
     return Err(refusal.val.unwrap_or(UnsupportedGraph))
@@ -253,8 +265,7 @@ fn NativeClientValuesWork::stage_result_inputs(
           @local.prepare_local_unit_result_export(
             selected,
             owner,
-            self.prepared,
-            self.start.request(),
+            request,
             unit,
             original.pins,
             result,
@@ -273,7 +284,7 @@ fn NativeClientValuesWork::stage_result_inputs(
           Err(_) => return Err(MissingOutput)
         }
     }
-    guard view.handoff() is Some(handoff) && self.require_current() is Ok(_) else {
+    guard view.handoff() is Some(handoff) && current() else {
       return Err(Fenced)
     }
     match
@@ -285,4 +296,33 @@ fn NativeClientValuesWork::stage_result_inputs(
     }
   }
   Ok(())
+}
+
+///|
+fn NativeClientValuesWork::stage_result_inputs(
+  self : Self,
+  owner : @local.ClientInstalledManagedRun,
+  task : Int32,
+  selected : @local.LocalTaskPreparation,
+  inputs : NativeTaskResultInputs,
+  quantum : Int32,
+  max_rounds : Int32,
+) -> Result[Unit, @local.LocalValuesExecutionIssue] {
+  if !inputs.receives(task) {
+    return Ok(())
+  }
+  guard self.dependency_funding() is Ok(backing) else {
+    return Err(UnsupportedGraph)
+  }
+  inputs.stage(
+    self.run,
+    owner,
+    self.start.request(),
+    task,
+    selected,
+    quantum,
+    max_rounds,
+    backing,
+    () => self.require_current() is Ok(_),
+  )
 }

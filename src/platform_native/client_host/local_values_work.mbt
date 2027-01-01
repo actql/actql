@@ -10,7 +10,7 @@ struct NativeClientValuesWork {
   normalization : @host.ClientLocalNormalization
   run : @strategy.CapturedDAG
   mut execution : @local.LocalValuesExecution?
-  result_inputs : NativeValuesResultInputs?
+  result_inputs : NativeTaskResultInputs?
   mut requirements : @local.ClientLocalRequirements?
   current : () -> Bool
   original_access : NativeLocalValuesOriginalAccess?
@@ -521,15 +521,10 @@ fn prepare_native_client_local_values_work(
   } nobreak {
     false
   }
-  let result_inputs : NativeValuesResultInputs? = if managed is Some(_) &&
+  let result_inputs : NativeTaskResultInputs? = if managed is Some(_) &&
     has_result_inputs {
-    match native_values_first_result_receiver(run) {
-      Ok(first) =>
-        first.map(first_receiver => {
-          first_receiver,
-          edges: None,
-          units: Map([]),
-        })
+    match NativeTaskResultInputs::new(run) {
+      Ok(inputs) => inputs
       Err(issue) =>
         return Err(
           values_unstarted_failure(
@@ -837,7 +832,7 @@ pub fn NativeClientValuesWork::close(self : NativeClientValuesWork) -> Bool {
 
 ///|
 fn NativeClientValuesWork::return_result_inputs(self : Self) -> Bool {
-  self.result_inputs.map(close_native_values_result_inputs).unwrap_or(true)
+  self.result_inputs.map(NativeTaskResultInputs::close).unwrap_or(true)
 }
 
 ///|

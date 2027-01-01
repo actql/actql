@@ -28,6 +28,7 @@ pub(all) struct NativeLocalFileEffectWork {
   mut effect_capture : @strategy.CapturedEffectRunDAG?
   mut suffix : @local.LocalValuesExecution?
   mut suffix_failure : @local.LocalValuesExecutionFailure?
+  priv mut result_inputs : NativeTaskResultInputs?
   mut proposals : NativeLocalEffectProposals?
   mut preview : NativeLocalEffectPreview?
   mut computation : NativeLocalEffectComputation?
@@ -105,6 +106,7 @@ pub fn NativeLocalFileEffectWork::new(
     effect_capture: None,
     suffix: None,
     suffix_failure: None,
+    result_inputs: None,
     proposals: None,
     preview: None,
     computation: None,

@@ -578,7 +578,6 @@ fn NativeClientRelationFileWork::issue_whole_model_producer(
     @local.prepare_local_unit_result_export(
       selected,
       managed,
-      self.prepared,
       self.start.request(),
       unit,
       pins,

@@ -59,11 +59,12 @@ function projectFileStoreRows(count: 82 | 101 | 135 | 136 | 256, split: boolean,
     expectedFiles:Object.freeze(expected.map(file=>Object.freeze(file)))});
 }
 
-function projectFileStoreMembers(count: 1 | 2 | 17, input: 'rows' | 'empty' | 'prior-empty' | 'prior-one' = 'rows') {
+function projectFileStoreMembers(count: 1 | 2 | 17, input: 'rows' | 'empty' | 'prior-empty' | 'prior-one' | 'prior-ordered' = 'rows') {
   const empty = input === 'empty' || input === 'prior-empty';
-  const prior = input === 'prior-empty' || input === 'prior-one';
-  const rows = empty ? [] : [{id: 1}];
-  const body = empty ? '' : '{"id":1}\n';
+  const ordered = input === 'prior-ordered';
+  const prior = input === 'prior-empty' || input === 'prior-one' || ordered;
+  const rows = empty ? [] : ordered ? [{id: 2}, {id: 1}] : [{id: 1}];
+  const body = empty ? '' : ordered ? '{"id":1}\n{"id":2}\n' : '{"id":1}\n';
   const files=Array.from({length:count},(_,index)=>({path:`member-${String(index).padStart(2,'0')}.jsonl`,body}));
   const effects=Object.fromEntries(files.map((_,index)=>[
     `save${String(index).padStart(2,'0')}`,{command:{from:{result:'content'},
@@ -71,13 +72,17 @@ function projectFileStoreMembers(count: 1 | 2 | 17, input: 'rows' | 'empty' | 'p
       input:{path:{literal:files[(index*5)%count].path},content:{field:'content'}}}}]));
   const seed = {values:{schema:{id:{type:'number',nullable:false}},rows},as:'seed'};
   const serialize = {serialize:{format:'jsonl',fields:['id'],name:'one.jsonl',preserve_order:true,
-    bounds:{max_rows:1,max_bytes:32}},as:'attachment'};
+    bounds:{max_rows:ordered ? 2 : 1,max_bytes:32}},as:'attachment'};
   const source = {id:'source',inputs:{},steps:[seed,serialize],
     results:{content:{from:'attachment',fields:['name','content','media_type','size_bytes','row_count']}},effects};
   const program={version:'actql/0.1',id:prior ? `project-file-store-${input}-result`
     : `project-file-store-${count}definitions-${empty ? 'empty-content' : 'one-row'}`,
     stages:prior ? [
-      {id:'seed',inputs:{},steps:[seed],results:{rows:{from:'seed',fields:['id']}}},
+      {id:'seed',inputs:{},
+        steps:ordered ? [seed, {assert_rows:{unique_by:['id']}, as:'ordered_seed'}] : [seed],
+        results:{rows:ordered
+          ? {from:'ordered_seed',fields:['id'],order_by:[{field:'id',dir:'asc',nulls:'last'}]}
+          : {from:'seed',fields:['id']}}},
       {...source,inputs:{prior:{result:{stage:'seed',result:'rows'}}},steps:[{...serialize,from:'prior'}]},
     ] : [source],
     results:{answer:{from:{stage:'source',result:'content'}}}};
@@ -95,8 +100,9 @@ export function projectFileStoreEmptyContent() {
   return projectFileStoreMembers(1, 'empty');
 }
 
-export function projectFileStorePriorResult(rows: 0 | 1) {
-  return Object.freeze({...projectFileStoreMembers(1, rows === 0 ? 'prior-empty' : 'prior-one'),
+export function projectFileStorePriorResult(rows: 0 | 1 | 'ordered') {
+  return Object.freeze({...projectFileStoreMembers(1,
+    rows === 'ordered' ? 'prior-ordered' : rows === 0 ? 'prior-empty' : 'prior-one'),
     expectedPhysicalStop: 'confirmed' as const});
 }
 

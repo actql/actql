@@ -19,13 +19,70 @@ pub(all) enum LocalWholeUnitResultExportIssue {
 }
 
 ///|
+fn installed_unit_result_capacity_original(
+  owner : ClientInstalledManagedRun,
+  request : @publication_host.ClientRequestIdentity,
+  graph : @strategy.CheckedDAG,
+) -> ClientLocalCapacityPlan? {
+  match original_installed_run_preparation(owner, request) {
+    Ok(PureManaged(_, prepared)) =>
+      if installed_managed_preparation_admission_original(
+          owner, prepared, request,
+        )
+        is Some(_) {
+        match (owner.captured_preparation, owner.source_free_preparation) {
+          (Some(plan), _) if physical_equal(plan.graph, graph) =>
+            Some(plan.capacity_plan)
+          (_, Some(plan)) if plan.owner is Pure(original) &&
+            physical_equal(original, prepared) &&
+            physical_equal(
+              @publication_host.prepared_client_graph(original),
+              graph,
+            ) => Some(plan.capacity_plan)
+          _ => None
+        }
+      } else {
+        None
+      }
+    Ok(PlannedEffectManaged(_, plan)) if physical_equal(plan.graph, graph) &&
+      effect_unit_publication_body(owner, plan, request) is Ok(_) =>
+      Some(plan.capacity_plan)
+    _ => None
+  }
+}
+
+///|
+/// Use the same adopted task metadata allowance for the Result receiver.
+pub fn installed_unit_result_entry_limit(
+  owner : ClientInstalledManagedRun,
+  request : @publication_host.ClientRequestIdentity,
+  run : @strategy.CapturedDAG,
+) -> Int32? {
+  guard owner.source_free_captured is Some(original) &&
+    physical_equal(original, run) &&
+    installed_unit_result_capacity_original(
+      owner,
+      request,
+      @strategy.captured_dag_graph(run),
+    )
+    is Some(plan) else {
+    return None
+  }
+  let entries = plan.execution.rows.metadata_entries
+  if entries > 0 {
+    Some(entries)
+  } else {
+    None
+  }
+}
+
+///|
 /// Prepare the unconsumed receiver's exact producer view. Back the live
 /// bridge, checked projection and export with the original Run's allowance
 /// before copying rows or advancing the Result view.
 pub fn prepare_local_unit_result_export(
   selected : LocalTaskPreparation,
   owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
   unit : Int32,
   results : @strategy.CapturedCompletedUnitResults,
@@ -34,29 +91,18 @@ pub fn prepare_local_unit_result_export(
   max_rounds : Int32,
   fund : (@execution.ExecutionCapacity) -> Bool,
 ) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue] {
+  let graph = @strategy.captured_dag_graph(selected.run)
   let current = () => {
     local_task_preparation_matches(selected, selected.run, selected.task) &&
     owner.source_free_captured is Some(original) &&
     physical_equal(original, selected.run) &&
-    installed_managed_preparation_admission_original(owner, prepared, request)
-    is Some(_) &&
-    @strategy.captured_completed_unit_results_match(results, selected.run, unit)
-  }
-  let graph = @strategy.captured_dag_graph(selected.run)
-  let capacity_plan = match
-    (owner.captured_preparation, owner.source_free_preparation) {
-    (Some(plan), _) if physical_equal(plan.graph, graph) =>
-      Some(plan.capacity_plan)
-    (_, Some(plan)) if plan.owner is Pure(original) &&
-      physical_equal(original, prepared) &&
-      physical_equal(@publication_host.prepared_client_graph(original), graph) =>
-      Some(plan.capacity_plan)
-    _ => None
+    @strategy.captured_completed_unit_results_match(results, selected.run, unit) &&
+    installed_unit_result_capacity_original(owner, request, graph) is Some(_)
   }
   guard quantum > 0 &&
     max_rounds > 0 &&
     current() &&
-    capacity_plan is Some(plan) &&
+    installed_unit_result_capacity_original(owner, request, graph) is Some(plan) &&
     @strategy.captured_completed_unit_result_at(results, index) is Some(borrow) else {
     return Err(ForeignOriginal)
   }

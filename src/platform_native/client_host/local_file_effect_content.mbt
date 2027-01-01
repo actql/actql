@@ -603,6 +603,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
       (ports.clock)(),
     )
   }
+  let captured_run = @strategy.captured_effect_run_dag(captured)
+  if self.result_inputs is Some(_) {
+    raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
+  }
+  match NativeTaskResultInputs::new(captured_run) {
+    Ok(inputs) => self.result_inputs = inputs
+    Err(issue) => raise NativeLocalDirectFileEffectIssue::Execution(issue)
+  }
   let tasks = match
     @local.open_retained_effect_local_tasks_guarded(
       host,
@@ -623,6 +631,41 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
           }
         })
       },
+      prepare_task=self.result_inputs.map(inputs => {
+        (task, selected) => {
+          if !inputs.receives(task) {
+            return Ok(())
+          }
+          guard @local.effect_model_dependency_funding(
+              run,
+              self._retained_plan,
+              self.first.request,
+            )
+            is Ok(backing) else {
+            return Err(@local.UnsupportedGraph)
+          }
+          inputs.stage(
+            captured_run,
+            run,
+            self.first.request,
+            task,
+            selected,
+            256,
+            100000,
+            backing,
+            () => execution_current() && sources_current(),
+          )
+        }
+      }),
+      cleanup_ready=self.result_inputs.map(inputs => {
+        () => {
+          if !inputs.close() {
+            return false
+          }
+          self.result_inputs = None
+          true
+        }
+      }),
       scheduled_model=driver,
     ) {
     Ok(value) => value

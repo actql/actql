@@ -308,6 +308,10 @@ pub fn open_retained_effect_local_tasks_guarded(
   scheduled_model~ : LocalScheduledModelDriver? = None,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
   cleanup_ready~ : (() -> Bool)? = None,
+  prepare_task~ : ((Int32, LocalTaskPreparation) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ])? = None,
 ) -> Result[
   LocalValuesTaskExecutionScope[LocalValuesExecution],
   LocalValuesExecutionFailure,
@@ -336,6 +340,7 @@ pub fn open_retained_effect_local_tasks_guarded(
     scheduled_model~,
     carrier_storage~,
     cleanup_ready~,
+    prepare_task~,
     first~,
     prepare_source_receipt=(task, borrow) => {
       Ok(

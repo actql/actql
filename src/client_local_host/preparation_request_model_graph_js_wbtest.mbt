@@ -4210,7 +4210,6 @@ async fn run_csv_model_publication(
       let original_export = prepare_local_unit_result_export(
         selected,
         owner,
-        f.prepared,
         f.request,
         0,
         original_pins,
@@ -5942,7 +5941,11 @@ test "first Content operation borrows the checked Result without a Compute prefi
         ).unwrap()
         let original = @execution.completed_output(completed, target).unwrap()
         let live = Ref(true)
+        let retire_during_observation = Ref(false)
         let original_view = @execution.restrict_completed_output(original, () => {
+          if retire_during_observation.val {
+            live.val = false
+          }
           live.val
         })
         let receiver = @lower.serialization_owner(barrier)
@@ -6031,8 +6034,11 @@ test "first Content operation borrows the checked Result without a Compute prefi
           @publication.finish_content_bytes(encoder).unwrap().row_count,
           count,
         )
-        live.val = false
+        assert_true(borrowed.completion() is Some(_))
+        retire_during_observation.val = true
         assert_true(borrowed.completion() is None)
+        assert_false(borrowed.available())
+        assert_true(@execution.completed_output_available(original))
         assert_true(
           @execution.borrow_serialization_input_read(barrier, read, prefix)
           is None,

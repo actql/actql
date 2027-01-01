@@ -1527,7 +1527,6 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
         prepare_local_unit_result_export(
           selected,
           value.owner,
-          value.plan.prepared,
           value.plan.request,
           unit,
           pins,

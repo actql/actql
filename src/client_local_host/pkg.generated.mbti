@@ -1036,6 +1036,8 @@ pub fn installed_task_continuation_relation_receiver(ClientInstalledManagedRun, 
 
 pub fn installed_terminal_source_slot(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, Int32) -> ClientInstalledPendingSourceSlot?
 
+pub fn installed_unit_result_entry_limit(ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedDAG) -> Int32?
+
 pub fn installed_update_text_request_bounds(String, String, String, String, Int32, Int32) -> (Int32, Int32, Int32)?
 
 pub fn installed_update_text_wire_extents(String, String, String, String, String, String, String, Int32, String, explicit_null? : Bool) -> InstalledUpdateTextWireExtents?
@@ -1132,7 +1134,7 @@ pub fn[Output] open_local_cooperative_task_scope(@physical_strategy_host.Capture
 
 pub fn open_local_materializing_tasks(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], () -> Bool) -> LocalValuesTaskExecutionScope[() -> Bool]
 
-pub fn open_retained_effect_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32, () -> Bool, acquire_input~ : (Int32, (Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?) -> (async () -> Result[Unit, LocalValuesExecutionIssue] noraise)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, cleanup_ready? : (() -> Bool)?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
+pub fn open_retained_effect_local_tasks_guarded(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_strategy_host.CapturedEffectRunDAG, Int32, Int32, () -> Bool, acquire_input~ : (Int32, (Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?) -> (async () -> Result[Unit, LocalValuesExecutionIssue] noraise)?, scheduled_model? : ((Int32, @driver.LocalManagedDispatchOperations[Int32]) -> ((Int32) -> Result[LocalScheduledModelStep, LocalValuesExecutionIssue])?)?, carrier_storage? : ((Int32) -> LocalCarrierSnapshotStorage?)?, cleanup_ready? : (() -> Bool)?, prepare_task? : ((Int32, LocalTaskPreparation) -> Result[Unit, LocalValuesExecutionIssue])?) -> Result[LocalValuesTaskExecutionScope[LocalValuesExecution], LocalValuesExecutionFailure]
 
 pub fn open_source_free_local_host(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, Int64, Int64, Int64, Int64, fragment_body? : String?, ordered_body? : String?, provider_factory? : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider]) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
 
@@ -1306,7 +1308,7 @@ pub fn prepare_local_query_requirement(@run_publication_host.PreparedClientProgr
 
 pub fn prepare_local_query_requirement_at_query_time(@run_publication_host.PreparedClientProgram, Int32, Int32, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, registered_rows? : ClientQueryRowBound?) -> Result[@query_planning.QueryRequirement, ClientLocalQueryIssue]
 
-pub fn prepare_local_unit_result_export(LocalTaskPreparation, ClientInstalledManagedRun, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Int32, @physical_strategy_host.CapturedCompletedUnitResults, Int32, Int32, Int32, (@execution_relation.ExecutionCapacity) -> Bool) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue]
+pub fn prepare_local_unit_result_export(LocalTaskPreparation, ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, Int32, @physical_strategy_host.CapturedCompletedUnitResults, Int32, Int32, Int32, (@execution_relation.ExecutionCapacity) -> Bool) -> Result[LocalWholeUnitResultExport, LocalWholeUnitResultExportIssue]
 
 pub fn prepare_multi_captured_effect_installed_ledger(@run_publication_host.PreparedClientEffectComputation, Array[ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.Ledger?
 

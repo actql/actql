@@ -895,7 +895,6 @@ fn whole_source_result_publication_fixture(
             guard prepare_local_unit_result_export(
                 original,
                 owner,
-                prepared,
                 request,
                 0,
                 results,
@@ -922,7 +921,6 @@ fn whole_source_result_publication_fixture(
             let outcome = prepare_local_unit_result_export(
               original,
               owner,
-              prepared,
               request,
               0,
               results,

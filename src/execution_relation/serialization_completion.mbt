@@ -93,7 +93,10 @@ pub fn SerializationInputRead::output(self : Self) -> CompletedOutput {
 
 ///|
 pub fn SerializationInputRead::available(self : Self) -> Bool {
-  completed_output_available(self.output)
+  match self.producer {
+    Some(read) => producer_read_available(read)
+    None => completed_output_available(self.output)
+  }
 }
 
 ///|

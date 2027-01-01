@@ -9498,8 +9498,8 @@ try {
       const cases = [
         ['INFER', () => checkProjectModelApproval('all', [], undefined,
           {entry, input: 'values', intermediates: 1, store: false, emptySeed: true})],
-        ...([0, 1] as const).map(rows => [
-          `STORE (${rows} rows)`,
+        ...([0, 1, 'ordered'] as const).map(rows => [
+          rows === 'ordered' ? 'STORE (ordered Result)' : `STORE (${rows} rows)`,
           () => checkInstalledProjectFileStore({
             artifact, consumer, platformPackage, cli, report, root: join(scratch.path, 'prior-result-store'),
           }, {kind: 'ordinary', entry, authored: projectFileStorePriorResult(rows)}),
