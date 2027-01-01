@@ -928,8 +928,7 @@ pub fn prepare_installed_effect_model_source_unit_catalog(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
-  sources : @publication_host.ClientEffectSourceUnitInputs,
-  unit : @publication_host.ClientEffectCombinedSourceUnit,
+  catalog : @publication_host.ClientEffectSourceUnitCatalog,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -947,19 +946,10 @@ pub fn prepare_installed_effect_model_source_unit_catalog(
     Err(issue) => return Err(Run(issue))
   }
   guard plan.model is Some(model) &&
-    @publication_host.client_effect_source_unit_inputs_match(
-      sources,
-      plan.prepared,
-      model.definition,
-    ) &&
-    @publication_host.client_effect_combined_source_unit_matches_inputs(
-      unit, sources,
-    ) else {
+    catalog.subject(plan.prepared, model.definition)
+    is Some((program, unit_index, parts)) else {
     return Err(Run(ForeignOriginal))
   }
-  let (program, unit_index, parts) = @publication_host.client_effect_combined_source_unit_catalog_subject(
-    unit,
-  )
   match
     reserve_effect_unit_catalog_controls(value, plan, request, holder, parts) {
     Err(issue) => return Err(Run(issue))
@@ -969,10 +959,7 @@ pub fn prepare_installed_effect_model_source_unit_catalog(
   let seen : Map[String, Bool] = Map([])
   let mut remaining = max_bytes
   for part in 0..<parts {
-    let references = match
-      @publication_host.client_effect_combined_source_unit_catalog_dependencies_at(
-        unit, part,
-      ) {
+    let references = match catalog.dependencies_at(part) {
       Err(issue) => return Err(Evidence(issue))
       Ok(value) => value
     }
@@ -1002,7 +989,8 @@ pub fn prepare_installed_effect_model_source_unit_catalog(
     }
   }
   guard effect_unit_publication_body(value, plan, request) is Ok(actual) &&
-    physical_equal(actual, holder) else {
+    physical_equal(actual, holder) &&
+    catalog.subject(plan.prepared, model.definition) is Some(_) else {
     return Err(Run(Retired))
   }
   Ok(bodies)

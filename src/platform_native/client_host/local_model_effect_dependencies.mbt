@@ -158,6 +158,9 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
     for relation in @host.client_effect_imported_relation_bodies(original) {
       append("acquisition_relation", None, relation)
     }
+    append_originals(
+      @host.client_effect_imported_direct_source_bodies(original),
+    )
   }
   guard proposals.origin is Some(ModelAcquired(acquired, _, _)) else {
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
@@ -230,6 +233,23 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
         schema,
       )
     }
+    let append_catalog = fn(
+      source : @host.ClientEffectSourceUnitCatalog,
+    ) -> Unit raise Error {
+      let catalog = @local.prepare_installed_effect_model_source_unit_catalog(
+          run,
+          self._retained_plan,
+          self.first.request,
+          source,
+          remaining,
+          max_nodes,
+          max_depth,
+          retained_body_keys=Some(seen),
+        )
+        .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
+        .require_native_local_effect_proposal(report)
+      append_originals(catalog)
+    }
     let limits = self.first._retained_models[0]._retained_limits
     for unit in self.model_source_units {
       guard unit.manifest is Some(manifest) && unit.original is Some(original) else {
@@ -251,26 +271,15 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
           append_originals(
             @host.client_effect_combined_source_unit_dependency_bodies(combined),
           )
-          let catalog = @local.prepare_installed_effect_model_source_unit_catalog(
-              run,
-              self._retained_plan,
-              self.first.request,
-              @host.client_effect_combined_source_unit_original_inputs(combined),
-              combined,
-              remaining,
-              max_nodes,
-              max_depth,
-              retained_body_keys=Some(seen),
-            )
-            .map_err(issue => {
-              NativeLocalEffectProposalIssue::UnitPublication(issue)
-            })
-            .require_native_local_effect_proposal(report)
-          append_originals(catalog)
+          append_catalog(@host.AcquiredSourceCatalog(combined))
         }
         ComputedResult(scope, imported) =>
           if imported is Some(original) {
             append_imports(original)
+            if @host.client_effect_imported_direct_source_catalog(original)
+              is Some(catalog) {
+              append_catalog(catalog)
+            }
             for
               wire in @host.client_effect_imported_observation_bodies(original) {
               append("result_import_observation", None, wire)

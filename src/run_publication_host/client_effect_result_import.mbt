@@ -287,6 +287,15 @@ fn issue_imported_client_effect_local_invocation_body(
         cids.push(@publication.run_evidence_value_identity(value.source))
         continue
       }
+      DirectSourceEvidence(value) => {
+        let original = value.custody
+        cids.push(
+          @publication.run_evidence_value_identity(
+            original.original.source.sources[original.slot],
+          ),
+        )
+        continue
+      }
     }
     guard observation.artifact.source is ResultSource(borrow, _) else {
       return Err(ForeignResultImport)

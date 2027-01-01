@@ -147,6 +147,13 @@ fn NativeLocalFileEffectWork::materialize_preconsumer_effect_units(
           originals.push(@host.OriginalLookup(held))
         }
       }
+      if !provenance.direct_inputs.is_empty() {
+        originals.push(
+          @host.OriginalDirect(
+            self.original_effect_model_source_unit_inputs(held),
+          ),
+        )
+      }
       let fund = (name, shape) => {
         @local.installed_effect_imported_model_evidence_body_capacity(
           name,
@@ -165,6 +172,7 @@ fn NativeLocalFileEffectWork::materialize_preconsumer_effect_units(
       let prepared = @host.issue_client_effect_preconsumer_unit_evidence(
         provenance,
         originals,
+        retention,
         wire.max_bytes,
         wire.max_nodes,
         wire.max_depth,

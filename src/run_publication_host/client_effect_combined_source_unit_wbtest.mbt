@@ -794,6 +794,8 @@ fn combined_source_unit_completed_fixture(
   single_source~ : Bool = false,
   direct_source~ : Bool = false,
   listing_extent~ : Bool = false,
+  preconsumer_sources~ : Bool = false,
+  preconsumer_other_run~ : Bool = false,
 ) -> Unit raise {
   let consumer_model = !(model_boundary is NoModel)
   let model_columns = model_boundary is ModelRequest
@@ -1597,6 +1599,68 @@ fn combined_source_unit_completed_fixture(
       ),
     )
     assert_false(client_captured_effect_unit_is_literal(prepared, run, unit, 0))
+    if preconsumer_sources {
+      let provenance = client_effect_preconsumer_input_provenance(
+        prepared, unit, run, 0,
+      ).unwrap()
+      assert_eq(provenance.direct_inputs.length(), 2)
+      assert_true(provenance.lookup_inputs.is_empty())
+      let proof = (originals, fund) => {
+        issue_client_effect_preconsumer_unit_evidence(
+          provenance, originals, retention, 100000, 10000, 100, 100000, fund,
+        )
+      }
+      let funded = Ref(false)
+      assert_true(
+        proof([], (_, _) => {
+          funded.val = true
+          false
+        })
+        is Err(Invocation(MissingCapturedInput)),
+      )
+      assert_false(funded.val)
+      let admitted = proof([OriginalDirect(combined.original)], (_, _) => true).unwrap()
+      let expected = client_effect_combined_source_unit_dependency_bodies(
+        combined,
+      ).filter(body => body.0 == "source_evidence")
+      assert_eq(expected.length(), 2)
+      assert_eq(
+        client_effect_imported_direct_source_bodies(admitted).filter(body => {
+          body.0 == "source_evidence"
+        }),
+        expected,
+      )
+    }
+    if preconsumer_other_run {
+      let other_definition = issue_client_effect_run_definition(
+        allowed, "combined-unit", "other-preconsumer-run", "2026-11-11T00:00:00.000Z",
+        "2027-01-01T00:00:00.000Z",
+      ).unwrap()
+      let other_bound = bind_prepared_client_effect_run(
+        prepared, admission, other_definition,
+      ).unwrap()
+      let other_captures = [
+        combined_unit_whole_capture(prepared, Ref(true), 0).0,
+        combined_unit_whole_capture(prepared, Ref(true), 1).0,
+      ]
+      let other = @strategy.open_source_inputs_effect_run_dag(
+        prepared_client_effect_run_graph(other_bound),
+        selected,
+        other_captures,
+        ledger,
+      ).unwrap()
+      assert_true(
+        client_effect_preconsumer_input_provenance(prepared, unit, other, 0)
+        is Err(ForeignCapturedInput),
+      )
+      let other_dag = @strategy.captured_effect_run_dag(other)
+      @strategy.stop_captured_dag(other_dag)
+      assert_true(@strategy.retire_captured_task_outputs(other_dag))
+      assert_true(
+        client_effect_preconsumer_input_provenance(prepared, unit, run, 0)
+        is Ok(_),
+      )
+    }
     let wire : @execution.RowWireLimits = {
       max_columns: 2,
       max_order_work: 10000,
@@ -3690,6 +3754,22 @@ test "combined Source Unit refuses a foreign Run and another actual export recei
 ///|
 test "completed two-Source JOIN retains its original Unit Results before the consumer" {
   combined_source_unit_completed_fixture(early_unit=true)
+}
+
+///|
+test "preconsumer evidence requires both original direct Source receipts" {
+  combined_source_unit_completed_fixture(
+    early_unit=true,
+    preconsumer_sources=true,
+  )
+}
+
+///|
+test "preconsumer evidence refuses the same checked Unit from another Run" {
+  combined_source_unit_completed_fixture(
+    early_unit=true,
+    preconsumer_other_run=true,
+  )
 }
 
 ///|

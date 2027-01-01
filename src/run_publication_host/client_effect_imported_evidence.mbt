@@ -16,6 +16,7 @@ struct ClientEffectImportedEvidence {
   invocation : ClientEffectLocalInvocation
   observations : Array[ClientEffectResultImportObservation]
   lookup : ClientEffectImportedLookupCustody?
+  direct_sources : Array[ClientEffectImportedDirectEvidence]
   relations : Array[@publication.PublicationContract]
   scope : @publication.PublicationContract
 }
@@ -24,6 +25,39 @@ struct ClientEffectImportedEvidence {
 priv enum ClientEffectUnitInputEvidence {
   ResultImportEvidence(ClientEffectResultImportObservation)
   KeyedLookupEvidence(ClientEffectImportedLookupEvidence)
+  DirectSourceEvidence(ClientEffectImportedDirectEvidence)
+}
+
+///|
+priv struct ClientEffectImportedDirectEvidence {
+  custody : ClientEffectImportedDirectCustody
+  contribution : ClientLocalSourceUnitContribution
+}
+
+///|
+priv struct ClientEffectImportedDirectCustody {
+  original : ClientEffectSourceUnitInputs
+  captured : @strategy.CapturedEffectRunDAG
+  slot : Int32
+}
+
+///|
+fn ClientEffectImportedDirectCustody::current(self : Self) -> Bool {
+  let run = @strategy.captured_effect_run_dag(self.captured)
+  let source = self.original.source
+  let capture = source.captures[self.slot]
+  match source.occurrences.bindings[self.slot] {
+    CaptureTask(task) =>
+      @strategy.captured_task_source_matches(run, task, capture)
+    SupplyPort(task, input) =>
+      @strategy.captured_source_input_original_matches(
+        run,
+        task,
+        input,
+        capture,
+        after_completion=true,
+      )
+  }
 }
 
 ///|
@@ -172,6 +206,7 @@ fn issue_original_effect_imported_evidence(
   let scopes : Array[@publication.PublicationContract] = []
   let relations : Array[@publication.PublicationContract] = []
   let observations = []
+  let direct_sources = []
   let mut keyed_completion = None
   for input in inputs {
     match input {
@@ -197,6 +232,14 @@ fn issue_original_effect_imported_evidence(
         keyed_completion = Some(completed)
         scopes.push(completed.scope)
         relations.push(completed.relation)
+      }
+      DirectSourceEvidence(completed) => {
+        guard completed.custody.current() else {
+          return Err(Invocation(ForeignSourceObservation))
+        }
+        direct_sources.push(completed)
+        scopes.push(completed.contribution.scope)
+        relations.push(completed.contribution.relation)
       }
     }
   }
@@ -239,6 +282,7 @@ fn issue_original_effect_imported_evidence(
     invocation,
     observations,
     lookup: keyed_completion.map(completed => completed.custody),
+    direct_sources,
     relations,
     scope,
   }
@@ -305,6 +349,32 @@ pub fn client_effect_imported_observation_bodies(
 }
 
 ///|
+pub fn client_effect_imported_direct_source_bodies(
+  value : ClientEffectImportedEvidence,
+) -> Array[(String, String, String)] {
+  let bodies = []
+  for source in value.direct_sources {
+    append_effect_source_contribution_bodies(
+      bodies,
+      source.custody.original.source,
+      source.contribution,
+    )
+  }
+  bodies
+}
+
+///|
+pub fn client_effect_imported_direct_source_catalog(
+  value : ClientEffectImportedEvidence,
+) -> ClientEffectSourceUnitCatalog? {
+  if value.direct_sources.is_empty() {
+    None
+  } else {
+    Some(ImportedSourceCatalog(value))
+  }
+}
+
+///|
 /// Measure the already issued evidence while its original construction
 /// owner holds the codec peak and funds one depth-bounded extent walk.
 /// Include only the new holder, its arrays, invocation, scope and Relations.
@@ -320,15 +390,16 @@ pub fn client_effect_imported_evidence_retained_bytes(
     Some(PreconsumerLookup(_, _, _, _, _)) => (2L, 4L, 2L)
   }
   guard @shape.reference_array_retained_extent(
-      2L,
+      3L,
       value.observations.capacity().to_int64() +
-      value.relations.capacity().to_int64(),
+      value.relations.capacity().to_int64() +
+      value.direct_sources.capacity().to_int64(),
     )
     is Some(arrays) &&
     @execution.preparation_representation_cost({
       // The optional Lookup retains its original custody handles only.
       record_headers: 4L + lookup_headers + arrays.record_headers,
-      reference_slots: 11L + lookup_refs + arrays.reference_slots,
+      reference_slots: 12L + lookup_refs + arrays.reference_slots,
       scalar_words: 1L + lookup_words + arrays.scalar_words,
       owned_utf16_units: value.invocation.cid.length().to_int64() +
       value.invocation.wire.length().to_int64(),
@@ -342,6 +413,47 @@ pub fn client_effect_imported_evidence_retained_bytes(
     return None
   }
   let mut retained = base
+  let direct_count = value.direct_sources.length().to_int64()
+  guard @execution.preparation_representation_cost({
+      record_headers: 3L * direct_count,
+      reference_slots: 10L * direct_count,
+      scalar_words: 2L * direct_count,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(direct_controls) &&
+    @execution.checked_preparation_add_product(retained, direct_controls, 1L)
+    is Some(total) else {
+    return None
+  }
+  retained = total
+  for direct in value.direct_sources {
+    for
+      contract in [
+        direct.contribution.retention,
+        direct.contribution.ordering,
+        direct.contribution.scope,
+      ] {
+      guard local_effect_contract_retained_bytes(contract, max_nodes, max_depth)
+        is Some(bytes) &&
+        @execution.checked_preparation_add_product(retained, bytes, 1L)
+        is Some(total) else {
+        return None
+      }
+      retained = total
+    }
+    if direct.custody.original.source.originals[direct.custody.slot]
+      is WholeSourceOriginal(_) {
+      let request = direct.contribution.request
+      let units = @encode.document_text(request).length().to_int64() +
+        direct.contribution.request_cid.length().to_int64()
+      guard @execution.checked_preparation_add_product(retained, units, 2L)
+        is Some(total) else {
+        return None
+      }
+      retained = total
+    }
+  }
   for relation in value.relations {
     guard local_effect_contract_retained_bytes(relation, max_nodes, max_depth)
       is Some(bytes) &&
@@ -462,6 +574,7 @@ fn client_effect_imported_evidence_current(
     )
     is Ok(_)
   }) &&
+  imported.direct_sources.all(source => source.custody.current()) &&
   imported.lookup.map(lookup => lookup.current()).unwrap_or(true)
 }
 

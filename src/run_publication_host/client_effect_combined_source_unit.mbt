@@ -63,6 +63,76 @@ struct ClientEffectCombinedSourceUnit {
 }
 
 ///|
+pub(all) enum ClientEffectSourceUnitCatalog {
+  AcquiredSourceCatalog(ClientEffectCombinedSourceUnit)
+  ImportedSourceCatalog(ClientEffectImportedEvidence)
+}
+
+///|
+pub fn ClientEffectSourceUnitCatalog::subject(
+  self : Self,
+  prepared : PreparedClientEffectComputation,
+  definition : @publication.PublicationContract,
+) -> (@checked.CheckedProgram, Int32, Int32)? {
+  match self {
+    AcquiredSourceCatalog(value) =>
+      if client_effect_source_unit_inputs_match(
+          value.original,
+          prepared,
+          definition,
+        ) {
+        Some(client_effect_combined_source_unit_catalog_subject(value))
+      } else {
+        None
+      }
+    ImportedSourceCatalog(value) => {
+      guard client_effect_imported_evidence_current(
+          value,
+          prepared,
+          value.custody,
+        ) &&
+        value.direct_sources.all(source => {
+          client_effect_source_unit_inputs_match(
+            source.custody.original,
+            prepared,
+            definition,
+          )
+        }) else {
+        return None
+      }
+      Some(
+        (
+          @checked.effect_program_static_checked_computation(prepared.candidate),
+          value.invocation.unit,
+          value.direct_sources.length(),
+        ),
+      )
+    }
+  }
+}
+
+///|
+pub fn ClientEffectSourceUnitCatalog::dependencies_at(
+  self : Self,
+  index : Int32,
+) -> Result[Array[(String, String)], ClientEffectAcquiredEvidenceIssue] {
+  match self {
+    AcquiredSourceCatalog(value) =>
+      client_effect_combined_source_unit_catalog_dependencies_at(value, index)
+    ImportedSourceCatalog(value) => {
+      guard value.direct_sources.get(index) is Some(source) &&
+        source.custody.current() else {
+        return Err(Dependency(MissingDependency))
+      }
+      let { original, slot, .. } = source.custody
+      @publication.source_effect_catalog_dependencies(
+        original.source.sources[slot],
+      ).map_err(_ => Dependency(MissingDependency))
+    }
+  }
+}
+
+///|
 pub fn client_effect_direct_sources_publication_invocation(
   value : ClientEffectDirectSourcesPublication,
 ) -> @publication.PublicationContract {
@@ -237,6 +307,68 @@ fn prepare_client_local_source_unit_contribution(
 }
 
 ///|
+fn prepare_imported_client_effect_direct_source(
+  custody : ClientEffectImportedDirectCustody,
+  retention : @publication.PublicationContract,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  fund : (String, @encode.EncodingConstructionGeometry) -> Bool,
+) -> Result[
+  ClientEffectImportedDirectEvidence,
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  let { original, slot, .. } = custody
+  let source = original.source
+  let bodies = []
+  match
+    client_effect_source_unit_request_geometry(
+      source.originals[slot],
+      max_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Ok(Some(geometry)) => bodies.push(("request_values", geometry))
+    Ok(None) => ()
+    Err(issue) => return Err(issue)
+  }
+  match
+    @publication.source_unit_metadata_construction_geometry(
+      [source.sources[slot]],
+      [source.inputs[slot]],
+      [@query.captured_source_relation_row_count(source.identities[slot])],
+      retention,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      include_union=false,
+    ) {
+    Ok(metadata) =>
+      for body in metadata {
+        bodies.push(body)
+      }
+    Err(issue) => return Err(Relation(issue))
+  }
+  for (kind, geometry) in bodies {
+    guard fund(kind, geometry) else { return Err(Invocation(Encoding)) }
+    guard custody.current() else {
+      return Err(Invocation(ForeignSourceObservation))
+    }
+  }
+  prepare_client_local_source_unit_contribution(
+    slot,
+    source.originals[slot],
+    source.inputs[slot],
+    source.sources[slot],
+    source.identities[slot],
+    retention,
+    max_bytes,
+    max_nodes,
+    max_depth,
+  ).map(contribution => { custody, contribution, })
+}
+
+///|
 fn prepare_client_effect_source_unit_body(
   value : ClientEffectSourceUnitInputs,
   final_context : (
@@ -387,42 +519,51 @@ pub fn client_effect_combined_source_unit_dependency_bodies(
     ),
   ]
   for part in value.contributions {
-    let input = source.inputs[part.slot]
-    let observation = source.sources[part.slot]
-    bodies.push(
-      (
-        "source_input_logical",
-        @publication.run_evidence_value_identity(input),
-        @publication.run_evidence_value_json(input),
-      ),
-    )
-    bodies.push(
-      (
-        "source_evidence",
-        @publication.run_evidence_value_identity(observation),
-        @publication.run_evidence_value_json(observation),
-      ),
-    )
-    bodies.push(
-      ("request_values", part.request_cid, @encode.document_text(part.request)),
-    )
-    for
-      (kind, contract) in [
-        ("acquisition_relation", part.relation),
-        ("ordering_evidence", part.ordering),
-        ("acquisition_scope", part.scope),
-        ("result_retention_policy", part.retention),
-      ] {
-      bodies.push(
-        (
-          kind,
-          @publication.publication_contract_identity(contract),
-          @publication.publication_contract_json(contract),
-        ),
-      )
-    }
+    append_effect_source_contribution_bodies(bodies, source, part)
   }
   bodies
+}
+
+///|
+fn append_effect_source_contribution_bodies(
+  bodies : Array[(String, String, String)],
+  source : ClientDirectSourceInputs,
+  part : ClientLocalSourceUnitContribution,
+) -> Unit {
+  let input = source.inputs[part.slot]
+  let observation = source.sources[part.slot]
+  bodies.push(
+    (
+      "source_input_logical",
+      @publication.run_evidence_value_identity(input),
+      @publication.run_evidence_value_json(input),
+    ),
+  )
+  bodies.push(
+    (
+      "source_evidence",
+      @publication.run_evidence_value_identity(observation),
+      @publication.run_evidence_value_json(observation),
+    ),
+  )
+  bodies.push(
+    ("request_values", part.request_cid, @encode.document_text(part.request)),
+  )
+  for
+    (kind, contract) in [
+      ("acquisition_relation", part.relation),
+      ("ordering_evidence", part.ordering),
+      ("acquisition_scope", part.scope),
+      ("result_retention_policy", part.retention),
+    ] {
+    bodies.push(
+      (
+        kind,
+        @publication.publication_contract_identity(contract),
+        @publication.publication_contract_json(contract),
+      ),
+    )
+  }
 }
 
 ///|
@@ -439,7 +580,7 @@ pub fn client_effect_combined_source_unit_catalog_subject(
 }
 
 ///|
-pub fn client_effect_combined_source_unit_catalog_dependencies_at(
+fn client_effect_combined_source_unit_catalog_dependencies_at(
   value : ClientEffectCombinedSourceUnit,
   index : Int32,
 ) -> Result[Array[(String, String)], ClientEffectAcquiredEvidenceIssue] {
@@ -872,6 +1013,30 @@ fn client_effect_source_unit_has_models(
 }
 
 ///|
+fn client_effect_source_unit_request_geometry(
+  original : ClientDirectSourceOriginal,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  @encode.EncodingConstructionGeometry?,
+  ClientEffectAcquiredEvidenceIssue,
+] {
+  match original {
+    QuerySourceOriginal(_) => Ok(None) // The admitted Query document is borrowed.
+    WholeSourceOriginal(acquisition) =>
+      @acquisition.parameterized_request_canonical_geometry(
+        @acquisition.source_acquisition_request(acquisition),
+        max_bytes,
+        max_nodes,
+        max_depth,
+      )
+      .map(geometry => Some(geometry))
+      .map_err(_ => Invocation(Encoding))
+  }
+}
+
+///|
 fn measure_client_effect_source_unit(
   value : ClientEffectSourceUnitInputs,
   unit : Int32,
@@ -899,21 +1064,16 @@ fn measure_client_effect_source_unit(
     if @checked.source_execution_subject(check).stage != unit {
       continue
     }
-    match source.originals[slot] {
-      QuerySourceOriginal(_) => () // SAME admitted Query document is borrowed.
-      WholeSourceOriginal(acquisition) => {
-        let geometry = match
-          @acquisition.parameterized_request_canonical_geometry(
-            @acquisition.source_acquisition_request(acquisition),
-            max_bytes,
-            max_nodes,
-            max_depth,
-          ) {
-          Ok(value) => value
-          Err(_) => return Err(Invocation(Encoding))
-        }
-        bodies.push(("request_values", geometry))
-      }
+    match
+      client_effect_source_unit_request_geometry(
+        source.originals[slot],
+        max_bytes,
+        max_nodes,
+        max_depth,
+      ) {
+      Ok(Some(geometry)) => bodies.push(("request_values", geometry))
+      Ok(None) => ()
+      Err(issue) => return Err(issue)
     }
     sources.push(source.sources[slot])
     inputs.push(source.inputs[slot])
@@ -985,23 +1145,6 @@ pub fn client_effect_source_unit_inputs_match(
   physical_equal(value.owner, owner) &&
   value.run_definition_cid ==
   @publication.publication_contract_identity(definition)
-}
-
-///|
-/// Alias correspondence only; no current callback or new evidence issuance.
-pub fn client_effect_combined_source_unit_matches_inputs(
-  value : ClientEffectCombinedSourceUnit,
-  inputs : ClientEffectSourceUnitInputs,
-) -> Bool {
-  physical_equal(value.original, inputs)
-}
-
-///|
-/// Borrow the admitted input owner already held by this completed Source Unit.
-pub fn client_effect_combined_source_unit_original_inputs(
-  value : ClientEffectCombinedSourceUnit,
-) -> ClientEffectSourceUnitInputs {
-  value.original
 }
 
 ///|

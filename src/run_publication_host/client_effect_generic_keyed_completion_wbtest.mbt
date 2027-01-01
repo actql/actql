@@ -39,6 +39,11 @@ test "generic Whole lookup freezes its genuine empty response closure before hol
 }
 
 ///|
+test "a completed zero-row Lookup retains its original acquisition observation" {
+  run_original_source_completion(false)
+}
+
+///|
 test "installed identity RowSource retains the full lookup witness closure and refuses missing work" {
   // resource-case-id: installed_row_lookup_full_closure
   run_original_source_completion(true)
@@ -437,6 +442,7 @@ fn run_original_source_completion(
     Err(_) => fail("generic completion: typed refusal")
   }
   assert_true(@execution.supplied_relation_read_available(read))
+  assert_eq(@execution.supplied_relation_read_row_count(read), 0)
   let observed = issue_client_keyed_lookup_observation(
     lookup,
     client_request_authority_scope_cid(request),

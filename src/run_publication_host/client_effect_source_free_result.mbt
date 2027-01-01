@@ -159,7 +159,8 @@ pub struct ClientEffectPreconsumerInputProvenance {
   priv captured : @strategy.CapturedEffectRunDAG
   priv unit : Int32
   result_ordinals : ArrayView[Int32]
-  priv source_inputs : ArrayView[Int32]
+  direct_inputs : ArrayView[@checked.SourceExecution]
+  priv lookup_inputs : ArrayView[Int32]
 }
 
 ///|
@@ -170,6 +171,7 @@ pub(all) enum ClientEffectPreconsumerInput {
     ClientEffectLocalManifest,
   )
   OriginalLookup(ClientKeyedLookupInput)
+  OriginalDirect(ClientEffectSourceUnitInputs)
 }
 
 ///|
@@ -227,15 +229,32 @@ pub fn client_effect_preconsumer_input_provenance(
   }
   let import_order = imports.to_array()
   import_order.sort()
-  let source_order = sources.to_array()
-  source_order.sort()
+  let direct_inputs = []
+  let lookup_inputs = []
+  for index in 0..<@checked.source_execution_count(program) {
+    let check = @checked.source_execution_at(program, index).unwrap()
+    let subject = @checked.source_execution_subject(check)
+    guard subject.stage == unit && sources.contains(subject.input) else {
+      continue
+    }
+    match @checked.source_execution_kind(check) {
+      @checked.CarrierResponse if subject.request is @acquisition.Direct(_, _) =>
+        direct_inputs.push(check)
+      @checked.KeyedResponse(_) => lookup_inputs.push(subject.input)
+      _ => ()
+    }
+  }
+  guard direct_inputs.length() + lookup_inputs.length() == sources.length() else {
+    return Err(ForeignCapturedInput)
+  }
   Ok({
     owner,
     inputs,
     captured,
     unit,
     result_ordinals: import_order[:],
-    source_inputs: source_order[:],
+    direct_inputs: direct_inputs[:],
+    lookup_inputs: lookup_inputs[:],
   })
 }
 
@@ -278,20 +297,29 @@ fn checked_preconsumer_lookup_original(
 pub fn issue_client_effect_preconsumer_unit_evidence(
   original : ClientEffectPreconsumerInputProvenance,
   originals : Array[ClientEffectPreconsumerInput],
+  retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   max_work : Int32,
   fund : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
-  let { owner, inputs, captured, unit, result_ordinals, source_inputs, } = original
+  let {
+    owner,
+    inputs,
+    captured,
+    unit,
+    result_ordinals,
+    direct_inputs,
+    lookup_inputs,
+  } = original
   guard @strategy.captured_effect_local_unit_inputs_match_run(inputs, captured) &&
     originals.length() <= max_nodes else {
     return Err(Invocation(IncompleteResultImports))
   }
   // Snapshot the supplied originals before the first reservation callback.
   let originals = originals.copy()
-  let lookup = match source_inputs {
+  let lookup = match lookup_inputs {
     [] => None
     [source] => {
       let mut selected = None
@@ -330,9 +358,50 @@ pub fn issue_client_effect_preconsumer_unit_evidence(
       })
     }
   }
+  let mut direct = None
+  for input in originals {
+    guard input is OriginalDirect(value) else { continue }
+    guard direct is None &&
+      !direct_inputs.is_empty() &&
+      physical_equal(value.owner, owner) &&
+      @strategy.captured_effect_local_unit_inputs_run_definition_cid(inputs) ==
+      Some(value.run_definition_cid) else {
+      return Err(Invocation(ForeignSourceObservation))
+    }
+    direct = Some(value)
+  }
+  let direct_evidence : Array[ClientEffectImportedDirectEvidence] = []
+  for check in direct_inputs {
+    guard direct is Some(value) &&
+      value.source.occurrences.checks.search_by(candidate => {
+        physical_equal(candidate, check)
+      })
+      is Some(slot) else {
+      return Err(Invocation(MissingCapturedInput))
+    }
+    let custody = ClientEffectImportedDirectCustody::{
+      original: value,
+      captured,
+      slot,
+    }
+    guard custody.current() else {
+      return Err(Invocation(ForeignSourceObservation))
+    }
+    let part = match
+      prepare_imported_client_effect_direct_source(
+        custody, retention, max_bytes, max_nodes, max_depth, fund,
+      ) {
+      Ok(value) => value
+      Err(Invocation(issue)) => return Err(Invocation(issue))
+      Err(Relation(issue)) => return Err(Relation(issue))
+      Err(_) => return Err(Invocation(ForeignSourceObservation))
+    }
+    direct_evidence.push(part)
+  }
   let original_fund = (name, geometry) => {
     fund(name, geometry) &&
     @strategy.captured_effect_local_unit_inputs_match_run(inputs, captured) &&
+    direct_evidence.all(value => value.custody.current()) &&
     keyed.map(value => value.custody.current()).unwrap_or(true)
   }
   let custody = AcquiredUnit(inputs)
@@ -369,6 +438,9 @@ pub fn issue_client_effect_preconsumer_unit_evidence(
   }
   if keyed is Some(completed) {
     evidence.push(KeyedLookupEvidence(completed))
+  }
+  for completed in direct_evidence {
+    evidence.push(DirectSourceEvidence(completed))
   }
   issue_original_effect_imported_evidence(
     PreconsumerUnit(original),
