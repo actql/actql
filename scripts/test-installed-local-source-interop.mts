@@ -3563,11 +3563,26 @@ async function checkLocalSourceRegistrationVisibility() {
         'explain', '--format', 'sql', '--program-file', 'constant.sql'];
       const text = child(args, standalone, env, 'standalone-explain-text');
       assert.match(text.stdout, /Run: not started by EXPLAIN\nProvider I\/O: 0/u);
-      const {version: planVersion, provider_io, compiled_plan_cid} =
+      const {version: planVersion, provider_io, compiled_plan_cid, logical_map} =
         JSON.parse(child([...args, '--json'], standalone, env, 'standalone-explain-json').stdout);
       assert.equal(planVersion, 'actql-plan-view/0.1');
       assert.equal(provider_io, 0);
       assert.match(compiled_plan_cid, /^sha256:[0-9a-f]{64}$/u);
+      assert.deepEqual(logical_map.steps.map((step: {operator: string}) => step.operator),
+        ['values', 'derive', 'select']);
+      const hidden = child([...args, '--explanation-json'],
+        standalone, env, 'standalone-explain-requires-run-read', 1);
+      assert.equal(hidden.stdout.trim(), '');
+      assert.match(hidden.stderr, /LocalRunStateReadAuthorizationDenied/u);
+      const constant = 'SELECT 42 AS n -- ';
+      const exact = constant.padEnd(65_536, 'x');
+      await writeFile(join(standalone, 'constant.sql'), exact);
+      assert.equal(JSON.parse(child([...args, '--json'], standalone, env,
+        'standalone-explain-exact-input').stdout).provider_io, 0);
+      await writeFile(join(standalone, 'constant.sql'), exact + 'x');
+      const over = child([...args, '--json'], standalone, env, 'standalone-explain-input-overflow', 1);
+      assert.equal(over.stdout.trim(), '');
+      assert.match(over.stderr, /LocalInputReadUnavailable/u);
       await writeFile(join(standalone, 'source.sql'), 'SELECT id FROM fixture.records');
       const source = child([...args.slice(0, -1), 'source.sql', '--json'],
         standalone, env, 'standalone-explain-unadopted-source', 1);

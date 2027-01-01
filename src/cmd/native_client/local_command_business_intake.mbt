@@ -37,6 +37,19 @@ fn LocalCommandPreparationOriginal::business_input_text(
   selected : String,
   json : Bool,
 ) -> String raise ClientStop {
+  self.business_input_text_with_limit(
+    input, selected, json, native_owned_program_maximum,
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::business_input_text_with_limit(
+  self : LocalCommandPreparationOriginal,
+  input : LocalCommandBusinessInput,
+  selected : String,
+  json : Bool,
+  maximum : Int64,
+) -> String raise ClientStop {
   guard self.business is Some(business) &&
     business.request_input is Some(original) &&
     physical_equal(original, input) &&
@@ -48,6 +61,7 @@ fn LocalCommandPreparationOriginal::business_input_text(
     selected,
     json,
     self.profile.diagnostic_ceiling,
+    maximum,
     units => self.reserve_business_intake(units),
     failure => business.request_read_failure = Some(failure),
   )
@@ -59,6 +73,7 @@ fn read_local_business_input(
   selected : String,
   json : Bool,
   diagnostics : Int32,
+  maximum : Int64,
   reserve : (Int64) -> Unit raise ClientStop,
   retain : (@files.NativeBoundedTextFailure) -> Unit,
 ) -> String raise ClientStop {
@@ -72,6 +87,9 @@ fn read_local_business_input(
       location.name,
       diagnostics,
       bytes => {
+        if bytes > maximum {
+          return false
+        }
         try {
           reserve(bytes)
           true
@@ -169,6 +187,7 @@ fn LocalCommandPreparationOriginal::construct_replayed_business_intent(
         file,
         json,
         self.profile.diagnostic_ceiling,
+        native_owned_program_maximum,
         reserve,
         failure => self.read_failure = Some(failure),
       )

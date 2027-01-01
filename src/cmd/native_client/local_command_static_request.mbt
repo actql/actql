@@ -200,25 +200,32 @@ fn LocalCommandPreparationOriginal::prepare_static_request_read(
   )
   self.begin_business_request_read(boundary)
   self.with_business_request_read(boundary, () => {
+    let maximum = match boundary {
+      CommandConfigurationRead(_) =>
+        @run_host.client_standard_program_preparation_limits().checking.input.source.max_input_bytes.to_int64()
+      CommandJournalRead(_) => native_owned_program_maximum
+    }
     let source = native_program_source("check", child)
     let format = @frontend.select_format(source.format).unwrap_or_else(() => {
       stop("UnsupportedLocalSourceFormat")
     })
     // Raw malformed Parameters and Programs belong to the checker report.
-    // The Reader observes each generation before its original construction;
-    // there is no JSON precheck, whole-intent capture or fixed64KiB support gate.
+    // The original Reader observes bytes before construction. The installed
+    // owner lends its Request capacity; configuration alone lends only the
+    // standard checker input ceiling.
+    let read_input = fn(name : String) raise ClientStop {
+      self.business_input_text_with_limit(producer, name, false, maximum)
+    }
     let parameters = optional(child, "parameters-file").map(name => {
-      self.business_input_text(producer, name, false)
+      read_input(name)
     })
     let declarations = native_program_parameter_declarations_file(child, format).map(name => {
-        self.business_input_text(producer, name, false)
+        read_input(name)
       },
     )
     source.reserve_inline_intake(units => self.reserve_business_intake(units))
     {
-      document: source.read(native_owned_program_maximum, path => {
-        self.business_input_text(producer, path, false)
-      }),
+      document: source.read(maximum, read_input),
       format,
       declarations,
       parameters,
