@@ -834,6 +834,34 @@ test "bounded unpivot quotes real cursor geometry without copied input or measur
 }
 
 ///|
+test "a whole PIVOT COUNT task quotes the same capacity as its selected step" {
+  let owner = pivot_sequence_owner(
+    (
+      #|{"index":["id"],"column":"status","values":["open","won"],"value":"amount","aggregate":"count"}
+    ),
+  )
+  let whole = pivot_generated(owner)
+  assert_eq(generated_sequence_step_count(whole), 1)
+  assert_true(whole.selected_steps is None && whole.selected_prefix_end is None)
+  let selected = select_generated_sequence_step(whole, 0).unwrap()
+  let limits = compute_test_limits()
+  let measurement : FixedInputGuardMeasureLimits = {
+    max_work: 100000,
+    max_bytes: 10000,
+    max_nodes: 10000,
+    max_depth: 100,
+  }
+  let whole = generated_bounded_sequence_capacity(whole, limits, measurement).unwrap()
+  let bounded = generated_bounded_sequence_capacity(
+    selected, limits, measurement,
+  ).unwrap()
+  let generic = generated_sequence_capacity(selected, limits, measurement).unwrap()
+  assert_eq(whole.retained_bytes, bounded.retained_bytes)
+  assert_eq(whole.execution_bytes, bounded.execution_bytes)
+  assert_true(bounded.execution_bytes < generic.execution_bytes)
+}
+
+///|
 test "bounded numeric pivot quotes real aggregate cursor geometry without copied forests" {
   let captured : Ref[GeneratedSequence?] = Ref(None)
   let (control, active, source) = bounded_relation_start(

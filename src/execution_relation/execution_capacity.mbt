@@ -360,17 +360,13 @@ pub fn generated_bounded_sequence_capacity_for_input(
     generated.selected_prefix_end is None
   let whole_distinct_or_set = whole &&
     (borrowed_distinct || operation is @lower.SetStep(_))
-  let whole_group = whole &&
+  let whole_bounded_row = whole &&
     operation is @lower.RowStep(kernel) &&
-    (
-      @lower.kernel_group(kernel) is Some(_) ||
-      @lower.kernel_analytic(kernel) is Some(_)
-    ) &&
     bounded_group_step_supported(generated, kernel)
   if !(generated.selected_steps is Some([_]) ||
     operation is @lower.ValuesStep(_) ||
     whole_distinct_or_set ||
-    whole_group ||
+    whole_bounded_row ||
     whole_single_select_sequence(generated)) {
     return generated_sequence_capacity(generated, limits, measurement)
   }
