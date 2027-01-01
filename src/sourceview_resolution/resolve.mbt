@@ -224,49 +224,10 @@ fn resolve_owned(
   let b = { work: limits.max_work, }
   let owner = { inputs, catalog, }
   let entries = []
-  let groups : Map[(String, String), Array[View]] = Map([])
-  let exact : Map[(String, String, String), View] = Map([])
-  let policies = @environment.value_contract_policies(
-    @environment.source_view_shape_values(
-      @environment.read_mode_shapes(
-        @environment.carrier_schema_modes(
-          @environment.source_request_carriers(catalog),
-        ),
-      ),
-    ),
-  )
   let inherited = @inputs.work(inputs)
   let result = try {
     charge(b, inherited, None)
-    for i in 0..<view_count {
-      let contract = @environment.source_request_at(catalog, i).unwrap()
-      let root = @environment.member_body(
-        @environment.source_request_member(contract),
-      )
-      charge(b, @decode.object_length(root).unwrap() + 1, Some(root))
-      let obj = @decode.open_object(root).unwrap()
-      let connector = text(obj, "connector_id", b)
-      let name = text(obj, "view_id", b)
-      let cid = text(obj, "contract_cid", b)
-      let policy = @environment.source_view_data_policy(
-        @environment.source_view_policy(
-          policies,
-          @environment.source_request_member(contract),
-        ).unwrap(),
-      )
-      let reference = @environment.data_policy_source(policy)
-      charge(b, reference.length(), Some(root))
-      let resource = resource_address(reference, connector, name, Some(root))
-      let view = { name, cid, contract, }
-      if exact.contains((connector, resource, name)) {
-        fail(DuplicateSelector(name), Some(root))
-      }
-      exact[(connector, resource, name)] = view
-      match groups.get((connector, resource)) {
-        Some(group) => group.push(view)
-        None => groups[(connector, resource)] = [view]
-      }
-    }
+    let (groups, exact) = index_source_request_views(catalog, view_count, b)
     // No permission, request-shape, read-mode or downstream-type filtering.
     for i in 0..<count {
       let declaration = @inputs.at(inputs, i).unwrap()
@@ -319,6 +280,120 @@ fn resolve_owned(
     }
   }
   result
+}
+
+///|
+fn index_source_request_views(
+  catalog : @environment.SourceRequestContracts,
+  view_count : Int32,
+  b : Budget,
+) -> (Map[(String, String), Array[View]], Map[(String, String, String), View]) raise Stop {
+  let groups : Map[(String, String), Array[View]] = Map([])
+  let exact : Map[(String, String, String), View] = Map([])
+  let policies = @environment.value_contract_policies(
+    @environment.source_view_shape_values(
+      @environment.read_mode_shapes(
+        @environment.carrier_schema_modes(
+          @environment.source_request_carriers(catalog),
+        ),
+      ),
+    ),
+  )
+
+  for i in 0..<view_count {
+    let contract = @environment.source_request_at(catalog, i).unwrap()
+    let root = @environment.member_body(
+      @environment.source_request_member(contract),
+    )
+    charge(b, @decode.object_length(root).unwrap() + 1, Some(root))
+    let obj = @decode.open_object(root).unwrap()
+    let connector = text(obj, "connector_id", b)
+    let name = text(obj, "view_id", b)
+    let cid = text(obj, "contract_cid", b)
+    let policy = @environment.source_view_data_policy(
+      @environment.source_view_policy(
+        policies,
+        @environment.source_request_member(contract),
+      ).unwrap(),
+    )
+    let reference = @environment.data_policy_source(policy)
+    charge(b, reference.length(), Some(root))
+    let resource = resource_address(reference, connector, name, Some(root))
+    let view = { name, cid, contract, }
+    if exact.contains((connector, resource, name)) {
+      fail(DuplicateSelector(name), Some(root))
+    }
+    exact[(connector, resource, name)] = view
+    match groups.get((connector, resource)) {
+      Some(group) => group.push(view)
+      None => groups[(connector, resource)] = [view]
+    }
+  }
+  (groups, exact)
+}
+
+///|
+/// Select the one published listing addressed by these connection aliases.
+/// Aliases of the same admitted view do not create a second listing.
+pub fn resolve_file_listing_alias(
+  aliases : ArrayView[@decode.Cursor],
+  catalog : @environment.SourceRequestContracts,
+  limits : Limits,
+) -> Result[(Int32?, Int32), Issue] {
+  if resolution_limits_invalid(limits) {
+    return Err({ kind: InvalidLimits, source: None, unresolved_selector: None, })
+  }
+  let view_count = @environment.source_request_usage(catalog).2
+  if view_count > limits.max_views {
+    return Err({ kind: ViewLimit, source: None, unresolved_selector: None, })
+  }
+  if aliases.length() > limits.max_inputs {
+    return Err({ kind: InputLimit, source: None, unresolved_selector: None, })
+  }
+  let b = { work: limits.max_work, }
+  try {
+    let (groups, exact) = index_source_request_views(catalog, view_count, b)
+    let mut found : (Int32, View)? = None
+    for i, source in aliases {
+      guard @decode.object_length(source) is Some(fields) &&
+        @decode.open_object(source) is Ok(object) else {
+        continue
+      }
+      let at = Some(source)
+      charge(b, fields + 1, at)
+      guard @decode.lookup(object, "connector") is Some(connector_field) &&
+        @decode.text(connector_field) is Ok(_) &&
+        @decode.lookup(object, "resource") is Some(resource_field) &&
+        @decode.text(resource_field) is Ok(_) else {
+        continue
+      }
+      let connector = text(object, "connector", b)
+      let resource = text(object, "resource", b)
+      let selected = match @decode.lookup(object, "view") {
+        Some(field) if @decode.text(field) is Ok(_) =>
+          exact.get((connector, resource, text(object, "view", b)))
+        Some(_) => None
+        None =>
+          match groups.get((connector, resource)) {
+            Some([view]) => Some(view)
+            _ => None
+          }
+      }
+      guard selected is Some(view) &&
+        @environment.source_request_file_listing(view.contract) is Some(_) else {
+        continue
+      }
+      match found {
+        Some((_, previous)) if previous.cid != view.cid =>
+          fail(Ambiguous([previous.name, view.name]), at)
+        Some(_) => ()
+        None => found = Some((i, view))
+      }
+    }
+    Ok((found.map(item => item.0), limits.max_work - b.work))
+  } catch {
+    Stop(issue) => Err(issue)
+  }
 }
 
 ///|

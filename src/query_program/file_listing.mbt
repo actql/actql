@@ -22,12 +22,77 @@ fn selected_join_input(
   context : Context,
   limits : Limits,
 ) -> Input raise Abort {
-  let input = selected_relation(part.relation, context)
   match part.file_listing {
-    None => input
+    None => selected_relation(part.relation, context)
     Some(selector) =>
-      lower_file_listing_input(query, selector, input, context, limits)
+      lower_selected_file_listing_input(
+        query,
+        part.relation,
+        selector,
+        context,
+        limits,
+      )
   }
+}
+
+///|
+/// A bare connection names its one admitted listing, even when the
+/// publication only exposes a qualified relation alias for that listing.
+fn selected_file_listing_relation(
+  relation : Array[@query.NamePart],
+  context : Context,
+  limits : Limits,
+) -> (Input, Int32) raise Abort {
+  (selected_relation(relation, context), 0) catch {
+    Abort(UnresolvedRelation(_)) as original => {
+      guard relation is [connection] && context.source_catalog is Some(catalog) else {
+        raise original
+      }
+      let candidates : Array[Input] = []
+      let declarations : Array[@wire.Cursor] = []
+      for input in context.inputs {
+        guard input.relation is [prefix, _] &&
+          same_relation_name(connection, prefix) &&
+          input.source is Captured(declaration) else {
+          continue
+        }
+        candidates.push(input)
+        declarations.push(declaration)
+      }
+      guard !candidates.is_empty() else { raise original }
+      match
+        @source_resolution.resolve_file_listing_alias(
+          declarations[:],
+          catalog,
+          {
+            max_work: limits.max_expression_work,
+            max_inputs: limits.source.tree.max_nodes,
+            max_views: limits.source.tree.max_nodes,
+          },
+        ) {
+        Ok((Some(index), work)) => (candidates[index], work)
+        Ok((None, _)) => raise original
+        Err({ kind: Ambiguous(_), .. }) => raise Abort(AmbiguousRelation)
+        Err(issue) => raise Abort(FileListing(Resolution(issue)))
+      }
+    }
+    other => raise other
+  }
+}
+
+///|
+fn lower_selected_file_listing_input(
+  query : @query.Query,
+  relation : Array[@query.NamePart],
+  selector : @query.FileListSelector,
+  context : Context,
+  limits : Limits,
+) -> Input raise Abort {
+  let (input, work) = selected_file_listing_relation(relation, context, limits)
+  lower_file_listing_input(query, selector, input, context, {
+    ..limits,
+    max_expression_work: limits.max_expression_work - work,
+  })
 }
 
 ///|

@@ -312,6 +312,7 @@ test "LIST_FILES SQL and Pipe retain exact Request values through common source 
     text in [
       "SELECT name FROM LIST_FILES(docs.invoices, paths => ['a.pdf', 'é.pdf'])",
       "FROM LIST_FILES(docs.invoices, paths => ['a.pdf', 'é.pdf']) |> SELECT name",
+      "SELECT name FROM LIST_FILES(docs, paths => ['a.pdf', 'é.pdf'])", "FROM LIST_FILES(docs, paths => ['a.pdf', 'é.pdf']) |> SELECT name",
     ] {
     let program = @query_program.compile(
       @query.parse_query(text, syntax_limits()).unwrap(),
@@ -321,7 +322,17 @@ test "LIST_FILES SQL and Pipe retain exact Request values through common source 
     assert_eq(file_query_input_declarations(program), [expected])
     programs.push(semantic(program))
   }
-  assert_eq(programs[0], programs[1])
+  for program in programs {
+    assert_eq(programs[0], program)
+  }
+  assert_true(
+    @query_program.compile(
+      @query.parse_query("SELECT name FROM docs", syntax_limits()).unwrap(),
+      context,
+      construction_limits(),
+    )
+    is Err(@query_program.UnresolvedRelation(_)),
+  )
 }
 
 ///|

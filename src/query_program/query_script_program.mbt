@@ -513,7 +513,11 @@ fn compile_query_script_with_source(
       stages: [],
       prior_stages: [],
       bound: Map([]),
-      unshared: unshared_script_sources(script, context.inputs),
+      unshared: unshared_script_sources(script, context.inputs, listing_name=path => {
+        Some(selected_file_listing_relation(path, context, limits).0.name) catch {
+          _ => None
+        }
+      }),
       ranges: Map([]),
       result_columns: None,
       value_tables: Map([]),

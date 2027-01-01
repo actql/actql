@@ -163,6 +163,7 @@ fn script_source_is_shadowed(
 fn unshared_script_sources(
   script : @query.QueryScript,
   inputs : Array[Input],
+  listing_name~ : (Array[@query.NamePart]) -> String? = _ => None,
 ) -> Array[String] {
   let counts : Map[String, Int32] = Map([])
   let pending = [(@query.script_query(script), [])]
@@ -198,9 +199,21 @@ fn unshared_script_sources(
         (@query.set_part_at(query, index).unwrap().right, bound.copy()),
       )
     }
-    let paths = [@query.relation(query)]
+    let paths = []
+    let add_path = fn(path, listing) {
+      if listing && listing_name(path) is Some(name) {
+        counts[name] = counts.get(name).unwrap_or(0) + 1
+      } else {
+        paths.push(path)
+      }
+    }
+    add_path(
+      @query.relation(query),
+      @query.file_list_selector(query) is Some(_),
+    )
     for index in 0..<@query.join_part_count(query) {
-      paths.push(@query.join_part_at(query, index).unwrap().relation)
+      let part = @query.join_part_at(query, index).unwrap()
+      add_path(part.relation, part.file_listing is Some(_))
     }
     for index in 0..<@query.operation_count(query) {
       match @query.operation_at(query, index) {

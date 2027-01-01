@@ -401,6 +401,8 @@ pub fn resolution_work_bound(@sourceview_input.Inputs, Int32) -> Int32
 
 pub fn resolve(@sourceview_input.Inputs, @check_environment.SourceRequestContracts, Limits) -> Result[Resolved, Issue]
 
+pub fn resolve_file_listing_alias(ArrayView[@decode_core.Cursor], @check_environment.SourceRequestContracts, Limits) -> Result[(Int32?, Int32), Issue]
+
 pub fn select_direct_mode(ResolvedInput, Int32) -> Result[DirectMode, ModeIssue]
 
 pub fn select_keyed_mode(ResolvedInput, Int32) -> Result[KeyedMode, ModeIssue]

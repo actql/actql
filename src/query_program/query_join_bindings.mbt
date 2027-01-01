@@ -82,7 +82,10 @@ fn lower_script_join_relation(
   let right_scopes : Array[JoinChainScope?] = []
   for index in 0..<@query.join_part_count(query) {
     let part = @query.join_part_at(query, index).unwrap()
-    let right = selected_relation(part.relation, scoped)
+    let right = match part.file_listing {
+      None => selected_relation(part.relation, scoped)
+      Some(_) => selected_file_listing_relation(part.relation, scoped, limits).0
+    }
     right_scopes.push(
       script_input_scope(
         construction,
@@ -206,7 +209,11 @@ fn lower_script_join_relation(
   // Shared/already-bound script producers retain their prior boundary.
   // LIST_FILES adds its Request identity to the lowered binding name; sharing
   // is counted against the original published Source name, not that suffix.
-  let original_left = selected_relation(@query.relation(query), scoped)
+  let original_left = match @query.file_list_selector(query) {
+    None => selected_relation(@query.relation(query), scoped)
+    Some(_) =>
+      selected_file_listing_relation(@query.relation(query), scoped, limits).0
+  }
   let capture_right = if !sources.bound.contains(right.name) &&
     context.source_catalog is Some(_) &&
     right.source is Captured(right_declaration) &&

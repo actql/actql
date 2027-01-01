@@ -739,11 +739,16 @@ fn selected_input(
     }
     source_free_input(query, limits)
   } else {
-    let input = selected_relation(@query.relation(query), context)
     match @query.file_list_selector(query) {
-      None => input
+      None => selected_relation(@query.relation(query), context)
       Some(selector) =>
-        lower_file_listing_input(query, selector, input, context, limits)
+        lower_selected_file_listing_input(
+          query,
+          @query.relation(query),
+          selector,
+          context,
+          limits,
+        )
     }
   }
 }
