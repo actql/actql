@@ -261,7 +261,7 @@ fn issue_imported_client_effect_local_invocation_body(
   max_nodes : Int32,
   max_depth : Int32,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
-  original : ClientEffectPreconsumerInputProvenance?,
+  original : ClientEffectImportOriginal,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   if !effect_result_import_custody_matches(custody, custody, owner) {
     return Err(ForeignCapturedInput)
@@ -325,10 +325,10 @@ fn issue_imported_client_effect_local_invocation_body(
     cids.push(observation.cid)
   }
   let complete = match original {
-    Some(original) =>
+    PreconsumerUnit(original) =>
       seen.length() == original.result_ordinals.length() &&
       original.result_ordinals.iter().all(ordinal => seen.contains(ordinal))
-    None => count > 0 && seen.length() == count
+    PreviewUnit(_, _, _) => count > 0 && seen.length() == count
   }
   if !complete || cids.is_empty() {
     return Err(IncompleteResultImports)

@@ -371,15 +371,12 @@ pub fn issue_client_effect_preconsumer_unit_evidence(
     evidence.push(KeyedLookupEvidence(completed))
   }
   issue_original_effect_imported_evidence(
-    owner,
-    custody,
-    unit,
+    PreconsumerUnit(original),
     evidence,
     max_bytes,
     max_nodes,
     max_depth,
     Some(original_fund),
-    Some(original),
   )
 }
 

@@ -27,6 +27,16 @@ priv enum ClientEffectUnitInputEvidence {
 }
 
 ///|
+priv enum ClientEffectImportOriginal {
+  PreviewUnit(
+    PreparedClientEffectComputation,
+    @strategy.CapturedEffectInputs,
+    Int32,
+  )
+  PreconsumerUnit(ClientEffectPreconsumerInputProvenance)
+}
+
+///|
 priv struct ClientEffectImportedLookupEvidence {
   source : @publication.RunEvidenceValue
   scope : @publication.PublicationContract
@@ -123,36 +133,35 @@ pub fn issue_client_effect_imported_evidence(
     evidence.push(KeyedLookupEvidence(completed))
   }
   issue_original_effect_imported_evidence(
-    owner,
-    EffectInputs(inputs),
-    unit,
+    PreviewUnit(owner, inputs, unit),
     evidence,
     max_bytes,
     max_nodes,
     max_depth,
     before_body,
-    None,
   )
 }
 
 ///|
 fn issue_original_effect_imported_evidence(
-  owner : PreparedClientEffectComputation,
-  custody : ClientEffectLocalArtifactCustody,
-  unit : Int32,
+  original : ClientEffectImportOriginal,
   inputs : Array[ClientEffectUnitInputEvidence],
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
   before_body : ((String, @encode.EncodingConstructionGeometry) -> Bool)?,
-  preconsumer : ClientEffectPreconsumerInputProvenance?,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
   // Each caller built this list from the original ports. The construction
   // callback receives geometry without access to the evidence list.
+  let (owner, custody, unit) = match original {
+    PreviewUnit(owner, inputs, unit) => (owner, EffectInputs(inputs), unit)
+    PreconsumerUnit(input) =>
+      (input.owner, AcquiredUnit(input.inputs), input.unit)
+  }
   let invocation = match
     issue_imported_client_effect_local_invocation_body(
       owner, custody, unit, inputs, max_bytes, max_nodes, max_depth, before_body,
-      preconsumer,
+      original,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))
