@@ -144,7 +144,11 @@ test "prepaid Local Interval and Text SET use the original received Relation row
       prepaid_capacity_request(owner, source, [output, output], capacity)
     }
     let (capacity, _) = @local_connector.local_module_prepaid_capacity(
-      installed, 0, sequence, request,
+      installed,
+      0,
+      sequence,
+      request,
+      None,
     ).unwrap()
     let limits = {
       ..execution,
@@ -208,6 +212,7 @@ test "prepaid Local Interval and Text SET use the original received Relation row
           [output, output],
           @local_connector.local_module_managed_capacity(changed),
         ),
+        None,
       ).unwrap()
       assert_true(full.retained_bytes > standing.retained_bytes)
       assert_eq(same.retained_bytes, capacity.retained_bytes)
@@ -327,7 +332,11 @@ test "prepaid Local GROUP uses its original receiving rows for the contributor s
         @local_connector.local_module_managed_capacity(installed),
       )
       let (observed, _) = @local_connector.local_module_prepaid_capacity(
-        installed, 0, sequence, request,
+        installed,
+        0,
+        sequence,
+        request,
+        None,
       ).unwrap()
       assert_true(observed.retained_bytes < standing.retained_bytes)
       assert_true(observed.execution_bytes < standing.execution_bytes)

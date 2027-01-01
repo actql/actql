@@ -948,6 +948,8 @@ pub fn fixed_relation_stream_measurement_matches(FixedProducerStreamMeasuredOutp
 
 pub fn fixed_supplied_relation_read(SuppliedRelationRead) -> FixedRelationRead
 
+pub fn flat_relation_wire_byte_bound(Int32, Int32, Int64) -> Int32?
+
 pub fn fund_generated_serialization_workspace(GeneratedSequence, Int64, () -> Bool) -> Bool
 
 pub fn generated_asof_search_ceiling(GeneratedSequence, Int32) -> Int64?
@@ -1117,6 +1119,8 @@ pub fn managed_input_binding_backing(ManagedInputBinding) -> ManagedInputBacking
 pub fn managed_input_binding_captured_rows(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32, Int32) -> Int32?
 
 pub fn managed_input_binding_for_operation(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32, Int32) -> ManagedInputBinding?
+
+pub fn managed_input_binding_has_original_carrier_read(ManagedInputBinding, CarrierManagedProducerRead) -> Bool
 
 pub fn managed_input_binding_has_original_reader(ManagedInputBinding, ProducerRead) -> Bool
 

@@ -89,6 +89,30 @@ pub fn execution_capacity_inventory_bytes(
 }
 
 ///|
+/// Canonical wire bound for checked flat JSON leaves. Text includes field
+/// names and payloads. The caller proves the schema and supplies that bound.
+pub fn flat_relation_wire_byte_bound(
+  fields : Int32,
+  rows : Int32,
+  total_text_bytes : Int64,
+) -> Int32? {
+  if fields < 0 ||
+    rows < 0 ||
+    total_text_bytes < 0L ||
+    total_text_bytes > (2147483647L - 30L) / 6L {
+    return None
+  }
+  // Array/wrapper: 30 B. Per row: 3 B. Per leaf: 4 B of key syntax
+  // and at most 25 B of scalar syntax. Text content escapes at most sixfold.
+  let text = 6L * total_text_bytes
+  let row_bytes = 3L + 29L * fields.to_int64()
+  if rows > 0 && row_bytes > (2147483647L - 30L - text) / rows.to_int64() {
+    return None
+  }
+  Some((30L + text + rows.to_int64() * row_bytes).to_int())
+}
+
+///|
 /// Compose only the declared simultaneous inventory. SeparateDimensions keeps
 /// already-quoted retained/execution dimensions; RetainedAlongsideExecution
 /// explicitly keeps the retained inventory live alongside workspace. Neither

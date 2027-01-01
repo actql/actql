@@ -200,7 +200,13 @@ test "literal JOIN guard bounds prepaid scalar nodes without deferring construct
     obligations,
   ).unwrap()
   let full = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
-  let (selected, _) = local_module_prepaid_capacity(installed, 0, sequence, request).unwrap()
+  let (selected, _) = local_module_prepaid_capacity(
+    installed,
+    0,
+    sequence,
+    request,
+    None,
+  ).unwrap()
   let rows = limits.rows
   let output = rows.output_values
   let quote = {
@@ -217,6 +223,7 @@ test "literal JOIN guard bounds prepaid scalar nodes without deferring construct
     0,
     sequence,
     request,
+    None,
     original_input_text=() => Some(77),
   ).unwrap()
   let bounded_text = bounded_relation_chain_capacity(
@@ -273,13 +280,17 @@ test "prepaid Relation demand counts a forwarded closed object without discounti
   let owner = @execution.generated_sequence_owner(sequence)
   let bindings = [@execution.ordinary_relation_input_binding(read)]
   let quote = local_prepaid_relation_demand(sequence, original, () => None, (
-    step, port, target,
+    step,
+    port,
+    target,
   ) => local_received_rows(bindings, owner, step, port, target)).unwrap()
   // The row and neighbor objects, id, rank and label are five nodes per row.
   assert_eq(quote.nodes, 11L)
   assert_eq(quote.text_bytes, original.max_text_bytes)
   assert_true(
-    local_prepaid_relation_demand(sequence, original, () => None, (_, _, _) => None)
+    local_prepaid_relation_demand(sequence, original, () => None, (_, _, _) => {
+      None
+    })
     is None,
   )
 }

@@ -36,6 +36,23 @@ pub struct ManagedInputRowBounds {
 }
 
 ///|
+pub enum ManagedProviderQuoteInput {
+  UnobservedInput
+  ReceivedRelationRows(ManagedInputRowBounds)
+  ReceivedCarrier(@carrier_runtime.ProducerView)
+}
+
+///|
+fn ManagedProviderQuoteInput::relation_rows(
+  self : ManagedProviderQuoteInput,
+) -> ManagedInputRowBounds? {
+  match self {
+    ReceivedRelationRows(rows) => Some(rows)
+    _ => None
+  }
+}
+
+///|
 fn managed_input_row_bounds(ports : Array[Int32]) -> ManagedInputRowBounds? {
   let mut total = 0
   for rows in ports {
@@ -56,7 +73,7 @@ priv enum ManagedProviderCapacity {
       @execution.GeneratedSequence,
       @execution.SequenceExecutionLimits,
       @execution.FixedInputGuardMeasureLimits,
-      ManagedInputRowBounds?,
+      ManagedProviderQuoteInput,
     ) -> @execution.ExecutionCapacity?,
   )
   RelationCapacity(
@@ -281,6 +298,37 @@ pub fn managed_provider_with_priced_relation_inputs(
     ManagedInputRowBounds?,
   ) -> @execution.ExecutionCapacity?,
 ) -> ManagedProvider {
+  managed_provider_with_priced_inputs(accepts, capacity, start, (
+    sequence,
+    execution,
+    measurement,
+    input,
+  ) => {
+    if input is ReceivedCarrier(_) {
+      return None
+    }
+    quote(sequence, execution, measurement, input.relation_rows())
+  })
+}
+
+///|
+pub fn managed_provider_with_priced_inputs(
+  accepts : (@execution.GeneratedSequence) -> Bool,
+  capacity : (@execution.GeneratedSequence) -> @execution.ExecutionCapacity?,
+  start : (
+    @execution.GeneratedSequence,
+    Array[ManagedProviderInput],
+    Int32,
+    Int32,
+    @execution.SequenceExecutionLimits,
+  ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue],
+  quote : (
+    @execution.GeneratedSequence,
+    @execution.SequenceExecutionLimits,
+    @execution.FixedInputGuardMeasureLimits,
+    ManagedProviderQuoteInput,
+  ) -> @execution.ExecutionCapacity?,
+) -> ManagedProvider {
   managed_provider_input_ports(
     accepts,
     BoundedFamilyCapacity(capacity, quote),
@@ -496,15 +544,42 @@ fn managed_provider_relation_quote(
   observed_output~ : Bool,
   received_rows~ : ManagedInputRowBounds? = None,
 ) -> @execution.ExecutionCapacity? {
+  let input = match received_rows {
+    Some(rows) => ReceivedRelationRows(rows)
+    None => UnobservedInput
+  }
+  managed_provider_input_quote(
+    provider, sequence, execution, measurement, observed_output, input,
+  )
+}
+
+///|
+fn managed_provider_input_quote(
+  provider : ManagedProvider,
+  sequence : @execution.GeneratedSequence,
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+  observed_output : Bool,
+  input : ManagedProviderQuoteInput,
+) -> @execution.ExecutionCapacity? {
   guard provider.capacity is BoundedFamilyCapacity(capacity, quote) else {
     return match provider.capacity {
       RelationCapacity(_, _, quote) =>
-        quote(sequence, execution, measurement, received_rows.map(rows => rows.total))
+        if input is ReceivedCarrier(_) {
+          None
+        } else {
+          quote(
+            sequence,
+            execution,
+            measurement,
+            input.relation_rows().map(rows => rows.total),
+          )
+        }
       FixedCapacity(_) | BoundedFamilyCapacity(_) => None
     }
   }
   guard capacity(sequence) is Some(original) &&
-    quote(sequence, execution, measurement, received_rows) is Some(selected) &&
+    quote(sequence, execution, measurement, input) is Some(selected) &&
     selected.retained_bytes <= original.retained_bytes else {
     return None
   }

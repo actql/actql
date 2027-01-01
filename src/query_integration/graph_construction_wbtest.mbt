@@ -1476,7 +1476,15 @@ test "existing selected Graph provider executes keyed TRAIL from one exact Carri
 test "snapshot policy is installed and charged before constructor input access" {
   let nodes = keyed_node_source()
   let edges = keyed_edge_source()
-  let owner = keyed_bridge_owner(nodes, edges)
+  let owner = keyed_bridge_owner(
+    nodes,
+    edges,
+    body=Some(
+      (
+        #|[{"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"nodes","key":["tenant","id"],"labels":[{"name":"Node","properties":{"mode":"no_properties"}}]}],"edges":[{"name":"E","from":"edges","key":["key"],"source":{"definition":"N","key":["tenant","src"]},"target":{"definition":"N","key":["tenant","dst"]},"labels":[{"name":"R","properties":{"mode":"all_columns"}}]}]},"as":"g"}]
+      ),
+    ),
+  )
   let generated = @execution.select_generated_sequence_step(
     task_test_generated(owner),
     0,
@@ -1517,6 +1525,29 @@ test "snapshot policy is installed and charged before constructor input access" 
   assert_eq(
     @execution.execution_capacity_retained_bytes(after),
     @execution.execution_capacity_retained_bytes(before),
+  )
+  let match_owner = keyed_graph_receiver(
+    owner,
+    body=(
+      #|[{"from":"g","match_edges":{"definition":"E","label":"R","where":"key > 0","fields":["key"]}}]
+    ),
+  )
+  let match_step = @execution.select_generated_sequence_step(
+    task_test_generated(match_owner),
+    0,
+  ).unwrap()
+  let match_capacity = @local_connector.managed_provider_capacity(
+    persistent, match_step,
+  ).unwrap()
+  // MATCH borrows the completed Graph and emits a Relation. It keeps the
+  // underlying execution envelope without a Graph generation or snapshot.
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(match_capacity),
+    @execution.execution_capacity_execution_bytes(base),
+  )
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(match_capacity),
+    @execution.execution_capacity_retained_bytes(base),
   )
   let registry = @connector.prepare_capability_registry(
     [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
@@ -1562,7 +1593,11 @@ test "snapshot policy is installed and charged before constructor input access" 
     obligations,
   ).unwrap()
   let (quote, output_nodes) = @local_connector.local_module_prepaid_capacity(
-    installed, 0, generated, request,
+    installed,
+    0,
+    generated,
+    request,
+    None,
   ).unwrap()
   let holding = @execution.execution_capacity_retained_bytes(after)
   let relation_workspace = @execution.execution_capacity_inventory_bytes([
@@ -1600,7 +1635,11 @@ test "snapshot policy is installed and charged before constructor input access" 
   assert_true(relation_workspace > 0L)
   assert_eq(output_nodes, None)
   assert_eq(quote.retained_bytes, holding)
-  assert_eq(quote.execution_bytes + relation_workspace, after.execution_bytes)
+  assert_true(quote.execution_bytes < after.execution_bytes)
+  assert_eq(
+    quote.execution_bytes,
+    Int64::max(holding, after.execution_bytes - relation_workspace),
+  )
   let missing : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
     owner,
     origins[:1],
@@ -1609,7 +1648,11 @@ test "snapshot policy is installed and charged before constructor input access" 
     obligations,
   ).unwrap()
   let (fallback, _) = @local_connector.local_module_prepaid_capacity(
-    installed, 0, generated, missing,
+    installed,
+    0,
+    generated,
+    missing,
+    None,
   ).unwrap()
   assert_eq(fallback.retained_bytes, holding)
   assert_eq(fallback.execution_bytes, after.execution_bytes)
@@ -1683,6 +1726,151 @@ test "snapshot policy is installed and charged before constructor input access" 
     }
   }
   let material = material.unwrap()
+  let graph_port = @execution.prepare_carrier_managed_completion_port_with_inputs(
+    @execution.selected_managed_execution_profile(),
+    @execution.generated_task_completion_preparation(
+      generated,
+      owner,
+      origins[:],
+    ).unwrap(),
+    @pipeline.Step(0),
+    1000,
+    10000,
+    (_ : Unit) => Some(@carrier_runtime.material_reference(material)),
+    inputs=bindings,
+  ).unwrap()
+  let original_graph = @execution.complete_carrier_managed_output(
+    graph_port,
+    (),
+  ).unwrap()
+  let match_base = @execution.generated_sequence_capacity(
+    match_step, execution, measurement,
+  ).unwrap()
+  let match_provider = @local_sga_provider.provider(
+    carrier_graph_storage_limits(),
+    4096L,
+    match_base,
+  )
+  let match_module = @local_connector.prepare_local_compute_module(
+    registry,
+    @connector.capability_registration_at(registry, 0).unwrap(),
+    [match_step],
+    execution,
+    measurement,
+    10000,
+    1,
+    managed_providers=[match_provider],
+  ).unwrap()
+  let view = @carrier_runtime.material_prepare_view(
+    material, match_owner, 0, owner,
+  ).unwrap()
+  let read = @execution.prepare_carrier_managed_producer_read(
+    match_owner,
+    0,
+    owner,
+    original_graph,
+    @carrier_runtime.producer_view_read_reference(view),
+  ).unwrap()
+  let match_obligations = @execution.prepare_managed_obligations(
+    match_owner,
+    [],
+    ManagedUse,
+    MaterialBinding,
+    0,
+  ).unwrap()
+  let match_request : @connector.ManagedFixedComputeRequest[Int32] = @connector.prepare_managed_fixed_compute_request_for_bindings(
+    match_owner,
+    [@execution.DeclaredInput(0)][:],
+    [@execution.managed_carrier_input_binding(read)],
+    @local_connector.local_module_managed_capacity(match_module),
+    match_obligations,
+  ).unwrap()
+  let (standing, _) = @local_connector.local_module_prepaid_capacity(
+    match_module,
+    0,
+    match_step,
+    match_request,
+    None,
+  ).unwrap()
+  let (priced, _) = @local_connector.local_module_prepaid_capacity(
+    match_module,
+    0,
+    match_step,
+    match_request,
+    Some((view, read)),
+  ).unwrap()
+  assert_eq(priced.retained_bytes, standing.retained_bytes)
+  assert_true(priced.execution_bytes < standing.execution_bytes)
+  let other = @execution.prepare_carrier_managed_producer_read(
+    match_owner,
+    0,
+    owner,
+    original_graph,
+    @carrier_runtime.producer_view_read_reference(view),
+  ).unwrap()
+  let (foreign, _) = @local_connector.local_module_prepaid_capacity(
+    match_module,
+    0,
+    match_step,
+    match_request,
+    Some((view, other)),
+  ).unwrap()
+  assert_eq(foreign.execution_bytes, standing.execution_bytes)
+  let match_limits : @resources.LedgerLimits = {
+    planning_work: 1,
+    attempts: 1,
+    holdings: 1,
+    transfer_bytes: 0L,
+    retained_bytes: priced.retained_bytes,
+    execution_bytes: priced.execution_bytes,
+  }
+  let one_short = @resources.create_ledger({
+    ..match_limits,
+    execution_bytes: match_limits.execution_bytes - 1L,
+  }).unwrap()
+  assert_true(
+    @resources.reserve_attempt(
+      one_short,
+      0L,
+      priced.retained_bytes,
+      priced.execution_bytes,
+    )
+    is Err(ExecutionLimit),
+  )
+  let exact_match = @resources.create_ledger(match_limits).unwrap()
+  let match_reservation = @resources.reserve_attempt(
+    exact_match,
+    0L,
+    priced.retained_bytes,
+    priced.execution_bytes,
+  ).unwrap()
+  let matcher = @local_connector.start_managed_provider_with_inputs_and_execution(
+    match_provider,
+    match_step,
+    [@local_connector.managed_provider_carrier_input(view)],
+    10,
+    10000,
+    execution,
+  ).unwrap()
+  let mut projection = None
+  for _ in 0..<1000 {
+    match @local_connector.advance_managed_provider(matcher, 1).unwrap() {
+      @local_connector.Continue(..) => ()
+      @local_connector.Complete(output, ..) => {
+        projection = Some(output)
+        break
+      }
+      _ => fail("priced MATCH failed to deliver its Relation")
+    }
+  }
+  let relation = projection.unwrap()
+  assert_eq(@execution.completed_row_count(relation), 2)
+  assert_true(@execution.completed_cell(relation, 0, 0) is Some(Number(10.0)))
+  assert_true(@execution.completed_cell(relation, 1, 0) is Some(Number(11.0)))
+  assert_true(@local_connector.cleanup_managed_provider(matcher).unwrap())
+  @resources.settle_reservation(exact_match, match_reservation).unwrap()
+  assert_eq(@resources.ledger_usage(exact_match).reserved_execution_bytes, 0L)
+  assert_true(@carrier_runtime.material_available(material))
   let snapshot = @carrier_runtime.material_prepare_snapshot(material)
     .unwrap()
     .unwrap()

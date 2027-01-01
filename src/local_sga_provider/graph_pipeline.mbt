@@ -201,40 +201,13 @@ fn valid_snapshot_policy(value : SnapshotPolicy) -> Bool {
 }
 
 ///|
-fn constructor_material(sequence : @execution.GeneratedSequence) -> Bool {
-  let selected = @execution.completion_preparation_selected_step(
-    @execution.generated_completion_preparation(sequence),
-  )
-  if selected is None && @execution.generated_sequence_step_count(sequence) != 1 {
+fn graph_material(sequence : @execution.GeneratedSequence) -> Bool {
+  let owner = @execution.generated_sequence_owner(sequence)
+  guard @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) else {
     return false
   }
-  match
-    @lower.sequence_step(
-      @execution.generated_prepared_sequence(sequence),
-      selected.unwrap_or(0),
-    ) {
-    Some(@lower.GraphConstructionStep(_))
-    | Some(@lower.GraphNormalizeStep(_))
-    | Some(@lower.GraphUnionStep(_))
-    | Some(@lower.GraphMeanStep(_))
-    | Some(@lower.GraphSubtractionStep(_)) => true
-    _ => false
-  }
-}
-
-///|
-fn graph_material(sequence : @execution.GeneratedSequence) -> Bool {
-  if constructor_material(sequence) || delta_material(sequence) {
-    return true
-  }
-  let selected = @execution.completion_preparation_selected_step(
-    @execution.generated_completion_preparation(sequence),
-  )
-  let step = selected.unwrap_or(
-    @execution.generated_sequence_step_count(sequence) - 1,
-  )
-  @lower.sequence_step(@execution.generated_prepared_sequence(sequence), step)
-  is Some(@lower.GraphSubgraphStep(_))
+  @lower.node_output_carrier(node) is @carrier.GraphValue(_)
 }
 
 ///|
@@ -510,7 +483,7 @@ fn provider_capacity(
   generation_count : Int32,
   private_scratch_bytes : Int64,
 ) -> @execution.ExecutionCapacity? {
-  if generation_count < 1 {
+  if generation_count < 0 {
     return None
   }
   // Graph generations and private scratch remain distinct domain
@@ -535,6 +508,59 @@ fn provider_capacity(
     @execution.execution_capacity_retained_bytes(base),
     execution,
   )
+}
+
+///|
+fn remove_unallocated_workspace(
+  full : @execution.ExecutionCapacity,
+  bytes : Int64,
+) -> @execution.ExecutionCapacity? {
+  guard bytes >= 0L && bytes <= full.execution_bytes else { return None }
+  // ExecutionCapacity keeps enough room for the original retained holding
+  // even when the selected representation has less private workspace.
+  @execution.execution_capacity(
+    full.retained_bytes,
+    Int64::max(full.retained_bytes, full.execution_bytes - bytes),
+  )
+}
+
+///|
+fn match_output_quote(
+  sequence : @execution.GeneratedSequence,
+  view : @lifecycle.ProducerView,
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+) -> @execution.ExecutionCapacity? {
+  let owner = @execution.generated_sequence_owner(sequence)
+  guard @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) &&
+    @execution.generated_sequence_step_at(sequence, 0)
+    is Some(@lower.GraphMatchStep(matched)) &&
+    @lower.node_at(@lower.bound_preparation(owner), step) is Some(node) &&
+    @lifecycle.producer_read_reference_matches_operation_input(
+      @lifecycle.producer_view_read_reference(view),
+      owner,
+      step,
+      0,
+    ) else {
+    return None
+  }
+  let entities = if @lower.graph_match_nodes(matched) {
+    @lifecycle.producer_view_node_count(view)
+  } else {
+    @lifecycle.producer_view_edge_count(view)
+  }
+  guard @lower.node_closed_item_count_bound(node, 1, _ => entities)
+    is Some(rows) &&
+    @local.numeric_relation_output_quote_limits(
+      @lower.graph_match_output_schema(matched),
+      rows,
+      execution,
+      measurement,
+    )
+    is Some((priced, measured)) else {
+    return None
+  }
+  @execution.generated_sequence_capacity(sequence, priced, measured)
 }
 
 ///|
@@ -1645,7 +1671,8 @@ pub fn provider(
         snapshot_policy is None ||
         (snapshot_policy is Some(policy) && valid_snapshot_policy(policy))
       ) {
-      let snapshot_workspace = if graph_material(sequence) {
+      let creates_material = graph_material(sequence)
+      let snapshot_workspace = if creates_material {
         snapshot_policy.map(policy => policy.workspace_bytes).unwrap_or(0L)
       } else {
         0L
@@ -1660,10 +1687,8 @@ pub fn provider(
       let mut union_accumulator = false
       let mut union_selected = false
       let prepared = @execution.generated_prepared_sequence(sequence)
-      // The prepared sequence also contains other tasks' steps. Only the
-      // selected steps can construct generations against this reservation.
-      let generations = @execution.generated_sequence_step_count(sequence)
-      for position in 0..<generations {
+      let steps = @execution.generated_sequence_step_count(sequence)
+      for position in 0..<steps {
         guard @execution.generated_sequence_step_index_at(sequence, position)
           is Some(step) else {
           return None
@@ -1728,9 +1753,9 @@ pub fn provider(
       if union_workspace > 9223372036854775807L - private_workspace {
         return None
       }
-      if union_accumulator && generations == 2147483647 {
-        return None
-      }
+      // The admitted Task has one checked operation. A read-only Graph
+      // operand remains owned by its producer and adds no new generation.
+      let generations = if creates_material { 1 } else { 0 }
       provider_capacity(
         capacity,
         storage_bytes,
@@ -1741,7 +1766,7 @@ pub fn provider(
       None
     }
   }
-  @local.managed_provider_with_priced_relation_inputs(
+  @local.managed_provider_with_priced_inputs(
     eligible,
     capacity_for,
     fn(sequence, inputs, max_rows, max_value_bytes, execution) {
@@ -2011,20 +2036,47 @@ pub fn provider(
       )
     },
     (sequence, execution, measurement, received) => {
+      if received is @local.ReceivedCarrier(view) {
+        guard capacity_for(sequence) is Some(full) &&
+          @execution.generated_sequence_capacity(
+            sequence, execution, measurement,
+          )
+          is Some(original) &&
+          original.retained_bytes <= full.retained_bytes &&
+          original.execution_bytes <= full.execution_bytes &&
+          match_output_quote(sequence, view, execution, measurement)
+          is Some(priced) &&
+          priced.retained_bytes <= original.retained_bytes &&
+          priced.execution_bytes <= original.execution_bytes else {
+          return None
+        }
+        // Keep the base's surplus as well as the real Relation writer,
+        // complete value measurement, and independent predicate workspace.
+        return remove_unallocated_workspace(
+          full,
+          original.execution_bytes - priced.execution_bytes,
+        )
+      }
       guard @execution.generated_sequence_step_count(sequence) == 1 &&
         @execution.generated_sequence_step_at(sequence, 0)
         is Some(@lower.GraphConstructionStep(construction)) &&
-        received is Some(received) &&
+        received is @local.ReceivedRelationRows(received) &&
         @bridge.graph_construction_input_limits(
-          construction, received.ports.length(), index => Ok(received.ports[index]), limits,
-        ) is Ok(input_limits) &&
+          construction,
+          received.ports.length(),
+          index => Ok(received.ports[index]),
+          limits,
+        )
+        is Ok(input_limits) &&
         input_limits.max_input_rows == received.total &&
         input_limits.max_nodes + input_limits.max_edges == received.total &&
         @execution.generated_sequence_capacity(sequence, execution, measurement)
         is Some(original) &&
         original.retained_bytes <= capacity.retained_bytes &&
         original.execution_bytes <= capacity.execution_bytes &&
-        @execution.borrowed_graph_constructor_capacity(sequence, execution, measurement)
+        @execution.borrowed_graph_constructor_capacity(
+          sequence, execution, measurement,
+        )
         is Some(borrowed) &&
         borrowed.execution_bytes <= original.execution_bytes &&
         capacity_for(sequence) is Some(full) else {
@@ -2033,11 +2085,9 @@ pub fn provider(
       // Only the generic Relation allocations are absent. Physical Graph
       // storage, the snapshot, all retention, and any surplus in the installed
       // common base over this interval's quote stay funded.
-      let relation_workspace = original.execution_bytes - borrowed.execution_bytes
-      @execution.execution_capacity(
-        full.retained_bytes,
-        full.execution_bytes - relation_workspace,
-      )
+      let relation_workspace = original.execution_bytes -
+        borrowed.execution_bytes
+      remove_unallocated_workspace(full, relation_workspace)
     },
   )
 }

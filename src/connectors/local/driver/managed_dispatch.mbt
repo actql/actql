@@ -132,7 +132,10 @@ pub fn[T] local_managed_carrier_output(
 priv enum LocalManagedPreparedInput {
   PreparedRelation(Int32)
   PreparedSupplied(@execution.SuppliedRelationRead)
-  PreparedCarrier(@carrier_runtime.ProducerView)
+  PreparedCarrier(
+    @carrier_runtime.ProducerView,
+    @execution.CarrierManagedProducerRead,
+  )
 }
 
 ///|
@@ -839,7 +842,7 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
           Ok(value) => value
           Err(issue) => return Err(Execution(issue))
         }
-        provider_inputs.push(PreparedCarrier(view))
+        provider_inputs.push(PreparedCarrier(view, read))
         completion_inputs.push(@execution.managed_carrier_input_binding(read))
       }
     }
@@ -980,6 +983,10 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
       slot,
       sequence,
       request,
+      match provider_inputs[:] {
+        [PreparedCarrier(view, read)] => Some((view, read))
+        _ => None
+      },
       original_input_text=() => {
         guard producers is [left, right] &&
           relation_inputs
@@ -2584,7 +2591,7 @@ pub fn[T] start_local_managed_dispatch(
                       )
                     PreparedSupplied(read) =>
                       @local.managed_provider_supplied_relation_input(read)
-                    PreparedCarrier(view) =>
+                    PreparedCarrier(view, _) =>
                       @local.managed_provider_carrier_input(view)
                   }
                 }),

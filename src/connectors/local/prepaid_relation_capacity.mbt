@@ -7,6 +7,10 @@ pub fn[T] local_module_prepaid_capacity(
   slot : Int32,
   sequence : @execution.GeneratedSequence,
   request : @connector.ManagedFixedComputeRequest[T],
+  carrier_input : (
+    @carrier_runtime.ProducerView,
+    @execution.CarrierManagedProducerRead,
+  )?,
   original_input_text~ : () -> Int32? = () => None,
 ) -> (@execution.ExecutionCapacity, Int32?)? {
   guard local_module_capacity_for_sequence(installed, slot, sequence)
@@ -31,6 +35,28 @@ pub fn[T] local_module_prepaid_capacity(
   let bindings = @connector.managed_fixed_compute_request_bindings(request)
   let limits = installed.execution
   let measurement = installed.measurement
+  if carrier_input is Some((view, read)) &&
+    bindings is [binding] &&
+    @execution.managed_input_binding_has_original_carrier_read(binding, read) &&
+    @carrier_runtime.producer_view_matches_read(
+      view,
+      @execution.carrier_managed_producer_read_carrier_reference(read),
+    ) {
+    if provider is Some(provider) &&
+      managed_provider_input_quote(
+        provider,
+        sequence,
+        limits,
+        measurement,
+        false,
+        ReceivedCarrier(view),
+      )
+      is Some(bound) &&
+      bound.retained_bytes == full.retained_bytes &&
+      bound.execution_bytes <= full.execution_bytes {
+      return Some((bound, None))
+    }
+  }
   let rows = limits.rows
   let output = rows.output_values
   guard local_prepaid_relation_demand(sequence, output, original_input_text, (
@@ -44,9 +70,14 @@ pub fn[T] local_module_prepaid_capacity(
     if provider is Some(provider) &&
       local_initial_received_rows(sequence, bindings) is Some(received) &&
       managed_provider_relation_quote(
-        provider, sequence, limits, measurement,
-        observed_output=false, received_rows=Some(received),
-      ) is Some(bound) &&
+        provider,
+        sequence,
+        limits,
+        measurement,
+        observed_output=false,
+        received_rows=Some(received),
+      )
+      is Some(bound) &&
       bound.retained_bytes == full.retained_bytes &&
       bound.execution_bytes <= full.execution_bytes {
       return Some((bound, None))
@@ -232,7 +263,11 @@ fn local_prepaid_relation_demand(
       rows,
       limits.max_text_bytes,
     )
-    let input = if inputs.length() == ports { managed_input_row_bounds(inputs) } else { None }
+    let input = if inputs.length() == ports {
+      managed_input_row_bounds(inputs)
+    } else {
+      None
+    }
     step_rows.set(step, { input, output: rows, output_text_bytes, })
     checked_text = Int32::max(checked_text, output_text_bytes)
     nodes = Int64::max(nodes, local_prepaid_relation_nodes(rows, row_nodes))
@@ -366,7 +401,10 @@ fn local_prepaid_row_nodes(
 fn local_prepaid_requires_text_allowance(schema : @schema.Schema) -> Bool {
   for column in 0..<@schema.field_count(schema) {
     match @schema.field_at(schema, column).unwrap().contract.shape {
-      @contract.Number | @contract.Boolean | @contract.Signed64 | @contract.Text(_) => ()
+      @contract.Number
+      | @contract.Boolean
+      | @contract.Signed64
+      | @contract.Text(_) => ()
       _ => return true
     }
   }
@@ -377,6 +415,63 @@ fn local_prepaid_requires_text_allowance(schema : @schema.Schema) -> Bool {
 fn local_prepaid_relation_nodes(rows : Int32, row_nodes : Int64) -> Int64 {
   // One enclosing Relation plus each row's complete value tree.
   1L + rows.to_int64() * row_nodes
+}
+
+///|
+/// Bound the complete value and wire representation of a checked scalar
+/// Relation without changing row admission or the provider's execution limits.
+pub fn numeric_relation_output_quote_limits(
+  schema : @schema.Schema,
+  row_count : Int32,
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+) -> (
+  @execution.SequenceExecutionLimits,
+  @execution.FixedInputGuardMeasureLimits,
+)? {
+  let fields = @schema.field_count(schema)
+  let rows = execution.rows
+  guard row_count >= 0 &&
+    fields <= execution.max_work &&
+    @schema.all_fields_required(schema) else {
+    return None
+  }
+  for index in 0..<fields {
+    let shape = @schema.field_at(schema, index).unwrap().contract.shape
+    match shape {
+      @contract.Number | @contract.Boolean => ()
+      _ => return None
+    }
+  }
+  let count = Int32::min(row_count, rows.max_rows)
+  let names = @schema.field_reference_name_bytes(schema).to_int64() *
+    count.to_int64()
+  guard @execution.flat_relation_wire_byte_bound(fields, count, names)
+    is Some(wire) else {
+    return None
+  }
+  let nodes = 3L + (fields.to_int64() + 1L) * count.to_int64()
+  let output = rows.output_values
+  Some(
+    (
+      {
+        ..execution,
+        rows: {
+          ..rows,
+          output_values: {
+            ..output,
+            max_nodes: Int64::min(output.max_nodes.to_int64(), nodes).to_int(),
+            max_text_bytes: Int64::min(output.max_text_bytes.to_int64(), names).to_int(),
+          },
+        },
+      },
+      {
+        ..measurement,
+        max_nodes: Int64::min(measurement.max_nodes.to_int64(), nodes).to_int(),
+        max_bytes: Int32::min(measurement.max_bytes, wire),
+      },
+    ),
+  )
 }
 
 ///|

@@ -222,7 +222,11 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
   ]
   let request = prepaid_capacity_request(owner, source, inputs, capacity)
   let (quote, _) = @local_connector.local_module_prepaid_capacity(
-    installed, 0, sequence, request,
+    installed,
+    0,
+    sequence,
+    request,
+    None,
   ).unwrap()
   assert_true(full.retained_bytes > 536870912L)
   assert_true(quote.retained_bytes < 10000000L)
@@ -242,6 +246,7 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
       inputs,
       @local_connector.local_module_managed_capacity(wide),
     ),
+    None,
   ).unwrap()
   assert_eq(observed.retained_bytes, quote.retained_bytes)
   assert_eq(observed.execution_bytes, quote.execution_bytes)
@@ -252,7 +257,11 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
     capacity,
   )
   let (fallback, _) = @local_connector.local_module_prepaid_capacity(
-    installed, 0, sequence, uncaptured,
+    installed,
+    0,
+    sequence,
+    uncaptured,
+    None,
   ).unwrap()
   let original = @local_connector.local_module_capacity_for_sequence(
     installed, 0, sequence,

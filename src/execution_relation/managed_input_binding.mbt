@@ -298,3 +298,15 @@ pub fn managed_input_binding_matches_carrier_reference(
   carrier_managed_completed_reference_same(actual, reference) &&
   managed_input_binding_available(value)
 }
+
+///|
+/// A capacity observation must come from the Carrier read that the same
+/// prepared attempt uses at this operand, even if another view is live.
+pub fn managed_input_binding_has_original_carrier_read(
+  binding : ManagedInputBinding,
+  read : CarrierManagedProducerRead,
+) -> Bool {
+  physical_equal(binding.identity, read.identity) &&
+  managed_input_binding_available(binding) &&
+  carrier_managed_producer_read_available(read)
+}
