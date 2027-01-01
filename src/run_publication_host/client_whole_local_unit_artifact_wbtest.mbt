@@ -529,26 +529,12 @@ fn check_ordinary_whole_local_unit_handoff(
   assert_true(receiver != occurrence.task)
   assert_true(sibling_receiver != sibling.task)
   let run_graph = @strategy.captured_dag_graph(run)
-  let sibling_exports = []
-  for index in 0..<@strategy.graph_result_count(run_graph) {
-    if @strategy.graph_result_name(run_graph, index) == Some("b") {
-      sibling_exports.push(index)
-    }
-  }
-  assert_eq(sibling_exports.length(), 1)
-  let sibling_export = sibling_exports[0]
-  let sibling_port = @strategy_view.checked_unit_result_port(
+  let first_export = whole_fixture_result_index(
     run_graph,
-    sibling.stage,
-    "rows",
-  ).unwrap()
-  let exported = @strategy.graph_result_occurrence(run_graph, sibling_export).unwrap()
-  assert_true(
-    physical_equal(
-      @execution.managed_result_occurrence_port(exported),
-      sibling_port,
-    ),
+    occurrence.stage,
+    "a",
   )
+  let sibling_export = whole_fixture_result_index(run_graph, sibling.stage, "b")
   let sibling_result_task = @strategy.graph_result_task(
     run_graph, sibling_export,
   ).unwrap()
@@ -886,6 +872,10 @@ fn check_ordinary_whole_local_unit_handoff(
     model_receipt,
     execution,
     wire,
+    (
+      @strategy.graph_result_occurrence(run_graph, first_export).unwrap(),
+      @strategy.graph_result_occurrence(run_graph, sibling_export).unwrap(),
+    ),
   )
   assert_eq(call_scope.sources.length(), 2)
   for source_index in 0..<2 {
@@ -1239,6 +1229,28 @@ fn check_ordinary_whole_local_unit_handoff(
 }
 
 ///|
+fn whole_fixture_result_index(
+  graph : @strategy_view.CheckedDAG,
+  unit : Int32,
+  name : String,
+) -> Int32 raise {
+  let port = @strategy_view.checked_unit_result_port(graph, unit, "rows").unwrap()
+  let matches = []
+  for index in 0..<@strategy.graph_result_count(graph) {
+    if @strategy.graph_result_name(graph, index) == Some(name) {
+      matches.push(index)
+    }
+  }
+  assert_eq(matches.length(), 1)
+  let index = matches[0]
+  let occurrence = @strategy.graph_result_occurrence(graph, index).unwrap()
+  assert_true(
+    physical_equal(@execution.managed_result_occurrence_port(occurrence), port),
+  )
+  index
+}
+
+///|
 // The fixture uses real nominal typed completions at the checked Model port
 // with explicitly admitted empty rows. It exercises the lower Read/Outcome
 // handoff and receipt controls without invoking a provider.
@@ -1251,6 +1263,10 @@ fn whole_model_recorded_outcome_control(
   input_receipt : @execution.CompletedRelationExportReceipt,
   execution : @execution.SequenceExecutionLimits,
   wire : @execution.RowWireLimits,
+  results : (
+    @execution.ManagedResultOccurrence,
+    @execution.ManagedResultOccurrence,
+  ),
 ) -> Unit raise {
   let values = execution.rows.input_values
   let plan = scope.plan
@@ -1412,8 +1428,7 @@ fn whole_model_recorded_outcome_control(
   assert_false(
     record_original_whole_model_terminal(terminal, output, output, () => true),
   )
-  let result_port = @strategy.graph_result_occurrence(scope.owner.graph, 0).unwrap()
-  let sibling_result = @strategy.graph_result_occurrence(scope.owner.graph, 1).unwrap()
+  let (result_port, sibling_result) = results
   assert_true(
     @execution.prepare_completed_result_relation_export(
       output,
@@ -1431,7 +1446,7 @@ fn whole_model_recorded_outcome_control(
       { max_fields: 10, max_bytes: 10000, max_nodes: 1000, max_depth: 20, },
       256,
     )
-    is Err(_),
+    is Err(ResultView(ForeignOccurrence)),
   )
   let view = @execution.prepare_completed_result_relation_export(
     output,

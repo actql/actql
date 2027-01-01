@@ -7974,6 +7974,7 @@ function checkEngineInternalTasks(
   waiting: ReturnType<typeof readEngineInternalPlan>,
   deferredQuery = false,
   successorAfterSettlement = false,
+  recoveredAttempt?: number,
 ) {
   const saved = readEngineInternalPlan(journal, runDefinitionCid);
   assert.deepEqual(saved.planView, waiting.planView);
@@ -7997,6 +7998,22 @@ function checkEngineInternalTasks(
   assert(filter < infer && infer < serialize);
   if (successor !== undefined) assert(infer < successor && successor < serialize);
   assert(waiting.attempts.some(attempt => attempt.task === filter));
+  if (recoveredAttempt !== undefined) {
+    for (const original of waiting.attempts) {
+      assert.deepEqual(saved.attempts.find(decision =>
+        decision.task === original.task && decision.attempt === original.attempt), original);
+    }
+    assert.deepEqual(saved.attempts.filter(decision => decision.task === infer),
+      waiting.attempts.filter(decision => decision.task === infer),
+      'A settled Model keeps its original execution decision');
+    const join = taskFor('join');
+    assert.equal(taskFor('sort'), join);
+    assert(infer < join && join < serialize);
+    for (const task of [join, serialize]) {
+      assert.deepEqual(saved.attempts.filter(decision => decision.task === task).map(decision => decision.attempt),
+        [recoveredAttempt], 'A newly started Task keeps the admitted recovery attempt');
+    }
+  }
   return {filter, infer, ...(successor === undefined ? {} : {successor}), serialize};
 }
 
@@ -10590,8 +10607,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           if (acceptance.internalResult) {
             assert(internalWaitingPlan);
             try {
+              const recoveredAttempt = deferredSourceCut === undefined
+                ? undefined : Number(assertSourceReceived(deferredSourceCut.receipt) + 1n);
               engineTasks = checkEngineInternalTasks(journal, runDefinitionCid, internalWaitingPlan,
-                deferredRegisteredQuery, acceptance.successorAfterSettlement);
+                deferredRegisteredQuery, acceptance.successorAfterSettlement, recoveredAttempt);
             } catch (error) {
               console.log(JSON.stringify({engineInternalResult: label, sourceSha,
                 status: 'failed', check: 'execution-decisions', ...verified,

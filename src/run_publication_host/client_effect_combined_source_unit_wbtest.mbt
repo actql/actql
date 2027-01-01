@@ -483,48 +483,140 @@ fn check_combined_unit_receiving_ports(
 }
 
 ///|
-// Consume the Result on its actual Compute Task. The Model sees that Task's
-// completed output, and cannot relabel the earlier Result as a direct operand.
-fn check_combined_unit_model_request(
-  plan : ClientInferPlanGraph,
-  sequence : @execution.GeneratedSequence,
-  receiving : @execution.ProducerRead,
-  ancestry : ClientInferComposedSources,
-  allowed : ClientEffectAllowedRun,
-  definition : @publication.PublicationContract,
-  authority : String,
-  original : (ClientEffectLocalResultArtifact, ClientEffectLocalManifest),
-  expected_text : String,
+// Complete each checked predecessor in the original DAG. This records the
+// import's receiving edge before the Model borrows the last Compute output.
+fn open_combined_unit_model_input(
+  dag : @strategy.CapturedDAG,
+  occurrence : ClientInferOccurrence,
+  sequences : Array[@execution.GeneratedSequence],
   execution : @execution.SequenceExecutionLimits,
   measure : @execution.FixedInputGuardMeasureLimits,
-) -> Unit raise {
-  let provider = @local.local_bounded_relation_provider(
-    execution, measure, sequence,
-  ).unwrap()
-  let receiver = @local.start_managed_provider_with_inputs_and_execution(
-    provider,
-    sequence,
-    [@local.managed_provider_relation_input(receiving)],
+) -> (@local_query_time.ClientInferInputExecution, @execution.PreparedInferRows) raise {
+  let graph = @strategy.captured_dag_graph(dag)
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
     100,
-    20000,
-    execution,
   ).unwrap()
-  defer {
-    @local.cancel_managed_provider(receiver) |> ignore
-    assert_true(@local.cleanup_managed_provider(receiver) is Ok(true))
-  }
-  let completed = for _ in 0..<10000 {
-    match @local.advance_managed_provider(receiver, 31).unwrap() {
-      @local.Complete(output, ..) => break output
-      @local.Continue(..) | @local.Settling(_, ..) => ()
-      _ => fail("original Result receiver did not complete")
+  let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  while @strategy.next_captured_task(dag) is Some(task) &&
+        task < occurrence.task {
+    let owner = @strategy.graph_task_owner(graph, task).unwrap()
+    let origins = @strategy.graph_task_input_origins(graph, task).unwrap()
+    let inputs = Array::makei(origins.length(), slot => {
+      @strategy.captured_task_input(dag, task, 10000, 20000, input_index=slot).unwrap()
+      |> @execution.fixed_completed_relation_read
+    })
+    let request = @connector.prepare_bound_fixed_compute_request(
+      owner,
+      origins,
+      inputs,
+      {
+        contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+        max_rows: execution.rows.max_rows,
+        max_value_bytes: measure.max_bytes,
+        common_fragment: None,
+      },
+    ).unwrap()
+    let candidate = @local.local_fixed_compute_candidate(
+      registration,
+      request,
+      sequences[task],
+      [],
+      { transfer_bytes: None, retained_bytes: None, money_units: None, },
+      100,
+    ).unwrap()
+    guard @connector.choose_fixed_compute_candidate(
+        registry,
+        request,
+        [@connector.prepared_compute_candidate(candidate)],
+        None,
+        100,
+      ).unwrap()
+      is Proposed(choice) else {
+      fail("the checked Result predecessor must use the original Local task")
     }
-  } nobreak {
-    fail("original Result receiver exceeded its work envelope")
+    let join_output_ceilings = Array::makei(
+      @strategy.captured_task_join_output_count(dag, task).unwrap(),
+      index => @strategy.captured_task_join_output_at(dag, task, index).unwrap(),
+    )
+    let compute = @local.prepare_local_compute_execution(
+      choice,
+      candidate,
+      execution,
+      measure,
+      join_output_ceilings~,
+    ).unwrap()
+    @strategy.execute_captured_synchronous_task(dag, task, compute).unwrap()
+    assert_true(@strategy.captured_task_completed(dag, task))
+    for port in occurrence.input.provenance.result_imports() {
+      if port.receiver.consumer != task {
+        continue
+      }
+      let slot = port.receiver.input
+      let edge = @strategy.graph_data_at(graph, port.edge_index).unwrap()
+      let target = @strategy_view.graph_task_target(graph, task).unwrap()
+      let completed = @strategy.captured_task_output(dag, task, target).unwrap()
+      let original = @execution.fixed_relation_read_completed(inputs[slot]).unwrap()
+      let producer = @execution.producer_read_original_output(original).unwrap()
+      let original_owner = @strategy.graph_task_owner(
+        graph,
+        @strategy.data_edge_producer(edge),
+      ).unwrap()
+      let replacement = match origins[slot] {
+        DeclaredInput(index) =>
+          @execution.bind_completed_input(
+            owner, index, original_owner, producer,
+          )
+        OperationOperand(step, operand) =>
+          @execution.bind_completed_operation_input(
+            owner, step, operand, original_owner, producer,
+          )
+      }
+      let replacement = @execution.prepare_producer_read(
+        owner,
+        replacement.unwrap(),
+        10000,
+        20000,
+      ).unwrap()
+      assert_false(@execution.producer_read_same_binding(original, replacement))
+      let changed = inputs.copy()
+      changed[slot] = @execution.fixed_completed_relation_read(replacement)
+      assert_false(
+        @execution.completed_output_matches_task_inputs(
+          completed, owner, origins, changed,
+        ),
+      )
+      assert_true(
+        @execution.completed_output_matches_task_inputs(
+          completed, owner, origins, inputs,
+        ),
+      )
+    }
   }
-  let mapped_input = @local_query_time.start_client_completed_infer_input(
-    plan.occurrence,
-    completed,
+  let slot = client_infer_occurrence_operand_slot(occurrence).unwrap()
+  let edge = client_infer_checked_receiving_edge(occurrence).unwrap()
+  assert_eq(@strategy.next_captured_task(dag), Some(occurrence.task))
+  let inputs = Array::makei(
+    @strategy.graph_task_input_count(graph, occurrence.task).unwrap(),
+    index => {
+      let read = @strategy.captured_task_input(
+        dag,
+        occurrence.task,
+        10000,
+        20000,
+        input_index=index,
+        data_index=if index == slot { edge } else { -1 },
+      ).unwrap()
+      @local.managed_provider_relation_input(read)
+    },
+  )
+  let active = @local_query_time.start_client_composed_infer_input(
+    occurrence,
+    sequences[occurrence.task],
+    inputs,
+    execution,
+    measure,
     {
       max_items: 100,
       max_work: 100000,
@@ -539,25 +631,58 @@ fn check_combined_unit_model_request(
       },
     },
   ).unwrap()
+  for _ in 0..<10000 {
+    match @local_query_time.advance_client_infer_input(active, 31).unwrap() {
+      @local_query_time.Complete(rows, ..) => {
+        let completed = @local_query_time.client_infer_completed_input(active).unwrap()
+        assert_true(
+          @strategy.captured_operand_completion_matches(
+            dag,
+            occurrence.input.provenance,
+            occurrence.task,
+            completed,
+          ),
+        )
+        assert_true(
+          @execution.prepared_infer_rows_matches_completed_input(
+            rows, completed,
+          ),
+        )
+        return (active, rows)
+      }
+      @local_query_time.Continue(..) => ()
+      _ => fail("the Model must map its original Compute completion")
+    }
+  }
+  fail("Model mapping exceeded the fixture work envelope")
+}
+
+///|
+fn check_combined_unit_model_request(
+  dag : @strategy.CapturedDAG,
+  plan : ClientInferPlanGraph,
+  sequences : Array[@execution.GeneratedSequence],
+  receiving : @execution.ProducerRead,
+  ancestry : ClientInferComposedSources,
+  allowed : ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  authority : String,
+  original : (ClientEffectLocalResultArtifact, ClientEffectLocalManifest),
+  expected_text : String,
+  execution : @execution.SequenceExecutionLimits,
+  measure : @execution.FixedInputGuardMeasureLimits,
+) -> Unit raise {
+  let occurrence = plan.occurrence
+  let (mapped_input, mapped) = open_combined_unit_model_input(
+    dag, occurrence, sequences, execution, measure,
+  )
   defer {
     @local_query_time.cancel_client_infer_input(mapped_input) |> ignore
     assert_true(
       @local_query_time.cleanup_client_infer_input(mapped_input) is Ok(true),
     )
   }
-  let mapped = for _ in 0..<10000 {
-    match
-      @local_query_time.advance_client_infer_input(mapped_input, 31).unwrap() {
-      @local_query_time.Complete(rows, ..) => break rows
-      @local_query_time.Continue(..) => ()
-      _ => fail("the Model must map its original Compute completion")
-    }
-  } nobreak {
-    fail("Model mapping exceeded the fixture work envelope")
-  }
-  assert_true(
-    @execution.prepared_infer_rows_matches_completed_input(mapped, completed),
-  )
+  let completed = @local_query_time.client_infer_completed_input(mapped_input).unwrap()
   let receipt = combined_unit_model_input_receipt(
     completed,
     execution.rows.input_values,
@@ -600,6 +725,30 @@ fn check_combined_unit_model_request(
     )
     is Err(ForeignInput),
   )
+  let original_input = @local_query_time.client_infer_completed_result_artifact_input(
+    mapped_input, occurrence, plan, 0, artifact, manifest,
+  ).unwrap()
+  assert_eq(
+    client_infer_result_artifact_input_binding(
+      original_input, occurrence, completed,
+    ).unwrap(),
+    ("rows", client_effect_local_result_artifact_cid(artifact)),
+  )
+  if ancestry.inputs.length() > 1 {
+    assert_true(
+      issue_client_infer_occurrence_call_scope(
+        occurrence,
+        plan,
+        completed,
+        receipt,
+        100000,
+        10000,
+        100,
+        sources=Some(ancestry),
+      )
+      is Err(ForeignInput),
+    )
+  }
   let scope = match
     issue_client_infer_occurrence_call_scope(
       plan.occurrence,
@@ -610,6 +759,7 @@ fn check_combined_unit_model_request(
       10000,
       100,
       sources=Some(ancestry),
+      result_inputs=[original_input],
     ) {
     Ok(value) => value
     Err(ForeignInput) =>
@@ -624,7 +774,10 @@ fn check_combined_unit_model_request(
     fail("original Model Scope snapshot")
   }
   assert_eq(originals.length(), ancestry.inputs.length())
-  assert_true(snapshot.get("result_inputs") is None)
+  guard snapshot["result_inputs"] is Array(stored) else {
+    fail("original Model Scope retained its inherited Result port")
+  }
+  assert_eq(stored.length(), 1)
   let reader = prepare_client_infer_effect_result_reader(
     plan.occurrence,
     0,
@@ -645,11 +798,15 @@ fn check_combined_unit_model_request(
     )
   }
   let saved = read_saved(snapshot_wire, () => available.val).unwrap()
+  let restored_input = restore_effect_result_artifact_input(
+    saved, completed, 0, artifact, manifest,
+  ).unwrap()
   let rebound = restore_client_infer_call_scope(
     saved,
     completed,
     receipt,
     sources=Some(ancestry),
+    result_inputs=[restored_input],
   ).unwrap()
   assert_eq(client_infer_call_scope_snapshot(rebound).unwrap(), snapshot_wire)
   for index, original in ancestry.inputs {
@@ -661,6 +818,7 @@ fn check_combined_unit_model_request(
       producer,
       receipt,
       sources=Some(ancestry),
+      result_inputs=[restored_input],
     )
     is Err(ForeignInput),
   )
@@ -671,12 +829,13 @@ fn check_combined_unit_model_request(
         completed,
         receipt,
         sources=Some(swap_infer_source_receipt_slots(ancestry)),
+        result_inputs=[restored_input],
       )
       is Err(ForeignInput),
     )
   }
   let imported = Json::object({
-    "name": Json::string("rows"),
+    "name": Json::string("foreign_rows"),
     "result_artifact_cid": Json::string(
       client_effect_local_result_artifact_cid(artifact),
     ),
@@ -1595,6 +1754,10 @@ fn combined_source_unit_completed_fixture(
     // Same completed JOIN, before a final input owner exists. No new Result,
     // Run or Source is issued to supply this upstream Artifact.
     let dag = @strategy.captured_effect_run_dag(run)
+    defer (if model_boundary is AfterModel || model_boundary is ModelRequest {
+      @strategy.stop_captured_dag(dag)
+      assert_true(@strategy.retire_captured_task_outputs(dag))
+    })
     assert_true(
       @strategy.pin_captured_completed_unit_results(dag, 0, 0, 65536)
       is Err(PreviewWorkLimit),
@@ -2028,25 +2191,40 @@ fn combined_source_unit_completed_fixture(
       assert_true(direct.is_empty())
       let result_cid = client_effect_local_result_artifact_cid(artifact)
       let manifest_cid = client_effect_local_manifest_cid(manifest.unwrap())
-      let imported = Json::array(
-        ["rows", "other_rows"].map(name => {
-          Json::object({
-            "name": Json::string(name),
-            "result_artifact_cid": Json::string(result_cid),
-            "producer_local_manifest_cid": Json::string(manifest_cid),
-          })
-        }),
-      )
-      let relabelled = parse_plan_identity_value(
-        imported.stringify(),
-        1000,
-        32,
-        8,
+      let encode_imports = (names : Array[String]) => {
+        let imported = Json::array(
+          names.map(name => {
+            Json::object({
+              "name": Json::string(name),
+              "result_artifact_cid": Json::string(result_cid),
+              "producer_local_manifest_cid": Json::string(manifest_cid),
+            })
+          }),
+        )
+        parse_plan_identity_value(imported.stringify(), 1000, 32, 8).unwrap()
+      }
+      // These are inherited imports. The decoder may admit both names; the
+      // original port order is verified when the saved Scope borrows them.
+      let names = [0, 1].map(index => {
+        client_infer_occurrence_reached_result_import_at(occurrence, index).unwrap().1
+      })
+      let sorted = names.copy()
+      sorted.sort()
+      assert_eq(sorted, ["other_rows", "rows"])
+      let (stored, _) = read_saved_infer_scope_result_inputs(
+        occurrence,
+        Some(encode_imports(names)),
       ).unwrap()
-      assert_true(
-        read_saved_infer_scope_result_inputs(occurrence, Some(relabelled))
-        is Err(ForeignInput),
-      )
+      assert_eq(stored, names.map(name => (name, result_cid, manifest_cid)))
+      for foreign in [[names[0], names[0]], [names[0], "foreign_rows"]] {
+        assert_true(
+          read_saved_infer_scope_result_inputs(
+            occurrence,
+            Some(encode_imports(foreign)),
+          )
+          is Err(ForeignInput),
+        )
+      }
     }
     let request_on_checked_input = model_boundary is ModelRequest ||
       (model_boundary is AfterModel && single_source)
@@ -2236,8 +2414,9 @@ fn combined_source_unit_completed_fixture(
           data_index=edge,
         ).unwrap()
         check_combined_unit_model_request(
+          dag,
           infers[0],
-          sequences[receiver],
+          sequences,
           receiving,
           ancestry,
           allowed,
@@ -2259,171 +2438,80 @@ fn combined_source_unit_completed_fixture(
         client_effect_local_artifact_run_invocation_cid(artifact) is None,
       )
       let occurrence = infers[0].occurrence
-      let prefix = @execution.select_generated_sequence_prefix(
-        sequences[occurrence.task],
-        occurrence.step - 1,
-      ).unwrap()
+      let (model_input, _) = open_combined_unit_model_input(
+        dag, occurrence, sequences, execution, measure,
+      )
+      let input = @local_query_time.client_infer_completed_input(model_input).unwrap()
       guard artifact.source is ResultSource(borrow, _) else {
         fail("original producer borrow")
       }
-      let producer = if direct_source {
+      if direct_source {
         assert_true(
           @strategy.captured_any_result_borrow_cell_output(borrow) is None,
         )
         assert_false(
           @strategy.captured_any_result_borrow_requires_managed_export(borrow),
         )
-        @execution.completed_relation_export_original_source(receipt).unwrap()
-      } else {
-        @strategy.captured_any_result_borrow_cell_output(borrow).unwrap()
       }
-      let bound = @execution.bind_completed_input(
-        occurrence.preparation,
-        0,
-        root,
-        producer,
+      let original_output = @strategy.captured_any_result_borrow_export_original_output(
+        borrow, receipt,
       ).unwrap()
-      let read = if direct_source {
-        @strategy.captured_task_input(
-          @strategy.captured_effect_run_dag(run),
-          occurrence.task,
-          10000,
-          20000,
-        ).unwrap()
-      } else {
-        @execution.prepare_producer_read(
-          occurrence.preparation,
-          bound,
-          10000,
-          20000,
-        ).unwrap()
-      }
-      let other_read = if two_result_ports {
-        let original = @execution.bind_completed_input(
-          occurrence.preparation,
-          1,
-          root,
-          producer,
-        ).unwrap()
-        Some(
-          @execution.prepare_producer_read(
-            occurrence.preparation,
-            original,
-            10000,
-            20000,
-          ).unwrap(),
-        )
-      } else {
-        None
-      }
-      let receiving_inputs = [@local.managed_provider_relation_input(read)]
-      if other_read is Some(original) {
-        receiving_inputs.push(@local.managed_provider_relation_input(original))
-      }
-      let prefix_child = @local_query_time.start_client_composed_infer_input(
-        occurrence,
-        prefix,
-        receiving_inputs,
-        execution,
-        measure,
-        {
-          max_items: 100,
-          max_work: 100000,
-          max_frames: 100,
-          max_workspace_slots: 10000,
-          values: { max_nodes: 10000, max_depth: 64, max_text_bytes: 20000, },
-          logical: {
-            max_input_rows: 100L,
-            max_value_bytes: 20000L,
-            max_live_value_bytes: 100000L,
-            max_work: 100000L,
-          },
-        },
-      ).unwrap()
-      receiving_inputs.clear()
-      let mut input = None
-      for _ in 0..<10000 {
-        match
-          @local_query_time.advance_client_infer_input(prefix_child, 31).unwrap() {
-          @local_query_time.Complete(_, ..) => {
-            input = @local_query_time.client_infer_completed_input(prefix_child)
-            break
-          }
-          @local_query_time.Continue(..) => ()
-          _ => fail("original later Model prefix")
-        }
-      }
-      let input = input.unwrap()
-      let bindings = [(0, 0, @execution.fixed_completed_relation_read(read))]
-      if other_read is Some(original) {
-        bindings.push(
-          (0, 1, @execution.fixed_completed_relation_read(original)),
-        )
-      }
-      let proof = @execution.retain_completed_fixed_segment_inputs(
-        input, prefix, bindings, 100000,
-      ).unwrap()
-      let imported = prepare_client_infer_fixed_result_artifact_input(
+      let imported = @local_query_time.client_infer_completed_result_artifact_input(
+        model_input,
         occurrence,
         infers[0],
         0,
+        artifact,
+        manifest.unwrap(),
+      ).unwrap()
+      let verified = prepare_client_infer_retained_effect_result_artifact_input(
+        occurrence,
+        infers[0],
         input,
-        prefix,
-        bindings,
-        proof,
-        artifact,
-        manifest.unwrap(),
-      ).unwrap()
-      let actual_import = @local_query_time.client_infer_completed_result_artifact_input(
-        prefix_child,
-        occurrence,
-        infers[0],
         0,
         artifact,
         manifest.unwrap(),
+      ).unwrap()
+      let (_, name) = client_infer_occurrence_reached_result_import_at(
+        occurrence, 0,
+      ).unwrap()
+      if !two_result_ports {
+        assert_eq(name, "rows")
+      }
+      let binding = client_infer_result_artifact_input_binding(
+        imported, occurrence, input,
       ).unwrap()
       assert_eq(
-        client_infer_result_artifact_input_binding(
-          actual_import, occurrence, input,
-        ).unwrap(),
-        client_infer_result_artifact_input_binding(imported, occurrence, input).unwrap(),
+        binding,
+        (name, client_effect_local_result_artifact_cid(artifact)),
+      )
+      assert_eq(
+        client_infer_result_artifact_input_binding(verified, occurrence, input).unwrap(),
+        binding,
+      )
+      let second = @local_query_time.client_infer_completed_result_artifact_input(
+        model_input,
+        occurrence,
+        infers[0],
+        1,
+        artifact,
+        manifest.unwrap(),
       )
       let second_import = if two_result_ports {
-        Some(
-          @local_query_time.client_infer_completed_result_artifact_input(
-            prefix_child,
-            occurrence,
-            infers[0],
-            1,
-            artifact,
-            manifest.unwrap(),
-          ).unwrap(),
+        let second = second.unwrap()
+        let (_, other) = client_infer_occurrence_reached_result_import_at(
+          occurrence, 1,
+        ).unwrap()
+        assert_eq(
+          client_infer_result_artifact_input_binding(second, occurrence, input).unwrap(),
+          (other, client_effect_local_result_artifact_cid(artifact)),
         )
+        assert_true(name != other)
+        Some(second)
       } else {
-        assert_true(
-          @local_query_time.client_infer_completed_result_artifact_input(
-            prefix_child,
-            occurrence,
-            infers[0],
-            1,
-            artifact,
-            manifest.unwrap(),
-          )
-          is Err(ForeignInput),
-        )
+        assert_true(second is Err(ForeignInput))
         None
       }
-      assert_eq(
-        client_infer_result_artifact_input_binding(imported, occurrence, input).unwrap(),
-        (
-          if two_result_ports {
-            "other_rows"
-          } else {
-            "rows"
-          },
-          client_effect_local_result_artifact_cid(artifact),
-        ),
-      )
       let model_receipt = combined_unit_model_input_receipt(
         input,
         execution.rows.input_values,
@@ -2640,8 +2728,8 @@ fn combined_source_unit_completed_fixture(
         available.val = false
         assert_true(restore(ports) is Err(ForeignInput))
         assert_false(client_infer_call_scope_generation_available(restored))
-        // Both inputs were issued through the real completed prefix/Kernel
-        // proof. Mutating the public view cannot replace the sealed originals.
+        // Both inputs were issued through the checked receiving Task
+        // and its committed input evidence. Mutating the public view cannot replace the sealed originals.
         scope.result_inputs[1] = imported
         assert_false(client_infer_call_scope_generation_available(scope))
         assert_true(
@@ -2677,14 +2765,11 @@ fn combined_source_unit_completed_fixture(
           is Err(_),
         )
         scope.result_inputs.push(second)
-        let replacement = prepare_client_infer_fixed_result_artifact_input(
+        let replacement = prepare_client_infer_retained_effect_result_artifact_input(
           occurrence,
           infers[0],
-          1,
           input,
-          prefix,
-          bindings,
-          proof,
+          1,
           artifact,
           manifest.unwrap(),
         ).unwrap()
@@ -3423,33 +3508,24 @@ fn combined_source_unit_completed_fixture(
       }
       assert_true(client_infer_call_scope_generation_available(scope))
       retained_model_scope = Some(scope)
-      let foreign_read = @execution.prepare_producer_read(
-        occurrence.preparation,
-        bound,
-        10000,
-        20000,
-      ).unwrap()
       assert_true(
-        prepare_client_infer_fixed_result_artifact_input(
+        prepare_client_infer_retained_effect_result_artifact_input(
           occurrence,
           infers[0],
+          original_output,
           0,
-          input,
-          prefix,
-          [(0, 0, @execution.fixed_completed_relation_read(foreign_read))],
-          proof,
           artifact,
           manifest.unwrap(),
         )
         is Err(ForeignInput),
       )
-      @local_query_time.cancel_client_infer_input(prefix_child) |> ignore
+      @local_query_time.cancel_client_infer_input(model_input) |> ignore
       assert_true(
-        @local_query_time.cleanup_client_infer_input(prefix_child) is Ok(true),
+        @local_query_time.cleanup_client_infer_input(model_input) is Ok(true),
       )
       assert_true(
         @local_query_time.client_infer_completed_result_artifact_input(
-          prefix_child,
+          model_input,
           occurrence,
           infers[0],
           0,

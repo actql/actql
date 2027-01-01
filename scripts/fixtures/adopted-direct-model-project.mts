@@ -260,14 +260,6 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       addDeclaredPolicy(connector, resource, 'declared_file/0.1', 'internal');
       account.entries.push(permit('ph1-lookup-authority-direct', resource, ['read'], connector));
     }
-    if (fixture?.lookupAuthority?.denied) {
-      const entryId = fixture.lookupAuthority.lookup === 'declared' ? 'ph1-lookup' : 'ph1-content';
-      const target = account.entries.filter((entry: ReturnType<typeof permit>) => entry.entry_id === entryId);
-      assert.equal(target.length, 1);
-      assert.deepEqual(target[0].resource.any_of, ['contents']);
-      assert.deepEqual(target[0].operation.any_of, ['read']);
-      target[0].outcome = 'deny';
-    }
     const csvSources = fixture?.lookupAuthority?.lookup === 'declared' ||
       sources === 'csv' || sources === 'csv-file-store' ||
       (sources === 'lookup-file-store' && fixture?.csvInputs !== undefined) ||
@@ -429,6 +421,17 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         await write(join(directory, 'read.json'), read);
       }
     }
+  }
+  // The disposable Explain obtains model policy from the original views.
+  // Adopt the execution installation with the selected Lookup read denied.
+  if (fixture?.lookupAuthority?.denied) {
+    const entryId = fixture.lookupAuthority.lookup === 'declared' ? 'ph1-lookup' : 'ph1-content';
+    const target = account.entries.filter((entry: ReturnType<typeof permit>) => entry.entry_id === entryId);
+    assert.equal(target.length, 1);
+    assert.deepEqual(target[0].resource.any_of, ['contents']);
+    assert.deepEqual(target[0].operation.any_of, ['read']);
+    target[0].outcome = 'deny';
+    await write(join(directory, 'account.json'), account);
   }
   adopt();
 }

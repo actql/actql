@@ -255,7 +255,13 @@ pub struct ClientModelResumeLease {
 /// The Run row advances across Checkpoints, while claim generations are local
 /// to each Checkpoint. Attempt one remains the original first start.
 pub fn ClientModelResumeLease::execution_attempt(self : Self) -> Int32? {
-  let revision = self.run_revision
+  client_run_execution_attempt_after_revision(self.run_revision)
+}
+
+///|
+/// The admitted Run revision stays fixed for this execution attempt, even
+/// when acknowledged writes advance the owner's current Run revision.
+pub fn client_run_execution_attempt_after_revision(revision : Int64) -> Int32? {
   guard revision >= 1L && revision < 2147483647L else { return None }
   Some(1 + revision.to_int())
 }

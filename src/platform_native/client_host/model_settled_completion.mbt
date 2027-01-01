@@ -6,6 +6,7 @@ struct NativeSettledModelCompletion {
   request : @host.ClientRequestIdentity
   definition_cid : String
   revision : Int64
+  decisions : NativeSettledExecutionDecisions
   mut continuation : NativeSettledModelContinuation
   binding : String
   saved : NativeCompletedModelScope
@@ -13,6 +14,12 @@ struct NativeSettledModelCompletion {
   preflight_input : @host.ClientModelResumeInputOriginal?
   overrun : @publication.BoundModelHttpFailure?
   submitted : NativeClientSubmittedIntentRecord
+}
+
+///|
+priv enum NativeSettledExecutionDecisions {
+  ObserveExistingDecisions
+  RecordRecoveryDecisions(Int32)
 }
 
 ///|
@@ -781,10 +788,22 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               .recheck_model_run_cut(identity, reads)
               .map(_ => Some(ReconciliationRequired(run)))
           }
+          let decisions = if settled_only {
+            ObserveExistingDecisions
+          } else {
+            guard @host.client_run_execution_attempt_after_revision(
+                run.revision,
+              )
+              is Some(attempt) else {
+              return Err(CustodyLost)
+            }
+            RecordRecoveryDecisions(attempt)
+          }
           let completion : NativeSettledModelCompletion = {
             request: identity,
             definition_cid,
             revision: run.revision,
+            decisions,
             continuation: ReplayRecordedModel,
             binding,
             saved,
@@ -1592,6 +1611,14 @@ fn NativeSettledModelCompletion::replays_occurrence(
   occurrence : @host.ClientInferOccurrence,
 ) -> Bool {
   let (task, _, _) = @host.client_infer_occurrence_coordinates(occurrence)
+  self.replays_model_task(task)
+}
+
+///|
+fn NativeSettledModelCompletion::replays_model_task(
+  self : Self,
+  task : Int32,
+) -> Bool {
   let matches = (saved : NativeCompletedModelScope) => {
     @publication.model_invocation_scope_boundary(saved.input.scope).task_index ==
     task.to_int64()

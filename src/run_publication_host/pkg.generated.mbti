@@ -2200,6 +2200,8 @@ pub fn client_retained_task_route_transfer(ClientRetainedTaskRoute) -> @remote_t
 
 pub fn client_run_admission(String, String, String, Int64, durability~ : ClientJournalDurability) -> Result[@json.Json, ClientSavedSubmissionViewIssue]
 
+pub fn client_run_execution_attempt_after_revision(Int64) -> Int32?
+
 pub fn client_run_execution_attempts_wire(Array[ClientRunExecutionDecision], Int32, Int32, Int32, fund_output? : ((Int32, Int32, Int32) -> Bool)?) -> Result[String?, ClientRunExecutionDecisionIssue]
 
 pub fn client_run_execution_decision_point(ClientRequestIdentity, Int32, Int32) -> ClientJournalPhysicalKey

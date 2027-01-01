@@ -70,18 +70,21 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
   resumption~ : NativeResumedValuesStart? = None,
   first_start~ : (NativeClientWorkFirstStart, () -> Bool)? = None,
 ) -> Bool {
-  let attempt = match resumption {
-    None => Some(FIRST_LOCAL_EXECUTION_ATTEMPT)
+  let (attempt, settled) = match resumption {
+    None => (Some(FIRST_LOCAL_EXECUTION_ATTEMPT), None)
     Some(start) =>
       match start.owner {
         CheckpointOwner(claim) => {
           guard claim.lease.execution_attempt() is Some(attempt) else {
             return false
           }
-          Some(attempt)
+          (Some(attempt), None)
         }
-        // Only the saved receipt decisions are observed during completion.
-        SettledOwner(_) => None
+        SettledOwner(owner) =>
+          match owner.decisions {
+            ObserveExistingDecisions => (None, None)
+            RecordRecoveryDecisions(attempt) => (Some(attempt), Some(owner))
+          }
       }
   }
   let original_steps : Ref[Array[Array[@host.ClientAttemptOriginalStep]]?] = Ref(
@@ -91,16 +94,29 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
     None,
   )
   let record = (run, task, decision) => {
+    let original_task = @strategy.graph_task_original_index(
+      @strategy.captured_dag_graph(run),
+      task,
+    )
     let decision_task = match decision {
       @strategy.QuerySource(_, _) | @strategy.RestoredQuerySource(_) => {
-        guard @strategy.graph_task_original_index(
-            @strategy.captured_dag_graph(run),
-            task,
-          )
-          is Some(original) else {
+        guard original_task is Some(original) else {
           return Err(@strategy.managed_strategy_recording_refused())
         }
         original
+      }
+      @strategy.ManagedCompute(_)
+      | @strategy.ManagedComputeSourceResidual(_, _) => {
+        if settled is Some(owner) {
+          guard original_task is Some(original) else {
+            return Err(@strategy.managed_strategy_recording_refused())
+          }
+          // Preserve the original decision for a verified settled scope.
+          if owner.replays_model_task(original) {
+            return Ok(())
+          }
+        }
+        task
       }
       _ => task
     }
@@ -339,7 +355,9 @@ fn NativeLocalValuesOriginalAccess::install_execution_decision_recorder(
               return Err(AuthorizationDenied)
             }
             let change = plan.mutations[0]
-            if decision is QuerySource(_, _) {
+            // A recovered task can reach the same attempt after a stop.
+            // A prior write is reusable only when the exact body matches.
+            if settled is Some(_) || decision is QuerySource(_, _) {
               let expected : @host.ClientJournalPhysicalRow = {
                 key: change.target.key,
                 revision: 0L,

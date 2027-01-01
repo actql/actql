@@ -290,7 +290,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
         }
       }
       for entry in unit.results {
-        construction.begin_source_snapshot()
         let capture = entry.capture_original_effect_model_dependency(
           materials,
           proposals.inputs,
@@ -301,7 +300,6 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
           report,
         )
         retain_capture(capture)
-        construction.return_source_snapshot()
       }
     }
   }
