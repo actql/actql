@@ -35,7 +35,6 @@ import {
   "actql/actql/query_program",
   "actql/actql/query_syntax",
   "actql/actql/relation_join_shape",
-  "actql/actql/relation_results",
   "actql/actql/relation_schema",
   "actql/actql/relation_typing",
   "actql/actql/remote_credential",
@@ -3694,7 +3693,7 @@ pub fn prepared_client_serialization_occurrences(PreparedClientProgram) -> Array
 
 pub fn prepared_client_serialization_policy_construction(PreparedClientProgram, Int32) -> Result[@program_check.SerializationPolicyConstruction, ClientSerializationPlanGraphIssue]
 
-pub fn prepared_client_serialization_upstream_inputs(PreparedClientProgram, Int32, Int32, Int32, Int32) -> Map[Int32, (@physical_strategy.DataEdge, @relation_results.ResultPort)]?
+pub fn prepared_client_serialization_upstream_inputs(PreparedClientProgram, Int32, Int32, Int32, Int32) -> ArrayView[@physical_strategy.CheckedOperandResultImport]?
 
 pub fn prepared_client_source_evidence_facts(PreparedClientProgram, Int32, Int32) -> @execution_query.QuerySourceEvidenceFacts?
 

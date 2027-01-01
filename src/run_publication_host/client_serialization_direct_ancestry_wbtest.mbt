@@ -129,7 +129,9 @@ test "terminal serialization distinguishes two Whole inputs in one original task
     owner, task, 0, policy, required,
   ).unwrap()
   assert_eq(coverage.occurrences.bindings, selected.bindings)
-  assert_true(coverage.upstream.is_empty())
+  assert_true(
+    coverage.upstream is IndependentProducers(upstream) && upstream.is_empty(),
+  )
   assert_true(
     client_serialization_direct_source_coverage(
       owner,

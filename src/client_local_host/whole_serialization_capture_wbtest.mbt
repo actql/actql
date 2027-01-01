@@ -237,7 +237,8 @@ fn terminal_serialization_whole_capture_fixture(split : Bool) -> Unit raise {
     let bindings = @publication_host.prepared_client_serialization_upstream_inputs(
       prepared, task, step, 1, 100000,
     ).unwrap()
-    let (edge, _) = bindings.get(0).unwrap()
+    guard bindings is [input] else { fail("the original Whole input") }
+    let edge = input.receiver
     let upstream = prepare_terminal_serialization_upstream(
       prepared,
       task,

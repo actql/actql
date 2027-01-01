@@ -603,19 +603,22 @@ fn check_effect_content_source_unit(
 ///|
 test "Effect Content joins checked Values and shared producer ports under the original Source policy" {
   let capture =
-    #|{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","amount"]}}}
+    #|{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0"},{"select":["id","amount"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id","amount"]},"other_rows":{"from":"captured","fields":["id","amount"]}}}
   let seed =
     #|{"id":"seed","inputs":{},"steps":[{"as":"v","values":{"schema":{"id":{"type":"number","nullable":false},"amount":{"type":"number","nullable":true}},"rows":[{"id":1,"amount":1}]}}],"results":{"rows":{"from":"v","fields":["id","amount"]}}}
   let content =
-    #|{"id":"content","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}},"other":{"result":{"stage":"other_stage","result":"rows"}}},"steps":[{"as":"joined","from":"rows","join":{"with":"other","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":2,"select":{"id":"left.id","amount":"right.amount"}}},{"from":"joined","serialize":{"format":"jsonl","fields":["id","amount"],"order_by":[{"id":"asc"}],"name":"out.jsonl","bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content"]}}}
+    #|{"id":"content","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}},"other":{"result":{"stage":"other_stage","result":"other_result"}}},"steps":[{"as":"joined","from":"rows","join":{"with":"other","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":2,"select":{"id":"left.id","amount":"right.amount"}}},{"from":"joined","serialize":{"format":"jsonl","fields":["id","amount"],"order_by":[{"id":"asc"}],"name":"out.jsonl","bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content"]}}}
   let apply =
     #|{"id":"apply","inputs":{"attachment":{"result":{"stage":"content","result":"file"}}},"steps":[{"derive":{"value":{"literal":1}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}
   for
-    (other, prefix, capture_stage, other_step, expected_source) in [
-      ("seed", seed + ",", 1, 0, SupplyPort(1, 0)),
-      ("capture", "", 0, 1, CaptureTask(0)),
+    (other, other_result, prefix, capture_stage, other_step, expected_source) in [
+      ("seed", "rows", seed + ",", 1, 0, SupplyPort(1, 0)),
+      ("capture", "rows", "", 0, 1, CaptureTask(0)),
+      ("capture", "other_rows", "", 0, 1, CaptureTask(0)),
     ] {
-    let content = content.replace(old="other_stage", new=other)
+    let content = content
+      .replace(old="other_stage", new=other)
+      .replace(old="other_result", new=other_result)
     let document = "{\"version\":\"actql/0.1\",\"id\":\"mixed-content\",\"stages\":[" +
       prefix +
       capture +
@@ -629,14 +632,13 @@ test "Effect Content joins checked Values and shared producer ports under the or
     let graph = run.owner.graph
     let stage = @strategy.graph_task_unit_index(graph, component.task).unwrap()
     let join_task = @strategy.graph_stage_operation_task(graph, stage, 0).unwrap()
-    let imports = @strategy_view.checked_operand_provenance(
-        graph,
-        component.task,
-        component.step,
-        0,
-      )
-      .unwrap()
-      .result_imports()
+    let imports = prepared_client_serialization_upstream_inputs(
+      run.owner,
+      component.task,
+      component.step,
+      2,
+      100000,
+    ).unwrap()
     guard imports is [left, right] else {
       fail("expected the two checked JOIN imports")
     }
@@ -651,6 +653,53 @@ test "Effect Content joins checked Values and shared producer ports under the or
     ]
     expected_producers.sort()
     assert_eq(producers, expected_producers)
+    assert_not_eq(left.interface.input_name, right.interface.input_name)
+    let left_input = select_client_task_plan_input(graph, left.edge_index, None).unwrap()
+    let right_input = select_client_task_plan_input(
+      graph,
+      right.edge_index,
+      None,
+    ).unwrap()
+    assert_not_eq(left_input.destination_port, right_input.destination_port)
+    assert_eq(
+      physical_equal(left.port, right.port),
+      other == "capture" && other_result == "rows",
+    )
+    if other == "capture" {
+      assert_true(
+        client_serialization_plan_upstream_inputs(component, run.owner) is None,
+      )
+      guard run.compilation is Effects(allowed) &&
+        client_effect_compilation_plan(allowed.compilation).plan.read_originals
+        is Some(original) &&
+        @canonical.object_field(original.graph, "nodes")
+        is Some(@canonical.Array(nodes)) else {
+        fail("missing issued Effect graph")
+      }
+      let producer = client_compilation_task_node_id(left.receiver.producer)
+      let producer_count = @canonical.array_values(nodes)
+        .filter(node => {
+          @canonical.object_field(node, "node_id")
+          is Some(@canonical.String(id)) &&
+          id == producer
+        })
+        .length()
+      assert_eq(producer_count, 1)
+      let (_, foreign) = serialization_whole_effect_run()
+      let refused = {
+        graph: foreign.owner.graph,
+        task: left.receiver.consumer,
+        slot: left.receiver.input,
+      }
+      assert_true(
+        select_client_task_plan_input(graph, left.edge_index, Some(refused))
+        is Err(InvalidEdge),
+      )
+      assert_eq(
+        select_client_task_plan_input(graph, right.edge_index, Some(refused)).unwrap().destination_port,
+        right_input.destination_port,
+      )
+    }
     let direct = client_serialization_plan_direct_occurrences(
       component,
       run.owner,

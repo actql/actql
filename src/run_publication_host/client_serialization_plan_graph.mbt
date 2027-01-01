@@ -30,21 +30,21 @@ pub struct ClientSerializationPlanGraph {
 ///|
 priv struct ClientSerializationDirectSources {
   occurrences : ClientDirectAcquisitionOccurrences
-  upstream : Map[Int32, ClientSerializationUpstreamBinding]
+  upstream : ClientSerializationUpstream
   unknown_source : Bool
 }
 
 ///|
-priv enum ClientSerializationUpstreamSupply {
-  Independent(Int32?)
-  CheckedResult(Array[Int32])
+priv enum ClientSerializationUpstream {
+  IndependentProducers(Map[Int32, ClientSerializationUpstreamBinding])
+  CheckedGraphProducers
 }
 
 ///|
 priv struct ClientSerializationUpstreamBinding {
   edge : @strategy.DataEdge
   declaration : Int32
-  supply : ClientSerializationUpstreamSupply
+  acquisition : Int32?
 }
 
 ///|
@@ -203,11 +203,11 @@ pub fn client_serialization_plan_upstream_input(
   guard physical_equal(component.owner, prepared) &&
     physical_equal(component.graph, component.original_graph) &&
     component.direct_sources is Some(original) &&
-    original.upstream.get(producer) is Some(binding) &&
-    binding.supply is Independent(acquisition) else {
+    original.upstream is IndependentProducers(upstream) &&
+    upstream.get(producer) is Some(binding) else {
     return None
   }
-  Some((binding.declaration, binding.edge.target, acquisition))
+  Some((binding.declaration, binding.edge.target, binding.acquisition))
 }
 
 ///|
@@ -220,23 +220,18 @@ pub fn client_serialization_plan_upstream_inputs(
   guard physical_equal(component.owner, prepared) &&
     physical_equal(component.graph, component.original_graph) &&
     component.direct_sources is Some(original) &&
-    !original.upstream
-    .values()
-    .any(binding => binding.supply is CheckedResult(_)) else {
+    original.upstream is IndependentProducers(upstream) else {
     return None
   }
   Some(
-    original.upstream
+    upstream
     .iter()
-    .filter_map(pair => {
+    .map(pair => {
       let (producer, binding) = pair
-      match binding.supply {
-        Independent(acquisition) =>
-          Some(
-            (producer, (binding.declaration, binding.edge.target, acquisition)),
-          )
-        CheckedResult(_) => None
-      }
+      (
+        producer,
+        (binding.declaration, binding.edge.target, binding.acquisition),
+      )
     }),
   )
 }
@@ -1113,7 +1108,7 @@ fn client_serialization_direct_source_coverage(
       Some(original) => original
     }
   } else {
-    Map([])
+    IndependentProducers(Map([]))
   }
   Some({ occurrences, upstream, unknown_source, })
 }
@@ -1150,7 +1145,7 @@ fn client_serialization_direct_import_closure(
 }
 
 ///|
-/// Resolve the checked Result imports actually used by the Content operand.
+/// Borrow each checked Result import and its actual receiving slot.
 /// A same-Unit Step edge lends its predecessor's result; it is not an import.
 pub fn prepared_client_serialization_upstream_inputs(
   owner : PreparedClientProgram,
@@ -1158,7 +1153,7 @@ pub fn prepared_client_serialization_upstream_inputs(
   step : Int32,
   count : Int32,
   max_work : Int32,
-) -> Map[Int32, (@strategy.DataEdge, @results.ResultPort)]? {
+) -> ArrayView[@strategy_view.CheckedOperandResultImport]? {
   let graph = owner.graph
   let edges = @strategy.graph_data_count(graph)
   guard count > 0 &&
@@ -1170,7 +1165,8 @@ pub fn prepared_client_serialization_upstream_inputs(
   }
   let bindings : Map[Int32, (@strategy.DataEdge, @results.ResultPort)] = Map([])
   let receiving_slots = Set([])
-  for imported in provenance.result_imports() {
+  let imports = provenance.result_imports()
+  for imported in imports {
     let edge = imported.receiver
     let slot = (edge.consumer, edge.input)
     guard !receiving_slots.contains(slot) &&
@@ -1180,21 +1176,18 @@ pub fn prepared_client_serialization_upstream_inputs(
       return None
     }
     receiving_slots.insert(slot)
-    // Split Tasks may consume the same declaration more than once. Each
-    // checked use keeps its slot in the DAG, while the Whole prefix binds the
-    // declaration once. Different declarations never share this binding.
-    if bindings.get(edge.producer) is Some((previous, port)) {
-      guard previous.source_input == Some(declaration) &&
+    if bindings.get(declaration) is Some((previous, port)) {
+      guard previous.producer == edge.producer &&
         previous.target == edge.target &&
         physical_equal(port, imported.port) else {
         return None
       }
-      continue
+    } else {
+      bindings[declaration] = (edge, imported.port)
     }
-    bindings[edge.producer] = (edge, imported.port)
   }
   if bindings.length() == count {
-    Some(bindings)
+    Some(imports)
   } else {
     None
   }
@@ -1209,7 +1202,7 @@ fn client_serialization_direct_source_imports(
   policy : @checked.PublicationSourcePolicy,
   occurrences : ClientDirectAcquisitionOccurrences,
   max_work : Int32,
-) -> Map[Int32, ClientSerializationUpstreamBinding]? {
+) -> ClientSerializationUpstream? {
   let graph = owner.graph
   let count = @checked.publication_policy_import_count(policy)
   let acquisitions = client_direct_acquisition_occurrence_count(occurrences)
@@ -1246,16 +1239,23 @@ fn client_serialization_direct_source_imports(
     guard !imports.contains(imported.input) else { return None }
     imports[imported.input] = imported.publication
   }
-  let upstream = Map([])
+  let mut upstream = IndependentProducers(Map([]))
+  let checked_declarations = Set([])
   let covered = Set([])
   let mut remaining = max_work -
     5 * count -
     acquisitions -
     @strategy.graph_data_count(graph)
-  for producer, binding in bindings {
-    let (edge, port) = binding
-    guard edge.source_input is Some(declaration) &&
-      imports.get(declaration) is Some(publication) &&
+  for binding in bindings {
+    let edge = binding.receiver
+    let producer = edge.producer
+    guard edge.source_input is Some(declaration) else { return None }
+    // All uses were checked above. A declaration's publication and transitive
+    // Source obligations are the same at each of its actual receiving slots.
+    if checked_declarations.contains(declaration) {
+      continue
+    }
+    guard imports.get(declaration) is Some(publication) &&
       @checked.publication_source_policy(publication) is Some(parent) &&
       @checked.publication_policy_model_step_count(parent) == 0 &&
       @checked.publication_policy_local_check_count(parent) == 0 else {
@@ -1270,10 +1270,10 @@ fn client_serialization_direct_source_imports(
         edge.target,
       ) ==
       Some(producer) &&
-      physical_equal(resolution.port, port) else {
+      physical_equal(resolution.port, binding.port) else {
       return None
     }
-    imports.remove(declaration)
+    checked_declarations.insert(declaration)
     // The policy for this exact imported Result includes its transitive
     // Source originals. The physical producer may be a different Task.
     let source_count = @checked.publication_policy_source_count(parent)
@@ -1288,32 +1288,30 @@ fn client_serialization_direct_source_imports(
         return None
       }
       original_acquisitions.push(index)
+      covered.insert(index)
     }
-    let supply = match original_acquisitions {
-      [] if @strategy.graph_task_input_count(graph, producer) == Some(0) =>
-        Independent(None)
-      [index] if @checked.publication_policy_generator_count(parent) == 0 &&
-        @checked.publication_policy_import_count(parent) == 0 &&
-        client_direct_acquisition_occurrence_at(occurrences, index)
-        is Some((_, _, capture_task)) &&
-        capture_task == producer => Independent(Some(index))
-      _ => CheckedResult(original_acquisitions)
-    }
-    // Whole prefix execution takes the original Unit declaration. Ordinary
-    // graph execution retains the compact receiving slot in the checked edge.
-    upstream[producer] = { edge, declaration, supply, }
-  }
-  for _, binding in upstream {
-    match binding.supply {
-      Independent(Some(index)) => covered.insert(index)
-      Independent(None) => ()
-      CheckedResult(indices) =>
-        for index in indices {
-          covered.insert(index)
-        }
+    // A standalone prefix has one input per independent producer. Shared
+    // outputs and dependent producers use the checked graph, which delivers
+    // each original ResultPort to all of its bound receiving slots.
+    if upstream is IndependentProducers(producers) {
+      let independent = match original_acquisitions {
+        [] if @strategy.graph_task_input_count(graph, producer) == Some(0) =>
+          Some(None)
+        [index] if @checked.publication_policy_generator_count(parent) == 0 &&
+          @checked.publication_policy_import_count(parent) == 0 &&
+          client_direct_acquisition_occurrence_at(occurrences, index)
+          is Some((_, _, capture_task)) &&
+          capture_task == producer => Some(Some(index))
+        _ => None
+      }
+      if independent is Some(acquisition) && !producers.contains(producer) {
+        producers[producer] = { edge, declaration, acquisition, }
+      } else {
+        upstream = CheckedGraphProducers
+      }
     }
   }
-  if imports.is_empty() && covered.length() == acquisitions {
+  if checked_declarations.length() == count && covered.length() == acquisitions {
     Some(upstream)
   } else {
     None

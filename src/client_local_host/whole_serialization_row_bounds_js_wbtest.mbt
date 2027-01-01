@@ -746,8 +746,14 @@ test "Whole Serialization uses each checked JOIN producer and receiving port" {
   let bindings = @publication_host.prepared_client_serialization_upstream_inputs(
     prepared, task, step, 2, 100000,
   ).unwrap()
-  let (left, _) = bindings.get(0).unwrap()
-  let (right, _) = bindings.get(1).unwrap()
+  let left = bindings
+    .iter()
+    .find_first(binding => binding.receiver.producer == 0)
+    .unwrap().receiver
+  let right = bindings
+    .iter()
+    .find_first(binding => binding.receiver.producer == 1)
+    .unwrap().receiver
   let upstream = [
     prepare_terminal_serialization_upstream(
       prepared,
@@ -848,37 +854,81 @@ async test "Whole Serialization keeps three checked upstream results on their or
     side_owner, side_terminal, side_step, 3, 100000,
   ).unwrap()
   assert_eq(side_inputs.length(), 3)
-  for producer, binding in side_inputs {
-    let (edge, _) = binding
-    assert_not_eq(producer, side_task)
-    assert_not_eq(edge.consumer, side_task)
+  for binding in side_inputs {
+    assert_not_eq(binding.receiver.producer, side_task)
+    assert_not_eq(binding.receiver.consumer, side_task)
   }
   abort_request_preparation_after_cleanup(side_parent).unwrap()
-  let duplicate = text.replace(
-    old="\"second\":{\"result\":{\"stage\":\"second\",\"result\":\"rows\"}}",
-    new="\"second\":{\"result\":{\"stage\":\"first\",\"result\":\"rows\"}}",
-  )
+  let shared = text
+    .replace(
+      old="\"second\":{\"result\":{\"stage\":\"second\",\"result\":\"rows\"}}",
+      new="\"second\":{\"result\":{\"stage\":\"first\",\"result\":\"rows\"}}",
+    )
+    .replace(
+      old=(
+        #|{"id":"second","inputs":{"external":{"connector":"pure-provider","resource":"records"}},"steps":[{"select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}},
+      ),
+      new="",
+    )
   let missing = text.replace(
     old="\"third\":{\"result\":{\"stage\":\"third\",\"result\":\"rows\"}}",
     new="\"third\":{\"connector\":\"pure-provider\",\"resource\":\"records\"}",
   )
-  let (duplicate_parent, _, duplicate_owner, _) = request_whole_source_fixture(
-    text=duplicate,
+  let (shared_parent, _, shared_owner, _) = request_whole_source_fixture(
+    text=shared,
     reserve_plan=false,
   )
   guard @publication_host.prepared_client_serialization_occurrences(
-      duplicate_owner,
+      shared_owner,
     )
-    is [(duplicate_task, duplicate_step)] else {
-    fail("the duplicate Result's checked Content occurrence")
+    is [(shared_task, shared_step)] else {
+    fail("the shared Result's checked Content occurrence")
   }
-  assert_true(
-    @publication_host.prepared_client_serialization_upstream_inputs(
-      duplicate_owner, duplicate_task, duplicate_step, 3, 100000,
-    )
-    is None,
+  let shared_inputs = @publication_host.prepared_client_serialization_upstream_inputs(
+    shared_owner, shared_task, shared_step, 3, 100000,
+  ).unwrap()
+  guard shared_inputs
+    .iter()
+    .find_first(binding => binding.interface.input_name == "first")
+    is Some(first) &&
+    shared_inputs
+    .iter()
+    .find_first(binding => binding.interface.input_name == "second")
+    is Some(second) else {
+    fail("both declarations must borrow the original shared Result")
+  }
+  assert_eq(shared_inputs.length(), 3)
+  assert_eq(first.receiver.producer, second.receiver.producer)
+  assert_eq(first.receiver.target, second.receiver.target)
+  assert_not_eq(first.receiver.source_input, second.receiver.source_input)
+  assert_not_eq(first.receiver.input, second.receiver.input)
+  assert_true(physical_equal(first.port, second.port))
+  let shared_component = @publication_host.issue_prepared_client_acquired_serialization_plan_graph(
+    shared_owner,
+    shared_task,
+    shared_step,
+    100,
+    8192,
+    100000,
+    @publication_host.client_standard_values_sequence_limits(),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  let shared_direct = @publication_host.client_serialization_plan_direct_occurrences(
+    shared_component, shared_owner,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_direct_acquisition_occurrence_count(shared_direct),
+    2,
   )
-  abort_request_preparation_after_cleanup(duplicate_parent).unwrap()
+  assert_true(
+    installed_serialization_source_requirement(
+      shared_owner, shared_component, shared_direct,
+    )
+    is CheckedRoute,
+  )
+  abort_request_preparation_after_cleanup(shared_parent).unwrap()
   // The downstream Direct declaration leaves the authored import missing.
   // Its graph refuses the new incoming Source before any Content can run.
   let declaration = pure_provider_declaration()
