@@ -414,19 +414,23 @@ fn[Cause] NativeRegisteredMutationOriginal::prepare_saved_mutation(
     exchange: (_, _, _) => exchange,
     unsent: transport.unsent,
     project: (ordinal, response) => {
-      guard rows.get(ordinal) is Some(row) &&
-        (row.delivery.project)(row.row_preview_cid, {
+      guard rows.get(ordinal) is Some(row) else {
+        return Err(HostAttestationUnavailable)
+      }
+      guard (row.delivery.project)(row.row_preview_cid, {
           accepted: response.status_code >= 200 && response.status_code < 300,
           status: response.status_code,
           headers: [],
           body: response.body,
-        }).bind(outcome => {
-          saved_registered_create_outcome(outcome, input.wire_limits)
         })
+        is Some(outcome) else {
+        return Ok(RegisteredOutcomeUnresolved)
+      }
+      guard saved_registered_create_outcome(outcome, input.wire_limits)
         is Some(wire) else {
         return Err(HostAttestationUnavailable)
       }
-      Ok(RegisteredTerminal(wire))
+      Ok(RegisteredObserved(RegisteredTerminal(wire)))
     },
     return_transport: transport.return_transport,
   })

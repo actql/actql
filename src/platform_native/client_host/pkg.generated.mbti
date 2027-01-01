@@ -5557,6 +5557,11 @@ pub struct NativeRegisteredEffectInputs {
 }
 pub fn NativeRegisteredEffectInputs::files(Self) -> Array[LocalProjectMockEffectSourceInput]
 
+pub(all) enum NativeRegisteredEffectObservation[Reply] {
+  RegisteredObserved(Reply)
+  RegisteredOutcomeUnresolved
+}
+
 pub struct NativeRegisteredEffectPlan {
   // private fields
 }
@@ -5569,7 +5574,7 @@ type NativeRegisteredEffectProfileSelection
 
 pub(all) enum NativeRegisteredEffectProjection[Cause] {
   RegisteredTerminal(String)
-  RegisteredConfirmation(NativeRegisteredEffectRead[String, Cause])
+  RegisteredConfirmation(NativeRegisteredEffectRead[NativeRegisteredEffectObservation[String], Cause])
 }
 
 pub(all) struct NativeRegisteredEffectRead[Reply, Cause] {

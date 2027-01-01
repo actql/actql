@@ -72,7 +72,7 @@ priv struct NativeRegisteredEffectApplication[Cause] {
   ]
   unsent : Cause
   project : async (Int32, NativeRegisteredEffectSavedResponse) -> Result[
-    NativeRegisteredEffectProjection[Cause],
+    NativeRegisteredEffectObservation[NativeRegisteredEffectProjection[Cause]],
     NativeLocalInitialHostAttestationIssue,
   ] noraise
   return_transport : async () -> Bool noraise

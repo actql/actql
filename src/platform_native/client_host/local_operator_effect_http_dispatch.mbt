@@ -818,18 +818,31 @@ pub(all) struct NativeRegisteredEffectRead[Reply, Cause] {
 ///|
 pub(all) enum NativeRegisteredEffectProjection[Cause] {
   RegisteredTerminal(String)
-  RegisteredConfirmation(NativeRegisteredEffectRead[String, Cause])
+  RegisteredConfirmation(
+    NativeRegisteredEffectRead[NativeRegisteredEffectObservation[String], Cause],
+  )
+}
+
+///|
+/// A returned response either establishes the connector's projected result or
+/// leaves it unresolved. Admission and owner errors are outside this outcome.
+pub(all) enum NativeRegisteredEffectObservation[Reply] {
+  RegisteredObserved(Reply)
+  RegisteredOutcomeUnresolved
 }
 
 ///|
 /// Only a connector projection of a returned response can report that its
 /// outcome is unresolved. The surrounding owner still reports its failures.
 fn[T] observe_registered_effect_projection(
-  projected : Result[T, NativeLocalInitialHostAttestationIssue],
+  projected : Result[
+    NativeRegisteredEffectObservation[T],
+    NativeLocalInitialHostAttestationIssue,
+  ],
 ) -> Result[T?, NativeLocalInitialHostAttestationIssue] {
   match projected {
-    Ok(value) => Ok(Some(value))
-    Err(HostAttestationUnavailable) => Ok(None)
+    Ok(RegisteredObserved(value)) => Ok(Some(value))
+    Ok(RegisteredOutcomeUnresolved) => Ok(None)
     Err(issue) => Err(issue)
   }
 }
@@ -1073,7 +1086,10 @@ async fn[Cause] NativeLocalEffectResumeOriginal::confirm_saved_registered_http_r
   dispatch : NativeClientEffectDispatchClaim,
   row : NativeRegisteredEffectHttpRow,
   response : NativeRegisteredEffectSavedResponse,
-  confirmation : NativeRegisteredEffectRead[String, Cause],
+  confirmation : NativeRegisteredEffectRead[
+    NativeRegisteredEffectObservation[String],
+    Cause,
+  ],
   exchange : @credential_resource.NativeLocalCredentialExchange[
     NativeRegisteredEffectExchangeIssue,
   ],

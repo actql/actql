@@ -488,17 +488,19 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
     },
     unsent: transport.unsent,
     project: (ordinal, response) => {
+      guard rows.get(ordinal) is Some(row) else {
+        return Err(HostAttestationUnavailable)
+      }
       let headers = match observed.val {
         Some((use_cid, headers)) if use_cid == response.use_cid =>
           Some(headers.map(header => (header.name, header.value)))
         _ => None
       }
       observed.val = None
-      match
-        (rows[ordinal].project)(response.status_code, headers, response.body) {
+      match (row.project)(response.status_code, headers, response.body) {
         Terminal(outcome) =>
           match outcome_wire(outcome) {
-            Some(wire) => Ok(RegisteredTerminal(wire))
+            Some(wire) => Ok(RegisteredObserved(RegisteredTerminal(wire)))
             None => Err(HostAttestationUnavailable)
           }
         Confirm(confirmation) if codec.recipe.confirmation_resource ==
@@ -510,14 +512,18 @@ fn[Cause] NativeRegisteredEffectRecoveryRead::prepare_saved_create(
             extents.confirmation,
             exchange,
             receipt => {
-              match
-                (confirmation.project)(receipt.response).bind(outcome_wire) {
-                Some(outcome) => Ok(outcome)
-                None => Err(HostAttestationUnavailable)
+              match (confirmation.project)(receipt.response) {
+                Some(outcome) =>
+                  match outcome_wire(outcome) {
+                    Some(wire) => Ok(RegisteredObserved(wire))
+                    None => Err(HostAttestationUnavailable)
+                  }
+                None => Ok(RegisteredOutcomeUnresolved)
               }
             },
-          ).map(value => RegisteredConfirmation(value))
-        Confirm(_) | Unresolved => Err(HostAttestationUnavailable)
+          ).map(value => RegisteredObserved(RegisteredConfirmation(value)))
+        Confirm(_) => Err(HostAttestationUnavailable)
+        Unresolved => Ok(RegisteredOutcomeUnresolved)
       }
     },
     return_transport: transport.return_transport,

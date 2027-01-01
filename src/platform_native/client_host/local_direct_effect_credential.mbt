@@ -418,7 +418,10 @@ async fn NativeDirectRegisteredDelivery::confirm_direct_effect_response(
   invocation_cid : String,
   original : NativeRegisteredEffectHttpRow,
   response : NativeRegisteredEffectSavedResponse,
-  confirmation : NativeRegisteredEffectRead[String, Unit],
+  confirmation : NativeRegisteredEffectRead[
+    NativeRegisteredEffectObservation[String],
+    Unit,
+  ],
   require_original : (NativeLocalJournalCapture) -> Bool,
   exchange : @credential_resource.NativeLocalCredentialExchange[
     NativeRegisteredEffectExchangeIssue,
@@ -443,10 +446,17 @@ async fn NativeDirectRegisteredDelivery::confirm_direct_effect_response(
     read.resource_origin == origin else {
     return Err(HostAttestationJournal(AuthorizationDenied))
   }
-  self.observe_direct_effect_read(
+  self
+  .observe_direct_effect_read(
     operation, policy, first, invocation_cid, confirmation_cid, confirmation, require_original,
     exchange, stop, primitives,
   )
+  .bind(projected => {
+    match projected {
+      Some(value) => observe_registered_effect_projection(Ok(value))
+      None => Ok(None)
+    }
+  })
 }
 
 ///|
@@ -532,7 +542,7 @@ async fn[Reply] NativeDirectRegisteredDelivery::observe_direct_effect_read(
             if !read_current(capture) {
               return Err(HostAttestationJournal(AuthorizationDenied))
             }
-            observe_registered_effect_projection((observation.project)(value))
+            (observation.project)(value).map(projected => Some(projected))
           })
           .map_err(registered_effect_read_issue)
           .bind(result => result)

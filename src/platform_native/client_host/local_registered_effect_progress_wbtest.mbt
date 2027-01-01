@@ -573,28 +573,32 @@ async test "the common Effect row loop waits for the original response and prese
 }
 
 ///|
-async test "registered Effect projection stops every member on a scoped refusal" {
+async test "only a returned unresolved Effect projection advances an independent member" {
   assert_true(
-    observe_registered_effect_projection(Ok("receipt")) is Ok(Some("receipt")),
+    observe_registered_effect_projection(Ok(RegisteredObserved("receipt")))
+    is Ok(Some("receipt")),
   )
-  let undecoded : Result[String, NativeLocalInitialHostAttestationIssue] = Err(
-    HostAttestationUnavailable,
-  )
-  assert_true(observe_registered_effect_projection(undecoded) is Ok(None))
-  for
-    issue in [
-      HostAttestationJournal(CapacityExceeded),
-      HostAttestationJournal(AuthorizationDenied),
-      HostAttestationOriginal(OriginalResourceScopePending),
-    ] {
-    let stopped : Result[String, NativeLocalInitialHostAttestationIssue] = Err(
-      issue,
-    )
+  let cases : Array[
+    (
+      Result[
+        NativeRegisteredEffectObservation[String],
+        NativeLocalInitialHostAttestationIssue,
+      ],
+      Bool,
+    ),
+  ] = [
+    (Ok(RegisteredOutcomeUnresolved), true),
+    (Err(HostAttestationUnavailable), false),
+    (Err(HostAttestationJournal(CapacityExceeded)), false),
+    (Err(HostAttestationJournal(AuthorizationDenied)), false),
+    (Err(HostAttestationOriginal(OriginalResourceScopePending)), false),
+  ]
+  for (projected, known_unresolved) in cases {
     let cursor = registered_http_set_progress([
       {
         effect_id: "a_original",
-        policy: ContinueMember,
-        rows: [ItemUnattempted],
+        policy: HaltMember,
+        rows: [ItemUnattempted, ItemUnattempted],
       },
       { effect_id: "z_sibling", policy: HaltMember, rows: [ItemUnattempted], },
     ]).unwrap()
@@ -604,7 +608,12 @@ async test "registered Effect projection stops every member on a scoped refusal"
       cursor.frontier().ready,
       fn(member_index, ordinal) {
         starts.push((member_index, ordinal))
-        observe_registered_effect_projection(stopped).map(projected => {
+        let original = if member_index == 0 {
+          projected
+        } else {
+          Ok(RegisteredObserved("sibling receipt"))
+        }
+        observe_registered_effect_projection(original).map(projected => {
           match projected {
             Some(_) => @effect.ItemApplied
             None => @effect.ItemUnknown
@@ -612,8 +621,14 @@ async test "registered Effect projection stops every member on a scoped refusal"
         })
       },
     )
-    assert_true(outcome is EffectApplicationStopped(_))
-    assert_eq(starts, [(0, 0)])
+    if known_unresolved {
+      assert_true(outcome is EffectApplicationAdvanced)
+      assert_true(cursor.outcome() is SetNeedsReconciliation)
+      assert_eq(starts, [(0, 0), (1, 0)])
+    } else {
+      assert_true(outcome is EffectApplicationStopped(_))
+      assert_eq(starts, [(0, 0)])
+    }
   }
 }
 
