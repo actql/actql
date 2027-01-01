@@ -5864,33 +5864,43 @@ test "first Content operation borrows the checked Result without a Compute prefi
   let contracts = request_program_module_contracts()
   let (values, fragment, ordered) = installed_sequence_bodies(contracts)
   let preceding =
-    #|{"version":"actql/0.1","id":"first-content-operand","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":
+    #|{"version":"actql/0.1","id":"first-content-operand","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":
   let receiving =
     #|},"as":"input"}],"results":{"rows":{"from":"input","fields":["id"]}}},{"id":"main","inputs":{"previous":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"previous","serialize":{"format":"jsonl","fields":["id"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},
   let output =
-    #|},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save":{"update":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"file"},"id":"row_count","set":{"Name":{"field":"row_count"}}}}}}],"results":{"answer":{"from":{"stage":"main","result":"file"}}}}
-  for rows in ["[]", "[{\"id\":\"first\"}]"] {
+    #|},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"file"}}}}
+  for rows in ["[]", "[{\"id\":1}]"] {
     for
       ordering in [
         "\"preserve_order\":true", "\"order_by\":[{\"id\":\"asc\",\"nulls\":\"last\"}]",
       ] {
-      let prepared = @publication_host.prepare_client_effect_computation(
-        Unsubmitted,
+      let prepared = @publication_host.prepare_effect_free_client_program(
         preceding + rows + receiving + ordering + output,
         Json,
         environment,
         None,
-        [],
-        @publication_host.client_standard_effect_computation_limits(),
+        @publication_host.client_standard_program_preparation_limits(),
       ).unwrap()
-      let occurrences = @publication_host.prepared_client_effect_serialization_occurrences(
+      let occurrences = @publication_host.prepared_client_serialization_occurrences(
         prepared,
       )
       assert_eq(occurrences.length(), 1)
       let (task, step) = occurrences[0]
       assert_eq(step, 0)
-      let prefix = prepare_client_effect_serialization_prefix(
-        prepared, task, step, contracts, values, fragment, ordered,
+      let barrier = @publication_host.prepare_client_serialization(
+        prepared,
+        task,
+        step,
+        max_work=10000,
+      ).unwrap()
+      let prefix = prepare_managed_client_serialization_prefix(
+        Pure(prepared),
+        task,
+        barrier,
+        contracts,
+        values,
+        fragment,
+        ordered,
       ).unwrap()
       assert_eq(@execution.generated_sequence_step_count(prefix), 1)
       let first = @execution.generated_sequence_step_at(prefix, 0)
