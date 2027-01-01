@@ -14,16 +14,10 @@ pub fn captured_task_completion_history_count(graph : CheckedDAG) -> Int32 {
     return graph_task_count(graph)
   }
   for edge in graph.data_iter() {
-    if edge.operation_input is Some((consumer, 0)) &&
-      graph_task_owner(graph, edge.consumer) is Some(owner) &&
-      @lower.node_at(@lower.bound_preparation(owner), consumer) is Some(node) &&
-      @lower.payload(node) is @lower.Infer(_) &&
-      @graph.checked_operand_provenance(graph, edge.consumer, consumer, 0)
-      is Ok(provenance) &&
-      provenance
-      .result_imports()
-      .iter()
-      .any(imported => imported.receiver.consumer != edge.consumer) {
+    // Only Result data edges cross Units. Their consumers can borrow a new
+    // view of the producer, so retain that producer's committed occurrence.
+    if graph_task_unit_index(graph, edge.producer) !=
+      graph_task_unit_index(graph, edge.consumer) {
       return graph_task_count(graph)
     }
     guard edge.target is @pipeline.Step(step) &&
@@ -36,6 +30,30 @@ pub fn captured_task_completion_history_count(graph : CheckedDAG) -> Int32 {
     }
   }
   0
+}
+
+///|
+/// One immutable Result Reader record per checked Result edge. Each record
+/// holds the slot and producer Task, the checked port, the loan token, and
+/// immutable occurrences for the view and its source.
+pub fn captured_result_read_history_units(
+  graph : CheckedDAG,
+) -> @execution.PreparationRepresentationUnits? {
+  let mut ports = 0L
+  for index in 0..<@graph.graph_data_count(graph) {
+    match @graph.graph_result_input_port(graph, index) {
+      Ok(Some(_)) => ports += 1L
+      Ok(None) => ()
+      Err(_) => return None
+    }
+  }
+  Some({
+    record_headers: 4L * ports,
+    reference_slots: 11L * ports,
+    scalar_words: 2L * ports,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  })
 }
 
 ///|
@@ -509,6 +527,14 @@ pub fn captured_operand_completion_matches(
     captured_operand_state(run, consumer, index) is Some((edge, state)) else {
     return false
   }
+  match @graph.graph_result_input_port(run.graph, index) {
+    Err(_) => return false
+    Ok(Some(port)) =>
+      return captured_result_operand_matches(
+        run, edge, index, port, state, output,
+      )
+    Ok(None) => ()
+  }
   match state {
     Committed =>
       captured_completed_edge_matches(run, index) is Some(_) &&
@@ -520,6 +546,45 @@ pub fn captured_operand_completion_matches(
         state,
         @execution.completed_output_original_occurrence(output),
       )
+  }
+}
+
+///|
+fn captured_result_operand_matches(
+  run : CapturedDAG,
+  edge : DataEdge,
+  index : Int32,
+  port : @ports.ResultPort,
+  state : CapturedOperandState,
+  output : @execution.CompletedOutput,
+) -> Bool {
+  guard run.lifetimes[edge.consumer].result_reads is Some(bindings) &&
+    bindings.iter().find_first(entry => entry.input == edge.input)
+    is Some(saved) &&
+    saved.producer_task == edge.producer &&
+    physical_equal(saved.port, port) &&
+    @execution.completed_output_occurrence_matches_original(saved.view, output) else {
+    return false
+  }
+  match (saved.binding, state) {
+    (OrdinaryResultRead(binding), Prepared(read) | LoanedReader(read)) =>
+      physical_equal(@execution.producer_read_binding_identity(read), binding) &&
+      @execution.producer_read_matches_lent_output(read, output, saved.producer)
+    (ManagedResultRead(binding, _), LoanedRelation(producer, loan)) =>
+      physical_equal(@execution.managed_input_binding_identity(loan), binding) &&
+      @execution.completed_output_occurrences_same(producer, saved.producer) &&
+      captured_managed_operand_loan_live(run, edge, loan)
+    (OrdinaryResultRead(_), Committed) =>
+      captured_completed_edge_matches(run, index) is Some(_) &&
+      @execution.completed_output_matches_lent_result(
+        output,
+        saved.view,
+        saved.producer,
+      )
+    (ManagedResultRead(_, _), Committed) =>
+      captured_completed_edge_matches(run, index) is Some(_) &&
+      captured_recorded_occurrence_matches(run, edge.producer, saved.producer)
+    _ => false
   }
 }
 

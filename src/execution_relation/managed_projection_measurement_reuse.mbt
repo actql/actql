@@ -12,7 +12,7 @@ pub fn[T] reuse_completed_projection_measurement(
   // immutable receipt until scratch retires. Use only the recorded facts,
   // and only for the exact rows already funded by the completed receiver.
   guard bridge.finished &&
-    bridge.handed_off &&
+    bridge.handed_off is Some(_) &&
     bridge.references is ReferenceFree &&
     bridge.admitted.buffer.rows.is_empty() &&
     bridge.admitted.buffer.presence_rows.is_empty() &&

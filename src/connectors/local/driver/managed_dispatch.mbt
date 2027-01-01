@@ -2294,8 +2294,15 @@ pub fn[T] start_local_managed_dispatch(
             ) {
             Ok(value) => {
               guard install_local_managed_input_read(
-                reads, pending_reads, read_index, value,
-              ) else {
+                  reads, pending_reads, read_index, value,
+                ) &&
+                @strategy.retain_captured_managed_result_view(
+                  setup.run,
+                  execution,
+                  graph_input,
+                  bridge,
+                  value,
+                ) else {
                 return Err(Configuration(InputUnavailable))
               }
               Ok(())

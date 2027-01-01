@@ -385,29 +385,30 @@ pub fn retain_captured_effect_local_unit_result_pending_inputs(
     captured_any_result_borrow_retained(value.result.borrow) &&
     captured_effect_local_result_export_derived_retained(value)
   })
-  for edge in run.graph.data_iter() {
-    if edge.consumer != task ||
-      edge.producer != value.result.task ||
-      @ports.port_target(
-        @execution.managed_result_occurrence_port(
-          captured_any_result_borrow_occurrence(value.result.borrow),
-        ),
-      ) !=
-      edge.target {
+  let port = @execution.managed_result_occurrence_port(
+    captured_any_result_borrow_occurrence(value.result.borrow),
+  )
+  for index in 0..<@graph.graph_data_count(run.graph) {
+    guard @graph.graph_data_at(run.graph, index) is Some(edge) &&
+      edge.consumer == task &&
+      edge.producer == value.result.task &&
+      @graph.graph_result_input_port(run.graph, index) is Ok(Some(receiving)) &&
+      physical_equal(port, receiving) else {
       continue
     }
-    if run.inputs[task][edge.input] is Some(original) {
+    let read = if run.inputs[task][edge.input] is Some(original) {
       if !@execution.producer_read_matches_completed_output(original, source) {
         return Err(ForeignOutput)
       }
-      continue
-    }
-    let read = match
-      prepare_captured_pending_data_edge_read(
-        run, edge, source, max_entries, max_name_bytes,
-      ) {
-      Ok(value) => value
-      Err(_) => return Err(ForeignOutput)
+      original
+    } else {
+      match
+        prepare_captured_pending_data_edge_read(
+          run, edge, source, max_entries, max_name_bytes,
+        ) {
+        Ok(value) => value
+        Err(_) => return Err(ForeignOutput)
+      }
     }
     guard next_captured_task(run) == Some(task) &&
       run.managed_selections[task] is None &&
@@ -417,6 +418,15 @@ pub fn retain_captured_effect_local_unit_result_pending_inputs(
       return Err(ForeignOutput)
     }
     run.inputs[task][edge.input] = Some(read)
+    if @ports.port_order_term_count(port) == 0 {
+      record_captured_result_input(
+        run,
+        edge,
+        port,
+        OrdinaryResultRead(@execution.producer_read_binding_identity(read)),
+        read,
+      )
+    }
   }
   Ok(())
 }

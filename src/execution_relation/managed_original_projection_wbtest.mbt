@@ -1011,7 +1011,7 @@ test "shared typed backing preserves independent accounting and cleanup" {
     is Err(Completion(Unverified)),
   )
   assert_false(failed.admitted.buffer.open)
-  assert_false(failed.handed_off)
+  assert_true(failed.handed_off is None)
   assert_true(advance_close_managed_producer_bridge(failed, 1))
   assert_true(failed.rows.val is None)
   check_original()

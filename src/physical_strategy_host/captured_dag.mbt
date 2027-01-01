@@ -1890,21 +1890,26 @@ fn borrow_completed_task_input(
   // supply its original edge position. The position grants no binding:
   // retain exact receiving task/port checks and all original read guards.
   let selected = if data_index >= 0 {
-    run.graph.data_at(data_index)
+    run.graph.data_at(data_index).map(edge => (data_index, edge))
   } else {
-    let mut selected : DataEdge? = None
-    for edge in run.graph.data_iter() {
-      if edge.consumer == task && edge.input == input_index {
-        selected = Some(edge)
+    let mut selected = None
+    for index in 0..<@graph.graph_data_count(run.graph) {
+      if run.graph.data_at(index) is Some(edge) &&
+        edge.consumer == task &&
+        edge.input == input_index {
+        selected = Some((index, edge))
         break
       }
     }
     selected
   }
-  guard selected is Some(edge) else { return Err(NotReady) }
+  guard selected is Some((index, edge)) &&
+    @graph.graph_result_input_port(run.graph, index) is Ok(result_port) else {
+    return Err(NotReady)
+  }
   let receiver = run.graph.owners_at(task).unwrap()
   let receiver_input = edge.source_input.unwrap_or(edge.input)
-  let bound = if run.graph.is_capture_task(edge.producer) &&
+  let (bound, result_port) = if run.graph.is_capture_task(edge.producer) &&
     run.sources[edge.producer] is Some(source) {
     let binding = match (edge.operation_input, edge.source_input) {
       (Some((step, operation_input)), None) =>
@@ -1914,7 +1919,7 @@ fn borrow_completed_task_input(
       _ => @query.bind_captured_source(source, receiver, receiver_input)
     }
     match binding {
-      Ok(bound) => bound
+      Ok(bound) => (bound, None)
       Err(issue) => {
         fail_captured_task(run, task, Capture(issue))
         return Err(Capture(issue))
@@ -1962,7 +1967,13 @@ fn borrow_completed_task_input(
         )
     }
     match binding {
-      Ok(bound) => bound
+      Ok(bound) =>
+        // The ordinary binding already applies the receiver's projection.
+        // Port ordering requires the checked export's actual row order.
+        (
+          bound,
+          result_port.filter(port => @ports.port_order_term_count(port) == 0),
+        )
       Err(issue) => {
         fail_captured_task(run, task, Binding(issue))
         return Err(Binding(issue))
@@ -1975,6 +1986,15 @@ fn borrow_completed_task_input(
     ) {
     Ok(read) => {
       run.inputs[task][input_index] = Some(read)
+      if result_port is Some(port) {
+        record_captured_result_input(
+          run,
+          edge,
+          port,
+          OrdinaryResultRead(@execution.producer_read_binding_identity(read)),
+          read,
+        )
+      }
       Ok(read)
     }
     Err(issue) => {

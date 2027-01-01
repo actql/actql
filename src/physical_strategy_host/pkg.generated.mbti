@@ -466,6 +466,8 @@ pub fn captured_result_output_set_borrow_at(CapturedResultOutputSet, Int32) -> C
 
 pub fn captured_result_output_set_pin_at(CapturedResultOutputSet, Int32) -> CapturedOutputPin?
 
+pub fn captured_result_read_history_units(@physical_strategy.CheckedDAG) -> @execution_relation.PreparationRepresentationUnits?
+
 pub fn captured_root_statistics(CapturedDAG) -> @execution_query.CapturedSourceStatistics?
 
 pub fn captured_source_free_outputs_can_retire(CapturedDAG) -> Bool
@@ -1089,6 +1091,8 @@ pub fn retain_captured_completed_unit_result_input(CapturedCompletedUnitResultHa
 pub fn retain_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation) -> Result[Unit, CapturedEffectCommandKeyIssue]
 
 pub fn retain_captured_effect_local_unit_result_pending_inputs(CapturedEffectLocalResultExport, Int32, Int32) -> Result[Unit, CapturedEffectLocalResultExportIssue]
+
+pub fn[T] retain_captured_managed_result_view(CapturedDAG, TaskExecution, Int32, @execution_relation.ManagedProducerBridge[T], @execution_relation.ProducerRead) -> Bool
 
 pub fn retain_captured_task_allocation(CapturedDAG, Int32, @physical_resources.Holding, release_confirmed? : () -> Bool) -> Result[Unit, @physical_resources.LedgerIssue]
 

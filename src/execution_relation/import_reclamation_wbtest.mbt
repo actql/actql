@@ -93,7 +93,7 @@ test "failed bridge completion reclaims sealed unaccepted rows" {
     is Err(Completion(Unverified)),
   )
   assert_true(bridge.finished)
-  assert_false(bridge.handed_off)
+  assert_true(bridge.handed_off is None)
   assert_true(bridge.rows.val is Some(_))
   assert_false(bridge.admitted.buffer.open)
   assert_false(advance_close_managed_producer_bridge(bridge, 64))
@@ -107,7 +107,7 @@ test "failed bridge completion reclaims sealed unaccepted rows" {
 test "bridge handoff revocation never clears transferred immutable rows" {
   let (bridge, source) = buffered_bridge_reclamation_fixture()
   let read = finish_managed_producer_bridge(bridge, 1000, 10000).unwrap()
-  assert_true(bridge.handed_off)
+  assert_true(bridge.handed_off is Some(_))
   assert_true(producer_read_cell(read, 23, 0) is Some(Number(24)))
   assert_true(advance_close_managed_producer_bridge(bridge, 1))
   assert_false(producer_read_available(read))

@@ -37,6 +37,24 @@ fn completed_producer_binding_origin(
 }
 
 ///|
+/// Compare the two immutable parts of a committed Result loan. Only the
+/// producer comparison borrows the binding's ordered-view origin.
+pub fn completed_output_matches_lent_result(
+  output : CompletedOutput,
+  view : CompletedOutputOccurrence,
+  producer : CompletedOutputOccurrence,
+) -> Bool {
+  if !completed_output_occurrence_matches_original(view, output) {
+    return false
+  }
+  let origin = match completed_producer_binding_origin(output) {
+    OriginalRelation(occurrence) => occurrence
+    _ => view
+  }
+  completed_output_occurrences_same(origin, producer)
+}
+
+///|
 /// Host-owned occurrence of one checked root Result. The authored name is
 /// diagnostic; identity is the exact checked Program owner and ResultPort.
 /// Two aliases of the same port remain distinct publication occurrences.

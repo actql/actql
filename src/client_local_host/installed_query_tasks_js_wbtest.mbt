@@ -1513,6 +1513,12 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
   let edge = @strategy.graph_data_at(graph, 0).unwrap()
   assert_eq(@strategy.data_edge_consumer(edge), expect)
   assert_eq(@strategy.data_edge_producer(edge), 0)
+  let step = @strategy.graph_task_interval(graph, expect).unwrap().first
+  let operand = @graph.checked_operand_provenance(graph, expect, step, 0).unwrap()
+  let other_port = @graph.checked_operand_provenance(graph, expect, step, 1).unwrap()
+  assert_eq(operand.operand_edge(graph, expect), Some(0))
+  let proof_units = @strategy.captured_result_read_history_units(graph).unwrap()
+  assert_eq(@execution.preparation_representation_cost(proof_units), Some(336L))
   let scope = prepare_installed_whole_source_values_scope(
     value.owner,
     value.plan.prepared,
@@ -1617,15 +1623,30 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
         is Err(ForeignCandidate) else {
         return Err(MissingOutput)
       }
-      receiver.val = Some((handoff, read))
+      let lent = @execution.producer_read_original_output(read).unwrap()
+      let matches = @strategy.captured_operand_completion_matches(
+        run, operand, task, lent,
+      )
+      let mismatches = @strategy.captured_operand_completion_matches(
+        run, other_port, task, lent,
+      )
+      receiver.val = Some((handoff, read, lent, matches, mismatches))
       Ok(())
     }),
   ).unwrap()
   let execution = drive_local_task_execution_scope(scope).unwrap()
   assert_eq(execution.rows().unwrap(), expected)
-  let (handoff, read) = receiver.val.unwrap()
+  let (handoff, read, lent, matches, mismatches) = receiver.val.unwrap()
+  assert_true(matches)
+  assert_false(mismatches)
   assert_true(
     @strategy.captured_completed_unit_result_input_retained(handoff, 0, read),
+  )
+  assert_true(
+    @strategy.captured_operand_completion_matches(run, operand, expect, lent),
+  )
+  assert_false(
+    @strategy.captured_operand_completion_matches(run, other_port, expect, lent),
   )
   assert_eq(@resources.ledger_usage(value.ledger).attempts, before.attempts + 1)
   let result = exported.val.unwrap()

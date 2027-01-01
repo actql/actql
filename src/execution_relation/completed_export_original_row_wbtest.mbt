@@ -93,6 +93,19 @@ test "two receiving ports use the exact retained orders of same-schema Results" 
   let (first_owner, first_read) = bind(first)
   let (second_owner, second_read) = bind(second)
   let (_, sibling) = bind(second)
+  let original = completed_output_original_occurrence(source)
+  let foreign = completed_output_original_occurrence(export_fixture(owner))
+  assert_false(producer_read_matches_lent_output(first_read, second, original))
+  assert_false(producer_read_matches_lent_output(second_read, first, original))
+  assert_false(producer_read_matches_lent_output(first_read, source, original))
+  assert_false(producer_read_matches_lent_output(first_read, first, foreign))
+  let first_view = completed_output_original_occurrence(first)
+  assert_true(completed_output_matches_lent_result(first, first_view, original))
+  assert_false(
+    completed_output_matches_lent_result(second, first_view, original),
+  )
+  assert_false(completed_output_matches_lent_result(first, first_view, foreign))
+  assert_false(completed_output_occurrence_matches_original(original, first))
   for
     (view, stream, receiver, read, ids) in [
       (first, asc_stream, first_owner, first_read, [1.0, 2.0]),
@@ -103,12 +116,7 @@ test "two receiving ports use the exact retained orders of same-schema Results" 
       fail("receiver did not borrow the original order index")
     }
     assert_true(physical_equal(order, original_order))
-    assert_true(
-      completed_output_occurrence_matches_original(
-        producer_read_source_occurrence(read),
-        source,
-      ),
-    )
+    assert_true(producer_read_matches_lent_output(read, view, original))
     let completed = execute_fixed_producer_input(
       compute_test_sequence(receiver),
       read,

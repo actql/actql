@@ -161,13 +161,21 @@ fn captured_task_completion_control_capacity(
   graph : @strategy.CheckedDAG,
 ) -> @execution.ExecutionCapacity? {
   let tasks = @strategy.captured_task_completion_history_count(graph).to_int64()
-  @execution.preparation_representation_cost({
-    record_headers: 5L * tasks,
-    reference_slots: 7L * tasks,
-    scalar_words: 4L * tasks,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }).bind(bytes => @execution.execution_capacity(bytes, bytes))
+  guard @strategy.captured_result_read_history_units(graph) is Some(reads) else {
+    return None
+  }
+  @execution.compose_preparation_representation([
+    {
+      record_headers: 5L * tasks,
+      reference_slots: 7L * tasks,
+      scalar_words: 4L * tasks,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    },
+    reads,
+  ])
+  .bind(@execution.preparation_representation_cost)
+  .bind(bytes => @execution.execution_capacity(bytes, bytes))
 }
 
 ///|

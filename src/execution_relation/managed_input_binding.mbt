@@ -253,6 +253,13 @@ pub fn managed_input_binding_captured_rows(
 }
 
 ///|
+/// Immutable use-site identity of this admitted binding. It carries no
+/// callbacks, storage, or ownership of the managed completion.
+pub fn managed_input_binding_identity(value : ManagedInputBinding) -> Ref[Unit] {
+  value.identity
+}
+
+///|
 /// Observe the ordinary binding admitted by this attempt without polling it.
 pub fn managed_input_binding_has_original_reader(
   value : ManagedInputBinding,

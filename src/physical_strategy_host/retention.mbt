@@ -4,8 +4,26 @@ priv struct TaskLifetime {
   mut pins : Int32
   // Sealed only by successful completion; survives row/execution reclamation.
   mut completion : CapturedTaskCompletion?
-  mut result_reads : Array[(Int32, @execution.ProducerBindingIdentity)]?
+  mut result_reads : Array[CapturedResultRead]?
   mut source_order : CapturedTaskSourceOrder?
+}
+
+///|
+// Retain the checked slot, binding token and occurrence data. The live Read,
+// its publication hold and its row order still belong to their original owner.
+priv struct CapturedResultRead {
+  input : Int32
+  producer_task : Int32
+  port : @ports.ResultPort
+  binding : CapturedResultReadBinding
+  view : @execution.CompletedOutputOccurrence
+  producer : @execution.CompletedOutputOccurrence
+}
+
+///|
+priv enum CapturedResultReadBinding {
+  OrdinaryResultRead(@execution.ProducerBindingIdentity)
+  ManagedResultRead(Ref[Unit], @execution.ProducerBindingIdentity)
 }
 
 ///|

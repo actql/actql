@@ -122,6 +122,14 @@ pub fn producer_read_same_binding(
 }
 
 ///|
+/// The identity of the representation lent by this exact Reader.
+pub fn producer_read_output_occurrence(
+  read : ProducerRead,
+) -> CompletedOutputOccurrence {
+  completed_output_original_occurrence(read.bound.output)
+}
+
+///|
 /// Immutable identity of a checked receiving binding. The identity of a
 /// staged Result binding retains neither its Reader nor the exported rows.
 pub fn producer_read_binding_identity(
@@ -138,6 +146,21 @@ pub fn producer_read_has_exact_output(
   output : CompletedOutput,
 ) -> Bool {
   physical_equal(value.bound.output, output)
+}
+
+///|
+/// Match the exact output lent by this Reader and its original producer.
+/// The receiving graph still owns the Run, port, and liveness checks.
+pub fn producer_read_matches_lent_output(
+  read : ProducerRead,
+  output : CompletedOutput,
+  producer : CompletedOutputOccurrence,
+) -> Bool {
+  producer_read_has_exact_output(read, output) &&
+  completed_output_occurrences_same(
+    producer_read_source_occurrence(read),
+    producer,
+  )
 }
 
 ///|

@@ -242,21 +242,26 @@ pub fn captured_completed_unit_result_input_retained(
       run.lifetimes[edge.consumer].result_reads is Some(committed) &&
       @execution.producer_read_has_exact_output(read, value.source) &&
       committed.any(entry => {
-        entry.0 == edge.input &&
-        physical_equal(entry.1, @execution.producer_read_binding_identity(read))
+        entry.input == edge.input &&
+        physical_equal(entry.port, port) &&
+        entry.binding is OrdinaryResultRead(binding) &&
+        physical_equal(binding, @execution.producer_read_binding_identity(read))
       })
     Some((_, LoanedRelation(_, _) | LoanedCarrier(_))) | None => false
   }
 }
 
 ///|
-// Record only the binding data. The scheduled reader still lives in the
-// ordinary input slot and the producer's handoff still owns its export.
+// Store only immutable facts of a loan already issued by the checked port.
+// A managed bridge's Reader and live completion are not retained here.
 fn record_captured_result_input(
-  lifetime : TaskLifetime,
-  port : Int32,
+  run : CapturedDAG,
+  edge : DataEdge,
+  port : @ports.ResultPort,
+  binding : CapturedResultReadBinding,
   read : @execution.ProducerRead,
 ) -> Unit {
+  let lifetime = run.lifetimes[edge.consumer]
   let bindings = match lifetime.result_reads {
     Some(value) => value
     None => {
@@ -265,21 +270,88 @@ fn record_captured_result_input(
       value
     }
   }
-  let identity = @execution.producer_read_binding_identity(read)
+  let record = {
+    input: edge.input,
+    producer_task: edge.producer,
+    port,
+    binding,
+    view: @execution.producer_read_output_occurrence(read),
+    producer: @execution.producer_read_source_occurrence(read),
+  }
   for index, entry in bindings {
-    if entry.0 == port {
-      if !physical_equal(entry.1, identity) {
-        bindings[index] = (port, identity)
-      }
+    if entry.input == edge.input {
+      bindings[index] = record
       return
     }
   }
-  bindings.push((port, identity))
+  bindings.push(record)
 }
 
 ///|
-// Seal only the ordinary Result bindings the successfully committed task
-// actually used. No historical witness may keep its Reader or borrow alive.
+/// Record the driver's exact, finished conversion against the admitted
+/// managed slot before handing its Reader to the consumer.
+pub fn[T] retain_captured_managed_result_view(
+  run : CapturedDAG,
+  execution : TaskExecution,
+  input : Int32,
+  bridge : @execution.ManagedProducerBridge[T],
+  read : @execution.ProducerRead,
+) -> Bool {
+  let task = execution.task
+  for index in 0..<@graph.graph_data_count(run.graph) {
+    guard @graph.graph_data_at(run.graph, index) is Some(edge) &&
+      edge.consumer == task &&
+      edge.input == input else {
+      continue
+    }
+    match @graph.graph_result_input_port(run.graph, index) {
+      Ok(None) => return true
+      Err(_) => return false
+      Ok(Some(port)) => {
+        // A plain managed bridge copies the checked producer in its existing
+        // order. A Result's new order requires its exact finished export.
+        if @ports.port_order_term_count(port) != 0 {
+          return true
+        }
+        guard run.running is Some((active_task, active)) &&
+          active_task == task &&
+          physical_equal(active, execution) &&
+          task_execution_matches(run, execution) &&
+          captured_operand_state(run, task, index)
+          is Some((_, LoanedRelation(_, loan))) &&
+          @execution.managed_producer_bridge_matches_admitted_read(
+            bridge, loan, read,
+          ) else {
+          return false
+        }
+        let identity = @execution.managed_input_binding_identity(loan)
+        let actual = @execution.producer_read_binding_identity(read)
+        if run.lifetimes[task].result_reads is Some(bindings) &&
+          bindings.iter().find_first(entry => entry.input == input)
+          is Some(saved) {
+          return physical_equal(saved.port, port) &&
+            saved.producer_task == edge.producer &&
+            saved.binding is ManagedResultRead(previous, previous_read) &&
+            physical_equal(identity, previous) &&
+            physical_equal(actual, previous_read)
+        }
+        record_captured_result_input(
+          run,
+          edge,
+          port,
+          ManagedResultRead(identity, actual),
+          read,
+        )
+        return true
+      }
+    }
+  }
+  true
+}
+
+///|
+// Seal only the Result bindings the successfully committed task actually
+// used. Admission-only or replaced records cannot survive this transition.
 fn commit_captured_result_inputs(
   run : CapturedDAG,
   task : Int32,
@@ -287,17 +359,27 @@ fn commit_captured_result_inputs(
 ) -> Unit {
   guard run.lifetimes[task].result_reads is Some(bindings) else { return }
   for index = bindings.length() - 1; index >= 0; index = index - 1 {
-    let (port, identity) = bindings[index]
-    let consumed = if run.inputs[task][port] is Some(read) &&
-      physical_equal(@execution.producer_read_binding_identity(read), identity) {
-      match managed_inputs {
-        Some(inputs) =>
-          inputs.get(port) is Some(input) &&
-          @execution.managed_input_binding_has_original_reader(input, read)
-        None => run.supplied_reads[task][port] is None
-      }
-    } else {
-      false
+    let { input: port, binding, .. } = bindings[index]
+    let admitted = managed_inputs.bind(inputs => inputs.get(port))
+    let consumed = match binding {
+      OrdinaryResultRead(original) =>
+        run.inputs[task][port] is Some(read) &&
+        physical_equal(
+          @execution.producer_read_binding_identity(read),
+          original,
+        ) &&
+        (match admitted {
+          Some(input) =>
+            @execution.managed_input_binding_has_original_reader(input, read)
+          None =>
+            managed_inputs is None && run.supplied_reads[task][port] is None
+        })
+      ManagedResultRead(original, _) =>
+        admitted is Some(input) &&
+        physical_equal(
+          @execution.managed_input_binding_identity(input),
+          original,
+        )
     }
     if !consumed {
       ignore(bindings.remove(index))
@@ -339,7 +421,13 @@ pub fn retain_captured_completed_unit_result_input(
       physical_equal(current, read) else {
       return Err(ForeignCandidate)
     }
-    record_captured_result_input(run.lifetimes[task], edge.input, read)
+    record_captured_result_input(
+      run,
+      edge,
+      port,
+      OrdinaryResultRead(@execution.producer_read_binding_identity(read)),
+      read,
+    )
     return Ok((edge.input, read))
   }
   let read = match
@@ -357,6 +445,12 @@ pub fn retain_captured_completed_unit_result_input(
     return Err(NotReady)
   }
   run.inputs[task][edge.input] = Some(read)
-  record_captured_result_input(run.lifetimes[task], edge.input, read)
+  record_captured_result_input(
+    run,
+    edge,
+    port,
+    OrdinaryResultRead(@execution.producer_read_binding_identity(read)),
+    read,
+  )
   Ok((edge.input, read))
 }

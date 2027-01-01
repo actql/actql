@@ -312,17 +312,17 @@ test "input-only managed publication preserves the completed input binding" {
     producer_bridge, 10000, 10000,
   ).unwrap()
   assert_true(producer_read_cell(downstream_read, 2, 0) is Some(Number(2.0)))
-  let actual = producer_read_source_occurrence(downstream_read)
-  assert_true(
-    completed_output_occurrences_same(
-      actual,
-      managed_completed_output_relation_occurrence(output),
-    ),
+  let origin = managed_completed_output_relation_occurrence(output)
+  let loan = producer_read_original_output(downstream_read).unwrap()
+  assert_true(producer_read_matches_lent_output(downstream_read, loan, origin))
+  assert_false(
+    producer_read_matches_lent_output(downstream_read, exported, origin),
   )
   assert_false(
-    completed_output_occurrence_matches_original(
-      actual,
-      producer_read_original_output(downstream_read).unwrap(),
+    producer_read_matches_lent_output(
+      downstream_read,
+      loan,
+      completed_output_original_occurrence(loan),
     ),
   )
   close_managed_producer_bridge(producer_bridge)

@@ -511,8 +511,20 @@ fn[T, Operations] start_numeric_managed_dispatch_projected(
           setup.limits.max_entries,
           setup.limits.max_name_bytes,
         )
-        .map(value => reads[index] = Some(value))
         .map_err(issue => @numeric.ManagedBridge(issue))
+        .bind(value => {
+          guard @strategy.retain_captured_managed_result_view(
+            setup.run,
+            execution,
+            index,
+            bridge,
+            value,
+          ) else {
+            return Err(@numeric.Unsupported)
+          }
+          reads[index] = Some(value)
+          Ok(())
+        })
       },
     }
   })

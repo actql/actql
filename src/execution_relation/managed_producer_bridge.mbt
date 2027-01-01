@@ -12,7 +12,7 @@ struct ManagedProducerBridge[T] {
   mut typed_rows : ManagedProducerTypedRows?
   mut imported_rows : Int32
   mut finished : Bool
-  mut handed_off : Bool
+  mut handed_off : ProducerBindingIdentity?
 }
 
 ///|
@@ -142,7 +142,7 @@ pub fn[T] prepare_managed_producer_bridge(
     typed_rows: None,
     imported_rows: 0,
     finished: false,
-    handed_off: false,
+    handed_off: None,
   })
 }
 
@@ -349,11 +349,31 @@ pub fn[T] finish_managed_producer_bridge(
   match
     prepare_producer_read(input.receiver, bound, max_entries, max_name_bytes) {
     Ok(read) => {
-      bridge.handed_off = true
+      bridge.handed_off = Some(producer_read_binding_identity(read))
       Ok(read)
     }
     Err(issue) => Err(View(issue))
   }
+}
+
+///|
+/// The exact finished conversion of this admitted managed loan. This does
+/// not borrow rows, invoke currentness, or identify a sibling bridge.
+pub fn[T] managed_producer_bridge_matches_admitted_read(
+  bridge : ManagedProducerBridge[T],
+  loan : ManagedInputBinding,
+  read : ProducerRead,
+) -> Bool {
+  bridge.live.val &&
+  bridge.handed_off is Some(binding) &&
+  physical_equal(binding, producer_read_binding_identity(read)) &&
+  physical_equal(bridge.input.identity, loan.identity) &&
+  loan.backing is ManagedRelationProducer(reference, original) &&
+  managed_completed_reference_matches(reference, bridge.input.output) &&
+  completed_output_occurrences_same(
+    original,
+    producer_read_source_occurrence(read),
+  )
 }
 
 ///|
@@ -380,7 +400,7 @@ pub fn[T] advance_close_managed_producer_bridge(
 ) -> Bool {
   bridge.admitted.buffer.deferred_reclamation = true
   close_managed_producer_bridge(bridge)
-  if bridge.handed_off {
+  if bridge.handed_off is Some(_) {
     return true
   }
   if quantum <= 0 || bridge.admitted.buffer.reading {
