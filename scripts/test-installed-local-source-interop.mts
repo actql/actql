@@ -124,7 +124,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' ||
     selection === '--model-effect-writer-undeclared' ||
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
-    selection === '--engine-public-acceptance' ||
+    selection === '--engine-public-acceptance' || selection === '--model-send-cancellation' ||
     selection === '--engine-internal-result' && internalResult !== undefined ||
     selection === '--model-csv-publication-in-process' ||
     selection === '--interop-with-installed-run-shapes' ||
@@ -6103,9 +6103,16 @@ async function runPhase() {
     console.log(JSON.stringify({runnable: checked.report.runnable, physicalStarts, problem: refusal.problem}));
     return;
   }
+  if (phase === 'cancellation-submission-reference') {
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify(client.newSubmission({nonce: 'model-send-cancellation'})));
+    return;
+  }
   const emptyResult = phase === 'run-empty-result' || phase === 'read-empty-result';
-  const submitting = phase === 'submit' || phase === 'run-empty-result';
-  const submissionRef = submitting ? client.newSubmission({nonce: 'project-model-approval'}) : original;
+  const initiallyAllowed = phase === 'run-cancellation-allow';
+  const submitting = phase === 'submit' || phase === 'run-empty-result' || initiallyAllowed;
+  const submissionRef = initiallyAllowed ? JSON.parse(await readFile('submission.json', 'utf8'))
+    : submitting ? client.newSubmission({nonce: 'project-model-approval'}) : original;
   let explained;
   if (submitting || phase === 'check-units') {
     if (sources !== 'none') {
@@ -6139,6 +6146,13 @@ async function runPhase() {
   assert.equal(lookup.kind, 'ready');
   const run = await client.attach(lookup.admission.ref);
   const signal = () => AbortSignal.timeout(acceptance?.internalResult ? 60000 : 15000);
+  if (phase === 'cancel-observed-model-send') {
+    const cancellation = await run.cancel({signal: signal()});
+    assert.equal(cancellation.kind, 'accepted');
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({ref: run.ref, cancellation}));
+    return;
+  }
   if (phase === 'settlement-reconcile' || phase === 'settlement-status' || phase === 'settlement-result') {
     if (phase === 'settlement-reconcile') await run.reconcile({signal: signal()});
     const state = phase === 'settlement-reconcile' ? await run.wait({signal: signal()}) : await run.status();
@@ -6235,7 +6249,9 @@ async function runPhase() {
       const expected = {cancel: 'cancelled', 'reply-loss': 'needs_reconciliation', revoked: 'failed'}[acceptance.outcome];
       assert.equal(state.status, expected, JSON.stringify(state));
       assert.equal(state.result_available, false);
-      if (acceptance.outcome !== 'reply-loss') assert.equal(state.control?.physical_stop, 'confirmed');
+      if (acceptance.outcome !== 'reply-loss' || acceptance.modelCancellation !== undefined) {
+        assert.equal(state.control?.physical_stop, 'confirmed');
+      }
       if (acceptance.outcome === 'revoked') {
         assert.equal(state.terminal_error?.code, 'ACTQL_E_RESUME_REVALIDATION_FAILED');
       }
@@ -6662,10 +6678,11 @@ function independentLookupModelProgram(output: 'store' | 'result') {
 }
 
 type EngineAcceptanceTransport = 'cli' | 'local' | 'https';
-type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number] | 100 | 128 | 129;
+type EngineAcceptance = {transport: EngineAcceptanceTransport; rows: typeof engineAcceptanceRows[number] | 2 | 100 | 128 | 129;
   internalResult?: true;
   sameUnit?: true;
   sourceAfterInfer?: true;
+  modelCancellation?: 'approval' | 'allow';
   outcome: 'success' | 'cancel' | 'capacity' | 'reply-loss' | 'revoked' | 'restart-after-settlement'};
 const engineRowName = (id: number) => 'engine-row-' + id;
 const engineComputedTextSuffix = ':computed';
@@ -6950,10 +6967,11 @@ async function checkEnginePublicAcceptance(output: 'result' | 'store' | undefine
   if (failures.length) throw new AggregateError(failures, 'Engine public acceptance');
 }
 
-function engineAcceptanceLabel({transport, rows, outcome, sameUnit, sourceAfterInfer}: EngineAcceptance, store: boolean) {
+function engineAcceptanceLabel({transport, rows, outcome, sameUnit, sourceAfterInfer, modelCancellation}: EngineAcceptance, store: boolean) {
   const label = [transport, store ? 'store' : 'result', rows, outcome];
   if (sameUnit) label.push('same-unit');
   if (sourceAfterInfer) label.push('later-source');
+  if (modelCancellation !== undefined) label.push('model-cancel-' + modelCancellation);
   return label.join('/');
 }
 
@@ -7449,6 +7467,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
   await mkdir(root, {mode: 0o700});
   const {key, certificate} = issueProjectModelTestCertificate(root);
   let modelSends = 0, restGets = 0;
+  let cancelWhileProviderHeld: (() => Promise<void>) | undefined, providerReturns = 0;
   let modelInput = 'first';
   const acceptedInputs = new Set<string>();
   const settlementInputs = new Set<string>();
@@ -7494,6 +7513,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         acceptedInputs.add(text);
       } else checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, modelInput);
       if (acceptance?.outcome === 'reply-loss') {
+        if (acceptance.modelCancellation !== undefined) {
+          assert(cancelWhileProviderHeld);
+          assert.equal(response.headersSent, false);
+          response.once('close', () => { providerReturns++; });
+          await cancelWhileProviderHeld();
+          return;
+        }
         response.destroy();
         return;
       }
@@ -7671,6 +7697,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             modelItems: expectedModelSends, ...(signedStore || acceptance && store ? {storeReview} : {}),
             ...(settlementCut !== undefined ? {additionalResultNames: ['first']} : {}),
             ...(acceptance ? {engineCsvRows: acceptance.rows} : {}),
+            ...(acceptance?.modelCancellation === undefined ? {} : {modelCancellation: acceptance.modelCancellation}),
             ...((acceptance?.internalResult || sharedLookup) && engineStoreDefaultsFile
               ? {engineStoreDefaultsFile} : {}),
             ...(acceptance?.sourceAfterInfer ? {secondTable: true} : {}),
@@ -7796,16 +7823,17 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
           return {entries: entries.length, settlements: settlements.length};
         };
-        const retainedRun = (runId: string) => {
+        const retainedRun = (runId?: string) => {
           const database = new DatabaseSync(journal, {readOnly: true});
           try {
             const rows = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs'").all();
             assert.equal(rows.length, 1);
             const run = JSON.parse(Buffer.from(rows[0].body as Uint8Array).toString('utf8'));
             const definition = JSON.parse(run.run_definition);
-            assert.equal(definition.run_id, runId);
+            assert.equal(typeof definition.run_id, 'string');
+            if (runId !== undefined) assert.equal(definition.run_id, runId);
             assert.match(definition.run_definition_cid, /^sha256:[0-9a-f]{64}$/u);
-            return {run, runDefinitionCid: String(definition.run_definition_cid)};
+            return {run, runId: String(definition.run_id), runDefinitionCid: String(definition.run_definition_cid)};
           } finally { database.close(); }
         };
         const retainedCheckpoint = (runId: string) => {
@@ -7840,6 +7868,99 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             settlementFixture: new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href}) : ''];
         const sdk = (phase: string, document: string, checkpoint = '') =>
           invoke(sdkArguments(phase, document, checkpoint), consumer, acceptance?.internalResult ? 600000 : 30000);
+        if (acceptance?.modelCancellation !== undefined) {
+          const authorized = acceptance.modelCancellation;
+          const input = ['--format', format, '--program-file', basename(program), '--json'];
+          let waiting: {pid: number; runId: string; checkpoint: string} | undefined;
+          if (entry === 'cli') {
+            const check = await native('check', ...input);
+            requireAdoptedModelCheck(check.value, journal);
+            const issued = await native('new-submission', '--request-id', name);
+            await writeFile(reference, canonicalText(issued.value), {flag: 'wx'});
+            if (authorized === 'approval') {
+              const original = await native('run', ...input, '--submission-ref-file', basename(reference),
+                '--operation-attempt-id', name);
+              assert.equal(original.value.status, 'waiting_checkpoint');
+              assert.equal(original.value.control?.physical_stop, 'confirmed');
+              assert.equal(original.value.checkpoint?.kind, 'model_invocation');
+              waiting = {pid: original.pid, runId: original.value.run_id, checkpoint: original.value.checkpoint.checkpoint_id};
+            }
+          } else if (authorized === 'approval') {
+            const original = await sdk('submit', basename(program));
+            await writeFile(reference, canonicalText(original.value.submissionRef), {flag: 'wx'});
+            waiting = {pid: original.pid, runId: original.value.runId, checkpoint: original.value.checkpoint};
+          } else {
+            const issued = await sdk('cancellation-submission-reference', basename(program));
+            await writeFile(reference, canonicalText(issued.value), {flag: 'wx'});
+          }
+          assert.equal(modelSends - before, 0);
+          let witness: {active: ReturnType<typeof readModelResponseCommits>; leaseGeneration: number | null;
+            runDefinitionCid: string; cancellationPid: number} | undefined;
+          cancelWhileProviderHeld = async () => {
+            assert.equal(modelSends - before, 1);
+            assert.equal(providerReturns, 0);
+            const {run, runId, runDefinitionCid} = retainedRun(waiting?.runId);
+            const active = readModelResponseCommits(journal, runDefinitionCid);
+            const checkpoint = typeof run.checkpoint === 'string' ? JSON.parse(run.checkpoint) : undefined;
+            const lease = typeof checkpoint?.resume_intent === 'string' ? JSON.parse(checkpoint.resume_intent) : undefined;
+            assert.equal(active.checkpointId, waiting?.checkpoint);
+            if (waiting) {
+              assert.equal(lease?.state, 'claimed');
+              assert(Number.isSafeInteger(lease.generation) && lease.generation > 0);
+            } else {
+              assert.equal(lease, undefined);
+            }
+            assert.deepEqual(active.calls.map(call => [call.slot, call.saved]), [[0, null]]);
+            assert.deepEqual([active.publicIndex, active.committedResults], [0, 0]);
+            const cancellation = entry === 'cli'
+              ? await native('cancel', runId, '--json')
+              : await sdk('cancel-observed-model-send', reference);
+            assert.equal(entry === 'cli' ? cancellation.value.action : cancellation.value.cancellation.kind, 'accepted');
+            assert.equal(cancellation.value.ref.runDefinitionCid, runDefinitionCid);
+            witness = {active, leaseGeneration: lease?.generation ?? null,
+              runDefinitionCid, cancellationPid: cancellation.pid};
+          };
+          const stopped = waiting
+            ? entry === 'cli'
+              ? await native('approve', waiting.checkpoint, '--signer', 'direct-model-reviewer', '--wait', '--json')
+              : await sdk('approve', reference, waiting.checkpoint)
+            : entry === 'cli'
+              ? await native('run', ...input, '--submission-ref-file', basename(reference), '--operation-attempt-id', name)
+              : await sdk('run-cancellation-allow', basename(program));
+          assert.ifError(failure);
+          assert(witness, 'Cancellation must observe the original entered call before the one transport returns');
+          assert.equal(providerReturns, 1);
+          const {active, runDefinitionCid, leaseGeneration, cancellationPid} = witness;
+          const stoppedState: RunState = stopped.value.state ?? stopped.value;
+          const assertStopped = (state: RunState) => {
+            assert.deepEqual([state.run_id, state.status, state.control?.cancellation_requested,
+              state.control?.physical_stop, state.result_available, state.next_action],
+            [active.runId, 'needs_reconciliation', true, 'confirmed', false,
+              {kind: 'reconcile_run', reason: 'execution_unknown'}]);
+          };
+          assertStopped(stoppedState);
+          const frozen = storeEvidence();
+          const stoppedOriginal = readModelResponseCommits(journal, runDefinitionCid);
+          assert.deepEqual(stoppedOriginal.calls, active.calls);
+          assert.deepEqual([stoppedOriginal.publicIndex, stoppedOriginal.committedResults], [0, 0]);
+          assert(stoppedOriginal.revision > active.revision);
+          const cold = entry === 'cli' ? await native('status', active.runId, '--json') : await sdk('cold', reference);
+          const coldState: RunState = cold.value.state ?? cold.value;
+          assertStopped(coldState);
+          assert.deepEqual([coldState.revision, coldState.control, coldState.terminal_error],
+            [stoppedState.revision, stoppedState.control, stoppedState.terminal_error]);
+          const pids = [stopped.pid, cancellationPid, cold.pid, ...(waiting ? [waiting.pid] : [])];
+          assert.equal(new Set(pids).size, pids.length);
+          assert.deepEqual(storeEvidence(), frozen);
+          assert.deepEqual(readModelResponseCommits(journal, runDefinitionCid), stoppedOriginal);
+          assert.equal(effectReceiptCount(), 0);
+          assert.deepEqual([modelSends - before, restGets, providerReturns], [1, 0, 1]);
+          report.push({case: 'model-send-cancellation', sourceSha, entry, authority: authorized,
+            runId: active.runId, runDefinitionCid, leaseGeneration, activeRevision: active.revision,
+            stoppedRevision: stoppedOriginal.revision, physicalStop: 'confirmed', modelEntries: 1,
+            modelSettlements: 0, publicIndex: 0, additionalModelSends: 0, pids});
+          continue;
+        }
         if (units?.emptySeed) {
           const input = ['--format', format, '--program-file', basename(program), '--json'];
           const started = await (async () => {
@@ -9449,6 +9570,22 @@ try {
     });
   } else if (selection === '--engine-public-acceptance') {
     await checkEnginePublicAcceptance(engineAcceptanceOutput);
+  } else if (selection === '--model-send-cancellation') {
+    const failures: Error[] = [];
+    for (const entry of ['cli', 'sdk'] as const) {
+      for (const modelCancellation of ['approval', 'allow'] as const) {
+        try {
+          await checkProjectModelApproval('all', [], undefined, {
+            entry, input: 'csv', intermediates: 0, store: false,
+            acceptance: {transport: entry === 'cli' ? 'cli' : 'local', rows: 2, sameUnit: true,
+              internalResult: true, outcome: 'reply-loss', modelCancellation},
+          });
+        } catch (cause) {
+          failures.push(new Error(`Cancellation of entered Model POST (${entry}/${modelCancellation})`, {cause}));
+        }
+      }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Installed cancellation of entered Model POST');
   } else if (selection === '--model-unit-imports') {
     await checkModelUnitImportMatrix('standalone');
   } else if (selection === '--model-csv-publication-in-process') {

@@ -34,7 +34,8 @@ type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source
     engineStoreDefaultsFile?: string;
     terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true;
     settledEffectRecovery?: true;
-    logicalStoreOnly?: boolean}};
+    logicalStoreOnly?: boolean;
+    modelCancellation?: 'approval' | 'allow'}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
   entry_id: id, outcome: 'allow', principal: {any_of: [subject]}, connection: {any_of: [selected]},
@@ -171,7 +172,12 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     permit('direct-sign', 'key/' + authorization.hostKey, ['sign'], connection, authorization.attester),
     {...permit('direct-task', configured.task.contract_cid, ['infer'], provider),
       outcome: fixture?.terminalParity === 'activation' ? 'deny'
-        : fixture?.settledEffectRecovery ? 'allow' : 'delegate'});
+        : fixture?.settledEffectRecovery || fixture?.modelCancellation === 'allow' ? 'allow' : 'delegate'});
+  if (fixture?.modelCancellation !== undefined) {
+    const runEntry = account.entries.find((entry: ReturnType<typeof permit>) =>
+      entry.resource.any_of.includes('run') && entry.operation.any_of.includes('cancel'));
+    if (runEntry === undefined) account.entries.push(permit('direct-cancel', 'run', ['cancel']));
+  }
   if (caseId === 'direct-project-https' || fixture?.terminalParity !== undefined) {
     account.entries.push(permit('direct-https-submit', 'source-free-values', ['write']));
   }
