@@ -862,23 +862,60 @@ async test "Whole Serialization keeps three checked upstream results on their or
     old="\"third\":{\"result\":{\"stage\":\"third\",\"result\":\"rows\"}}",
     new="\"third\":{\"connector\":\"pure-provider\",\"resource\":\"records\"}",
   )
-  for document in [duplicate, missing] {
-    let (rejected_parent, _, rejected, _) = request_whole_source_fixture(
-      text=document,
-      reserve_plan=false,
+  let (duplicate_parent, _, duplicate_owner, _) = request_whole_source_fixture(
+    text=duplicate,
+    reserve_plan=false,
+  )
+  guard @publication_host.prepared_client_serialization_occurrences(
+      duplicate_owner,
     )
-    guard @publication_host.prepared_client_serialization_occurrences(rejected)
-      is [(receiver, step)] else {
-      fail("the checked Content occurrence")
-    }
-    assert_true(
-      @publication_host.prepared_client_serialization_upstream_inputs(
-        rejected, receiver, step, 3, 100000,
-      )
-      is None,
-    )
-    abort_request_preparation_after_cleanup(rejected_parent).unwrap()
+    is [(duplicate_task, duplicate_step)] else {
+    fail("the duplicate Result's checked Content occurrence")
   }
+  assert_true(
+    @publication_host.prepared_client_serialization_upstream_inputs(
+      duplicate_owner, duplicate_task, duplicate_step, 3, 100000,
+    )
+    is None,
+  )
+  abort_request_preparation_after_cleanup(duplicate_parent).unwrap()
+  // The downstream Direct declaration leaves the authored import missing.
+  // Its graph refuses the new incoming Source before any Content can run.
+  let declaration = pure_provider_declaration()
+  let (missing_parent, missing_child, _, _) = registration_parent_fixture(
+    text=missing,
+    environment=Some(pure_provider_environment(declaration)),
+  )
+  guard finish_program_check_preparation(missing_child)
+    is @checked.Checked(checked) else {
+    fail("the missing import control must reach graph compilation")
+  }
+  let missing_unit = @checked.unit_count(checked) - 1
+  let missing_graph = Ok(
+    compile_program_check_preparation(
+      missing_child,
+      @publication_host.client_standard_program_preparation_limits(),
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(
+    missing_graph
+    is Err(
+      ClientProgramCheckPreparationIssue::Compilation(
+        Graph(UnsupportedIncoming(unit)),
+      ),
+    ) &&
+    unit == missing_unit,
+  )
+  abort_request_preparation_after_cleanup(missing_parent).unwrap()
+  // A valid graph also refuses a request for an import beyond its three actual Results.
+  assert_true(
+    @publication_host.prepared_client_serialization_upstream_inputs(
+      prepared, task, step, 4, 100000,
+    )
+    is None,
+  )
   let component = @publication_host.issue_prepared_client_acquired_serialization_plan_graph(
     prepared,
     task,

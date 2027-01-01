@@ -1067,11 +1067,23 @@ async test "an intermediate checked File Result feeds terminal serialization on 
     .data_iter()
     .any(edge => edge.producer == acquired_task && edge.consumer == computed),
   )
-  assert_true(
-    graph
-    .data_iter()
-    .any(edge => edge.producer == computed && edge.consumer == task),
-  )
+  let provenance = @graph.checked_operand_provenance(graph, task, step, 0).unwrap()
+  guard provenance.operand_edge(graph, task) is Some(index) &&
+    @graph.graph_data_at(graph, index) is Some(receiver) &&
+    receiver.target is @pipeline.Step(prefix_step) &&
+    @graph.graph_task_unit_index(graph, task) is Some(unit) else {
+    fail("the Content must consume its checked Unit prefix")
+  }
+  let prefix = receiver.producer
+  assert_eq(@graph.graph_task_unit_index(graph, prefix), Some(unit))
+  assert_eq(@graph.graph_stage_operation_task(graph, unit, prefix_step), Some(prefix))
+  assert_true(@graph.graph_result_input_port(graph, index) is Ok(None))
+  assert_true(provenance.result_imports().iter().any(imported => {
+    imported.receiver.producer == computed &&
+    imported.receiver.consumer == prefix &&
+    @graph.graph_result_input_port(graph, imported.edge_index) is Ok(Some(port)) &&
+    physical_equal(port, imported.port)
+  }))
   assert_true(
     @publication_host.client_serialization_plan_upstream_inputs(
       component, prepared,
