@@ -165,9 +165,19 @@ test "cancelled129 retains pre-send proof funding until actual stopped traces an
   acknowledge_original_129_settlements(active, 128)
   // The final physical call has returned. Keep its settlement pending across
   // cancellation so the stopped Work still owns the last original trace.
-  assert_true(original_129_finish(active) is Settling(_, ..))
+  assert_true(original_129_finish(active) is Settling(128, ..))
+  let settlement = call_settlement(active).unwrap()
+  let pending = @resources.ledger_usage(ledger)
   assert_eq(calls.val, 129)
   assert_true(cancel(active))
+  assert_true(original_129_finish(active) is Settling(128, ..))
+  assert_eq(@model.model_call_settlement_slot(settlement), Some(128))
+  assert_false(execution_stopped(active))
+  assert_false(cleanup(active).unwrap())
+  assert_eq(@resources.ledger_usage(ledger), pending)
+  assert_eq(calls.val, 129)
+  assert_true(@model.acknowledge_model_call_settlement(settlement))
+  assert_true(call_settlement(active) is None)
   assert_true(original_129_finish(active) is Stopped(..))
   assert_eq(funded_stopped_attempt_count(active), Some(129))
   let retained = @resources.ledger_usage(ledger).reserved_retention_bytes

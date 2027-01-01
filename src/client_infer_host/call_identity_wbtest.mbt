@@ -279,15 +279,8 @@ test "normal Infer owner identifies its own completed prefix before scoped dispa
         observed_at: "2026-10-01T00:00:00.000Z",
       })
     }).unwrap()
-    let active = start(
-      prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      provider,
-      @publication_host.client_infer_plan_graph_request_cid(plan),
-      standard_limits(),
-      plan=Some(plan),
+    let active = fixture_start_from_checked_task(
+      prepared, Physical(provider), standard_limits(), plan=Some(plan),
     ).unwrap()
     assert_true(fixture_finish(active) is Complete(_, ..))
     assert_eq(calls.val, 1)
@@ -340,15 +333,8 @@ test "scoped response observation is private until sealed and survives output st
         observed_at: "2026-10-01T00:00:00.000Z",
       })
     }).unwrap()
-    let active = start(
-      prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      provider,
-      @publication_host.client_infer_plan_graph_request_cid(plan),
-      standard_limits(),
-      plan=Some(plan),
+    let active = fixture_start_from_checked_task(
+      prepared, Physical(provider), standard_limits(), plan=Some(plan),
     ).unwrap()
     let mut reached = false
     for _ in 0..<2000 {
@@ -408,15 +394,8 @@ test "scoped Infer identity cancellation retains input and makes no model call" 
     calls.val += 1
     Err(@model.ProviderError)
   }).unwrap()
-  let active = start(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    provider,
-    @publication_host.client_infer_plan_graph_request_cid(plan),
-    standard_limits(),
-    plan=Some(plan),
+  let active = fixture_start_from_checked_task(
+    prepared, Physical(provider), standard_limits(), plan=Some(plan),
   ).unwrap()
   for _ in 0..<20000 {
     if identity_pending(active) {
@@ -439,18 +418,15 @@ test "scoped Infer identity cancellation retains input and makes no model call" 
   assert_true(cleanup(active).unwrap())
   assert_eq(calls.val, 0)
   assert_true(
-    start(
-      fixture_prepared(),
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      provider,
-      @publication_host.client_infer_plan_graph_request_cid(plan),
+    fixture_start_from_checked_task(
+      fixture_prepared(source~, environment_wire~),
+      Physical(provider),
       standard_limits(),
       plan=Some(plan),
     )
     is Err(Model(@model.RequestIdentity)),
   )
+  assert_eq(calls.val, 0)
 }
 
 ///|
