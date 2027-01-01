@@ -33,6 +33,7 @@ import {nativeFiniteGraphConstructionCapacity, nativeFixtureContractCid}
 import {inspectNativeLocalSourceFixture, residentSourceFixturePermission, selectFixtureCompute, writeFiniteValuesOperatorFixture} from
   '../../../../scripts/test-native-local-source-result.mjs';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
+import {readCommittedRunSourceEvidence} from '../../../../scripts/fixtures/two-source-public-query.mjs';
 import {fileRowsReachedJoin, observeDuckDbCompute} from './duckdb-compute-observation.fixture.mjs';
 import {calendarModelContentFilename, calendarModelDataPolicy, calendarModelSerialization, calendarSourceSite,
   connectorId, internalCalendarDeclaration, listPath, resource, type CalendarModelSnapshot}
@@ -1520,17 +1521,53 @@ if (process.argv[2] === modelColdMode) {
 
   test('Calendar Native and SDK each acquire once and the opposite launcher reads the retained Run', async t => {
     const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
-    const {scratch, directory, configuration, requests, expectedRequests} = await adoptCalendar(t);
+    const fixture = await adoptCalendar(t);
+    const {scratch, directory, configuration, requests, expectedRequests, snapshot} = fixture;
     const native = (...args: string[]) => execute(process.execPath, [cli, '--mode', 'local',
       '--config-root', configuration, '--config-file', 'config.json', ...args],
     {cwd: configuration, timeout: 30_000, maxBuffer: 64 * 1024});
 
     const nativeId = 'calendar-list-native';
-    const submission = await native('new-submission', '--request-id', nativeId);
+    const document = listProgram(nativeId);
+    await writeFile(join(configuration, 'list.json'), document, {flag: 'wx'});
+
+    const cliExplanation: Awaited<ReturnType<Client['explain']>> = JSON.parse((await native(
+      'explain', 'list.json', '--format', 'aql-json', '--explanation-json')).stdout);
+    assert(cliExplanation.plan.version === 'actql-plan-view/0.1');
+    for (const transport of ['local', 'https'] as const) {
+      const host = await openCalendarClients(transport, fixture);
+      try {
+        await using client = await host.connect();
+        const explained: Awaited<ReturnType<Client['explain']>> =
+          await client.explain(document, {kind: 'program', format: 'json'});
+        assert(explained.plan.version === 'actql-plan-view/0.1');
+        assert.equal(explained.plan.provider_io, 0);
+        assert.equal(explained.plan.compiled_plan_cid, cliExplanation.plan.compiled_plan_cid);
+        assert.deepEqual(explained.plan.logical_map, cliExplanation.plan.logical_map);
+        assert.deepEqual(explained.context.items.filter(item => item.kind === 'source'),
+          cliExplanation.context.items.filter(item => item.kind === 'source'));
+      } finally { await host.close(); }
+    }
+    assert.equal(cliExplanation.plan.provider_io, 0);
+    const [source, extra] = cliExplanation.context.items.filter(item => item.kind === 'source');
+    assert(source && extra === undefined);
+    // The adopted paginated reader supplies all rows. It does not implement
+    // the checked Relation projection, even though the Site declares it.
+    assert.equal(source.acquisition_method, 'whole');
+    assert.equal(source.not_delegated_reason, 'implementation_unavailable');
+    assert.equal(source.source_view?.contract_cid, snapshot.source_view_contract_cid);
     assert.deepEqual(requests(), []);
+    assert.deepEqual(projectCalendarRunRecords(directory), []);
+    const journal = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      assert.equal(journal.prepare(`SELECT 1 FROM actql_records
+        WHERE namespace LIKE 'native-credential-use:%'
+        OR namespace = 'credential-source-read-grants-v1' LIMIT 1`).get(), undefined);
+    } finally { journal.close(); }
+
+    const submission = await native('new-submission', '--request-id', nativeId);
     const nativeSubmission: SubmissionReference = JSON.parse(submission.stdout);
     await writeFile(join(configuration, 'submission.json'), submission.stdout, {flag: 'wx'});
-    await writeFile(join(configuration, 'list.json'), listProgram(nativeId), {flag: 'wx'});
     const validation = await native('check', 'list.json', '--format', 'aql-json', '--json');
     const nativeCheck = JSON.parse(validation.stdout).report;
     assert.equal(nativeCheck.verdict, 'verified', JSON.stringify(nativeCheck));
@@ -1545,6 +1582,12 @@ if (process.argv[2] === modelColdMode) {
     const {ref}: {ref: RunReference} = JSON.parse(original.stdout);
     assert(ref);
     const nativeState = await readNative(ref, nativeSubmission, 'native');
+    const savedPlan = JSON.parse((await native('explain', '--run', nativeState.run_id, '--json')).stdout);
+    assert.deepEqual(savedPlan.run_ref, ref);
+    assert.equal(savedPlan.plan_view.compiled_plan_cid, cliExplanation.plan.compiled_plan_cid);
+    const receipts = readCommittedRunSourceEvidence(directory, ref.runDefinitionCid, []);
+    assert.deepEqual(receipts.map(receipt => [receipt.source_contract_cid, receipt.completeness]),
+      [[snapshot.source_view_contract_cid, 'complete']]);
     assert.deepEqual(requests(), expectedRequests);
 
     const childInput = join(configuration, 'cold.json');
@@ -1586,6 +1629,10 @@ if (process.argv[2] === modelColdMode) {
     const observed = await readNative(sdkRef, sdkSubmission, 'sdk');
     assert.equal(observed.run_id, sdkState.run_id);
     assert.deepEqual(requests(), allRequests, 'Cold Native adds zero HTTP requests');
+    t.diagnostic(JSON.stringify({case: 'calendar-static-source-explanation',
+      explained: ['cli', 'sdk-local', 'https'], compiledPlanCid: savedPlan.plan_view.compiled_plan_cid,
+      runDefinitionCid: ref.runDefinitionCid, acquisition: source.acquisition_method,
+      reason: source.not_delegated_reason, providerIo: 0, runsDuringExplain: 0, coldAdditional: 0}));
     scratch.passed();
 
     async function readNative(originalRef: RunReference, submissionRef: SubmissionReference, label: string) {
