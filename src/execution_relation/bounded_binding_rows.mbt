@@ -4670,12 +4670,12 @@ pub fn start_bounded_binding_rows(
   let live = Ref(true)
   let accepted = Ref(false)
   let port_preparation = match
-    start_trusted_output_preparation(
-      generated_completion_preparation(generated),
+    start_generated_operation_output_preparation(
+      generated,
       target,
+      [trusted_output_fixed_relation_input(input)],
       max_entries,
       max_name_bytes,
-      Some([trusted_output_fixed_relation_input(input)]),
     ) {
     Ok(value) => value
     Err(issue) => {

@@ -15,6 +15,13 @@ struct CompletionPreparation {
 }
 
 ///|
+/// The checked receiving ports do not change the generated execution range.
+priv enum GeneratedCompletionScope {
+  AuthoredSequence
+  CheckedTaskInputs(ArrayView[TaskInputOrigin])
+}
+
+///|
 pub fn prepare_completion(
   contracts : RegisteredRelationContracts,
   sequence : @lower.PreparedSequence,
@@ -61,9 +68,18 @@ pub fn generated_completion_preparation(
   generated : GeneratedSequence,
 ) -> CompletionPreparation {
   let owner = generated_sequence_owner(generated)
-  let origins = match generated.selected_steps {
-    Some([step]) => operation_completion_input_origins(owner, step)
-    _ => declared_completion_input_origins(owner)
+  let origins = match generated.completion_scope {
+    CheckedTaskInputs(origins) => origins
+    AuthoredSequence =>
+      match generated.selected_steps {
+        Some(steps) =>
+          completion_interval_input_origins(
+            owner,
+            steps[0],
+            steps[steps.length() - 1] + 1,
+          )
+        None => declared_completion_input_origins(owner)
+      }
   }
   completion_preparation_with_origins(generated, origins)
 }
@@ -99,14 +115,38 @@ fn declared_completion_input_origins(
 }
 
 ///|
-fn operation_completion_input_origins(
+fn completion_interval_input_origins(
   owner : @lower.BoundPrepared,
-  step : Int32,
+  first : Int32,
+  end : Int32,
 ) -> ArrayView[TaskInputOrigin] {
-  let count = @lower.node_at(@lower.bound_preparation(owner), step)
-    .map(@lower.node_input_count)
-    .unwrap_or(0)
-  Array::makei(count, index => OperationOperand(step, index))[:]
+  let prepared = @lower.bound_preparation(owner)
+  let origins = []
+  for step in first..<end {
+    guard @lower.node_at(prepared, step) is Some(node) else { continue }
+    for operand in 0..<@lower.node_input_count(node) {
+      match @lower.node_input_target(node, operand) {
+        Some(Step(producer)) if producer >= first && producer < end => ()
+        Some(_) => origins.push(OperationOperand(step, operand))
+        None => ()
+      }
+    }
+  }
+  origins[:]
+}
+
+///|
+/// Retain the DAG's checked receiving slots for the selected Task and its
+/// physical provider. This does not narrow the authored sequence or its price.
+pub fn bind_generated_task_completion_inputs(
+  generated : GeneratedSequence,
+  owner : @lower.BoundPrepared,
+  origins : ArrayView[TaskInputOrigin],
+) -> GeneratedSequence? {
+  guard physical_equal(generated_sequence_owner(generated), owner) else {
+    return None
+  }
+  Some({ ..generated, completion_scope: CheckedTaskInputs(origins), })
 }
 
 ///|

@@ -411,12 +411,12 @@ pub fn start_bounded_values(
   let live = Ref(true)
   let accepted = Ref(false)
   let port_preparation = match
-    start_trusted_output_preparation(
-      generated_completion_preparation(generated),
+    start_generated_operation_output_preparation(
+      generated,
       @pipeline.Step(step),
+      [],
       max_entries,
       max_name_bytes,
-      Some([]),
     ) {
     Ok(value) => value
     Err(issue) => {

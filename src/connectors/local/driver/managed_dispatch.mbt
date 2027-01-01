@@ -926,12 +926,13 @@ pub fn[T] prepare_local_managed_dispatch_with_outputs(
     is Some(sequence) else {
     return Err(Configuration(InvalidLimits))
   }
-  guard @execution.generated_task_completion_preparation(
+  guard @execution.bind_generated_task_completion_inputs(
       sequence, owner, origins,
     )
-    is Some(completion) else {
+    is Some(sequence) else {
     return Err(Execution(ForeignCandidate))
   }
+  let completion = @execution.generated_completion_preparation(sequence)
   let provider = @local.local_module_managed_provider(
     installed.implementation,
     local_task_slot(installed, task),

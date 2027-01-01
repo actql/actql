@@ -6,6 +6,7 @@ struct GeneratedSequence {
   sequence : @lower.PreparedSequence
   selected_steps : Array[Int32]?
   selected_prefix_end : Int32?
+  completion_scope : GeneratedCompletionScope
   contexts : Array[FragmentRuntimeContext]
   retained_ids : Array[String]
   join_ceilings : Array[(Int32, Int64)]
@@ -104,6 +105,7 @@ pub fn prepare_generated_sequence(
         sequence,
         selected_steps: None,
         selected_prefix_end: None,
+        completion_scope: AuthoredSequence,
         contexts,
         retained_ids,
         join_ceilings: [],
@@ -764,6 +766,7 @@ pub fn select_generated_sequence_step(
     ..generated,
     selected_steps: Some([step]),
     selected_prefix_end: None,
+    completion_scope: AuthoredSequence,
     retained_ids: [@lower.node_id(node)],
   })
 }
@@ -792,6 +795,7 @@ pub fn select_generated_sequence_prefix(
   Some({
     ..generated,
     selected_prefix_end: Some(last),
+    completion_scope: AuthoredSequence,
     retained_ids: [@lower.node_id(node)],
   })
 }
@@ -869,6 +873,7 @@ fn select_generated_sequence_interval(
     ..generated,
     selected_steps: Some(steps),
     selected_prefix_end: None,
+    completion_scope: AuthoredSequence,
     retained_ids: [@lower.node_id(node)],
   })
 }

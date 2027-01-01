@@ -472,8 +472,15 @@ pub fn start_bounded_append(
   let live = Ref(true)
   let accepted = Ref(false)
   let port_preparation = match
-    start_binary_relation_output_preparation(
-      generated, step, left, right, max_entries, max_name_bytes,
+    start_generated_operation_output_preparation(
+      generated,
+      @pipeline.Step(step),
+      [
+        trusted_output_fixed_relation_input(left),
+        trusted_output_fixed_relation_input(right),
+      ],
+      max_entries,
+      max_name_bytes,
     ) {
     Ok(value) => value
     Err(issue) => {

@@ -461,6 +461,7 @@ pub fn borrow_generated_component_workspace(
     ..current,
     selected_steps: segment.selected_steps,
     selected_prefix_end: segment.selected_prefix_end,
+    completion_scope: segment.completion_scope,
     retained_ids: segment.retained_ids,
   })
 }

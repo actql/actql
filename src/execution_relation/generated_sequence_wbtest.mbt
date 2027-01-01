@@ -91,6 +91,137 @@ test "generated composition owns its selection and contexts and reuses no counte
 }
 
 ///|
+test "checked completion uses interval boundary ports without marking a whole sequence" {
+  let contract = select_checked_contract(
+    "{\"type\":\"number\",\"nullable\":false}",
+  )
+  let schema = @schema.from_fields(
+    [(@schema.Unqualified("value"), contract)],
+    max_fields=1,
+    max_name_bytes=100,
+  ).unwrap()
+  let carrier = @carrier.relation(@carrier.typed_rows(schema))
+  for
+    (program, initial, end, input_count) in [
+      (
+        "[{\"values\":{\"schema\":{\"value\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"value\":1}]}}]",
+        None,
+        1,
+        0,
+      ),
+      ("[{\"select\":[\"value\"]}]", Some(input_cursor("\"used\"")), 1, 1),
+      (
+        "[{\"select\":[\"value\"]},{\"select\":[\"value\"]}]",
+        Some(input_cursor("\"used\"")),
+        2,
+        1,
+      ),
+    ] {
+    let checked = @pipeline.check_with_evidence(
+      input_cursor(program),
+      [
+        ("used", @pipeline.CarrierInput(carrier)),
+        ("unused", @pipeline.CarrierInput(carrier)),
+      ],
+      None,
+      initial,
+      {
+        max_steps: 10,
+        max_work: 10000,
+        max_text_bytes: 10000,
+        max_nodes: 1000,
+        max_tokens: 1000,
+        max_depth: 100,
+      },
+    ).unwrap()
+    let owner = @lower.bind_parameters(
+      @lower.prepare(checked, {
+        max_nodes: 100,
+        max_references: 100,
+        max_work: 1000,
+        max_identifier_bytes: 1000,
+      }).unwrap(),
+      None,
+      max_parameters=0,
+      max_name_bytes=0,
+    ).unwrap()
+    let prepared = @lower.bound_preparation(owner)
+    let node = @lower.node_at(prepared, 0).unwrap()
+    let terminal = @lower.node_at(prepared, end - 1).unwrap()
+    let generated = prepare_generated_sequence(
+      registered_relation_contracts(),
+      prepared_sequence(owner),
+      [],
+      [@lower.node_id(terminal)],
+      100000,
+      10000,
+    ).unwrap()
+    let whole = generated_completion_preparation(generated)
+    assert_eq(whole.input_origins.length(), 2)
+    let origins = if input_count == 0 { [] } else { [OperationOperand(0, 0)] }
+    let task = bind_generated_task_completion_inputs(
+      generated,
+      owner,
+      origins[:],
+    ).unwrap()
+    assert_true(task.selected_steps is None)
+    let completion = generated_completion_preparation(task)
+    let selected = select_generated_sequence_range(generated, 0, end - 1).unwrap()
+    let scoped = generated_completion_preparation(selected)
+    assert_eq(completion.input_origins.to_owned(), origins)
+    assert_eq(scoped.input_origins.to_owned(), origins)
+    let read_input = index => {
+      let captured = capture_input(
+        owner,
+        index,
+        [input_cursor("{\"value\":1}")],
+        max_rows=1,
+        run_limits().input_values,
+      ).unwrap()
+      let read = prepare_supplied_relation_read(owner, index, captured, () => {
+        true
+      }).unwrap()
+      trusted_output_supplied_relation_input(read)
+    }
+    let inputs = []
+    if @lower.node_input_target(node, 0) is Some(@pipeline.Input(index)) {
+      inputs.push(read_input(index))
+      assert_true(
+        start_trusted_output_preparation(
+          completion,
+          Step(end - 1),
+          10,
+          100,
+          Some([read_input(1 - index)]),
+        )
+        is Err(ForeignInputs),
+      )
+    }
+    assert_eq(inputs.length(), input_count)
+    assert_true(
+      start_trusted_output_preparation(
+        whole,
+        Step(end - 1),
+        10,
+        100,
+        Some(inputs),
+      )
+      is Err(ForeignInputs),
+    )
+    assert_true(
+      start_trusted_output_preparation(
+        completion,
+        Step(end - 1),
+        10,
+        100,
+        Some(inputs),
+      )
+      is Ok(_),
+    )
+  }
+}
+
+///|
 test "generated composition rejects incomplete and foreign fragments before execution" {
   let make = fn() {
     prepared_sequence(row_owner(",{\"derive\":{\"x\":\"a + 1\"}}"))

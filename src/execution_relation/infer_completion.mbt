@@ -57,7 +57,7 @@ pub fn prepare_completed_infer_completion(
     contracts: input.completion.contracts,
     sequence: input.completion.sequence,
     retained_ids: [output_id],
-    input_origins: operation_completion_input_origins(owner, step),
+    input_origins: completion_interval_input_origins(owner, step, step + 1),
     selected_step: Some(step),
     selected_terminal_step: Some(step),
     serialization_output: None,
