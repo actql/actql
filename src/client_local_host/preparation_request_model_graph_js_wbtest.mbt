@@ -5209,6 +5209,57 @@ test "plain Node Model input lowering is backed on the same Request before modul
 }
 
 ///|
+fn check_request_model_task_views(
+  original : ClientInstalledManagedCapturePlan,
+  occurrence : @publication_host.ClientInferOccurrence,
+  prefix : @execution.GeneratedSequence,
+  suffix : @execution.GeneratedSequence?,
+  nonterminal : Bool,
+) -> Unit raise {
+  let graph = original.graph
+  let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let owner = @strategy.graph_task_owner(graph, task).unwrap()
+  assert_true(
+    physical_equal(@execution.generated_sequence_owner(prefix), owner),
+  )
+  assert_true(
+    @publication_host.client_infer_boundary_sequence_matches(
+      occurrence,
+      prefix,
+    ),
+  )
+  assert_true(suffix is None)
+  let result_task = @strategy.graph_result_task(graph, 0).unwrap()
+  if nonterminal {
+    assert_true(result_task != task)
+    let edges = graph
+      .data_iter()
+      .filter(edge => {
+        @strategy.data_edge_producer(edge) == task &&
+        @strategy.data_edge_consumer(edge) == result_task
+      })
+      .collect()
+    guard edges is [edge] &&
+      @strategy.data_edge_target(edge) == @pipeline.Step(step) &&
+      @graph.graph_data_producer_target_matches(graph, edge) else {
+      fail("the checked Result Filter must receive the original Model output")
+    }
+    let sequence = original.sequences[result_task]
+    assert_true(
+      physical_equal(
+        @execution.generated_sequence_owner(sequence),
+        @strategy.graph_task_owner(graph, result_task).unwrap(),
+      ),
+    )
+    assert_eq(request_model_filter_step_fixture(sequence), step + 1)
+  } else {
+    assert_eq(result_task, task)
+  }
+}
+
+///|
 test "plain Model factory receives input views of its actual checked Task" {
   for nonterminal in [false, true] {
     let ticks = Ref(0)
@@ -5255,47 +5306,9 @@ test "plain Model factory receives input views of its actual checked Task" {
     ).unwrap()
     let calls = ticks.val
     let (prefix, suffix) = views.val.unwrap()
-    let graph = original.graph
-    let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
-      f.occurrence,
+    check_request_model_task_views(
+      original, f.occurrence, prefix, suffix, nonterminal,
     )
-    let owner = @strategy.graph_task_owner(graph, task).unwrap()
-    assert_true(
-      physical_equal(@execution.generated_sequence_owner(prefix), owner),
-    )
-    assert_true(
-      @publication_host.client_infer_boundary_sequence_matches(
-        f.occurrence,
-        prefix,
-      ),
-    )
-    assert_true(suffix is None)
-    let result_task = @strategy.graph_result_task(graph, 0).unwrap()
-    if nonterminal {
-      assert_true(result_task != task)
-      let edges = graph
-        .data_iter()
-        .filter(edge => {
-          @strategy.data_edge_producer(edge) == task &&
-          @strategy.data_edge_consumer(edge) == result_task
-        })
-        .collect()
-      guard edges is [edge] &&
-        @strategy.data_edge_target(edge) == @pipeline.Step(step) &&
-        @graph.graph_data_producer_target_matches(graph, edge) else {
-        fail("the checked Result Filter must receive the original Model output")
-      }
-      let sequence = original.sequences[result_task]
-      assert_true(
-        physical_equal(
-          @execution.generated_sequence_owner(sequence),
-          @strategy.graph_task_owner(graph, result_task).unwrap(),
-        ),
-      )
-      assert_eq(request_model_filter_step_fixture(sequence), step + 1)
-    } else {
-      assert_eq(result_task, task)
-    }
     assert_eq(ticks.val, calls)
     assert_eq(
       @resources.preparation_capacity_working_extents(
@@ -5470,15 +5483,19 @@ test "two Source singleton Model component keeps its backed original prefix and 
       f.parent.program_capacity.unwrap(),
       f.input,
     ).unwrap()
-    let segments = if nonterminal { 2 } else { 1 }
+    // The checked Model Task has one input view. Any post-Model Filter is
+    // owned and funded as its own task in the module's task count.
+    assert_true(
+      @publication_host.client_infer_occurrence_terminal(f.occurrence),
+    )
     let containers = request_model_module_container_bytes(
       @strategy.graph_task_count(
         @publication_host.prepared_client_graph(f.prepared),
       ),
       2,
       1,
-      input_segments=segments,
-      suffix_steps=model_component_suffix_steps(f.graph),
+      input_segments=1,
+      suffix_steps=0L,
       model_components=1,
     ).unwrap()
     let required = containers
@@ -5532,22 +5549,9 @@ test "two Source singleton Model component keeps its backed original prefix and 
     assert_true(backed.val)
     assert_eq(original.captures.length(), 2)
     assert_true(physical_equal(f.parent.program_captured.unwrap(), original))
-    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
-      f.occurrence,
+    check_request_model_task_views(
+      original, f.occurrence, prefix.val.unwrap(), suffix.val, nonterminal,
     )
-    let owner = @strategy.graph_task_owner(original.graph, task).unwrap()
-    assert_true(
-      physical_equal(
-        @execution.generated_sequence_owner(prefix.val.unwrap()),
-        owner,
-      ),
-    )
-    assert_eq(suffix.val is Some(_), nonterminal)
-    if suffix.val is Some(value) {
-      assert_true(
-        physical_equal(@execution.generated_sequence_owner(value), owner),
-      )
-    }
     assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
     abort_request_preparation_after_cleanup(f.parent).unwrap()
     assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
