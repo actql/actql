@@ -90,11 +90,19 @@ test "original composed entry retains one consumer through actual rows and input
         ),
         0,
       ),
+      (
+        infer_fixture_program.replace(
+          old="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"}]",
+          new="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"hello\"}]",
+        ),
+        2,
+      ),
     ] {
     let prepared = fixture_prepared(source=document)
     let (occurrence, prefix) = original_composed_test_input(prepared)
     let plan = fixture_checked_model_plan(occurrence)
-    let limits = standard_limits()
+    let standard = standard_limits()
+    let limits = { ..standard, mapping: { ..standard.mapping, max_items: 1, }, }
     let calls = Ref(0)
     let provider = original_funded_start_provider(calls)
     let (compiled, definition, ledger, read) = original_funded_start_read(
@@ -104,7 +112,7 @@ test "original composed entry retains one consumer through actual rows and input
       read, compiled, definition, plan, 7L, 5L,
     ).unwrap()
     let before = @resources.ledger_usage(ledger)
-    let active = start_original_composed(
+    let opened = start_original_composed(
       occurrence,
       plan,
       prefix,
@@ -118,7 +126,15 @@ test "original composed entry retains one consumer through actual rows and input
       5L,
       100L,
       5L,
-    ).unwrap()
+    )
+    if count == 2 {
+      assert_true(opened is Err(Input(@input.Mapping(@relation.ItemLimit))))
+      assert_eq(@resources.ledger_usage(ledger), before)
+      assert_eq(calls.val, 0)
+      original_composed_test_release(ledger, consumer)
+      continue
+    }
+    let active = opened.unwrap()
     guard active.original_preparation.unwrap().read is Claimed(retained) else {
       abort("the original one-shot consumer must be retained")
     }

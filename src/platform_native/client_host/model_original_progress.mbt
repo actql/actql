@@ -67,6 +67,22 @@ fn model_fixed_compute_issue(
 }
 
 ///|
+fn original_managed_model_open_issue(
+  issue : NativeClientMockModelIssue,
+) -> @infer.Issue {
+  match issue {
+    Model(original) => original
+    Egress(egress) => {
+      guard native_model_egress_refusal(egress) is Some(refusal) else {
+        return @infer.InvalidAdvance
+      }
+      @infer.Input(@local.Local(@connector.ModelInputEgressRejected(refusal)))
+    }
+    _ => @infer.InvalidAdvance
+  }
+}
+
+///|
 /// Register the managed Model component against the original Host Work.
 /// The installed owner supplies its existing slot, inputs and output holding.
 pub fn native_original_managed_model_provider(
@@ -115,11 +131,7 @@ pub fn native_original_managed_model_provider(
       )
       .map_err(issue => {
         retain_issue(issue)
-        guard issue is Egress(egress) &&
-          native_model_egress_refusal(egress) is Some(refusal) else {
-          return @infer.InvalidAdvance
-        }
-        @infer.Input(@local.Local(@connector.ModelInputEgressRejected(refusal)))
+        original_managed_model_open_issue(issue)
       })
     },
     issue => compute_issue(Model(issue)),

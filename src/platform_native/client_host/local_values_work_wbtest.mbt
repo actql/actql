@@ -983,6 +983,21 @@ test "Native Local Values retains the supplied Ledger and never replaces an exha
 
 ///|
 test "Values confirms typed JOIN, array and Model item limits while preserving uncertain ownership failures" {
+  let open_issue = original_managed_model_open_issue(
+    Model(@infer.Input(@local.Mapping(@execution.ItemLimit))),
+  )
+  assert_true(
+    model_fixed_compute_issue(open_issue) is @connector.ModelItemLimit,
+  )
+  let unrelated = original_managed_model_open_issue(
+    Model(@infer.Input(@local.UnsupportedProgram)),
+  )
+  assert_true(
+    model_fixed_compute_issue(unrelated) is @connector.ComputeUnsupported,
+  )
+  assert_true(
+    original_managed_model_open_issue(ForeignOriginal) is @infer.InvalidAdvance,
+  )
   for
     cause in [
       @connector.Execution(
