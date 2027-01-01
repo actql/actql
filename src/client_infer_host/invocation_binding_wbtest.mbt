@@ -14,7 +14,7 @@ fn invocation_fixture_compiled(
   run_id~ : String = "infer-run",
   prepare_expires_at~ : String = "2099-01-01T00:00:00.000Z",
 ) -> (@publication_host.ClientCompiledRun, @publication.PublicationContract) {
-  let prepared = active.prepared.unwrap()
+  let prepared = active.occurrence.owner
   let plan = if alternate_plan {
     call_identity_plan(prepared)
   } else {
