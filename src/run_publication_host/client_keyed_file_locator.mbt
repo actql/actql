@@ -23,33 +23,60 @@ priv struct ClientKeyedFileListings {
 }
 
 ///|
-fn ClientKeyedFileListings::borrow(
+// Classify only the physical locator input. Other left dependencies still
+// supply the checked computation and its original evidence.
+fn checked_file_listing_schema(schema : @schema.Schema) -> Bool {
+  @schema.lookup(schema, @schema.Unqualified("resource"))
+  is Some({ shape: @contract.ResourceRef(_), .. }) &&
+  @schema.lookup(schema, @schema.Unqualified("version"))
+  is Some({ shape: @contract.Text(_), .. }) &&
+  @schema.lookup(schema, @schema.Unqualified("path"))
+  is Some({ shape: @contract.Text(_), .. })
+}
+
+///|
+fn ClientKeyedFileListings::borrow_next(
   self : Self,
-  position : Int32,
-) -> (@query.CapturedInputSource, @execution.SuppliedRelationRead)? {
-  guard self.left.get(position).bind(index => self.decisions.at(index))
-    is Some(decision) &&
-    decision.direct_read_index() is Some(direct) else {
-    return None
-  }
-  // Walk the admitted inventory in the same order as the checked left.
-  // Native Source evidence provides the original Direct index for both owners.
-  while self.original.sources.get(self.next_read) is Some(source) {
-    let index = self.next_read
-    guard client_keyed_native_source_index(self.lookup, index) is Some(bound) &&
-      bound <= direct else {
-      return None
+  start : Int32,
+) -> Result[
+  (Int32, @query.CapturedInputSource, @execution.SuppliedRelationRead)?,
+  ClientKeyedRequestIssue,
+] {
+  for position in start..<self.left.length() {
+    guard self.left.get(position).bind(index => self.decisions.at(index))
+      is Some(decision) &&
+      decision.direct_read_index() is Some(direct) else {
+      return Err(ForeignLeft)
     }
-    self.next_read += 1
-    if bound == direct {
-      guard self.reads.get(index) is Some(Some(read)) &&
-        client_bound_direct_source_matches(self.run, decision, source) else {
-        return None
+    let schema = @environment.source_request_schema(
+      @acquisition.selected_contract(decision.reader()),
+    )
+    if !checked_file_listing_schema(schema) {
+      if !charge_keyed_lookup_input_work(self.lookup, 1) {
+        return Err(LookupLimit("work"))
       }
-      return Some((source, read))
+      continue
     }
+    // Native evidence and checked left dependencies have the same Direct order
+    // for either owner. An eligible listing must still have its exact Read.
+    while self.original.sources.get(self.next_read) is Some(source) {
+      let index = self.next_read
+      guard client_keyed_native_source_index(self.lookup, index) is Some(bound) &&
+        bound <= direct else {
+        return Err(ForeignLeft)
+      }
+      self.next_read += 1
+      if bound == direct {
+        guard self.reads.get(index) is Some(Some(read)) &&
+          client_bound_direct_source_matches(self.run, decision, source) else {
+          return Err(ForeignLeft)
+        }
+        return Ok(Some((position, source, read)))
+      }
+    }
+    return Err(ForeignLeft)
   }
-  None
+  Ok(None)
 }
 
 ///|
@@ -145,8 +172,8 @@ pub fn start_client_keyed_file_locator(
       @strategy.captured_effect_run_dag(host)
     }
   }
-  // The bound key's left lineage, not the surrounding Unit, selects the
-  // original Reads. A split listing retains every member of that lineage.
+  // Start with the checked left dependencies. The listing schema selects the
+  // locator Reads; splits keep all their original listings in order.
   guard bound_client_keyed_source_port(
       original.keyed,
       @strategy.captured_dag_graph(run),
@@ -164,15 +191,17 @@ pub fn start_client_keyed_file_locator(
     reads,
     next_read: 0,
   }
-  guard listings.borrow(0) is Some((source, read)) else {
-    return Err(ForeignLeft)
+  let (position, source, read) = match listings.borrow_next(0) {
+    Ok(Some(pair)) => pair
+    Ok(None) => return Err(ForeignLeft)
+    Err(issue) => return Err(issue)
   }
   prepare_client_keyed_file_locator(lookup, request, source, read).map(cursor => {
     lookup,
     request,
     cursor: Some(cursor),
     listings: Some(listings),
-    position: 0,
+    position,
     located: None,
   })
 }
@@ -234,23 +263,25 @@ pub fn advance_client_keyed_file_locator(
   cursor.cursor = None
   if cursor.listings is Some(listings) {
     cursor.position += 1
-    if cursor.position < listings.left.length() {
-      guard listings.borrow(cursor.position) is Some((source, read)) else {
-        return fail_client_keyed_file_locator(cursor, ForeignLeft)
-      }
-      match
-        prepare_client_keyed_file_locator(
-          cursor.lookup,
-          cursor.request,
-          source,
-          read,
-        ) {
-        Ok(next) => {
-          cursor.cursor = Some(next)
-          return Ok(None)
+    match listings.borrow_next(cursor.position) {
+      Ok(Some((position, source, read))) => {
+        cursor.position = position
+        match
+          prepare_client_keyed_file_locator(
+            cursor.lookup,
+            cursor.request,
+            source,
+            read,
+          ) {
+          Ok(next) => {
+            cursor.cursor = Some(next)
+            return Ok(None)
+          }
+          Err(issue) => return fail_client_keyed_file_locator(cursor, issue)
         }
-        Err(issue) => return fail_client_keyed_file_locator(cursor, issue)
       }
+      Ok(None) => ()
+      Err(issue) => return fail_client_keyed_file_locator(cursor, issue)
     }
   }
   let located = cursor.located
