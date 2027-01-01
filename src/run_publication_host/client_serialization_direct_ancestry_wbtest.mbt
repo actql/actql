@@ -47,7 +47,7 @@ test "terminal serialization refuses an unrelated ordinary Source capture" {
 }
 
 ///|
-test "serialization's original source selection distinguishes a captured port and a residual port" {
+test "serialization preserves original Query and Whole inputs across a residual task" {
   let left =
     #|{"id":"acquire_left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id","amount"],"from":"captured"}},"steps":[{"as":"filtered","filter":"id >= 0"},{"as":"captured","select":["id","amount"]}]}
   let query = multi_source_program
@@ -66,41 +66,55 @@ test "serialization's original source selection distinguishes a captured port an
   let residual_left =
     #|{"id":"acquire_left","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id","amount"],"from":"derived"}},"steps":[{"as":"filtered","filter":"id >= 0"},{"as":"captured","select":["id","amount"]},{"from":"captured","derive":{"extra":{"literal":1}},"as":"derived"}]}
   let residual = query.replace(old=left, new=residual_left)
-  for (document, supplied) in [(query, false), (residual, true)] {
+  for (document, has_residual) in [(query, false), (residual, true)] {
     let owner = multi_source_prepared(document)
+    let graph = owner.graph
     let unit = 2
-    let task = @strategy.graph_stage_operation_task(owner.graph, unit, 1).unwrap()
-    let program = @strategy.graph_program(owner.graph)
+    let task = @strategy.graph_stage_operation_task(graph, unit, 1).unwrap()
+    let checked = @strategy.graph_program(graph)
     let policy = @checked.prepare_serialization_output_source_policy(
-      program, unit, 1, 10000, 1000000, 100000, 100,
+      checked, unit, 1, 10000, 1000000, 100000, 100,
     ).unwrap()
-    let direct = select_client_direct_acquisition_occurrences(owner, 10000).unwrap()
-    if !supplied {
-      assert_eq(
-        client_direct_acquisition_binding_at(direct, 0),
-        Some(CaptureTask(0)),
+    let capture = @strategy.graph_stage_operation_task(graph, 0, 1).unwrap()
+    let right = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+    let right_owner = @strategy.graph_task_owner(graph, right).unwrap()
+    let right_slot = @strategy_view.graph_task_operation_receiving_slot(
+      graph, right, right_owner, 0, 0,
+    ).unwrap()
+    let coverage = client_serialization_direct_source_coverage(
+      owner, task, unit, policy, 10000,
+    ).unwrap()
+    assert_eq(coverage.occurrences.bindings, [
+      CaptureTask(capture),
+      SupplyPort(right, right_slot),
+    ])
+    let left_result_step = if has_residual { 2 } else { 1 }
+    let left_result = @strategy.graph_stage_operation_task(
+      graph, 0, left_result_step,
+    ).unwrap()
+    let imports = prepared_client_serialization_upstream_inputs(
+      owner, task, 1, 2, 10000,
+    ).unwrap()
+    let left = imports
+      .iter()
+      .find_first(original => original.interface.input_name == "left_rows")
+      .unwrap()
+    assert_eq(left.receiver.producer, left_result)
+    assert_true(left.receiver.target == @pipeline.Step(left_result_step))
+    if has_residual {
+      assert_not_eq(left_result, capture)
+      assert_true(
+        graph
+        .data_iter()
+        .any(edge => {
+          edge.producer == capture &&
+          edge.consumer == left_result &&
+          edge.target == @pipeline.Step(1)
+        }),
       )
-      let coverage = client_serialization_direct_source_coverage(
-        owner, task, unit, policy, 10000,
-      ).unwrap()
-      assert_eq(coverage.occurrences.bindings, [
-        CaptureTask(0),
-        SupplyPort(1, 0),
-      ])
-      continue
+    } else {
+      assert_eq(left_result, capture)
     }
-    assert_eq(
-      client_direct_acquisition_binding_at(direct, 0),
-      Some(SupplyPort(0, 0)),
-    )
-    assert_eq(
-      client_direct_acquisition_binding_at(direct, 1),
-      Some(SupplyPort(1, 0)),
-    )
-    assert_eq(
-      @strategy.graph_stage_target_task(owner.graph, 0, @pipeline.Step(2)),
-      Some(0),
-    )
   }
 }
 
@@ -226,10 +240,31 @@ test "terminal serialization publishes fixed labels but refuses unproved output 
       @publication.captured_effect_dependency_body_cid(component.policy),
       policy.cid,
     )
-    let direct = client_serialization_plan_direct_occurrences(component, owner)
+    let direct = client_serialization_plan_direct_occurrences(component, owner).unwrap()
+    let receiving_task = @strategy.graph_stage_operation_task(owner.graph, 0, 0).unwrap()
+    let receiving_owner = @strategy.graph_task_owner(
+      owner.graph,
+      receiving_task,
+    ).unwrap()
+    let receiving_slot = @strategy_view.graph_task_operation_receiving_slot(
+      owner.graph,
+      receiving_task,
+      receiving_owner,
+      0,
+      0,
+    ).unwrap()
     assert_eq(
-      client_direct_acquisition_occurrence_at(direct.unwrap(), 0),
-      Some((0, 0, task)),
+      client_direct_acquisition_occurrence_at(direct, 0),
+      Some((0, 0, receiving_task)),
+    )
+    assert_eq(
+      client_direct_acquisition_binding_at(direct, 0),
+      Some(SupplyPort(receiving_task, receiving_slot)),
+    )
+    assert_true(
+      @strategy_view.checked_operand_provenance(owner.graph, task, step, 0)
+      .unwrap()
+      .reaches_step(0, 0),
     )
   }
 }
