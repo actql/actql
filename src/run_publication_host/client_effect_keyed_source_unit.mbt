@@ -43,21 +43,16 @@ fn client_effect_keyed_source_host_matches(
   lookup : ClientKeyedLookupInput,
   host : @strategy.CapturedEffectRunDAG,
 ) -> Bool {
+  let run = @strategy.captured_effect_run_dag(host)
   guard client_effect_keyed_source_completed(parent, lookup) &&
-    client_keyed_acquisition_coordinates(parent.keyed) is Some((_, task, _)) &&
     lookup.read is Some(read) &&
-    parent.keyed.composed_model_input_slot() is Some(input) &&
-    client_keyed_lookup_dag_matches(
-      lookup,
-      @strategy.captured_effect_run_dag(host),
-    ) else {
+    bound_client_keyed_source_port(parent.keyed, @strategy.captured_dag_graph(run))
+    is Some((_, slot, _)) &&
+    client_keyed_lookup_dag_matches(lookup, run) else {
     return false
   }
   @strategy.captured_effect_keyed_supplied_input_matches(
-    @strategy.captured_effect_run_dag(host),
-    task,
-    input,
-    read,
+    run, slot.consumer, slot.input, read,
   )
 }
 
@@ -277,22 +272,19 @@ fn client_effect_keyed_source_unit_current(
   // Artifact publication follows Compute. Its Source closure retains the
   // exact successful completion even after the internal JOIN output port is
   // reclaimed. Active execution/read eligibility remains a separate gate.
+  let run = @strategy.captured_effect_run_dag(value.host)
   guard client_effect_keyed_source_completed(value.parent, value.lookup) &&
-    client_keyed_acquisition_coordinates(value.parent.keyed)
-    is Some((_, task, _)) &&
     value.lookup.read is Some(read) &&
-    value.parent.keyed.composed_model_input_slot() is Some(input) &&
+    bound_client_keyed_source_port(value.parent.keyed, @strategy.captured_dag_graph(run))
+    is Some((_, slot, _)) &&
     value.lookup.holding is Some(holding) &&
-    client_keyed_lookup_dag_matches(
-      value.lookup,
-      @strategy.captured_effect_run_dag(value.host),
-    ) else {
+    client_keyed_lookup_dag_matches(value.lookup, run) else {
     return false
   }
   @strategy.captured_effect_completed_input_matches(
     value.host,
-    task,
-    input,
+    slot.consumer,
+    slot.input,
     read,
     custody_current=() => @execution.supplied_relation_read_available(read),
   ) &&
