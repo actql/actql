@@ -188,6 +188,38 @@ test "producer read applies checked aliases without materializing projection row
     }
   }
   assert_true(physical_equal(view.bound.output.completion, upstream))
+  let output = view.bound.output
+  assert_true(
+    completed_relation_identity_scan_start_construction_capacity(
+      output,
+      retain_body=true,
+      producer_input=Some(view),
+    )
+    is Some(_),
+  )
+  let scan = start_completed_relation_identity_scan(
+    output,
+    2,
+    stream_value_limits(),
+    row_wire_limits(),
+    row_wire_limits(),
+    publication_schema_limits(),
+    10000,
+    100000,
+    retain_body=true,
+    producer_input=Some(view),
+  ).unwrap()
+  while !advance_completed_relation_identity_scan(scan, 31).unwrap().0 {
+    ()
+  }
+  let receipt = finish_completed_relation_identity_scan(scan).unwrap()
+  assert_true(completed_relation_export_matches_output(receipt, output))
+  assert_eq(
+    completed_relation_identity_scan_body(scan, receipt),
+    Some(
+      "{\"sort\":\"relation\",\"value\":[{\"a\":1,\"renamed\":0},{\"a\":0,\"renamed\":1}]}",
+    ),
+  )
   let storage = prepare_producer_storage(
     completed_output(upstream, Step(0)).unwrap(),
     100,

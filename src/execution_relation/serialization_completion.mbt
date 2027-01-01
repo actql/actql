@@ -180,15 +180,13 @@ pub fn borrow_serialization_input_read(
     barrier,
     output: read.bound.output,
     producer: Some(read),
-    rows: serialization_producer_export_rows(read),
+    rows: producer_read_export_rows(read),
     preparation,
   })
 }
 
 ///|
-fn serialization_producer_export_rows(
-  read : ProducerRead,
-) -> CompletedExportRows? {
+fn producer_read_export_rows(read : ProducerRead) -> CompletedExportRows? {
   guard read.bound.output.table is Some(table) else { return None }
   Some({
     table,

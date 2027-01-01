@@ -211,7 +211,8 @@ pub fn completed_relation_identity_scan_start_construction_capacity(
   producer_input~ : ProducerRead? = None,
 ) -> ExecutionCapacity? {
   guard source.table is Some(table) else { return None }
-  if producer_input is Some(read) && read.bound.projection is Some(_) {
+  if producer_input is Some(read) &&
+    !producer_read_has_exact_output(read, source) {
     return None
   }
   let width = producer_input

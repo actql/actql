@@ -198,8 +198,8 @@ fn start_completed_relation_identity_scan_owned(
   if producer_input is Some(read) &&
     (
       source_input is Some(_) ||
-      read.bound.projection is Some(_) ||
-      !producer_read_matches_completed_output(read, source)
+      !producer_read_has_exact_output(read, source) ||
+      !producer_read_available(read)
     ) {
     return Err(Unavailable)
   }
@@ -210,9 +210,11 @@ fn start_completed_relation_identity_scan_owned(
     !row_wire_valid_limits(logical_wire) {
     return Err(Wire(InvalidLimits))
   }
-  let width = checked_view
-    .map(view => view.names.length())
-    .unwrap_or(IndexedRows::column_count(table))
+  let width = match (checked_view, producer_input) {
+    (Some(view), _) => view.names.length()
+    (None, Some(read)) => @schema.field_count(read.schema)
+    (None, None) => IndexedRows::column_count(table)
+  }
   let workspace = row_workspace(max_workspace_slots)
   // Reserve metadata and a conservative envelope for the three writers'
   // open key/frame storage before creating them. Traversal frames reserve
@@ -248,19 +250,9 @@ fn start_completed_relation_identity_scan_owned(
         None =>
           checked_view.unwrap_or_else(() => completed_output_export_rows(source))
         Some(read) =>
-          {
-            // The exact immutable receiving view, including Presence, retains
-            // the same source table and row occurrences. It is no completed
-            // Step and creates neither another admission nor a row copy.
-            // Source binding has no projection aliases: preparation resolved
-            // each receiving name against this exact physical spelling.
-            table,
-            schema: read.schema,
-            names: Array::makei(@schema.field_count(read.schema), index => {
-              RelationRows::field_names(table)[read.columns[index]]
-            }),
-            columns: Some(read.columns),
-            rows: None,
+          match producer_read_export_rows(read) {
+            Some(rows) => rows
+            None => return Err(NotCellRepresentation)
           }
       },
       max_rows,

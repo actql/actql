@@ -118,8 +118,8 @@ fn build_client_keyed_native_left_identity(
   // The scan's actual start/next quote separately funds its writers, rows,
   // retained preimages and schema. These are this call's controls only.
   let controls = @execution.preparation_representation_cost({
-    // Source-only Input export adds one borrowed ProducerRead Some and its
-    // column-map Some; names fit the existing actual-width scan quote.
+    // The borrowed ProducerRead and its column map are both part of the
+    // construction. The scan quotes the names at the actual receiving width.
     record_headers: 17L,
     reference_slots: 27L,
     scalar_words: 22L,
@@ -129,11 +129,7 @@ fn build_client_keyed_native_left_identity(
   guard @execution.completed_relation_identity_scan_start_construction_capacity(
       output,
       retain_body=true,
-      producer_input=if original.origin is SourceEffectOrigin(_) {
-        Some(lookup.left.read)
-      } else {
-        None
-      },
+      producer_input=Some(lookup.left.read),
     )
     is Some(start) else {
     return Err(Assembly("native_left_start_capacity"))
@@ -202,11 +198,7 @@ fn scan_client_keyed_native_left_identity(
       workspace,
       incremental_metadata=true,
       retain_body=true,
-      producer_input=if original.origin is SourceEffectOrigin(_) {
-        Some(lookup.left.read)
-      } else {
-        None
-      },
+      producer_input=Some(lookup.left.read),
     ) {
     Ok(value) => value
     Err(issue) => return Err(CompletedIdentity(issue))
