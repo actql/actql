@@ -174,9 +174,10 @@ export function projectFileStoreThreeCsvCases() {
   const resources = ['events', 'labels', 'third'] as const;
   const declaredSource = {connection: 'local', tables: Object.fromEntries(resources.map(resource =>
     [resource, {format: 'csv', path: resource + '.csv', key: ['id'], columns: {id: 'int64', name: 'string'}}]))};
-  const body = '{"id":1,"a":"row-01","b":"label-01","c":"third-01"}\n' +
-    '{"id":2,"a":"row-02","b":"label-02","c":"third-02"}\n' +
-    '{"id":3,"a":"row-03","b":"label-03","c":"third-03"}\n';
+  // The exact int64 logical codec uses decimal text in JSONL.
+  const body = '{"id":"1","a":"row-01","b":"label-01","c":"third-01"}\n' +
+    '{"id":"2","a":"row-02","b":"label-02","c":"third-02"}\n' +
+    '{"id":"3","a":"row-03","b":"label-03","c":"third-03"}\n';
   const expectedFiles = [{path: 'f102.jsonl', body}];
   return (['direct', 'select'] as const).map(variant => {
     const name = 'f102-serialize-' + variant;
