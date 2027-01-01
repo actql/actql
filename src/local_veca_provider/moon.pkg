@@ -14,4 +14,5 @@ import {
   "actql/actql/managed_carrier_runtime" @lifecycle,
   "actql/actql/managed_record_storage" @storage,
   "actql/actql/pipeline_typing" @pipeline,
+  "actql/actql/vector_typing" @vector,
 }

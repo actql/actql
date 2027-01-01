@@ -70,8 +70,8 @@ test "physical DAG reads checked data and control edges separately" {
 }
 
 ///|
-test "physical DAG retains fused session and segments Relation consumers" {
-  for (variant, expected_steps) in [("session", 0), ("session_filter", 4)] {
+test "physical DAG preserves each Events port with and without a Relation suffix" {
+  for (variant, expected_steps) in [("session", 3), ("session_filter", 4)] {
     let program = query_checked_program_fixture(
       dag=true,
       local_carrier_events_chain=true,
@@ -87,7 +87,8 @@ test "physical DAG retains fused session and segments Relation consumers" {
     let selected = []
     for task in 0..<@strategy.graph_task_count(physical) {
       if @strategy.checked_task_independent_operation(physical, task)
-        is Some(interval) {
+        is Some(interval) &&
+        interval.unit == 2 {
         selected.push((task, interval.first))
         assert_eq(
           @strategy.graph_task_target(physical, task),
@@ -109,7 +110,12 @@ test "physical DAG retains fused session and segments Relation consumers" {
     let operation_edges = []
     for edge in 0..<@strategy.graph_data_count(physical) {
       let value = @strategy.graph_data_at(physical, edge).unwrap()
-      if @strategy.data_edge_operation_input(value) is Some(position) {
+      if @strategy.graph_task_unit_index(
+          physical,
+          @strategy.data_edge_consumer(value),
+        ) ==
+        Some(2) &&
+        @strategy.data_edge_operation_input(value) is Some(position) {
         operation_edges.push(position)
       }
     }
@@ -250,10 +256,12 @@ test "physical DAG splits finite-list ranking before Relation filter" {
 }
 
 ///|
-test "physical DAG keeps mixed nearest inputs in one fused task" {
+test "mixed nearest keeps its original operands across checked Carrier tasks" {
   for
-    variant in [
-      "nearest_vectors", "nearest_relation_vectors", "nearest_vectors_relation",
+    (variant, candidates_are_vectors, queries_are_vectors) in [
+      ("nearest_vectors", true, true),
+      ("nearest_relation_vectors", false, true),
+      ("nearest_vectors_relation", true, false),
     ] {
     let program = query_checked_program_fixture(
       dag=true,
@@ -266,39 +274,41 @@ test "physical DAG keeps mixed nearest inputs in one fused task" {
       @program_check.unit_count(program) + 10,
       10000,
     ).unwrap()
-    assert_eq(@strategy.graph_task_count(graph), 6)
-    assert_eq(
-      @strategy.graph_task_interval(graph, 3).map(interval => {
-        (interval.first, interval.end)
-      }),
-      Some(
-        (
-          0,
-          @lower.node_count(
-            @lower.bound_preparation(
-              @strategy.graph_task_owner(graph, 3).unwrap(),
-            ),
-          ),
-        ),
-      ),
-    )
-    assert_eq(@strategy.graph_task_input_count(graph, 3), Some(2))
+    let candidate_bridge_count = if candidates_are_vectors { 1 } else { 0 }
+    let nearest_step = candidate_bridge_count +
+      (if queries_are_vectors { 1 } else { 0 })
+    let nearest = @strategy.graph_stage_operation_task(graph, 3, nearest_step).unwrap()
+    let interval = @strategy.graph_task_interval(graph, nearest).unwrap()
+    assert_eq((interval.first, interval.end), (nearest_step, nearest_step + 1))
+    assert_true(interval.execution is CarrierTask)
+    assert_eq(@strategy.graph_task_input_count(graph, nearest), Some(2))
     let nearest_edges = []
     for edge_index in 0..<@strategy.graph_data_count(graph) {
       let edge = @strategy.graph_data_at(graph, edge_index).unwrap()
-      if @strategy.data_edge_consumer(edge) == 3 {
+      if @strategy.data_edge_consumer(edge) == nearest {
         nearest_edges.push(
           (
-            @strategy.data_edge_input(edge),
             @strategy.data_edge_producer(edge),
             @strategy.data_edge_operation_input(edge),
           ),
         )
       }
     }
+    for
+      (port, source_unit, is_vectors, bridge_step) in [
+        (0, 1, candidates_are_vectors, 0),
+        (1, 2, queries_are_vectors, candidate_bridge_count),
+      ] {
+      let producer = (if is_vectors {
+        @strategy.graph_stage_operation_task(graph, 3, bridge_step)
+      } else {
+        @strategy.graph_stage_operation_task(graph, source_unit, 0)
+      }).unwrap()
+      assert_true(
+        nearest_edges.contains((producer, Some((nearest_step, port)))),
+      )
+    }
     assert_eq(nearest_edges.length(), 2)
-    assert_true(nearest_edges.contains((0, 1, None)))
-    assert_true(nearest_edges.contains((1, 2, None)))
     assert_true(@strategy.graph_ordered_inputs_complete(graph))
   }
 }
