@@ -543,7 +543,7 @@ pub fn NativeLocalFileRun::model_request_readers(
     binding.project is None else {
     return Err(CustodyLost)
   }
-  for original in binding.inputs {
+  for original in binding.inputs.values() {
     let input = original.selected
     if input.position is Selected(index, source) {
       guard adopted is Some(current) &&
@@ -698,26 +698,33 @@ fn installed_row_reader(
 }
 
 ///|
+fn NativeLocalRequestSourceReaders::select_original_input(
+  self : Self,
+  subject : @checked.SourceExecutionSubject,
+  source_ref : String,
+  contract_cid : String,
+) -> NativeLocalInputSelection? {
+  match self.selected {
+    Some((original, _)) =>
+      original
+      .input(subject, source_ref, contract_cid)
+      .map(bound => bound.selected)
+    None => self.catalog.resolve(source_ref, contract_cid)
+  }
+}
+
+///|
 fn NativeLocalRequestSourceReaders::select(
   self : Self,
   subject : @checked.SourceExecutionSubject,
   source_ref : String,
   contract_cid : String,
 ) -> NativeLocalSelectedReader raise LocalFilePreparationStop {
-  let (input, restored) = match self.selected {
-    Some((original, access)) => {
-      guard original.input(subject, source_ref, contract_cid) is Some(bound) else {
-        raise FilePreparationStop(Selection)
-      }
-      (bound.selected, access is RestoreInputs)
-    }
-    None => {
-      guard self.catalog.resolve(source_ref, contract_cid) is Some(selected) else {
-        raise FilePreparationStop(Selection)
-      }
-      (selected, false)
-    }
+  guard self.select_original_input(subject, source_ref, contract_cid)
+    is Some(input) else {
+    raise FilePreparationStop(Selection)
   }
+  let restored = self.selected is Some((_, RestoreInputs))
   match input.view {
     Some({ port, profile, .. }) => {
       guard restored || port is Some(_) else {
@@ -1387,13 +1394,13 @@ fn NativeLocalModelSource::input(
   reference : String,
   contract_cid : String,
 ) -> NativeModelInputOriginal? {
-  self.inputs
-  .iter()
-  .find_first(original => {
+  guard self.inputs.get((subject.stage, subject.input)) is Some(original) &&
     physical_equal(original.subject, subject) &&
     original.reference == reference &&
-    original.contract_cid == contract_cid
-  })
+    original.contract_cid == contract_cid else {
+    return None
+  }
+  Some(original)
 }
 
 ///|

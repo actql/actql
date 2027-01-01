@@ -785,11 +785,12 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     )
   }
   assert_true(shadowed.direct_engine(prepared) is None)
+  let subject = source_policy_subject(prepared)
   for
     input in [
       shadowed.resolve(view.source_ref, view.view_cid).unwrap(),
-      start.inputs[0].selected,
-      restored.inputs[0].selected,
+      start.input(subject, view.source_ref, view.view_cid).unwrap().selected,
+      restored.input(subject, view.source_ref, view.view_cid).unwrap().selected,
     ] {
     guard input.view is Some({ owner: Project, profile, port: Some(port), }) else {
       fail("missing selected Project reader")

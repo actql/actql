@@ -1056,7 +1056,7 @@ pub struct NativeLocalModelSource {
   resident : NativeLocalResidentSourceSettingsOriginal?
   site : NativeLocalSiteInventory?
   priv catalog : NativeLocalInputCatalog
-  priv inputs : Array[NativeModelInputOriginal]
+  priv inputs : Map[(Int32, Int32), NativeModelInputOriginal]
   priv keyed : NativeLocalSiteKeyedPlan?
   priv approval : ModelApprovalSelection
   priv project : InstalledView?
@@ -1105,7 +1105,7 @@ fn NativeLocalInputCatalog::model_inputs(
   catalog : Self,
   prepared : @host.PreparedClientProgram,
 ) -> NativeLocalModelSource? {
-  let inputs = []
+  let inputs : Map[(Int32, Int32), NativeModelInputOriginal] = Map([])
   let mut declarations = None
   let mut selected_project = None
   let mut selected_site = None
@@ -1129,12 +1129,14 @@ fn NativeLocalInputCatalog::model_inputs(
         selected_engine = Some(engine)
       }
     }
-    inputs.push(NativeModelInputOriginal::{
+    let coordinates = (subject.stage, subject.input)
+    guard !inputs.contains(coordinates) else { return false }
+    inputs[coordinates] = {
       subject,
       reference: facts.source_ref,
       contract_cid: facts.source_contract_cid,
       selected: input,
-    })
+    }
     approval = approval.participating(position)
     true
   }) else {
@@ -1178,7 +1180,7 @@ fn NativeLocalInputCatalog::direct_engine(
     binding.resident is Some(engine) else {
     return None
   }
-  for original in binding.inputs {
+  for original in binding.inputs.values() {
     let input = original.selected
     guard input.view is None &&
       input.position is Selected(_, source) &&

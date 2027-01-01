@@ -258,6 +258,16 @@ test "Model Source selection borrows the same classified Site View" {
       selected.requirement_for(subject, same_facts) is Some(@local.CheckedRoute),
     )
     assert_true(selected.requirement_for(foreign, same_facts) is None)
+    assert_true(
+      ports.select_original_input(foreign, view.source_ref, view.view_cid)
+      is None,
+    )
+    guard ports.select_original_input(subject, view.source_ref, view.view_cid)
+      is Some(input) &&
+      selected.input(subject, view.source_ref, view.view_cid) is Some(bound) else {
+      fail("missing bound original")
+    }
+    assert_true(physical_equal(input, bound.selected))
     let refused = try {
       ignore(ports.select(foreign, view.source_ref, view.view_cid))
       false

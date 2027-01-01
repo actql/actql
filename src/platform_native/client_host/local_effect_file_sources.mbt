@@ -49,6 +49,7 @@ fn effect_source_occurrences(
 priv struct NativeEffectInputOccurrence {
   slot : Int32
   coordinates : (Int32, Int32, Int32)
+  subject : @checked.SourceExecutionSubject
   facts : @planning.QuerySourceEvidenceFacts
 }
 
@@ -64,7 +65,7 @@ fn native_effect_input_occurrence(
     @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
     return None
   }
-  Some({ slot, coordinates, facts, })
+  Some({ slot, coordinates, subject, facts, })
 }
 
 ///|
@@ -389,7 +390,11 @@ fn NativeLocalRequestSourceReaders::registered_effect_rows(
     }
     let facts = occurrence.facts
     let (stage, ordinal, _) = occurrence.coordinates
-    guard readers.catalog.resolve(facts.source_ref, facts.source_contract_cid)
+    guard readers.select_original_input(
+        occurrence.subject,
+        facts.source_ref,
+        facts.source_contract_cid,
+      )
       is Some(input) else {
       return Err(SourceInputUnavailable(stage, ordinal))
     }
