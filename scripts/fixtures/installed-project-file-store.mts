@@ -5,10 +5,10 @@ import {createHash} from 'node:crypto';
 import {mkdir, readdir, readFile, rename, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import type {RunReference, RunState} from '../../packages/sdk/index.mjs';
+import type {RunReference, RunState, SubmissionReference} from '../../packages/sdk/index.mjs';
 import {canonicalText} from '../check-canonical-json.mjs';
 import {
-  residentSourceFixturePermission as permission, writeFiniteValuesOperatorFixture,
+  residentSourceFixturePermission as permission, writeFiniteValuesOperatorFixture, type FixtureRequestMemory,
 } from '../test-native-local-source-result.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSourceResultStore, readNativeProductStoreDefaults}
   from './native-local-adoption.mjs';
@@ -145,13 +145,19 @@ try {
         ? await client.run(text, {format: 'sql', submissionRef})
         : await client.run(program, {submissionRef});
       const state = await run.wait({signal: AbortSignal.timeout(Number(timeout))});
-      answer = {ref: run.ref, state, starts};
+      answer = {ref: run.ref, state, starts, submissionRef};
     }
   } else {
     await assert.rejects(readFile(input), {code: 'ENOENT'});
-    const {ref, runId, checkpoint, checkpointCid, checkpointKind, conflict, capacityRefusal,
+    const {ref, runId, checkpoint, checkpointCid, checkpointKind, conflict, capacityRefusal, submissionRef,
       readDecision = 'approved', nextReadCheckpoint = 'effect_set'} =
       JSON.parse(await readFile(handoff, 'utf8'));
+    if (submissionRef) {
+      const lookup = await client.lookupSubmission(submissionRef);
+      assert.equal(lookup.kind, 'ready');
+      assert.deepEqual(lookup.submissionRef, submissionRef);
+      assert.deepEqual(lookup.admission.ref, ref);
+    }
     const run = await client.attach(ref);
     const current = await run.status();
     assert.equal(current.run_id, runId);
@@ -204,7 +210,7 @@ try {
       }
       const signal = AbortSignal.timeout(Number(timeout));
       const observeAvailability = phase === 'reconciled-status';
-      const state = observeAvailability ? current
+      const state = observeAvailability || submissionRef ? current
         : phase === 'reconcile' ? await run.reconcile({signal}) : await run.wait({signal});
       const coldSourceRefusal = phase === 'cold-source-refusal';
       const expectedStatus = capacityRefusal ? 'failed'
@@ -254,6 +260,7 @@ console.log(JSON.stringify(answer));
 type StorePhase = {
   ref: RunReference;
   state: RunState;
+  submissionRef?: SubmissionReference;
   starts?: number;
   rows?: ({contentCid: string; size_bytes: number} &
     ({path: string} | {name: string; row_count: number}))[];
@@ -335,12 +342,15 @@ type FixtureOptions = {
   productStoreDefaults?: string;
   storeObjects?: number;
   resultBytes?: number;
+  requestMemory?: FixtureRequestMemory;
   artifact: Parameters<typeof writeFiniteValuesOperatorFixture>[0]['artifact'];
 };
 
 async function prepareInstalledStore(
   {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing, standardStore, wideEnvironment,
-    declaredSource, delegatedLookupKey, delegateEarlierRead, https, productStoreDefaults, storeObjects}: FixtureOptions,
+    declaredSource, delegatedLookupKey, delegateEarlierRead, https, productStoreDefaults, storeObjects,
+    requestMemory = {retainedBytes: projectFileStoreInventoryAcceptance.budgetBytes,
+      executionBytes: projectFileStoreInventoryAcceptance.budgetBytes}}: FixtureOptions,
 ) {
   const directory = join(root, 'installation');
   const home = join(root, 'home');
@@ -349,8 +359,7 @@ async function prepareInstalledStore(
   const configuration = await writeFiniteValuesOperatorFixture({
     artifactDirectory: platformPackage, artifact, directory, resultName: 'answer', resultBytes,
     ...(https ? {configuredHttps: true, cancellation: true} : {}),
-    requestMemory: {retainedBytes: projectFileStoreInventoryAcceptance.budgetBytes,
-      executionBytes: projectFileStoreInventoryAcceptance.budgetBytes},
+    requestMemory,
   });
   const destination = join(directory, 'destination');
   await mkdir(destination, {mode: 0o700});
@@ -479,6 +488,7 @@ async function observeFile(root: string, name: string) {
 
 export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'initial-refusal'; boundary: 'rows' | 'bytes'} |
+  {kind: 'review-resource-refusal'; axis: 'execution' | 'retention'; authored: ReturnType<typeof projectFileStoreLargeCsv>} |
   {kind: 'lookup-before-source-review' | 'lookup-before-source-review-capacity'; productStoreDefaults: string} |
   ({kind: 'lookup-two-source-reviews'; secondDecision: 'approved' | 'rejected'} &
     ({entry: 'cli'; https?: never} | {entry: 'sdk'; https?: FixtureOptions['https']})) |
@@ -517,7 +527,15 @@ export async function checkInstalledProjectFileStore(
   const resultBytes = listingCapacityRefusal ? 64 * 1024
     : capacityBoundary !== undefined ? (capacityRefusal ? 1625 : 1626) : undefined;
   const initialRefusal = selected.kind === 'initial-refusal' ? selected.boundary : undefined;
-  const initialFailureCode = initialRefusal ? 'ACTQL_E_EXECUTION_LIMIT'
+  const reviewResource = selected.kind === 'review-resource-refusal' ? selected : undefined;
+  const budget = projectFileStoreInventoryAcceptance.budgetBytes;
+  const requestMemory = reviewResource && {
+    // The smaller geometry predicts a 313 MB execution peak and a 173 MB retained
+    // peak. Tighten one axis at a time, then require the original Source ACK.
+    retainedBytes: reviewResource.axis === 'retention' ? 170_000_000 : budget,
+    executionBytes: reviewResource.axis === 'execution' ? 300_000_000 : budget,
+  };
+  const initialFailureCode = initialRefusal || reviewResource ? 'ACTQL_E_EXECUTION_LIMIT'
     : recordRefusal ? 'ACTQL_E_UNPUBLISHED_RUN' : undefined;
   const twoSourceReviews = selected.kind === 'lookup-two-source-reviews' ? selected : undefined;
   const https = twoSourceReviews?.https;
@@ -526,7 +544,7 @@ export async function checkInstalledProjectFileStore(
   const lookupBeforeSourceReview = singleSourceReview || twoSourceReviews !== undefined;
   const authored = initialRefusal ? projectCsvStoreInitialRefusal(initialRefusal)
     : reviewBoundary !== undefined ? projectFileStoreReviewBoundary(reviewBoundary)
-    : selected.kind === 'ordinary' ? selected.authored
+    : selected.kind === 'ordinary' || selected.kind === 'review-resource-refusal' ? selected.authored
     : selected.kind === 'single-listing' ? projectFileStoreListedRows(selected.count)
     : sourceReviewCapacityRefusal ? {...projectFileStoreLookupBeforeSourceReview(),
       name: 'project-file-store-lookup-before-source-review-capacity'}
@@ -542,7 +560,7 @@ export async function checkInstalledProjectFileStore(
     : join(options.root, entry, authored.name);
   const {directory, configuration, destination, sourceDirectory, env, key} =
     await prepareInstalledStore({...options, root, entry, https, writeAuthorized: !refuse,
-      sourceFiles: authored.inputs, splitListing: usesSplitListing, standardStore, wideEnvironment, declaredSource,
+      sourceFiles: authored.inputs, splitListing: usesSplitListing, standardStore, wideEnvironment, declaredSource, requestMemory,
       ...(singleSourceReview ? {productStoreDefaults: selected.productStoreDefaults} : {}),
       ...(sourceReviewCapacityRefusal ? {storeObjects: 8} : {}),
       ...(lookupBeforeSourceReview ? {delegatedLookupKey: authored.inputs[0].path,
@@ -633,11 +651,11 @@ export async function checkInstalledProjectFileStore(
     const lookup = JSON.parse(cli('lookup', 'lookup-submission', '--submission-ref-file',
       basename(reference)).stdout);
     assert.equal(lookup.phase, 'ready');
-    if (recordRefusal) {
+    if (recordRefusal || reviewResource) {
       assert.equal(started.status, 1);
       await writeFile(join(root, runReferenceFile), JSON.stringify(lookup.ref), {flag: 'wx'});
       const {state: saved} = await readRefusedStoreRun('status', lookup.ref);
-      if (started.stdout.trim()) compareSavedStoreState(saved, JSON.parse(started.stdout));
+      if (reviewResource || started.stdout.trim()) compareSavedStoreState(saved, JSON.parse(started.stdout));
       else assert.match(started.stderr, /LocalOriginalEffectReviewPersistenceUnavailable/u);
       submitted = {ref: lookup.ref, state: saved};
     } else {
@@ -966,6 +984,24 @@ export async function checkInstalledProjectFileStore(
     assert.equal(waiting.result_available, false);
     assert.equal(waiting.terminal_error?.code, initialFailureCode);
     assert.equal(waiting.checkpoint, undefined);
+    const reviewEvidence = () => {
+      assert(reviewResource);
+      const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+      try {
+        const sources = assertProjectCsvSourcesHaveNoBodies(db, ref.runDefinitionCid);
+        assert.equal(sources.length, reviewResource.authored.bodylessSourceCount);
+        assert(sources.every(source => source[3] === 'received'));
+        const unstarted = db.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace IN " +
+          "('effect_capture_custody', 'effect_preview_custody', 'client_effect_ledger_entries')").get();
+        assert.equal(unstarted?.count, 0);
+        return sources;
+      } finally { db.close(); }
+    };
+    const sourceReceipts = reviewResource ? reviewEvidence() : undefined;
+    if (reviewResource) {
+      const axis = reviewResource.axis === 'retention' ? 'retained' : 'execution';
+      assert.equal(waiting.terminal_error?.message, `Preparing the Effect exceeded the Run's ${axis} memory limit`);
+    }
     const records = () => {
       const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
       try {
@@ -984,13 +1020,15 @@ export async function checkInstalledProjectFileStore(
     assert.equal(before.filter(record => record.namespace === 'client_runs').length, 1);
     assert(before.every(record => record.namespace === 'client_runs' || record.namespace === 'client_run_execution_decisions'));
     await rename(input, input + '.withheld');
-    await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id, capacityRefusal: true}), {flag: 'wx'});
-    if (recordRefusal) {
+    const submissionRef = reviewResource && entry === 'sdk' ? submitted.submissionRef : undefined;
+    if (reviewResource && entry === 'sdk') assert(submissionRef);
+    await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id, capacityRefusal: true, submissionRef}), {flag: 'wx'});
+    if (recordRefusal || reviewResource) {
       for (const file of authored.inputs) {
         await rename(join(sourceDirectory, file.path), join(root, file.path + '.withheld'));
       }
     }
-    if (entry === 'cli' && recordRefusal) {
+    if (entry === 'cli' && (recordRefusal || reviewResource)) {
       const cold = await readRefusedStoreRun('cold', ref);
       assert.notEqual(cold.pid, startPid);
       compareSavedStoreState(cold.state, waiting);
@@ -1005,10 +1043,13 @@ export async function checkInstalledProjectFileStore(
       }
     }
     assert.deepEqual(records(), before);
+    if (reviewResource) assert.deepEqual(reviewEvidence(), sourceReceipts);
     assert.deepEqual(observeProjectFileStoreClaim(directory, ref), pending);
     assert.deepEqual(await readdir(destination), ['existing.txt']);
     assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
-    options.report.push({case: authored.name, entry, runId: waiting.run_id, boundary: recordRefusal ? 'review-record' : initialRefusal,
+    options.report.push({case: authored.name, entry, runId: waiting.run_id,
+      boundary: reviewResource?.axis ?? (recordRefusal ? 'review-record' : initialRefusal),
+      ...(reviewResource ? {requestMemory, sourceReceipts} : {}),
       physicalStop: 'confirmed', coldAddedStarts: 0, writes: 0, ref, terminal: waiting});
     if (recordRefusal) {
       console.log('ACTQL_FILE_STORE_REVIEW_BOUNDARY ' + JSON.stringify({

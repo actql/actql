@@ -826,9 +826,19 @@ async fn NativeLocalFileEffectWork::capture_effect_source_occurrence(
       progress()
       captured
     }
-    DeclaredFile(_) => {
+    DeclaredFile(_) | SiteRows(_) => {
       guard access.source is RegisteredEffectSources([source]) else {
         raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
+      }
+      // The selected slot owns the Reader. The registered transport only
+      // extends the Site's stop and lifetime, including after restoration.
+      let (transport, site) = match occurrence.input {
+        SiteRows(_) => (registered, self.acquisition.registered_site)
+        _ => (None, None)
+      }
+      let live = () => {
+        self.read_lifetime.is_live() &&
+        site.map(owner => (owner.live)()).unwrap_or_else(current)
       }
       progress()
       let captured = self.capture_registered_source(
@@ -838,35 +848,15 @@ async fn NativeLocalFileEffectWork::capture_effect_source_occurrence(
         access,
         ledger,
         namespace_id,
-        { sources: [source], live: current, },
         occurrence,
         source,
         stopped,
-        () => (),
+        transport.map(physical => physical.stop).unwrap_or(() => ()),
+        live,
         current,
       )
       progress()
       captured
-    }
-    SiteRows(source) => {
-      guard self.acquisition.registered_site is Some(site) &&
-        registered is Some(physical) else {
-        raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
-      }
-      self.capture_registered_source(
-        run,
-        operation,
-        start,
-        access,
-        ledger,
-        namespace_id,
-        site,
-        occurrence,
-        source,
-        stopped,
-        physical.stop,
-        current,
-      )
     }
   }
 }

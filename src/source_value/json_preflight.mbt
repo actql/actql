@@ -111,6 +111,12 @@ pub(all) struct JsonWireStructure {
   node_upper : Int32
   key_bytes : Int32
   largest_key_bytes : Int32
+  objects : Int32
+  arrays : Int32
+  fields : Int32
+  quoted_tokens : Int32
+  atoms : Int32
+  depth_exceeded : Bool
 }
 
 ///|
@@ -138,6 +144,12 @@ pub fn observe_json_wire_structure(
               node_upper: body.length(),
               key_bytes: body.length(),
               largest_key_bytes: body.length(),
+              objects: state.objects,
+              arrays: state.arrays,
+              fields: state.fields,
+              quoted_tokens: state.quotes,
+              atoms: state.atoms,
+              depth_exceeded: true,
             }
           }
           let object = byte == 0x7b
@@ -162,7 +174,17 @@ pub fn observe_json_wire_structure(
       reading_key = false
     }
   }
-  { node_upper: state.node_upper, key_bytes, largest_key_bytes, }
+  {
+    node_upper: state.node_upper,
+    key_bytes,
+    largest_key_bytes,
+    objects: state.objects,
+    arrays: state.arrays,
+    fields: state.fields,
+    quoted_tokens: state.quotes,
+    atoms: state.atoms,
+    depth_exceeded: false,
+  }
 }
 
 ///|

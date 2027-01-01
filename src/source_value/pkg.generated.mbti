@@ -221,6 +221,12 @@ pub(all) struct JsonWireStructure {
   node_upper : Int32
   key_bytes : Int32
   largest_key_bytes : Int32
+  objects : Int32
+  arrays : Int32
+  fields : Int32
+  quoted_tokens : Int32
+  atoms : Int32
+  depth_exceeded : Bool
 }
 
 #derive(@debug.Debug)

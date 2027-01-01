@@ -1366,11 +1366,11 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
   selected : NativeLocalRelationOriginalAccess,
   ledger : @resources.Ledger,
   namespace_id : String,
-  physical : NativeLocalRegisteredEffectSourcePorts,
   occurrence : NativeEffectSourceOccurrence,
   source : NativeLocalEffectSiteSource,
   stopped : Ref[Bool],
   stop : () -> Unit,
+  live : () -> Bool,
   owner_current : () -> Bool,
 ) -> NativeReceivedEffectSource raise Error {
   guard source.slot == occurrence.slot else {
@@ -1440,7 +1440,7 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
             definition: self.first.definition,
             owner: run,
             ledger,
-            live: () => !stopped.val && (physical.live)(),
+            live: () => !stopped.val && live(),
             current: () => require_current() is Ok(_),
             read_scope,
           })

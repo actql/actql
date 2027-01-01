@@ -142,13 +142,10 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
   entries += proposals._retained_lookup_dependencies.length().to_int64() +
     2L * direct.identities.length().to_int64()
   for original in proposals.completed_unit_inputs {
-    entries += @host.client_effect_imported_scope_body_count(original).to_int64() +
-      @host.client_effect_imported_relation_count(original).to_int64() +
-      @host.client_effect_imported_direct_source_body_count(original)
+    entries += @host.client_effect_imported_dependency_body_count(original)
   }
   if !proposals._retained_direct_source_manifests.is_empty() {
-    entries += proposals._retained_direct_source_manifests.length().to_int64() +
-      proposals.import_observations.length().to_int64()
+    entries += proposals._retained_direct_source_manifests.length().to_int64()
     for entry in proposals.unit_results {
       guard @strategy.captured_effect_local_result_at(
           proposals.inputs,
@@ -288,13 +285,6 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
         @host.client_effect_local_manifest_json(manifest),
       )
     }
-    for observed in proposals.import_observations {
-      append(
-        "result_import_observation",
-        @host.client_effect_result_import_observation_cid(observed),
-        @host.client_effect_result_import_observation_json(observed),
-      )
-    }
     for entry in proposals.unit_results {
       guard @strategy.captured_effect_local_result_at(
           proposals.inputs,
@@ -320,20 +310,7 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
     }
   }
   for imported in proposals.completed_unit_inputs {
-    for (kind, cid, wire) in @host.client_effect_imported_scope_bodies(imported) {
-      append(kind, cid, wire)
-    }
-    for wire in @host.client_effect_imported_relation_bodies(imported) {
-      kinds.push("acquisition_relation")
-      identities.push(None)
-      wires.push(wire)
-    }
-    for
-      (kind, cid, wire) in @host.client_effect_imported_direct_source_bodies(
-        imported,
-      ) {
-      append(kind, cid, wire)
-    }
+    @host.each_client_effect_imported_dependency_body(imported, append)
   }
   for entry in proposals.members {
     let artifact = entry._retained_artifact.unwrap()

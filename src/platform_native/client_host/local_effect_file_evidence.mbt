@@ -328,6 +328,58 @@ fn file_effect_source_evidence_bytes(count : Int32) -> Int64? {
 }
 
 ///|
+/// Borrow these checked Direct receipts from the acquisition's original owner.
+fn NativeLocalFileEffectWork::retain_effect_unit_source_receipts(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  occurrences : @host.ClientDirectAcquisitionOccurrences,
+  slots : ArrayView[Int32],
+  completed : String,
+) -> NativeLocalFileEffectEvidence raise NativeLocalDirectFileEffectIssue {
+  let result = match self.owned_source_evidence() {
+    Some(held) => {
+      let missing = slots
+        .iter()
+        .filter(slot => !held.slots.contains(slot))
+        .count()
+      if missing == 0 {
+        return held
+      }
+      self
+      .extend_file_source_evidence(
+        run,
+        captured,
+        held,
+        occurrences,
+        slots.iter(),
+        held.slots.length() + missing,
+        completed,
+      )
+      .map(_ => held)
+    }
+    None =>
+      self.first.collect_file_effect_source_evidence(
+        run,
+        self._retained_plan,
+        @strategy.captured_dag_graph(
+          @strategy.captured_effect_run_dag(captured),
+        ),
+        self.acquisition,
+        completed,
+        evidence => self.acquisition.source_evidence_prefix = Some(evidence),
+        slots.iter(),
+        slots.length(),
+        restored_limits=self.restored_effect_source_limits(),
+      )
+  }
+  match result {
+    Ok(held) => held
+    Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
+  }
+}
+
+///|
 fn NativeLocalEffectCompilation::collect_file_effect_source_evidence(
   first : Self,
   run : @local.ClientInstalledManagedRun,
@@ -939,6 +991,40 @@ fn NativeRecoveredEffectQuery::restore_evidence(
       Ok((logical, observation))
     }
   }
+}
+
+///|
+/// Issue the same checked Unit inputs from the acquisition's retained receipts.
+fn NativeLocalFileEffectEvidence::prepare_completed_effect_direct_inputs(
+  self : Self,
+  first : NativeLocalEffectCompilation,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  occurrences : @host.ClientDirectAcquisitionOccurrences,
+  slots : ArrayView[Int32],
+) -> Result[
+  @host.ClientEffectSourceUnitInputs?,
+  NativeLocalEffectSourceIdentityIssue,
+] {
+  let prepared = first.materials.prepared
+  guard @host.prepared_client_effect_publication_data_policy_cid(prepared)
+    is Some(policy) else {
+    return Err(Coverage)
+  }
+  @host.prepare_client_effect_source_unit_receipts(
+    prepared,
+    first.allowed.compilation,
+    @host.client_effect_allowed_run_admission(first.allowed),
+    first.definition,
+    occurrences,
+    slots,
+    slot => self.content_source_receipt(plan, slot),
+    @host.client_request_authority_scope_cid(first.request),
+    policy,
+    FILE_EFFECT_EVIDENCE_BYTES,
+    FILE_EFFECT_EVIDENCE_NODES,
+    20,
+    retained_source_metadata=self.retained_source_metadata,
+  ).map_err(issue => Invocation(PublicationInvocation(issue)))
 }
 
 ///|

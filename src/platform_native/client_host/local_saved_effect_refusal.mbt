@@ -13,14 +13,36 @@ fn saved_effect_application_journal_refusal(
 }
 
 ///|
+priv enum NativeLocalEffectCapacityBoundary {
+  Read(@arena.InstalledArenaOriginalReadIssue)
+  Entry(@arena.InstalledArenaNonModelWorkEntryIssue)
+}
+
+///|
+// Before physical placement and during logical reservation, keep the same
+// two capacity axes. Losing the original owner or its return proves neither.
+fn original_effect_capacity_limit(
+  boundary : NativeLocalEffectCapacityBoundary,
+) -> @resources.LedgerIssue? {
+  match boundary {
+    Read(Read(Resource(issue)))
+    | Read(Domain(Accounting(Resource(issue))))
+    | Entry(Resource(issue))
+    | Entry(Domain(Accounting(Resource(issue)))) if native_local_ledger_byte_limit(
+        issue,
+      ) => Some(issue)
+    _ => None
+  }
+}
+
+///|
 fn saved_effect_application_read_refusal(
   issue : @arena.InstalledArenaLocalHostResourcesIssue,
 ) -> @wire_policy.SavedEffectApplicationRefusal? {
-  match issue {
-    Read(Read(Resource(ExecutionLimit))) =>
-      Some(EffectApplicationReadExecutionLimit)
-    Read(Read(Resource(RetentionLimit))) =>
-      Some(EffectApplicationReadRetentionLimit)
+  guard issue is Read(read) else { return None }
+  match original_effect_capacity_limit(Read(read)) {
+    Some(ExecutionLimit) => Some(EffectApplicationReadExecutionLimit)
+    Some(RetentionLimit) => Some(EffectApplicationReadRetentionLimit)
     _ => None
   }
 }
@@ -174,13 +196,12 @@ fn NativeLocalSavedEffectAnswerIssue::saved_application_refusal(
       saved_effect_application_store_refusal(issue)
     SavedEffectAnswerRequestScope(Execution(issue)) =>
       saved_effect_application_execution_refusal(issue)
-    SavedEffectAnswerApplication(
-      Resource(issue)
-      | Entry(Resource(issue) | Domain(Accounting(Resource(issue)))),
-    )
-    | SavedEffectAnswerEntry(
-      EffectEntry(Resource(issue) | Domain(Accounting(Resource(issue)))),
-    )
+    SavedEffectAnswerApplication(Entry(issue))
+    | SavedEffectAnswerEntry(EffectEntry(issue)) =>
+      original_effect_capacity_limit(Entry(issue)).bind(
+        saved_effect_application_ledger_refusal,
+      )
+    SavedEffectAnswerApplication(Resource(issue))
     | SavedEffectAnswerRequestScope(Domain(Accounting(Resource(issue)))) =>
       saved_effect_application_ledger_refusal(issue)
     SavedEffectAnswerPublication(Construction)

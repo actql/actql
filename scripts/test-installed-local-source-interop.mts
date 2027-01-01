@@ -81,7 +81,8 @@ const storeCase = selection === '--project-file-store' && extra.length === 1 &&
     extra[0] === 'sdk-listing-publication-capacity' || extra[0] === 'wide-environment' ||
     extra[0] === 'keyed-1-cli' || extra[0] === 'split-51-50-cli' || extra[0] === 'split-51-50-sdk' ||
     extra[0] === 'claim-recovery' || extra[0] === 'receipt-recovery' || extra[0] === 'initial-refusal' ||
-    extra[0] === 'review-boundary' || extra[0] === 'three-csv-serialize' || extra[0] === 'shared-result-serialize')
+    extra[0] === 'review-boundary' || extra[0] === 'review-resource-refusal' ||
+    extra[0] === 'three-csv-serialize' || extra[0] === 'shared-result-serialize')
   ? extra[0] : undefined;
 const largeModelApprovalEntry = selection === '--project-model-approval-large-file' &&
   extra.length === 1 && (extra[0] === 'cli' || extra[0] === 'sdk') ? extra[0] : undefined;
@@ -226,6 +227,13 @@ function requireProtectedSource(result: {outcome: string; report?: {
   assert.deepEqual(report.requirements, []);
   assert.equal(report.runnable.verdict, 'no');
   return report.runnable;
+}
+
+function protectedLookupCheck(result: Parameters<typeof requireProtectedSource>[0]) {
+  requireProtectedSource(result);
+  assert(result.report);
+  const {verdict, coverage, reasons, requirements, runnable} = result.report;
+  return {outcome: result.outcome, verdict, coverage, reasons, requirements, runnable};
 }
 
 const sourceRegistrationCheck = String.raw`
@@ -6647,7 +6655,7 @@ import assert from 'node:assert/strict';
 import {createHash, createPrivateKey, sign} from 'node:crypto';
 import {createServer} from 'node:https';
 import fs, {renameSync, writeFileSync} from 'node:fs';
-import {readFile, rename} from 'node:fs/promises';
+import {readFile, rename, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -6658,6 +6666,7 @@ import {signCheckpointAnswer} from '@actql/sdk';
 const assertNoAdoptedModelRun = ${assertNoAdoptedModelRun.toString()};
 const requireAdoptedModelCheck = ${requireAdoptedModelCheck.toString()};
 const requireProtectedSource = ${requireProtectedSource.toString()};
+const protectedLookupCheck = ${protectedLookupCheck.toString()};
 const [project, phase, document, journal, modelOccurrences, sources, expectedRefusal, expectedCheckpoint, acceptanceWire] =
   process.argv.slice(1);
 const acceptance = acceptanceWire ? JSON.parse(acceptanceWire) : undefined;
@@ -6772,30 +6781,31 @@ async function runPhase() {
       ? 'model-send-cancellation' : 'project-model-approval'})));
     return;
   }
-  if (phase === 'lookup-authority-refused' || phase === 'lookup-authority-cold') {
-    let run;
-    if (phase === 'lookup-authority-refused') {
-      const checked = await client.check(original, {kind: 'text', format, scope: 'bound_input'});
-      requireProtectedSource(checked);
-      assertNoAdoptedModelRun(journal);
-      assert.equal(physicalStarts, 0);
-      const submissionRef = client.newSubmission({nonce: 'lookup-authority-refused'});
-      run = await client.run(original, {format, submissionRef});
-      await writeFile('submission.json', JSON.stringify(submissionRef), {flag: 'wx'});
-    } else {
-      const outcome = await client.lookupSubmission(original);
-      assert.equal(outcome.kind, 'ready');
-      assert.deepEqual(outcome.submissionRef, original);
-      run = await client.attach(outcome.admission.ref);
-    }
-    const state = await run.status();
-    assert.equal(state.status, 'failed');
-    assert.equal(state.control?.physical_stop, 'confirmed');
-    assert.equal(state.result_available, false);
-    assert.equal(state.terminal_error?.code, 'ACTQL_E_ACCOUNT_DENIED');
-    await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
-    if (phase === 'lookup-authority-cold') assert.equal(physicalStarts, 0);
-    console.log(JSON.stringify({ref: run.ref, state}));
+  if (phase === 'protected-lookup-submit') {
+    const check = protectedLookupCheck(await client.check(original, {kind: 'text', format, scope: 'bound_input'}));
+    assertNoAdoptedModelRun(journal);
+    const submissionRef = client.newSubmission({nonce: document});
+    await writeFile(document + '.submission.json', JSON.stringify(submissionRef), {flag: 'wx'});
+    let outcome;
+    await assert.rejects(client.run(original, {format, submissionRef}), error => {
+      assert.equal(error.code, 'SubmissionNotAccepted');
+      outcome = error.outcome;
+      assert.equal(outcome.kind, 'not_accepted');
+      assert.deepEqual(outcome.submissionRef, submissionRef);
+      return true;
+    });
+    assertNoAdoptedModelRun(journal);
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({check, outcome, physicalStarts}));
+    return;
+  }
+  if (phase === 'protected-lookup-cold') {
+    const outcome = await client.lookupSubmission(original);
+    assert.equal(outcome.kind, 'not_accepted');
+    assert.deepEqual(outcome.submissionRef, original);
+    assertNoAdoptedModelRun(journal);
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({outcome, physicalStarts}));
     return;
   }
   const emptyResult = phase === 'run-empty-result' || phase === 'read-empty-result';
@@ -9289,62 +9299,73 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const sdk = (phase: string, document: string, checkpoint = '') =>
           invoke(sdkArguments(phase, document, checkpoint), consumer, acceptance?.internalResult ? 600000 : 30000);
         if (lookupAuthority?.denied) {
-          const refusedState = (state: RunState) => {
-            assert.deepEqual([state.status, state.control?.physical_stop, state.result_available,
-              state.terminal_error?.code], ['failed', 'confirmed', false, 'ACTQL_E_ACCOUNT_DENIED']);
-            return {id: state.run_id, revision: state.revision, control: state.control,
-              terminalError: state.terminal_error};
-          };
-          let first: {pid: number; value: RunState};
-          let originalRef: unknown;
-          if (entry === 'cli') {
-            const input = ['--format', format, '--program-file', basename(program), '--json'];
-            const checked = await native('check', ...input);
-            requireProtectedSource(checked.value);
+          const contentName = declared ? 'drive.contents' : 'local.contents';
+          const missingProgram = join(project, 'absent.' + format);
+          const absent = source.replace('JOIN ' + contentName, 'JOIN ' + contentName + '_absent');
+          assert.notEqual(absent, source);
+          await writeFile(missingProgram, absent, {flag: 'wx'});
+          const disclosures = [];
+          const processes: {firstPid: number; coldPid: number}[] = [];
+          for (const candidate of [program, missingProgram]) {
+            const original = basename(candidate);
+            const savedReference = original + '.submission.json';
+            const input = ['--format', format, '--program-file', original, '--json'];
+            if (entry === 'cli') {
+              const check = protectedLookupCheck((await native('check', ...input)).value);
+              const reference = (await native('new-submission', '--request-id', original)).value;
+              await writeFile(join(project, savedReference), canonicalText(reference), {flag: 'wx'});
+              const operation = execFileAsync(process.execPath, [
+                cli, ...nativeArguments('run', ...input, '--submission-ref-file', savedReference,
+                  '--operation-attempt-id', original),
+              ], {cwd: project, env, timeout: 90000});
+              const diagnostic = await operation.then(
+                () => assert.fail('The protected CLI submission must exit 1'),
+                (error: {code: number; stdout: string; stderr: string}) => {
+                  assert.equal(error.code, 1);
+                  assert.equal(error.stdout, '');
+                  const lines = error.stderr.trim().split('\n').filter(line => !line.startsWith('ACTQL_PROFILE '));
+                  return JSON.parse(lines.join('\n')) as {code: string; message: string};
+                });
+              const cold = await native('lookup-submission', '--submission-ref-file', savedReference);
+              assert(operation.child.pid);
+              assert.notEqual(cold.pid, operation.child.pid);
+              const {submissionRef, requestId, intentCid, ...disclosure} = cold.value;
+              assert.deepEqual(submissionRef, reference);
+              assert.equal(requestId, original);
+              assert.match(intentCid, /^sha256:[0-9a-f]{64}$/u);
+              assert.equal(disclosure.history, 'retained');
+              assert.equal(disclosure.phase, 'preparation_failed');
+              assert.equal(disclosure.problem.code, diagnostic.code);
+              disclosures.push({check, diagnostic, disclosure});
+              processes.push({firstPid: operation.child.pid, coldPid: cold.pid});
+            } else {
+              const first = await sdk('protected-lookup-submit', original);
+              const cold = await sdk('protected-lookup-cold', savedReference);
+              assert.notEqual(cold.pid, first.pid);
+              assert.equal(first.value.physicalStarts, 0);
+              assert.equal(cold.value.physicalStarts, 0);
+              assert.deepEqual(cold.value.outcome, first.value.outcome);
+              const {submissionRef, intentCid, ...disclosure} = first.value.outcome;
+              assert.deepEqual(submissionRef, JSON.parse(await readFile(join(project, savedReference), 'utf8')));
+              assert.match(intentCid, /^sha256:[0-9a-f]{64}$/u);
+              disclosures.push({check: first.value.check, disclosure});
+              processes.push({firstPid: first.pid, coldPid: cold.pid});
+            }
             assertNoAdoptedModelRun(journal);
-            const issued = await native('new-submission', '--request-id', name);
-            await writeFile(reference, canonicalText(issued.value), {flag: 'wx'});
-            const operation = execFileAsync(process.execPath,
-              [cli, ...nativeArguments('run', ...input, '--submission-ref-file', basename(reference),
-                '--operation-attempt-id', name)], {cwd: project, env, timeout: 90000});
-            assert(operation.child.pid);
-            const value = await operation.then(
-              () => assert.fail('An admitted failed CLI Run exits 1'),
-              (error: {code: number; stdout: string}) => {
-                assert.equal(error.code, 1);
-                return JSON.parse(error.stdout) as RunState;
-              });
-            first = {pid: operation.child.pid, value};
-          } else {
-            const submitted = await sdk('lookup-authority-refused', basename(program));
-            first = {pid: submitted.pid, value: submitted.value.state};
-            originalRef = submitted.value.ref;
           }
-          const original = refusedState(first.value);
-          const saved = inspectFailedOriginal(journal);
-          const {source_progress: wire} = JSON.parse(String(saved.run.wire));
-          assert.equal(typeof wire, 'string');
-          const progress: unknown[][] = JSON.parse(wire);
-          const lookups = progress.filter(row => Number.isSafeInteger(row[2]));
-          assert.equal(lookups.length, 1);
-          assert.deepEqual(lookups[0].slice(3), ['not_started']);
-          const cold = entry === 'cli'
-            ? await native('status', original.id, '--json') : await sdk('lookup-authority-cold', reference);
-          assert.notEqual(cold.pid, first.pid);
-          if (entry === 'sdk') assert.deepEqual(cold.value.ref, originalRef);
-          assert.deepEqual(refusedState(entry === 'cli' ? cold.value : cold.value.state), original);
-          assert.deepEqual(inspectFailedOriginal(journal), saved);
+          assert.deepEqual(disclosures[0], disclosures[1], 'The refused operation must not disclose whether its Source exists');
           assert.deepEqual([modelSends - before, restGets], [0, 0]);
           assert.deepEqual(modelWork(), {entries: 0, settlements: 0});
           await checkUnwritten();
           const db = new DatabaseSync(journal, {readOnly: true});
           try {
             assert.equal(db.prepare(`SELECT 1 FROM actql_records
-              WHERE namespace IN ('client_lookup_activation_originals','client_lookup_page_originals','public_index')
-              LIMIT 1`).get(), undefined);
-          } finally {db.close();}
+              WHERE namespace IN ('client_lookup_activation_originals','client_lookup_page_originals',
+                'committed_result','public_index','client_effect_row_receipt') LIMIT 1`).get(), undefined);
+          } finally { db.close(); }
           report.push({case: name, sourceSha, lookup: lookupAuthority.lookup, denied: true,
-            state: original, firstPid: first.pid, coldPid: cold.pid,
+            phase: 'before-admission', protectedDisclosure: disclosures[0],
+            processes: {denied: processes[0], absent: processes[1]},
             modelSends: 0, effectReceipts: 0, lookupActivations: 0});
           continue;
         }
@@ -11433,6 +11454,14 @@ try {
       for (const entry of entries) {
         for (const boundary of ['rows', 'bytes'] as const) {
           await check({kind: 'initial-refusal', entry, boundary}, 'initial-' + boundary, boundary);
+        }
+      }
+    }
+    if (storeCase === 'review-resource-refusal') {
+      const authored = projectFileStoreLargeCsv(generatedProjectCsvRows(6000, 520).body);
+      for (const axis of ['execution', 'retention'] as const) {
+        for (const entry of entries) {
+          await check({kind: 'review-resource-refusal', entry, axis, authored}, 'review-' + axis, axis);
         }
       }
     }

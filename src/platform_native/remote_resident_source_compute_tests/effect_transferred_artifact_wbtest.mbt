@@ -241,8 +241,21 @@ fn retained_effect_receiver_fixture(
     64,
   ).unwrap()
   println("retained-effect-evidence: imported-evidence-complete")
-  assert_eq(@host.client_effect_imported_relation_bodies(evidence).length(), 1)
+  assert_eq(retained_effect_imported_relation_wires(evidence).length(), 1)
   { exported: root_export, receipt, artifact: receiver, imported: evidence, }
+}
+
+///|
+fn retained_effect_imported_relation_wires(
+  value : @host.ClientEffectImportedEvidence,
+) -> Array[String] {
+  let wires = []
+  @host.each_client_effect_imported_dependency_body(value, (kind, _, wire) => {
+    if kind == "acquisition_relation" {
+      wires.push(wire)
+    }
+  })
+  wires
 }
 
 ///|
@@ -511,7 +524,7 @@ fn retained_effect_transferred_artifact(
   // The observation identifies the Artifact; the derived input Relation
   // preserves its exact provenance and the consumer derivation names that
   // Relation. These three reference kinds must not be conflated.
-  let relation_body = @host.client_effect_imported_relation_bodies(evidence)[0]
+  let relation_body = retained_effect_imported_relation_wires(evidence)[0]
   let relation = @publication.admit_publication_contract(
     "acquisition_relation", relation_body, 65536, 4096, 64,
   ).unwrap()

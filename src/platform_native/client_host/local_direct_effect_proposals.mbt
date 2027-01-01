@@ -505,7 +505,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       raise NativeLocalEffectProposalStop::ImportsUnavailable
     }
     held._retained_lookup_dependencies = bodies
-    Some((original, lookup))
+    Some(@host.RegisteredLookup(original, lookup))
   } else {
     None
   }
@@ -574,6 +574,7 @@ pub fn prepare_native_local_direct_effect_proposals(
   let admitted_sources = direct._retained_publication.map(
     @host.client_effect_direct_sources_unit_inputs,
   )
+  let mut observed_imports = 0
   let materialize = fn(
     stage : Int32,
     first_result : Int32,
@@ -586,7 +587,7 @@ pub fn prepare_native_local_direct_effect_proposals(
     }
     let observations = []
     for port in 0..<count {
-      guard held.import_observations.length() < effect_limits.max_work else {
+      guard observed_imports < effect_limits.max_work else {
         raise NativeLocalEffectProposalStop::ImportsUnavailable
       }
       let edge = @strategy.capture_effect_result_import(
@@ -611,7 +612,7 @@ pub fn prepare_native_local_direct_effect_proposals(
       observe_native_local_effect_result_import(
         held, observations, prepared, edge, manifest, artifact, report,
       )
-      held.import_observations.push(observations[observations.length() - 1])
+      observed_imports += 1
     }
     let fund = (_, shape) => {
       let (bytes, nodes, depth) = @encode.construction_geometry_usage(shape)
@@ -619,34 +620,20 @@ pub fn prepare_native_local_direct_effect_proposals(
     }
     let source = match (admitted_sources, occurrences) {
       (Some(_), _) | (None, None) => admitted_sources
-      (None, Some(occurrences)) => {
+      (None, Some(occurrences)) =>
         // The captured Run can have Direct receipts without a combined
         // publication (including a Content Run or restored input). Lend only
         // this Unit's checked slots from the actual retained receipt owner.
-        guard @host.prepared_client_effect_publication_data_policy_cid(prepared)
-          is Some(policy) else {
-          raise NativeLocalEffectProposalStop::ImportsUnavailable
-        }
         match
-          @host.prepare_client_effect_source_unit_receipts(
-            prepared,
-            first.allowed.compilation,
-            admission,
-            first.definition,
+          direct.prepare_completed_effect_direct_inputs(
+            first,
+            plan,
             occurrences,
             @host.client_source_unit_slots(occurrences, stage)[:],
-            slot => direct.content_source_receipt(plan, slot),
-            @host.client_request_authority_scope_cid(request),
-            policy,
-            FILE_EFFECT_EVIDENCE_BYTES,
-            FILE_EFFECT_EVIDENCE_NODES,
-            20,
-            retained_source_metadata=direct.retained_source_metadata,
           ) {
           Ok(source) => source
           Err(_) => raise NativeLocalEffectProposalStop::ImportsUnavailable
         }
-      }
     }
     let (local_invocation, evidence) = @host.issue_completed_client_effect_unit_evidence(
         @host.CapturedPreview(
@@ -1204,11 +1191,6 @@ fn prepare_native_local_effect_result_imports(
   unit : Int32,
   observations : Array[@host.ClientEffectResultImportObservation],
   report : (NativeLocalEffectProposalIssue) -> Unit,
-  keyed~ : (
-    @host.ClientEffectKeyedOriginal,
-    @host.ClientKeyedLookupInput,
-    @strategy.CapturedEffectRunDAG,
-  )? = None,
 ) -> @host.ClientEffectImportedEvidence raise NativeLocalEffectProposalStop {
   guard held.construction is Some(construction) else {
     raise NativeLocalEffectProposalStop::ImportsUnavailable
@@ -1226,7 +1208,6 @@ fn prepare_native_local_effect_result_imports(
     1024,
     20,
     before_body=Some(before_body),
-    keyed~,
   )
   .map_err(issue => NativeLocalEffectProposalIssue::Imports(issue))
   .require_native_local_effect_proposal(report)

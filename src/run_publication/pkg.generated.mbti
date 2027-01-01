@@ -1302,6 +1302,8 @@ pub fn private_evidence_aad(String, String) -> Bytes?
 
 pub fn private_evidence_embedded_record_bytes(Int32, extent? : PrivateEvidenceExtent) -> (Int32, Int64)?
 
+pub fn private_evidence_envelope_json_construction() -> @decode_shape.CollectionConstructionExtent
+
 pub fn private_evidence_plaintext_limit(Int32) -> Int32
 
 pub fn private_evidence_record_bytes(Int32, extent? : PrivateEvidenceExtent) -> Int32?

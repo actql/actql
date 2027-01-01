@@ -74,85 +74,40 @@ test "observed ciphertext above the plaintext limit uses the existing envelope l
 }
 
 ///|
-test "private envelope mixed JSON construction covers scalar container field and malformed prefix families" {
-  // Independent grammar families under the unchanged pinned JSON parser.
-  // Tuple: input bytes, values, arrays, maps, fields, array items.
-  let families = [
-    (1L, 1L, 0L, 0L, 0L, 0L), // 0
-    (2L, 1L, 1L, 0L, 0L, 0L), // []
-    (2L, 1L, 0L, 1L, 0L, 0L), // {}
-    (11L, 4L, 2L, 1L, 1L, 2L), // [{"": [0]}]
-    (2049L, 1025L, 1024L, 0L, 0L, 1024L), // nested arrays
-    (1024L, 1024L, 1024L, 0L, 0L, 1023L), // unclosed depth frontier
-    (2001L, 1001L, 1L, 0L, 0L, 1000L), // dense scalar Array
-    (3001L, 1001L, 1L, 1000L, 0L, 1000L), // Array of empty Maps
-    (5001L, 1001L, 0L, 1L, 1000L, 0L), // repeated shortest object key
-    (5001L, 1001L, 0L, 1000L, 1000L, 0L), // nested object fields
-  ]
-  for (bytes, values, arrays, maps, fields, items) in families {
-    let actual = @shape.collection_construction_extent({
-      records: 4L * values + 2L * fields + 16L,
-      record_references: 6L * values + 2L * fields + 32L,
-      record_words: 4L * values + fields + 16L,
-      reference_arrays: arrays,
-      reference_items: items,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
-      maps,
-      map_entries: fields,
-    }).unwrap()
-    let bound = private_evidence_json_construction_extent(bytes).unwrap()
-    assert_true(bound.record_headers >= actual.record_headers)
-    assert_true(bound.reference_slots >= actual.reference_slots)
-    assert_true(bound.scalar_words >= actual.scalar_words)
-  }
-  assert_true(private_evidence_json_construction_extent(0L) is None)
-  assert_true(private_evidence_json_construction_extent(2147483648L) is None)
-}
-
-///|
-test "private envelope mixed containers use one grammar constrained construction peak" {
-  // An Array of 1000 empty Maps is 3001 bytes, not 1501 independent
-  // Map/value pairs. The independent shared constructor expansion for every
-  // grammar mixture fits 11H/33R/25W per three syntax bytes, plus at most
-  // 1024 unfinished containers and the final token/key frontier.
-  let bound = private_evidence_json_construction_extent(3001L).unwrap()
-  assert_true(bound.record_headers <= 14800L)
-  assert_true(bound.reference_slots <= 44384L)
-  assert_true(bound.scalar_words <= 33616L)
-  // Enumerate independent tree inventories, including nonempty Arrays,
-  // object fields, duplicate keys, and mixed-container branching. Every
-  // nonempty Map needs a field, every nonempty Array an item.
-  for values in 1L..<33L {
-    for maps in 0L..<=values {
-      for arrays in 0L..<=(values - maps) {
-        for fields in 0L..<values {
-          let items = values - fields - 1L
-          if (fields > 0L && maps == 0L) || (items > 0L && arrays == 0L) {
-            continue
-          }
-          let nonempty = Int64::min(maps, fields) + Int64::min(arrays, items)
-          let bytes = 2L * values + arrays + maps + 3L * fields - nonempty - 1L
-          if bytes < 1L {
-            continue
-          }
-          let actual = @shape.collection_construction_extent({
-            records: 4L * values + 2L * fields + 16L,
-            record_references: 6L * values + 2L * fields + 32L,
-            record_words: 4L * values + fields + 16L,
-            reference_arrays: arrays,
-            reference_items: items,
-            scalar_arrays: 0L,
-            scalar_items: 0L,
-            maps,
-            map_entries: fields,
-          }).unwrap()
-          let quoted = private_evidence_json_construction_extent(bytes).unwrap()
-          assert_true(quoted.record_headers >= actual.record_headers)
-          assert_true(quoted.reference_slots >= actual.reference_slots)
-          assert_true(quoted.scalar_words >= actual.scalar_words)
-        }
-      }
-    }
-  }
+test "private capture funding counts fixed JSON nodes and actual large envelope bytes" {
+  let plain = 3_397_032
+  let extent = @publication.StoreRecord(16_777_216)
+  let authored = private_evidence_custody_construction(plain, extent).unwrap()
+  assert_eq(authored.envelope_bytes, 4_529_504)
+  let fragments = effect_capture_parts_construction(
+    authored,
+    authored.envelope_bytes,
+  )
+  let workspace = @execution.preparation_representation_cost(
+    fragments.workspace,
+  ).unwrap()
+  assert_eq(workspace, 167_596_672L)
+  assert_true(workspace > fragments.envelope_bytes.to_int64())
+  let observed = private_evidence_envelope_construction(
+    authored.envelope_bytes.to_int64(),
+    extent,
+  ).unwrap()
+  assert_eq(observed.envelope_bytes, authored.envelope_bytes)
+  assert_eq(
+    observed.retained.owned_wire_bytes,
+    authored.retained.owned_wire_bytes,
+  )
+  assert_eq(
+    observed.workspace.owned_wire_bytes - authored.workspace.owned_wire_bytes,
+    8L * (authored.envelope_bytes - plain).to_int64(),
+  )
+  assert_eq(
+    observed.workspace.record_headers,
+    authored.workspace.record_headers,
+  )
+  assert_eq(
+    observed.workspace.reference_slots,
+    authored.workspace.reference_slots,
+  )
+  assert_eq(observed.workspace.scalar_words, authored.workspace.scalar_words)
 }

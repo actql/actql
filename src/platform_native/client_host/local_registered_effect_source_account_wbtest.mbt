@@ -249,6 +249,13 @@ async test "registered Effect Source grants apply to the exact resource of one a
   ).unwrap()
   assert_eq(installed.coordinates, (0, 0, 0))
   assert_eq(installed.source_ref, source_ref)
+  assert_eq(installed.slot, occurrence.slot)
+  assert_true(
+    installed.port is Some(port) && physical_equal(port, selected_site),
+  )
+  assert_true(
+    native_effect_input_occurrence(direct, occurrence.slot + 1) is None,
+  )
   assert_true(
     select_native_local_effect_site_source(occurrence, None, None)
     is Err(SourceInputUnavailable(0, 0)),
@@ -420,7 +427,57 @@ async test "registered Effect Source grants apply to the exact resource of one a
     "{\"id\":2}",
   )
   assert_eq(@resources.ledger_usage(ledger).attempts, 1)
-  @rows.close_accounted_row_run(run).unwrap()
+  let retained = NativeLocalFileEffectSources::new()
+  assert_true(retained.registered_site is None)
+  let key : NativeLocalSourceControlKey = {
+    namespace_id: "original-effect",
+    scope: "original-source-scope",
+    definition_cid: "sha256:" + "a".repeat(64),
+  }
+  let stopped = Ref(false)
+  let control : NativeLocalSourceControl = {
+    key,
+    publication_store: None,
+    cancel: None,
+    return_physical: None,
+    reading: false,
+    stop_requested: false,
+  }
+  let physical_ack = Ref(false)
+  let returns = Ref(0)
+  retained.site_returns.push(() => {
+    returns.val += 1
+    if !physical_ack.val {
+      return false
+    }
+    @rows.close_accounted_row_run(run) is Ok(_)
+  })
+  let before_return = @resources.ledger_usage(ledger)
+  let pending = Ref(false)
+  let foreign = control.with_physical_stop(
+    () => {
+      stopped.val = true
+      pending.val = retained.close_captures() is Ok(false)
+    },
+    () => {
+      control.request_cancellation({ ..key, scope: "other-source-scope", })
+      let foreign = (control.stop_requested, stopped.val, returns.val)
+      control.request_cancellation(key)
+      control.request_cancellation(key)
+      foreign
+    },
+  )
+  assert_eq(foreign, (false, false, 0))
+  assert_true(control.stop_requested)
+  assert_true(stopped.val)
+  assert_true(pending.val)
+  assert_eq(returns.val, 1)
+  assert_eq(@resources.ledger_usage(ledger), before_return)
+  physical_ack.val = true
+  assert_true(retained.close_captures().unwrap())
+  assert_true(retained.close_captures().unwrap())
+  assert_eq(returns.val, 2)
+  assert_eq(sends.val, 1)
   let closed = @resources.ledger_usage(ledger)
   assert_eq(closed.live_reservations, 0)
   assert_eq(closed.reserved_execution_bytes, 0L)

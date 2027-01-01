@@ -1950,6 +1950,14 @@ fn file_effect_terminal_failure(
       Observation(SourceEvidence(Evidence(FileListingEvidenceCapacity))),
     ) => Some(SourceRefused(FileListingEvidenceLimit))
     NativeLocalDirectFileEffectIssue::Review(
+      Persistence(Original(OriginalResources(Read(issue)))),
+    ) =>
+      match original_effect_capacity_limit(Read(issue)) {
+        Some(ExecutionLimit) => Some(ExecutionLimit)
+        Some(RetentionLimit) => Some(RetentionLimit)
+        _ => None
+      }
+    NativeLocalDirectFileEffectIssue::Review(
       Persistence(Review(Journal(CapacityExceeded))),
     ) => Some(ReviewPreparationCapacityExceeded)
     NativeDirectRegisteredApplicationStop::DirectRegisteredLedgerReservationRefused =>
@@ -2057,6 +2065,20 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
   // retained direct ledger owns recovery after this boundary.
   if failure is (DirectRegisteredApplication(_) | DirectRegisteredReceipts(_)) ||
     self._retained_direct_publication is Some(_) {
+    raise failure
+  }
+  // A Read limit can also surface after attempting to install the waiting
+  // state. Only the original Review clears this flag after known rollback.
+  if failure
+    is NativeLocalDirectFileEffectIssue::Review(
+      Persistence(Original(OriginalResources(_))),
+    ) &&
+    (
+      (self.source_review is Some(review) && review.waiting_attempted) ||
+      models.any(work => {
+        work.effect_review is Some(review) && review.waiting_attempted
+      })
+    ) {
     raise failure
   }
   let effect_failure = file_effect_terminal_failure(failure)

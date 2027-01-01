@@ -721,11 +721,8 @@ fn NativeLocalSavedEffectAnswer::enter_application_or_retain_capacity_refusal(
     execution,
     action => self.in_business(journal, action),
     issue => {
-      if issue
-        is Entry(
-          Resource(RetentionLimit | ExecutionLimit)
-          | Domain(Accounting(Resource(RetentionLimit | ExecutionLimit))),
-        ) {
+      if issue is Entry(entry) &&
+        original_effect_capacity_limit(Entry(entry)) is Some(_) {
         capacity_refused = true
       } else {
         self.failed = true

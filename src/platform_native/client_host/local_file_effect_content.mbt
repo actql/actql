@@ -590,41 +590,9 @@ fn NativeLocalFileEffectWork::require_direct_content_input(
   }
   let slots = selection.direct_slots()
   let keyed = self.content_source_lookup(run, selection.lookup_address())
-  let held = match self.acquisition.source_evidence_prefix {
-    Some(value) => {
-      let count = value.slots.length() +
-        slots.iter().filter(slot => !value.slots.contains(slot)).count()
-      match
-        self.extend_file_source_evidence(
-          run,
-          captured,
-          value,
-          occurrences,
-          slots.iter(),
-          count,
-          completed,
-        ) {
-        Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
-        Ok(_) => value
-      }
-    }
-    None =>
-      match
-        first.collect_file_effect_source_evidence(
-          run,
-          plan,
-          graph,
-          self.acquisition,
-          completed,
-          value => self.acquisition.source_evidence_prefix = Some(value),
-          slots.iter(),
-          slots.length(),
-          restored_limits=self.restored_effect_source_limits(),
-        ) {
-        Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
-        Ok(value) => value
-      }
-  }
+  let held = self.retain_effect_unit_source_receipts(
+    run, captured, occurrences, slots, completed,
+  )
   let scope = @host.client_request_authority_scope_cid(first.request)
   let units = match
     @host.prepare_client_effect_content_source_receipts(

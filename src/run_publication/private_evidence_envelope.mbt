@@ -154,6 +154,41 @@ pub fn encode_private_evidence_envelope(
 }
 
 ///|
+const PRIVATE_EVIDENCE_ENVELOPE_FIELDS : Int32 = 4
+
+///|
+fn private_evidence_envelope_structure(envelope : Bytes) -> Bool {
+  let shape = @source.observe_json_wire_structure(envelope, 1)
+  !shape.depth_exceeded &&
+  shape.objects == 1 &&
+  shape.arrays == 0 &&
+  shape.atoms == 0 &&
+  shape.fields == PRIVATE_EVIDENCE_ENVELOPE_FIELDS &&
+  shape.quoted_tokens == 2 * PRIVATE_EVIDENCE_ENVELOPE_FIELDS &&
+  shape.node_upper == 1 + PRIVATE_EVIDENCE_ENVELOPE_FIELDS
+}
+
+///|
+/// The wire preflight admits one object with four scalar values before the
+/// existing JSON parser can allocate a tree. Both the emitted envelope and
+/// the original Store readback use this same constructor geometry.
+pub fn private_evidence_envelope_json_construction() -> @shape.CollectionConstructionExtent {
+  let fields = PRIVATE_EVIDENCE_ENVELOPE_FIELDS.to_int64()
+  let values = fields + 1L
+  @shape.collection_construction_extent({
+    records: 4L * values + 2L * fields + 16L,
+    record_references: 6L * values + 2L * fields + 32L,
+    record_words: 4L * values + fields + 16L,
+    reference_arrays: 0L,
+    reference_items: 0L,
+    scalar_arrays: 0L,
+    scalar_items: 0L,
+    maps: 1L,
+    map_entries: fields,
+  }).unwrap()
+}
+
+///|
 /// Decode the existing private envelope as nonce, ciphertext, then tag.
 /// The physical implementation must still authenticate it before any use.
 pub fn decode_private_evidence_envelope(
@@ -162,11 +197,14 @@ pub fn decode_private_evidence_envelope(
 ) -> Bytes? {
   let limit = extent.limit()
   let max_wire = private_evidence_envelope_fixed + 4 * ((limit + 2) / 3)
-  guard envelope.length() <= max_wire else { return None }
+  guard envelope.length() <= max_wire &&
+    private_evidence_envelope_structure(envelope) else {
+    return None
+  }
   let wire = @utf8.decode(envelope) catch { _ => return None }
   let value = @moonjson.parse(wire) catch { _ => return None }
   guard value is Object(fields) &&
-    fields.length() == 4 &&
+    fields.length() == PRIVATE_EVIDENCE_ENVELOPE_FIELDS &&
     fields.get("version") is Some(String(version)) &&
     version == private_evidence_version &&
     fields.get("nonce") is Some(String(nonce)) &&

@@ -248,6 +248,19 @@ fn dependency_boundary_capture(
 }
 
 ///|
+fn dependency_boundary_imported_relation_wires(
+  value : @publication_host.ClientEffectImportedEvidence,
+) -> Array[String] {
+  let wires = []
+  @publication_host.each_client_effect_imported_dependency_body(value, (
+    kind,
+    _,
+    wire,
+  ) => if kind == "acquisition_relation" { wires.push(wire) })
+  wires
+}
+
+///|
 fn dependency_boundary_execute_static(
   count : Int32,
   complete~ : Bool = false,
@@ -1040,9 +1053,7 @@ fn dependency_boundary_complete_inventory(
   ).unwrap()
   if count == 2 {
     let scope = @publication_host.client_effect_imported_scope_json(imported)
-    let relations = @publication_host.client_effect_imported_relation_bodies(
-      imported,
-    )
+    let relations = dependency_boundary_imported_relation_wires(imported)
     let invocation = @publication_host.client_effect_imported_invocation(
       imported,
     )
@@ -1087,10 +1098,7 @@ fn dependency_boundary_complete_inventory(
       @publication_host.client_effect_imported_scope_json(imported),
       scope,
     )
-    assert_eq(
-      @publication_host.client_effect_imported_relation_bodies(imported),
-      relations,
-    )
+    assert_eq(dependency_boundary_imported_relation_wires(imported), relations)
   }
   let managed = execution
     .prepare_effect_result_export(
@@ -1161,7 +1169,7 @@ fn dependency_boundary_complete_inventory(
     None,
     @publication_host.client_effect_imported_scope_json(imported),
   )
-  for wire in @publication_host.client_effect_imported_relation_bodies(imported) {
+  for wire in dependency_boundary_imported_relation_wires(imported) {
     append("acquisition_relation", None, wire)
   }
   // Use the actual exported rows/receipt and issued Artifact witnesses. Static
@@ -1551,12 +1559,49 @@ fn dependency_boundary_complete_inventory(
       fund,
     ).unwrap()
     let repeated = repeated.unwrap()
+    let named_bodies : Array[(String, String, String)] = []
+    @publication_host.each_client_effect_imported_dependency_body(repeated, (
+      kind,
+      cid,
+      wire,
+    ) => named_bodies.push((kind, cid, wire)))
+    assert_eq(
+      @publication_host.client_effect_imported_dependency_body_count(repeated),
+      named_bodies.length().to_int64(),
+    )
+    assert_eq(
+      named_bodies
+      .filter(entry => entry.0 == "result_import_observation")
+      .map(entry => (entry.1, entry.2)),
+      ports.map(port => {
+        (
+          @publication_host.client_effect_result_import_observation_cid(port),
+          @publication_host.client_effect_result_import_observation_json(port),
+        )
+      }),
+    )
+    let producer_bodies : Array[(String, String, String)] = []
+    let producer_inputs = producer_inputs.unwrap()
+    @publication_host.each_client_effect_imported_dependency_body(
+      producer_inputs,
+      (kind, cid, wire) => producer_bodies.push((kind, cid, wire)),
+    )
+    assert_eq(
+      @publication_host.client_effect_imported_dependency_body_count(
+        producer_inputs,
+      ),
+      producer_bodies.length().to_int64(),
+    )
+    assert_eq(
+      producer_bodies.filter(entry => entry.0 == "source_evidence").length(),
+      1,
+    )
     assert_eq(
       @publication_host.client_effect_imported_observation_count(repeated),
       2,
     )
     assert_eq(
-      @publication_host.client_effect_imported_relation_bodies(repeated).length(),
+      named_bodies.filter(entry => entry.0 == "acquisition_relation").length(),
       1,
     )
     assert_true(

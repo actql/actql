@@ -109,12 +109,16 @@ fn NativeLocalFileEffectWork::complete_model_effect_manifest(
 // when the checked Content producer is an earlier, independent Work.
 fn NativeLocalFileEffectWork::import_completed_model_results(
   self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
   held : NativeLocalEffectProposals,
   work : NativeClientMockModelWork,
   producer : NativeClientMockModelWork,
   models : Array[NativeClientMockModelWork],
   consumer : Int32,
   max_capture_bytes : Int32,
+  retention : @publication.PublicationContract,
+  completed : String,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> Unit raise Error {
   let prepared = self._retained_prepared
@@ -133,6 +137,7 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
     held.unit_results.is_empty() &&
     held.model_result_import is None &&
     held.invocation is Some(original) &&
+    held.construction is Some(construction) &&
     @host.client_effect_local_invocation_matches(
       original, prepared, observed_unit,
     ) &&
@@ -199,8 +204,7 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
         @strategy.captured_effect_local_unit_inputs_match_inputs(
           unit.inputs,
           held.inputs,
-        ) &&
-        self.effect_capture is Some(captured) else {
+        ) else {
         raise NativeLocalEffectProposalStop::ImportsUnavailable
       }
       let name = @execution.managed_result_occurrence_name(
@@ -239,12 +243,87 @@ fn NativeLocalFileEffectWork::import_completed_model_results(
   guard uses_completed_model else {
     raise NativeLocalEffectProposalStop::ImportsUnavailable
   }
-  let imported = prepare_native_local_effect_result_imports(
-    held, prepared, consumer, observations, report,
+  guard @local.prepared_installed_effect_source_occurrences(
+      self._retained_plan,
+      prepared,
+      self.first.request,
+    )
+    is Ok(occurrences) else {
+    raise NativeLocalEffectProposalStop::ImportsUnavailable
+  }
+  let source = self.prepare_model_effect_consumer_direct_inputs(
+    run, captured, occurrences, consumer, completed,
   )
-  held.import_observations.append(observations)
+  let mut keyed = None
+  for occurrence in self.model_lookups {
+    if occurrence.at.0 == consumer {
+      guard keyed is None && occurrence.holding.val is Some(lookup) else {
+        raise NativeLocalEffectProposalStop::ImportsUnavailable
+      }
+      keyed = Some(@host.ManagedLookup(lookup))
+    }
+  }
+  let (invocation, evidence) = @host.issue_completed_client_effect_unit_evidence(
+      @host.CapturedPreview(
+        prepared,
+        held.inputs,
+        captured,
+        consumer,
+        observations,
+        source,
+        keyed,
+      ),
+      retention,
+      16384,
+      1024,
+      20,
+      (_, shape) => {
+        let (bytes, nodes, depth) = @encode.construction_geometry_usage(shape)
+        construction.prepare_canonical(report, bytes, nodes, depth)
+      },
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::Imports(issue))
+    .require_native_local_effect_proposal(report)
+  guard evidence is Some(imported) else {
+    raise NativeLocalEffectProposalStop::ImportsUnavailable
+  }
   held.model_result_import = Some((manifest, imported))
-  held.invocation = Some(@host.client_effect_imported_invocation(imported))
+  held.invocation = Some(invocation)
+}
+
+///|
+/// The post-Model Unit borrows its own Direct receipts, including cold inputs.
+fn NativeLocalFileEffectWork::prepare_model_effect_consumer_direct_inputs(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  occurrences : @host.ClientDirectAcquisitionOccurrences?,
+  consumer : Int32,
+  completed : String,
+) -> @host.ClientEffectSourceUnitInputs? raise Error {
+  guard occurrences is Some(occurrences) else { return None }
+  let slots = @host.client_source_unit_slots(occurrences, consumer)
+  if slots.is_empty() {
+    return None
+  }
+  let held = self.retain_effect_unit_source_receipts(
+    run,
+    captured,
+    occurrences,
+    slots[:],
+    completed,
+  )
+  match
+    held.prepare_completed_effect_direct_inputs(
+      self.first,
+      self._retained_plan,
+      occurrences,
+      slots[:],
+    ) {
+    Ok(Some(value)) => Some(value)
+    Ok(None) => raise NativeLocalEffectProposalStop::ImportsUnavailable
+    Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
+  }
 }
 
 ///|

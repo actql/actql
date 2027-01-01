@@ -537,7 +537,10 @@ fn client_infer_whole_result_sources_match(
         producer.run,
       )
   }
-  guard client_infer_composed_unkeyed_sources_original(tuple, reader.occurrence) else {
+  // A Lookup in the consumer does not replace any of this Whole producer's
+  // Direct receipts. The original receiving occurrence and lineage still
+  // determine exactly which producer receipts must match.
+  guard client_infer_composed_sources_original(tuple, reader.occurrence) else {
     return false
   }
   let graph = @strategy.captured_dag_graph(producer.run)

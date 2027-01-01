@@ -473,40 +473,34 @@ pub fn client_effect_combined_source_unit_dependency_bodies(
     ),
   ]
   for part in value.contributions {
-    append_effect_source_contribution_bodies(
-      bodies,
-      source.receipts[part.slot],
-      part,
-    )
+    each_effect_source_contribution_body(source.receipts[part.slot], part, (
+      kind,
+      cid,
+      wire,
+    ) => bodies.push((kind, cid, wire)))
   }
   bodies
 }
 
 ///|
-fn append_effect_source_contribution_bodies(
-  bodies : Array[(String, String, String)],
+fn each_effect_source_contribution_body(
   receipt : ClientInferSourceReceipt,
   part : ClientLocalSourceUnitContribution,
-) -> Unit {
+  emit : (String, String, String) -> Unit raise?,
+) -> Unit raise? {
   let input = receipt.logical
   let observation = receipt.evidence
-  bodies.push(
-    (
-      "source_input_logical",
-      @publication.run_evidence_value_identity(input),
-      @publication.run_evidence_value_json(input),
-    ),
+  emit(
+    "source_input_logical",
+    @publication.run_evidence_value_identity(input),
+    @publication.run_evidence_value_json(input),
   )
-  bodies.push(
-    (
-      "source_evidence",
-      @publication.run_evidence_value_identity(observation),
-      @publication.run_evidence_value_json(observation),
-    ),
+  emit(
+    "source_evidence",
+    @publication.run_evidence_value_identity(observation),
+    @publication.run_evidence_value_json(observation),
   )
-  bodies.push(
-    ("request_values", part.request_cid, @encode.document_text(part.request)),
-  )
+  emit("request_values", part.request_cid, @encode.document_text(part.request))
   for
     (kind, contract) in [
       ("acquisition_relation", part.relation),
@@ -514,12 +508,10 @@ fn append_effect_source_contribution_bodies(
       ("acquisition_scope", part.scope),
       ("result_retention_policy", part.retention),
     ] {
-    bodies.push(
-      (
-        kind,
-        @publication.publication_contract_identity(contract),
-        @publication.publication_contract_json(contract),
-      ),
+    emit(
+      kind,
+      @publication.publication_contract_identity(contract),
+      @publication.publication_contract_json(contract),
     )
   }
 }

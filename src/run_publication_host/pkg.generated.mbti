@@ -924,9 +924,7 @@ pub fn client_effect_history_work_fits(Int64) -> Bool
 
 pub fn client_effect_http_response_key(String, @effect_application.EffectResponseRecordMetadata) -> String
 
-pub fn client_effect_imported_direct_source_bodies(ClientEffectImportedEvidence) -> Array[(String, String, String)]
-
-pub fn client_effect_imported_direct_source_body_count(ClientEffectImportedEvidence) -> Int64
+pub fn client_effect_imported_dependency_body_count(ClientEffectImportedEvidence) -> Int64
 
 pub fn client_effect_imported_direct_source_catalog(ClientEffectImportedEvidence) -> ClientEffectSourceUnitCatalog?
 
@@ -934,21 +932,13 @@ pub fn client_effect_imported_evidence_retained_bytes(ClientEffectImportedEviden
 
 pub fn client_effect_imported_invocation(ClientEffectImportedEvidence) -> ClientLocalUnitInvocation[PreparedClientEffectComputation]
 
-pub fn client_effect_imported_observation_bodies(ClientEffectImportedEvidence) -> Array[String]
-
 pub fn client_effect_imported_observation_count(ClientEffectImportedEvidence) -> Int32
-
-pub fn client_effect_imported_relation_bodies(ClientEffectImportedEvidence) -> Array[String]
 
 pub fn client_effect_imported_relation_count(ClientEffectImportedEvidence) -> Int32
 
 pub fn client_effect_imported_result_artifact_construction_geometry(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, ClientEffectImportedEvidence, String, @execution_relation.CompletedRelationExportReceipt, @run_publication.PublicationContract, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int32, Int32, Int32) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], ClientEffectLocalResultArtifactIssue]
 
 pub fn client_effect_imported_result_evidence_refs(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, ClientEffectImportedEvidence, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, @run_publication.PublicationContract, result? : (ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], Int32)?) -> Result[(String, Array[String], String, String, String), ClientEffectLocalResultArtifactIssue]
-
-pub fn client_effect_imported_scope_bodies(ClientEffectImportedEvidence) -> Array[(String, String, String)]
-
-pub fn client_effect_imported_scope_body_count(ClientEffectImportedEvidence) -> Int32
 
 pub fn client_effect_imported_scope_json(ClientEffectImportedEvidence) -> String
 
@@ -2654,6 +2644,8 @@ pub fn decode_native_client_run_journal_row_with_checkpoint_companion(Bytes, (Cl
 
 pub async fn[Ticket, Retained, Cause, Observed, Recorded, Issue] drive_client_effect_http_once(async () -> Result[@effect_application.EffectSendClaim[Ticket, Retained], Issue] noraise, (Ticket) -> @effect_application.EffectLedgerEntry, async (@effect_application.EffectLedgerEntry) -> Result[@connector_io.Receipt, @effect_application.EffectSendFailure[Cause]] noraise, Int32, Issue, async (Ticket, @connector_io.Receipt) -> Result[Recorded, Issue] noraise, (Ticket, Cause) -> Recorded, async (Ticket) -> Result[Observed, Issue] noraise, (Observed, @connector_io.HttpBodyReadIssue[Cause]) -> Recorded) -> Result[@effect_application.EffectSendClaim[Recorded, Retained], Issue]
 
+pub fn each_client_effect_imported_dependency_body(ClientEffectImportedEvidence, (String, String, String) -> Unit raise?) -> Unit raise?
+
 pub fn emit_client_effect_capture_reference(@encode_core.Writer, ClientRequestIdentity, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[String], Array[String], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, connector_recovery? : Array[EffectConnectorRecovery], review_projection_cid? : String?) -> Unit raise @encode_core.EncodeFailure
 
 pub fn emit_client_effect_keyed_source_capture(ClientKeyedLookupInput, String, @encode_core.Writer) -> Bool raise @encode_core.EncodeFailure
@@ -2850,7 +2842,7 @@ pub fn issue_client_effect_content_invocation_original(ClientEffectCompilation, 
 
 pub fn issue_client_effect_direct_sources_invocation(PreparedClientEffectComputation, ClientEffectCompilation, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, ClientDirectAcquisitionOccurrences, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientDirectSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, String, Int32, Int32, Int32, retained_source_metadata~ : Int64) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
-pub fn issue_client_effect_imported_evidence(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, Array[ClientEffectResultImportObservation], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?, keyed? : (ClientEffectKeyedOriginal, ClientKeyedLookupInput, @physical_strategy_host.CapturedEffectRunDAG)?) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue]
+pub fn issue_client_effect_imported_evidence(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, Int32, Array[ClientEffectResultImportObservation], Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue]
 
 pub fn issue_client_effect_keyed_captured_invocation(ClientEffectKeyedOriginal, ClientKeyedLookupInput, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, String, String, Int32, Int32, Int32, before_body? : ((String, @encode_core.EncodingConstructionGeometry) -> Bool)?) -> Result[(@run_publication.RunEvidenceValue, @run_publication.PublicationContract), @run_publication.RunEvidenceValueIssue]
 
@@ -5148,8 +5140,13 @@ pub(all) enum ClientEffectCompiledRunIssue {
   Binding(ClientEffectRunIssue)
 }
 
+pub(all) enum ClientEffectCompletedLookupInput {
+  RegisteredLookup(ClientEffectKeyedOriginal, ClientKeyedLookupInput)
+  ManagedLookup(ClientKeyedLookupInput)
+}
+
 pub(all) enum ClientEffectCompletedUnitInputs {
-  CapturedPreview(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectRunDAG, Int32, Array[ClientEffectResultImportObservation], ClientEffectSourceUnitInputs?, (ClientEffectKeyedOriginal, ClientKeyedLookupInput)?)
+  CapturedPreview(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectRunDAG, Int32, Array[ClientEffectResultImportObservation], ClientEffectSourceUnitInputs?, ClientEffectCompletedLookupInput?)
   AcquiredProducer(ClientEffectPreconsumerInputProvenance, Array[ClientEffectPreconsumerInput], Int32)
 }
 

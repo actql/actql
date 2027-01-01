@@ -311,33 +311,40 @@ pub fn client_effect_preconsumer_uses_lookup(
 }
 
 ///|
-fn checked_preconsumer_lookup_original(
-  original : ClientEffectPreconsumerInputProvenance,
+fn checked_completed_model_lookup_evidence(
+  owner : PreparedClientEffectComputation,
+  captured : @strategy.CapturedEffectRunDAG,
+  unit : Int32,
   lookup : ClientKeyedLookupInput,
-  source : @checked.SourceExecution,
-) -> (ClientKeyedNativeCompletion, ClientEffectImportedLookupCustody)? {
-  let run = @strategy.captured_effect_run_dag(original.captured)
+) -> ClientEffectImportedLookupEvidence? {
+  let run = @strategy.captured_effect_run_dag(captured)
   let graph = @strategy.captured_dag_graph(run)
   let keyed = lookup.left.acquisition
-  guard keyed.program is KeyedEffect(owner) &&
-    physical_equal(owner, original.owner) &&
-    physical_equal(keyed.check, source) &&
-    client_keyed_acquisition_coordinates(keyed) is Some((unit, task, _)) &&
-    unit == original.unit &&
+  guard keyed.program is KeyedEffect(prepared) &&
+    physical_equal(prepared, owner) &&
+    client_keyed_acquisition_coordinates(keyed) is Some((stage, task, _)) &&
+    stage == unit &&
     bound_client_keyed_source_port(keyed, graph) is Some((_, slot, _)) &&
     slot.consumer == task &&
-    client_keyed_lookup_native_completion(lookup) is Some(completed) else {
+    client_keyed_lookup_native_completion(lookup) is Some(completed) &&
+    lookup.publication_identity is Some(identity) else {
     return None
   }
   let custody = ClientEffectImportedLookupCustody::PreconsumerLookup(
-    original.captured,
+    captured,
     lookup,
     task,
     slot.input,
     completed,
   )
   if custody.current() {
-    Some((completed, custody))
+    Some({
+      source: completed.source,
+      scope: identity.scope,
+      relation: completed.relation,
+      lookup,
+      custody,
+    })
   } else {
     None
   }
@@ -371,18 +378,21 @@ fn issue_completed_effect_preconsumer_unit(
   }
   // Snapshot the supplied originals before the first reservation callback.
   let originals = originals.copy()
-  let lookup = match lookup_inputs {
+  let keyed = match lookup_inputs {
     [] => None
     [source] => {
       let mut selected = None
       for input in originals {
         guard input is OriginalLookup(candidate) else { continue }
-        if checked_preconsumer_lookup_original(original, candidate, source)
-          is Some((completed, custody)) {
+        if physical_equal(candidate.left.acquisition.check, source) &&
+          checked_completed_model_lookup_evidence(
+            owner, captured, unit, candidate,
+          )
+          is Some(evidence) {
           guard selected is None else {
             return Err(Invocation(ForeignSourceObservation))
           }
-          selected = Some((candidate, completed, custody))
+          selected = Some(evidence)
         }
       }
       guard selected is Some(_) else {
@@ -391,21 +401,6 @@ fn issue_completed_effect_preconsumer_unit(
       selected
     }
     _ => return Err(Invocation(MissingCapturedInput))
-  }
-  let keyed : ClientEffectImportedLookupEvidence? = match lookup {
-    None => None
-    Some((selected, completed, custody)) => {
-      guard selected.publication_identity is Some(identity) else {
-        return Err(Invocation(ForeignSourceObservation))
-      }
-      Some({
-        source: completed.source,
-        scope: identity.scope,
-        relation: completed.relation,
-        lookup: selected,
-        custody,
-      })
-    }
   }
   let mut direct = None
   for input in originals {

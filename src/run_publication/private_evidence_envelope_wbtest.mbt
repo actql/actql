@@ -107,3 +107,43 @@ test "large configured Store extents preserve the signed envelope representation
     None,
   )
 }
+
+///|
+test "private envelope bounds JSON before allocating its value tree" {
+  let encrypted = b"abcdefghijkl" + b"f" + b"0123456789ABCDEF"
+  let wire = encode_private_evidence_envelope(encrypted).unwrap()
+  assert_true(private_evidence_envelope_structure(wire))
+  let reordered = @utf8.encode(
+    " { \"ciphertext\" : \"Zg==\", \"tag\" : \"MDEyMzQ1Njc4OUFCQ0RFRg==\", \"nonce\" : \"YWJjZGVmZ2hpamts\", \"vers\\u0069on\" : \"actql-private-publication-evidence/0.1\" } ",
+  )
+  assert_true(private_evidence_envelope_structure(reordered))
+  assert_eq(decode_private_evidence_envelope(reordered), Some(encrypted))
+  let dense = @utf8.encode(
+    "{\"ciphertext\":\"a\",".repeat(200_000) +
+    "\"ciphertext\":\"Zg==\",\"tag\":\"MDEyMzQ1Njc4OUFCQ0RFRg==\",\"nonce\":\"YWJjZGVmZ2hpamts\",\"version\":\"actql-private-publication-evidence/0.1\"}",
+  )
+  let extent = StoreRecord(16_777_216)
+  assert_true(dense.length() < extent.limit())
+  assert_false(private_evidence_envelope_structure(dense))
+  assert_true(decode_private_evidence_envelope(dense, extent~) is None)
+}
+
+///|
+test "an array and a five-byte depth refusal cannot use the private object quote" {
+  let array = b"[1,2,3,4]"
+  let array_shape = @source.observe_json_wire_structure(array, 1)
+  assert_eq(array_shape.node_upper, 5)
+  assert_eq(array_shape.arrays, 1)
+  assert_false(array_shape.depth_exceeded)
+  assert_false(private_evidence_envelope_structure(array))
+  assert_true(decode_private_evidence_envelope(array) is None)
+
+  // The scanner's fallback for a depth refusal is the input byte length.
+  for nested in [b"[[1]]", b"{\"a\":[1,2]}", b"{\"\":["] {
+    let nested_shape = @source.observe_json_wire_structure(nested, 1)
+    assert_eq(nested_shape.node_upper, nested.length())
+    assert_true(nested_shape.depth_exceeded)
+    assert_false(private_evidence_envelope_structure(nested))
+    assert_true(decode_private_evidence_envelope(nested) is None)
+  }
+}

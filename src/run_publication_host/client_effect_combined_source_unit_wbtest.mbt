@@ -499,66 +499,96 @@ fn open_combined_unit_model_input(
     100,
   ).unwrap()
   let registration = @connector.capability_registration_at(registry, 0).unwrap()
+  let first = @strategy.captured_compute_first_task(dag)
+  let compute_sequences = sequences[first:].to_owned()
+  let remaining = Array::makei(compute_sequences.length(), slot => {
+    first + slot >= occurrence.task
+  })
+  let preparation = @local_driver.prepare_local_dispatch_plan(
+    graph,
+    registry,
+    registration,
+    compute_sequences,
+    execution,
+    measure,
+    100,
+    coverage=@local_driver.CombinedPrepared(graph, remaining[:]),
+    managed_capacity={
+      contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
+      max_rows: execution.rows.max_rows,
+      max_value_bytes: measure.max_bytes,
+      common_fragment: None,
+    },
+    inputs=Some((@local.local_default_import_limits(execution, measure), None)),
+  ).unwrap()
+  let installed = @local_driver.bind_local_dispatch_plan(
+    @host_driver.open_dispatch_driver(dag),
+    preparation,
+    offer=@local_driver.ManagedOffer,
+  ).unwrap()
+  let completed_predecessors : Map[
+    Int32,
+    (@execution.ManagedCompletedOutput[Int32], @execution.CompletedOutput),
+  ] = Map([])
+  let borrow = task => completed_predecessors.get(task)
   while @strategy.next_captured_task(dag) is Some(task) &&
         task < occurrence.task {
     let owner = @strategy.graph_task_owner(graph, task).unwrap()
     let origins = @strategy.graph_task_input_origins(graph, task).unwrap()
     let inputs = Array::makei(origins.length(), slot => {
-      @strategy.captured_task_input(dag, task, 10000, 20000, input_index=slot).unwrap()
+      @strategy.captured_task_input(
+        dag,
+        task,
+        10000,
+        20000,
+        input_index=slot,
+        borrow_managed=Some(borrow),
+      ).unwrap()
       |> @execution.fixed_completed_relation_read
     })
-    let request = @connector.prepare_bound_fixed_compute_request(
-      owner,
-      origins,
-      inputs,
-      {
-        contract_cid: "sha256:7d59718b965451d8a19ccf7095b92777ba0cdd8c3bb71f437ab387801fe7271f",
-        max_rows: execution.rows.max_rows,
-        max_value_bytes: measure.max_bytes,
-        common_fragment: None,
-      },
-    ).unwrap()
-    let candidate = @local.local_fixed_compute_candidate(
-      registration,
-      request,
-      sequences[task],
-      [],
-      { transfer_bytes: None, retained_bytes: None, money_units: None, },
-      100,
-    ).unwrap()
-    guard @connector.choose_fixed_compute_candidate(
-        registry,
-        request,
-        [@connector.prepared_compute_candidate(candidate)],
-        // The installed Local module selects its only registered candidate
-        // even when measured duration is absent.
-        Some([0]),
-        100,
-      ).unwrap()
-      is Proposed(choice) else {
-      fail("the checked Result predecessor must use the original Local task")
-    }
-    let join_output_ceilings = Array::makei(
-      @strategy.captured_task_join_output_count(dag, task).unwrap(),
-      index => @strategy.captured_task_join_output_at(dag, task, index).unwrap(),
+    // The installed Local task reuses the actual edge Readers above. Its
+    // bounded provider owns admission, capacity growth and Task completion.
+    let available = Array::make(
+      origins.length(),
+      @local_driver.local_managed_captured_relation_input(),
     )
-    let compute = @local.prepare_local_compute_execution(
-      choice,
-      candidate,
-      execution,
-      measure,
-      join_output_ceilings~,
-    ).unwrap()
-    @strategy.execute_captured_synchronous_task(dag, task, compute).unwrap()
+    let dispatch = @local_driver.prepare_local_managed_dispatch_with_outputs(
+        installed,
+        available[:],
+        @execution.process_managed_obligations(owner),
+        0L,
+      )
+      .unwrap()
+      .unwrap()
+    @strategy.select_captured_managed_registration(dag, task, registration).unwrap()
+    let operations = @local_driver.start_local_managed_dispatch_node(dispatch).unwrap()
+    assert_eq(operations.inputs.length(), 0)
+    assert_eq(operations.retained_inputs.length(), 0)
+    (operations.execute)().unwrap()
+    let current = () => true
+    (operations.prepare_finalization)(task, operations.storage_bytes, current).unwrap()
+    for _ in 0..<10000 {
+      if (operations.advance_finalization)(31).unwrap().complete {
+        break
+      }
+    } nobreak {
+      fail("the original Local predecessor must finalize its managed output")
+    }
+    assert_true((operations.settle)().unwrap() is InputsReturned)
+    let managed = (operations.complete)(task, operations.storage_bytes, current).unwrap()
+    let completed = (operations.publication_output)(managed).unwrap()
+    let target = @strategy_view.graph_task_target(graph, task).unwrap()
     assert_true(@strategy.captured_task_completed(dag, task))
+    assert_true(
+      @strategy.captured_managed_task_output_matches(dag, task, target, managed),
+    )
+    completed_predecessors[task] = (managed, completed)
     for port in occurrence.input.provenance.result_imports() {
       if port.receiver.consumer != task {
         continue
       }
       let slot = port.receiver.input
       let edge = @strategy.graph_data_at(graph, port.edge_index).unwrap()
-      let target = @strategy_view.graph_task_target(graph, task).unwrap()
-      let completed = @strategy.captured_task_output(dag, task, target).unwrap()
       let original = @execution.fixed_relation_read_completed(inputs[slot]).unwrap()
       let producer = @execution.producer_read_original_output(original).unwrap()
       let original_owner = @strategy.graph_task_owner(
@@ -609,6 +639,7 @@ fn open_combined_unit_model_input(
         20000,
         input_index=index,
         data_index=if index == slot { edge } else { -1 },
+        borrow_managed=Some(borrow),
       ).unwrap()
       @local.managed_provider_relation_input(read)
     },
@@ -1868,12 +1899,13 @@ fn combined_source_unit_completed_fixture(
         combined,
       ).filter(body => body.0 == "source_evidence")
       assert_eq(expected.length(), 2)
-      assert_eq(
-        client_effect_imported_direct_source_bodies(admitted).filter(body => {
-          body.0 == "source_evidence"
-        }),
-        expected,
-      )
+      let observed : Array[(String, String, String)] = []
+      each_client_effect_imported_dependency_body(admitted, (kind, cid, wire) => {
+        if kind == "source_evidence" {
+          observed.push((kind, cid, wire))
+        }
+      })
+      assert_eq(observed, expected)
     }
     if preconsumer_other_run {
       let other_definition = issue_client_effect_run_definition(
@@ -2237,7 +2269,10 @@ fn combined_source_unit_completed_fixture(
       assert_eq(reached.length(), 2)
       let names = Array::makei(reached.length(), index => {
         let import_port = reached[index]
+        assert_eq(import_port.ordinal, index)
         assert_eq(import_port.receiver.consumer, receiver)
+        let edge = @strategy.graph_data_at(graph, import_port.edge_index).unwrap()
+        assert_eq(@strategy.data_edge_input(edge), import_port.receiver.input)
         assert_eq(
           client_graph_unit_result_import_edge(
             graph,
@@ -2256,9 +2291,7 @@ fn combined_source_unit_completed_fixture(
         assert_true(physical_equal(import_port.port, result_port))
         import_port.interface.input_name
       })
-      let sorted = names.copy()
-      sorted.sort()
-      assert_eq(sorted, ["other_rows", "rows"])
+      assert_eq(names, ["rows", "other_rows"])
       let (stored, _) = read_saved_infer_scope_result_inputs(
         occurrence,
         Some(encode_imports(names)),

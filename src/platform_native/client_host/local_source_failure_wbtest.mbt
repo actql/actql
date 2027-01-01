@@ -316,6 +316,75 @@ test "Source Compute retains the confirmed request memory refusal" {
 }
 
 ///|
+test "Effect review and saved application preserve the same original memory limit" {
+  let cases : Array[
+    (@resources.LedgerIssue, @wire_policy.SavedEffectApplicationRefusal, String),
+  ] = [
+    (ExecutionLimit, EffectApplicationReadExecutionLimit, "execution"),
+    (RetentionLimit, EffectApplicationReadRetentionLimit, "retained"),
+  ]
+  for (limit, saved_refusal, axis) in cases {
+    let reads : Array[@arena.InstalledArenaOriginalReadIssue] = [
+      Read(Resource(limit)),
+      Domain(Accounting(Resource(limit))),
+    ]
+    for issue in reads {
+      let read : @arena.InstalledArenaLocalHostResourcesIssue = Read(issue)
+      assert_eq(
+        saved_effect_application_read_refusal(read).unwrap().code(),
+        saved_refusal.code(),
+      )
+      let effect = NativeLocalDirectFileEffectIssue::Review(
+        Persistence(Original(OriginalResources(read))),
+      )
+      assert_eq(
+        file_effect_terminal_failure(effect).unwrap().diagnostic(),
+        (
+          "ACTQL_E_EXECUTION_LIMIT",
+          "Preparing the Effect exceeded the Run's " + axis + " memory limit",
+        ),
+      )
+    }
+    let entries : Array[@arena.InstalledArenaNonModelWorkEntryIssue] = [
+      Resource(limit),
+      Domain(Accounting(Resource(limit))),
+    ]
+    for issue in entries {
+      assert_eq(original_effect_capacity_limit(Entry(issue)), Some(limit))
+      let application : NativeLocalSavedEffectAnswerIssue = SavedEffectAnswerApplication(
+        Entry(issue),
+      )
+      let opening : NativeLocalSavedEffectAnswerIssue = SavedEffectAnswerEntry(
+        EffectEntry(issue),
+      )
+      let expected = saved_effect_application_ledger_refusal(limit)
+        .unwrap()
+        .code()
+      assert_eq(
+        application.saved_application_refusal().unwrap().code(),
+        expected,
+      )
+      assert_eq(opening.saved_application_refusal().unwrap().code(), expected)
+    }
+  }
+  let inconclusive : Array[NativeLocalAdoptionIssue] = [
+    OriginalResources(Read(Read(CleanupPending))),
+    OriginalResources(Read(Domain(Accounting(Resource(ForeignOwner))))),
+    OriginalResources(Read(Domain(Accounting(Resource(InvalidLimits))))),
+    OriginalResourceScopePending,
+    TransactionUnknown,
+  ]
+  for issue in inconclusive {
+    assert_true(
+      file_effect_terminal_failure(
+        NativeLocalDirectFileEffectIssue::Review(Persistence(Original(issue))),
+      )
+      is None,
+    )
+  }
+}
+
+///|
 test "File Effect stores the exact serialization bound refusal and leaves InputSet unclassified" {
   let bounds : Array[(@connector.FixedComputeIssue, String)] = [
     (@connector.SerializationRowLimit, "serialization.row_limit"),

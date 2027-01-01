@@ -440,7 +440,17 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         }
         if producer_unit != effect_unit {
           self.import_completed_model_results(
-            held, work, producer, models, effect_unit, capture_bytes, report,
+            run,
+            captured,
+            held,
+            work,
+            producer,
+            models,
+            effect_unit,
+            capture_bytes,
+            retention,
+            (ports.clock)(),
+            report,
           )
         }
       }

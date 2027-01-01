@@ -822,13 +822,12 @@ fn NativeLocalJournalCapture::fund_checkpoint_replacement(
     Ok(_) => true
     Err(
       ConfigurationLimit
-      | OriginalResources(
-        Read(
-          Domain(Accounting(Resource(InvalidLimits)))
-          | Read(Resource(RetentionLimit | ExecutionLimit)),
-        ),
-      ),
+      | OriginalResources(Read(Domain(Accounting(Resource(InvalidLimits))))),
     ) => false
+    Err(OriginalResources(Read(issue))) if original_effect_capacity_limit(
+        Read(issue),
+      )
+      is Some(_) => false
     Err(_) => {
       construction_unavailable.val = true
       false

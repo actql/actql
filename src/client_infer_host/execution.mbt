@@ -719,7 +719,7 @@ pub fn bind_whole_result_artifact_input(
     return Err(CallScope(@publication_host.ForeignInput))
   }
   if active.composed_sources is Some(sources) &&
-    !@publication_host.client_infer_composed_unkeyed_sources_original(
+    !@publication_host.client_infer_composed_sources_original(
       sources,
       active.occurrence,
     ) {
