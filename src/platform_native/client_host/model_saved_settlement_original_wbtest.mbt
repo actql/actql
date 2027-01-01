@@ -1309,3 +1309,104 @@ test "upstream policy is part of the immutable private Entry and exact settlemen
   )
   database.close_checked().unwrap()
 }
+
+///|
+test "returned Model terminal proof selects the same Journal settlement without a write" {
+  let name = "returned-model-failed-owner"
+  let (database, journal, request, _, _, _, reference) = run_observation_reuse_fixture(
+    name,
+  )
+  defer database.close_checked().unwrap()
+  journal.operation_active = false
+  journal.invalidate_operation_record()
+  let binding = "returned-model-publication"
+  let authority = "sha256:" + "f".repeat(64)
+  let operations = standalone_journal_access(database)
+  journal.bind_publication(request, binding, () => true, operations).unwrap()
+  claim_native_client_retained_work_first_start(journal, request, () => true).unwrap()
+  |> ignore
+  let reads = operations.reads
+  let (submitted, run) = journal
+    .transaction_with_reads(
+      () => {
+        journal.saved_run_state_locked(reference, request, reads=Some(reads))
+      },
+      reads=Some(reads),
+    )
+    .unwrap()
+  let (attempt, raw, entry, settlement) = saved_model_journal_rows(
+    run, authority, binding, 0,
+  )
+  database.insert("client_model_call_originals", attempt, entry).unwrap()
+  |> ignore
+  let candidate = @publication.issue_effect_free_unpublished_run_state_wire(
+    name,
+    "2026-10-02T00:00:01.000Z",
+    ["answer"],
+    true,
+    false,
+    65536,
+    8192,
+    64,
+    observed_terminal_outcome=Some(@publication.Failed),
+  ).unwrap()
+  let observation = @publication.prepare_run_state_observation(
+    candidate,
+    name,
+    0L,
+    65536,
+    8192,
+    64,
+    control=run.work_control(true),
+  ).unwrap()
+  let writer = @encode.writer(131072, 8, 1)
+  @encode.begin_object(writer)
+  @encode.key(writer, "manifest")
+  @encode.null_value(writer)
+  @encode.key(writer, "model_failure_attempt_cid")
+  @encode.string_value(writer, attempt)
+  @encode.key(writer, "model_failure_raw_cid")
+  @encode.string_value(writer, raw)
+  @encode.key(writer, "run_definition_cid")
+  @encode.string_value(
+    writer,
+    @publication.publication_contract_identity(run.definition),
+  )
+  @encode.key(writer, "state")
+  @encode.string_value(writer, observation.wire(0L).unwrap())
+  @encode.end_object(writer)
+  let wire = @encode.finish(writer)
+  let saved = @host.admit_client_retained_run_state_original(
+    run.definition,
+    wire,
+    0L,
+    observation.key(),
+  ).unwrap()
+  let original = {
+    ..submitted,
+    run_state_original: Some(wire),
+    run_state_observation: Some((0L, Some(observation.key()))),
+    restored_state_original: Some(saved),
+  }
+  let observe = store => {
+    journal.transaction_with_reads(
+      () => {
+        journal.retained_unpublished_terminal_in_snapshot(
+          original, run, binding, store, 65536L, reads,
+        )
+      },
+      reads=Some(reads),
+    )
+  }
+  assert_true(observe(authority) is Err(_))
+  database.insert("client_model_call_settlements", attempt, settlement).unwrap()
+  |> ignore
+  assert_true(observe(authority) is Ok(true))
+  assert_true(observe("sha256:" + "a".repeat(64)) is Err(CustodyLost))
+  let unchanged = database
+    .read("client_model_call_settlements", attempt)
+    .unwrap()
+  assert_eq(unchanged.revision, 0L)
+  assert_eq(unchanged.body, settlement)
+  assert_eq(journal.retained(request).unwrap().unwrap().revision, run.revision)
+}

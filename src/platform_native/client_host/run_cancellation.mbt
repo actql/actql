@@ -312,7 +312,7 @@ pub fn NativeLocalJournalCapture::combined_cancellation_publication(
         .saved_run_state_locked(reference, run.request, reads=Some(reads))
         .bind(pair => {
           let (submitted, current) = pair
-          host.journal.retained_terminal_for_cancellation_locked(
+          host.journal.retained_unpublished_terminal_in_snapshot(
             submitted,
             current,
             binding,
@@ -323,63 +323,6 @@ pub fn NativeLocalJournalCapture::combined_cancellation_publication(
         })
       })
     },
-  })
-}
-
-///|
-fn NativeClientRunJournal::retained_terminal_for_cancellation_locked(
-  self : Self,
-  submission : NativeClientSubmittedIntentRecord,
-  run : NativeClientRunRecord,
-  binding : String,
-  store_authority : String,
-  max_snapshot_bytes : Int64,
-  reads : NativeClientJournalReadAccess,
-) -> Result[Bool, NativeClientRunJournalIssue] {
-  restore_native_saved_run_state(submission, run, reads).bind(state => {
-    match state {
-      (Some(original), _) => Ok(original.is_unpublished_terminal())
-      (None, false) => Ok(false)
-      (None, true) => {
-        guard submission.restored_state_original is Some(original) &&
-          run.publication_binding == Some(binding) else {
-          return Err(CustodyLost)
-        }
-        original
-        .model_terminal_for_cancellation(
-          (attempt, raw) => {
-            self
-            .read_saved_model_settlement_locked(
-              run,
-              binding,
-              store_authority,
-              SavedFailure(attempt, raw),
-              max_snapshot_bytes,
-              reads,
-            )
-            .map(_ => ())
-          },
-          (attempt, entry) => {
-            self
-            .read_dependent_model_entry_locked(
-              attempt, entry, max_snapshot_bytes, reads,
-            )
-            .bind(body => {
-              admit_native_saved_dependent_model_entry(
-                reads, run, body, attempt,
-              )
-            })
-            .map(_ => ())
-          },
-        )
-        .map_err(issue => {
-          match issue {
-            SavedModelObservation(original) => original
-            InvalidSavedState | SavedModelProofRequired => CustodyLost
-          }
-        })
-      }
-    }
   })
 }
 

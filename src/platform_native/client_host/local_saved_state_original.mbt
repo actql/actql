@@ -88,3 +88,62 @@ fn NativeClientSubmittedIntentRecord::stopped_waiting_exit_locator(
     Err(issue) => Err(issue)
   }
 }
+
+///|
+// Both callers already hold the exact Journal snapshot. A terminal witness
+// resolves its original Model locator without lending the public diagnostic.
+fn NativeClientRunJournal::retained_unpublished_terminal_in_snapshot(
+  self : Self,
+  submission : NativeClientSubmittedIntentRecord,
+  run : NativeClientRunRecord,
+  binding : String,
+  store_authority : String,
+  max_snapshot_bytes : Int64,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  guard physical_equal(self.database, reads.database) else {
+    return Err(CustodyLost)
+  }
+  restore_native_saved_run_state(submission, run, reads).bind(state => {
+    match state {
+      (Some(original), _) => Ok(original.is_unpublished_terminal())
+      (None, false) => Ok(false)
+      (None, true) => {
+        guard submission.restored_state_original is Some(original) &&
+          run.publication_binding == Some(binding) else {
+          return Err(CustodyLost)
+        }
+        original
+        .model_terminal_for_cancellation(
+          (attempt, raw) => {
+            read_native_model_settlement_in_snapshot(
+              run,
+              binding,
+              store_authority,
+              SavedFailure(attempt, raw),
+              max_snapshot_bytes,
+              reads,
+            ).map(_ => ())
+          },
+          (attempt, entry) => {
+            read_native_dependent_model_entry_in_snapshot(
+              attempt, entry, max_snapshot_bytes, reads,
+            )
+            .bind(body => {
+              admit_native_saved_dependent_model_entry(
+                reads, run, body, attempt,
+              )
+            })
+            .map(_ => ())
+          },
+        )
+        .map_err(issue => {
+          match issue {
+            SavedModelObservation(original) => original
+            InvalidSavedState | SavedModelProofRequired => CustodyLost
+          }
+        })
+      }
+    }
+  })
+}

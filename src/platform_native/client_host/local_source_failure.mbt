@@ -1016,7 +1016,14 @@ fn NativeLocalJournalCapture::observe_returned_run_in_original_read(
       }
       queries.with_original_journal_snapshot(reads, () => {
         journal
-        .observe_returned_run(start, reference, publisher.store_binding, reads)
+        .observe_returned_run(
+          start,
+          reference,
+          publisher.store_binding,
+          publisher.target_cid,
+          self.max_snapshot_bytes,
+          reads,
+        )
         .map_err(issue => Journal(issue))
       })
     })
@@ -1029,6 +1036,8 @@ fn NativeClientRunJournal::observe_returned_run(
   start : NativeClientWorkFirstStart,
   reference : NativeClientSubmissionReference,
   store_binding : String,
+  store_authority : String,
+  max_snapshot_bytes : Int64,
   reads : NativeClientJournalReadAccess,
 ) -> Result[NativeReturnedRun, NativeClientRunJournalIssue] {
   guard physical_equal(start.journal, self) else { return Err(ForeignRun) }
@@ -1046,11 +1055,22 @@ fn NativeClientRunJournal::observe_returned_run(
     run.publication_binding == Some(store_binding) else {
     return Err(CustodyLost)
   }
-  if original.restored_state_original is Some(saved) &&
-    saved.resolve() is Ok(state) &&
-    state.is_unpublished_terminal() {
-    Ok(AlreadyTerminal)
-  } else if run.cancellation_requested() {
+  if original.restored_state_original is Some(saved) {
+    let terminal = self.retained_unpublished_terminal_in_snapshot(
+      original, run, store_binding, store_authority, max_snapshot_bytes, reads,
+    )
+    match terminal {
+      Ok(true) => {
+        guard saved.control == Some((run.revision, true)) else {
+          return Err(CustodyLost)
+        }
+        return Ok(AlreadyTerminal)
+      }
+      Ok(false) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  if run.cancellation_requested() {
     Ok(Cancelled)
   } else {
     Ok(Failed)

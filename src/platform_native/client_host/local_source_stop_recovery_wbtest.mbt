@@ -20,6 +20,8 @@ test "cancellation while failed Source cleanup is pending retains the original f
           start,
           reference,
           binding,
+          "sha256:" + "f".repeat(64),
+          65536L,
           operations.reads,
         )
       },

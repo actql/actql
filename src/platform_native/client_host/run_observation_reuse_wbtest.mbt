@@ -85,6 +85,8 @@ fn verify_original_cancelled_return(fail_values : Bool) -> Unit raise {
           start,
           reference,
           current_binding,
+          "sha256:" + "f".repeat(64),
+          65536L,
           operations.reads,
         )
       },
@@ -294,6 +296,8 @@ test "Source failure waits for the same physical close before retrying its termi
           start,
           reference,
           binding,
+          "sha256:" + "f".repeat(64),
+          65536L,
           operations.reads,
         )
       },
