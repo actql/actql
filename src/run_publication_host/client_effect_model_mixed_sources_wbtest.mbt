@@ -164,9 +164,8 @@ fn prepare_model_source_fixture(
 
 ///|
 // Exercise the inventory projection on real issued Relation bodies. The
-// imported producer is held fixed while a checked inline read changes. This
-// test supplies the already-issued inputs to the projection, without making
-// an independent inline Source eligible for Native keyed Result import.
+// imported producer is held fixed while a checked inline read changes. An
+// inline Source has its own Relation and cannot satisfy the import proof.
 fn assert_mixed_model_acquisition_relations(
   imported : ClientEffectModelAcquiredEvidence,
 ) -> Unit raise {
@@ -197,10 +196,28 @@ fn assert_mixed_model_acquisition_relations(
       let program = @checked.effect_program_static_checked_computation(
         prepared.candidate,
       )
+      let ancestor = sources.inputs[sources.ports
+        .iter()
+        .find_first(port => port.1 == "rows")
+        .unwrap().0]
+      let unit = occurrence.stage
+      let calls = Ref(0)
+      let selected = saved_model_direct_source_inputs(program, unit, sources, input => {
+        calls.val += 1
+        physical_equal(input, ancestor)
+      }).unwrap()
+      assert_eq(calls.val, 1)
+      assert_eq(selected.length(), 1)
+      assert_true(physical_equal(selected[0], inline))
+      assert_true(
+        saved_model_direct_source_inputs(program, unit, sources, input => {
+          physical_equal(input, inline)
+        })
+        is Err(Invocation(ForeignResultImport)),
+      )
       let source = @publication.model_source_observation_originals(
           inline.observation,
         ).0
-      let unit = occurrence.stage
       let invocation = issue_client_local_unit_invocation(
         prepared,
         unit,
@@ -213,10 +230,10 @@ fn assert_mixed_model_acquisition_relations(
         10000,
         100,
       ).unwrap()
-      let only_inline = { ..sources, inputs: [inline], }
       let direct = build_model_effect_direct_sources(
         invocation,
-        only_inline,
+        sources,
+        selected.iter(),
         imported.retention,
         100000,
         10000,

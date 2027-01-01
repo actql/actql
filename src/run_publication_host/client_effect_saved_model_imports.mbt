@@ -103,6 +103,28 @@ priv enum SavedModelImports {
 }
 
 ///|
+// Only the checked Sources received by the Model can add original leaves.
+// A Source acquired in this Unit has its own evidence; an earlier Unit must
+// lend the same Source through the actual imported Result.
+fn saved_model_direct_source_inputs(
+  program : @checked.CheckedProgram,
+  unit : Int32,
+  sources : ClientInferComposedSources,
+  imported : (ClientInferSourceInput) -> Bool,
+) -> Result[Array[ClientInferSourceInput], ClientEffectAcquiredEvidenceIssue] {
+  let direct = []
+  for (slot, _) in sources.ports {
+    let input = sources.inputs[slot]
+    if model_effect_inline_source(program, unit, input.original) {
+      direct.push(input)
+    } else if !imported(input) {
+      return Err(Invocation(ForeignResultImport))
+    }
+  }
+  Ok(direct)
+}
+
+///|
 fn issue_saved_model_acquisition(
   compiled : ClientCompiledRun,
   scope : ClientInferCallScope,
@@ -124,12 +146,13 @@ fn issue_saved_model_acquisition(
     saved_model_imported_scope_matches(compiled, scope, saved) else {
     return Err(Invocation(ForeignCapturedInput))
   }
+  if sources is Some(original) &&
+    scope.check_composed_sources(original, Some(saved)) is Err(issue) {
+    return Err(issue)
+  }
   let keyed = match (scope.plan.keyed, sources) {
     (None, _) => None
     (Some(_), Some(original)) => {
-      if scope.check_composed_sources(original, Some(saved)) is Err(issue) {
-        return Err(issue)
-      }
       guard original.keyed is Some((name, observation, admitted)) else {
         return Err(Invocation(MissingCapturedInput))
       }
@@ -259,20 +282,32 @@ fn issue_saved_model_acquisition(
       ([], [imports.scope], imports.relations)
     }
   }
-  if keyed is Some((lookup, completed)) {
-    // The Result import must carry its original Source leaves. The named
-    // Lookup observation adds the distinct keyed request and response proof.
-    guard sources is Some(original) &&
-      original.inputs.all(input => {
-        match stage {
-          BoundPorts(_, _) =>
-            model_effect_scope_imported_source(scope_imports, input)
-          PinnedImports(imports, _) =>
-            model_effect_imported_source(imports, input)
-        }
-      }) else {
-      return Err(Invocation(ForeignResultImport))
+  let direct_inputs = match sources {
+    None => []
+    Some(original) =>
+      match
+        saved_model_direct_source_inputs(program, unit, original, input => {
+          match stage {
+            BoundPorts(_, _) =>
+              model_effect_scope_imported_source(scope_imports, input)
+            PinnedImports(imports, _) =>
+              model_effect_imported_source(imports, input)
+          }
+        }) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+  }
+  for input in direct_inputs {
+    let (source, _, _, _) = @publication.model_source_observation_originals(
+      input.observation,
+    )
+    let cid = @publication.run_evidence_value_identity(source)
+    if !observations.contains(cid) {
+      observations.push(cid)
     }
+  }
+  if keyed is Some((lookup, completed)) {
     guard lookup.publication_identity is Some(identity) else {
       return Err(Invocation(ForeignSourceObservation))
     }
@@ -287,6 +322,27 @@ fn issue_saved_model_acquisition(
     ) {
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))
+  }
+  let direct = match sources {
+    None => []
+    Some(original) =>
+      match
+        build_model_effect_direct_sources(
+          invocation,
+          original,
+          direct_inputs.iter(),
+          retention,
+          max_bytes,
+          max_nodes,
+          max_depth,
+          before_body=funded,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+  }
+  for source in direct {
+    scopes.push(source.scope)
   }
   let combined = match
     @publication.issue_combined_acquisition_scope(
@@ -326,7 +382,7 @@ fn issue_saved_model_acquisition(
     call_scope: scope,
     model,
     invocation,
-    direct: [],
+    direct,
     keyed,
     scope: combined,
     retention,

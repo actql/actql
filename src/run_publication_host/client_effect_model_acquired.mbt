@@ -404,6 +404,7 @@ fn issue_original_model_acquisition(
     build_model_effect_direct_sources(
       invocation,
       sources,
+      sources.inputs.iter(),
       retention,
       max_bytes,
       max_nodes,

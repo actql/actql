@@ -36,6 +36,7 @@ fn ClientInferCallScope::check_composed_sources(
 fn build_model_effect_direct_sources(
   invocation : ClientEffectLocalInvocation,
   sources : ClientInferComposedSources,
+  inputs : Iter[ClientInferSourceInput],
   retention : @publication.PublicationContract,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -46,7 +47,7 @@ fn build_model_effect_direct_sources(
   ClientEffectAcquiredEvidenceIssue,
 ] {
   let entries = []
-  for input in sources.inputs {
+  for input in inputs {
     let cached = sources.keyed.bind(value => {
       let lookup = value.1.lookup
       if lookup.closed || lookup.left.lookup_issue is Some(_) {
