@@ -45,8 +45,8 @@ test('public metadata keeps the exact standard closure including DuckDB', () => 
     scripts: {prepack: 'must-not-run-in-a-consumer'}, files: ['index.mjs', 'index.d.ts']};
   const metadata = releasePackageMetadata(original, 'local-node', cohort);
   assert.equal(metadata.private, false);
-  assert.equal(metadata.version, '0.0.2');
-  assert.deepEqual(metadata.dependencies, {'@actql/sdk': '0.0.2', '@duckdb/node-api': '2.0.1-r.1'});
+  assert.equal(metadata.version, cohort.packageVersion);
+  assert.deepEqual(metadata.dependencies, {'@actql/sdk': cohort.packageVersion, '@duckdb/node-api': '2.0.1-r.1'});
   assert.deepEqual(metadata.exports, original.exports);
   assert.equal(metadata.peerDependencies, undefined);
   assert.equal(metadata.scripts, undefined);

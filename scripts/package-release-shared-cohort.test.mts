@@ -8,7 +8,7 @@ import {preparePackageRelease, verifyPackageRelease, releasePackageMetadata} fro
 
 type Cohort = Parameters<typeof releasePackageMetadata>[2];
 
-const four = JSON.parse(await readFile(new URL('../release/client-cohort.json', import.meta.url)) as unknown as string) as Cohort;
+const four = JSON.parse(await readFile(new URL('../release/0.0.2/node-cohort.json', import.meta.url)) as unknown as string) as Cohort;
 const six = JSON.parse(await readFile(new URL('../release/explorer-cohort.json', import.meta.url)) as unknown as string) as Cohort;
 const git = (root: string, ...args: string[]) => execFileSync('git', args, {cwd: root, encoding: 'utf8'}).trim();
 
