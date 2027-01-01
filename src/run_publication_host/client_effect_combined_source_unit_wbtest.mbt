@@ -544,8 +544,44 @@ fn open_combined_unit_model_input(
         input_index=slot,
         borrow_managed=Some(borrow),
       ).unwrap()
-      |> @execution.fixed_completed_relation_read
     })
+    for port in occurrence.input.provenance.result_imports() {
+      if port.receiver.consumer != task {
+        continue
+      }
+      let slot = port.receiver.input
+      let original = inputs[slot]
+      let edge = @strategy.graph_data_at(graph, port.edge_index).unwrap()
+      let source = @execution.producer_read_original_output(original).unwrap()
+      let producer = @strategy.graph_task_owner(
+        graph,
+        @strategy.data_edge_producer(edge),
+      ).unwrap()
+      // The checked Result import is bound at its declared input even when
+      // the managed provider exposes that receiving slot as an operand.
+      let foreign = @execution.bind_completed_input(
+        owner,
+        @execution.producer_read_input_index(original),
+        producer,
+        source,
+      ).unwrap()
+      let foreign = @execution.prepare_producer_read(
+        owner, foreign, 10000, 20000,
+      ).unwrap()
+      let binding = @strategy.captured_managed_operation_input_binding(
+        dag,
+        slot,
+        @execution.ordinary_relation_input_binding(original),
+      ).unwrap()
+      assert_true(
+        @execution.managed_input_binding_matches_ordinary_read(
+          binding, original,
+        ),
+      )
+      assert_false(
+        @execution.managed_input_binding_matches_ordinary_read(binding, foreign),
+      )
+    }
     // The installed Local task reuses the actual edge Readers above. Its
     // bounded provider owns admission, capacity growth and Task completion.
     let available = Array::make(
@@ -561,7 +597,30 @@ fn open_combined_unit_model_input(
       .unwrap()
       .unwrap()
     @strategy.select_captured_managed_registration(dag, task, registration).unwrap()
-    let operations = @local_driver.start_local_managed_dispatch_node(dispatch).unwrap()
+    let operations = match
+      @local_driver.start_local_managed_dispatch_node(dispatch) {
+      Ok(value) => value
+      Err(Execution(Physical(ExecutionLimit))) =>
+        fail(
+          "the original Local predecessor reached its execution limit at admission",
+        )
+      Err(Execution(Physical(RetentionLimit))) =>
+        fail(
+          "the original Local predecessor reached its retention limit at admission",
+        )
+      Err(Execution(ForeignCandidate)) =>
+        fail(
+          "the original Local predecessor did not admit its registered receiving inputs",
+        )
+      Err(Execution(_)) =>
+        fail(
+          "the original Local predecessor refused managed execution admission",
+        )
+      Err(_) =>
+        fail(
+          "the original Local predecessor could not prepare managed dispatch",
+        )
+    }
     assert_eq(operations.inputs.length(), 0)
     assert_eq(operations.retained_inputs.length(), 0)
     (operations.execute)().unwrap()
@@ -583,48 +642,6 @@ fn open_combined_unit_model_input(
       @strategy.captured_managed_task_output_matches(dag, task, target, managed),
     )
     completed_predecessors[task] = (managed, completed)
-    for port in occurrence.input.provenance.result_imports() {
-      if port.receiver.consumer != task {
-        continue
-      }
-      let slot = port.receiver.input
-      let edge = @strategy.graph_data_at(graph, port.edge_index).unwrap()
-      let original = @execution.fixed_relation_read_completed(inputs[slot]).unwrap()
-      let producer = @execution.producer_read_original_output(original).unwrap()
-      let original_owner = @strategy.graph_task_owner(
-        graph,
-        @strategy.data_edge_producer(edge),
-      ).unwrap()
-      let replacement = match origins[slot] {
-        DeclaredInput(index) =>
-          @execution.bind_completed_input(
-            owner, index, original_owner, producer,
-          )
-        OperationOperand(step, operand) =>
-          @execution.bind_completed_operation_input(
-            owner, step, operand, original_owner, producer,
-          )
-      }
-      let replacement = @execution.prepare_producer_read(
-        owner,
-        replacement.unwrap(),
-        10000,
-        20000,
-      ).unwrap()
-      assert_false(@execution.producer_read_same_binding(original, replacement))
-      let changed = inputs.copy()
-      changed[slot] = @execution.fixed_completed_relation_read(replacement)
-      assert_false(
-        @execution.completed_output_matches_task_inputs(
-          completed, owner, origins, changed,
-        ),
-      )
-      assert_true(
-        @execution.completed_output_matches_task_inputs(
-          completed, owner, origins, inputs,
-        ),
-      )
-    }
   }
   let slot = client_infer_occurrence_operand_slot(occurrence).unwrap()
   let edge = client_infer_checked_receiving_edge(occurrence).unwrap()
@@ -676,6 +693,20 @@ fn open_combined_unit_model_input(
             completed,
           ),
         )
+        for port in occurrence.input.provenance.result_imports() {
+          if port.receiver.consumer < occurrence.task {
+            assert_true(
+              @strategy.captured_result_input_reaches_task(
+                dag,
+                occurrence.input.provenance,
+                port.edge_index,
+                occurrence.task,
+                64,
+                10000,
+              ),
+            )
+          }
+        }
         assert_true(
           @execution.prepared_infer_rows_matches_completed_input(
             rows, completed,
