@@ -1468,11 +1468,10 @@ fn[Output] prepare_local_tasks_guarded(
       // Borrow the immutable predecessor in the original transfer slices.
       // A durable observation follows its own completed-work budget.
       let rows = @execution.managed_completed_output_row_count(output)
-      if rows > 0 {
-        match initialize() {
-          Ok(_) => ()
-          Err(issue) => return Err(reject(issue))
-        }
+      // Bind the producer occurrence even when there are no rows to copy.
+      match initialize() {
+        Ok(_) => ()
+        Err(issue) => return Err(reject(issue))
       }
       let shared = if rows > 0 &&
         !continuation &&
