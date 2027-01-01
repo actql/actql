@@ -955,7 +955,10 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   _fund : (Int64) -> Bool,
   _sources : ArrayView[NativeModelWaitingSourceCapture],
   _previous : (@checkpoint.SealedCheckpoint, @run_host.ClientEffectReadReview)?,
-) -> Result[Unit, NativePublicationStoreIssue] {
+) -> Result[
+  Array[@run_host.ClientJournalPhysicalMutation],
+  NativePublicationStoreIssue,
+] {
   Err(UnsupportedTarget)
 }
 

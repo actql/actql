@@ -476,6 +476,33 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
               previous,
             )
             .map_err(issue => PublicationObservation(issue))
+            .bind(holdings => {
+              // The Store has already staged these rows and their allocations
+              // in this Write. Bind the exact successors to the waiting plan.
+              let guards = FixedArray::makei(holdings.length(), index => {
+                let holding = holdings[index]
+                @host.ClientJournalPhysicalExactRow::{
+                  namespace_name: holding.target.namespace_name,
+                  row: {
+                    key: holding.target.key,
+                    revision: holding.successor_revision(),
+                    body: holding.body,
+                  },
+                }
+              })
+              queries
+              .stage_journal_write_plan({
+                guards,
+                mutations: [],
+                exact_replacement: None,
+              })
+              .map_err(issue => {
+                match issue {
+                  JournalStageConflict(issue) | JournalStageFailed(issue) =>
+                    issue
+                }
+              })
+            })
           }
           let waiting = match
             (match origin {

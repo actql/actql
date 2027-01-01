@@ -476,7 +476,10 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
           journal.fund_saved_result_read_metadata(controls, controls) else {
           return Err(model_issue(Start(FileWorkControlQuote)))
         }
-        return prepare_restored_model_waiting_source_captures(claim.source_captures(), total).map_err(model_issue)
+        return prepare_restored_model_waiting_source_captures(
+          claim.source_captures(),
+          total,
+        ).map_err(model_issue)
       }
       match occurrences {
         None => Ok([])

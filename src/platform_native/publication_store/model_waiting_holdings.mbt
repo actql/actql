@@ -175,15 +175,19 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
         bytes => fund(live + bytes),
         false,
         Some(artifact),
-        mutations,
       )
     }
     None =>
       self.stage_checkpoint_source_captures(
-        write, artifact, 0, sources, crypto, key, mutations,
+        write, artifact, 0, sources, crypto, key,
       )
   }
-  staged.map(_ => mutations)
+  staged.map(captures => {
+    for capture in captures {
+      mutations.push(capture)
+    }
+    mutations
+  })
 }
 
 ///|
@@ -195,8 +199,11 @@ fn Store::stage_checkpoint_source_captures(
   sources : ArrayView[NativeModelWaitingSourceCapture],
   crypto : @signature.Library,
   key : Bytes,
-  mutations : Array[@run_host.ClientJournalPhysicalMutation],
-) -> Result[Unit, NativePublicationStoreIssue] {
+) -> Result[
+  Array[@run_host.ClientJournalPhysicalMutation],
+  NativePublicationStoreIssue,
+] {
+  let mutations = Array(capacity=sources.length())
   for index, source in sources {
     let (target, reservation) = model_waiting_source_target(
       artifact.checkpoint_cid,
@@ -217,7 +224,7 @@ fn Store::stage_checkpoint_source_captures(
       Err(issue) => return Err(issue)
     }
   }
-  Ok(())
+  Ok(mutations)
 }
 
 ///|
@@ -232,7 +239,10 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   fund : (Int64) -> Bool,
   sources : ArrayView[NativeModelWaitingSourceCapture],
   previous : (@checkpoint.SealedCheckpoint, @run_host.ClientEffectReadReview)?,
-) -> Result[Unit, NativePublicationStoreIssue] {
+) -> Result[
+  Array[@run_host.ClientJournalPhysicalMutation],
+  NativePublicationStoreIssue,
+] {
   match self.require_borrowed_journal_write(write) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -304,41 +314,57 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
     Ok(value) => value
     Err(_) => return Err(InvalidConfiguration)
   }
+  let review = match
+    self.stage_model_waiting_envelope(
+      write,
+      target,
+      reservation,
+      crypto,
+      key,
+      aad,
+      body,
+      @publication.EvidenceLeaf,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let live = body.length().to_int64() + review.body.length().to_int64()
+  let transferred = match previous {
+    Some((original, _)) =>
+      match
+        self.remove_checkpoint_source_captures(
+          write,
+          original,
+          inherited,
+          crypto,
+          key,
+          added => fund(live + added),
+          false,
+          source_prefix.map(_ => artifact),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+    None => []
+  }
+  let mut retained = review.body.length().to_int64()
+  let mutations = [review]
+  for capture in transferred {
+    retained += capture.body.length().to_int64()
+    mutations.push(capture)
+  }
+  if !fund(retained + source_work) {
+    return Err(InvalidConfiguration)
+  }
   self
-  .stage_model_waiting_envelope(
-    write,
-    target,
-    reservation,
-    crypto,
-    key,
-    aad,
-    body,
-    @publication.EvidenceLeaf,
+  .stage_checkpoint_source_captures(
+    write, artifact, reused, sources, crypto, key,
   )
-  .bind(_ => {
-    guard previous is Some((original, _)) else { return Ok(()) }
-    self.remove_checkpoint_source_captures(
-      write,
-      original,
-      inherited,
-      crypto,
-      key,
-      fund,
-      false,
-      source_prefix.map(_ => artifact),
-      [],
-    )
-  })
-  .bind(_ => {
-    self.stage_checkpoint_source_captures(
-      write,
-      artifact,
-      reused,
-      sources,
-      crypto,
-      key,
-      [],
-    )
+  .map(fresh => {
+    for capture in fresh {
+      mutations.push(capture)
+    }
+    mutations
   })
 }
 
@@ -966,7 +992,8 @@ fn Store::remove_model_waiting_sources(
   fund : (Int64) -> Bool,
   repeatable~ : Bool = false,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  self.remove_checkpoint_source_captures(
+  self
+  .remove_checkpoint_source_captures(
     write,
     original.artifact,
     original.source_captures(),
@@ -975,8 +1002,8 @@ fn Store::remove_model_waiting_sources(
     fund,
     repeatable,
     None,
-    [],
   )
+  .map(_ => ())
 }
 
 ///|
@@ -990,9 +1017,12 @@ fn Store::remove_checkpoint_source_captures(
   fund : (Int64) -> Bool,
   repeatable : Bool,
   successor : @checkpoint.SealedCheckpoint?,
-  mutations : Array[@run_host.ClientJournalPhysicalMutation],
-) -> Result[Unit, NativePublicationStoreIssue] {
+) -> Result[
+  Array[@run_host.ClientJournalPhysicalMutation],
+  NativePublicationStoreIssue,
+] {
   let rows = write.read_access()
+  let mutations = []
   let mut retained = 0L
   for index in 0..<captures.length() {
     let (target, reservation) = model_waiting_source_target(
@@ -1050,7 +1080,7 @@ fn Store::remove_checkpoint_source_captures(
       }
     }
   }
-  Ok(())
+  Ok(mutations)
 }
 
 ///|
@@ -1178,7 +1208,8 @@ pub fn Store::retire_advanced_effect_source_captures_in_journal_write(
     return Err(StateCollision)
   }
   self.with_borrowed_journal_write(write, write => {
-    self.remove_checkpoint_source_captures(
+    self
+    .remove_checkpoint_source_captures(
       write,
       artifact,
       prefix.captures(),
@@ -1187,7 +1218,7 @@ pub fn Store::retire_advanced_effect_source_captures_in_journal_write(
       fund,
       false,
       None,
-      [],
     )
+    .map(_ => ())
   })
 }

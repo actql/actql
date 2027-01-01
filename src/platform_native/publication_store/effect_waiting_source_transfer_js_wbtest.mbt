@@ -76,30 +76,33 @@ test "advancing a Source review keeps its exact encrypted prefix under the next 
       })
       .unwrap()
       for commit in [false, true] {
-        store
-        .with_write(write => {
-          store.database.begin_immediate().unwrap()
-          store
-          .remove_checkpoint_source_captures(
-            write,
-            previous,
-            [capture.cid],
-            crypto,
-            key,
-            _ => true,
-            false,
-            Some(next),
-            [],
-          )
+        let moved = store
+          .with_write(write => {
+            store.database.begin_immediate().unwrap()
+            let moved = store
+              .remove_checkpoint_source_captures(
+                write,
+                previous,
+                [capture.cid],
+                crypto,
+                key,
+                _ => true,
+                false,
+                Some(next),
+              )
+              .unwrap()
+            if commit {
+              store.database.commit().unwrap()
+            } else {
+              store.database.rollback().unwrap()
+            }
+            Ok(moved)
+          })
           .unwrap()
-          if commit {
-            store.database.commit().unwrap()
-          } else {
-            store.database.rollback().unwrap()
-          }
-          Ok(())
-        })
-        .unwrap()
+        assert_eq(moved.length(), 1)
+        assert_true(moved[0].target == next_target)
+        assert_eq(moved[0].successor_revision(), 0L)
+        assert_eq(moved[0].body, saved.val)
         let (present, missing, reservation) = if commit {
           (next_target, old_target, old_reservation)
         } else {
