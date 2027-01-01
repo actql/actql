@@ -810,8 +810,7 @@ async fn LocalCommandPreparationOriginal::resume_original_target_read(
   child : @argparse.Matches,
 ) -> String raise ClientStop {
   self.present_command((host, capture) => {
-    guard self.inner_library is Some(crypto) &&
-      self.publication_entrance is Some(_) else {
+    guard self.inner_library is Some(crypto) else {
       stop("LocalBusinessOriginalUnavailable")
     }
     let settings = configuration.settings

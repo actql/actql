@@ -168,10 +168,19 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
         reply is Ok(Some(ResumeState(wire) | ResumeWaiting(wire))) {
         return (wire, false)
       }
+      let writer_busy = reply is Err(_) &&
+        self.business.bind(business => business.store_failure) is Some(failure) &&
+        @local_host.native_model_resume_after_store_open_refusal(
+          failure.issue(),
+        )
+        is Some(_)
       let stopped = Ref(None)
       command_preparation_result(
         self.close_business_children(Some(run => stopped.val = Some(run))),
       )
+      if writer_busy && observe_after_return && stopped.val is None {
+        return ("", true)
+      }
       let wire = match reply {
         Ok(original) => original
         Err(message) => {
@@ -489,8 +498,6 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           }
           return run()
         }
-        @local_host.OriginalModelResumeStopped(state) =>
-          return Some(ResumeState(state))
         @local_host.OriginalModelResumeObserved(state) =>
           return Some(ResumeState(state.wire()))
         @local_host.OriginalModelResumeNotClaimed(_) =>

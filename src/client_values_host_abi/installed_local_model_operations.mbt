@@ -330,7 +330,8 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
             status(false)
           }
           Ok(OriginalModelHandoffObserved(saved)) => reply(Ok(saved))
-          Ok(OriginalModelHandoffIdle) => status(true)
+          Ok(OriginalModelHandoffIdle(reason)) =>
+            status(!(reason is @host.ModelClaimBusy))
           Err(issue) => Err(issue)
         }
       }
@@ -353,7 +354,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
 priv enum InstalledOriginalModelHandoff {
   OriginalModelHandoffWork(InstalledLocalSubmission)
   OriginalModelHandoffObserved(@installed_host.NativeClientSavedRunState)
-  OriginalModelHandoffIdle
+  OriginalModelHandoffIdle(@host.ClientModelResumeClaim)
 }
 
 ///|
@@ -372,10 +373,8 @@ fn InstalledLocalSdkLease::handoff_original_model_target(
     ) => ()
     Ok(@installed_host.OriginalModelResumeObserved(saved)) =>
       return Ok(OriginalModelHandoffObserved(saved))
-    Ok(
-      @installed_host.OriginalModelResumeStopped(_)
-      | @installed_host.OriginalModelResumeNotClaimed(_),
-    ) => return Ok(OriginalModelHandoffIdle)
+    Ok(@installed_host.OriginalModelResumeNotClaimed(reason)) =>
+      return Ok(OriginalModelHandoffIdle(reason))
     Err(issue) => return Err(issue)
   }
   guard self.original.foreground_submission() is Some(submission) &&

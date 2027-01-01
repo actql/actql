@@ -6177,6 +6177,12 @@ async function runPhase() {
     console.log(JSON.stringify({ref: run.ref, cancellation}));
     return;
   }
+  if (phase === 'observe-cancelled-model-reconciliation') {
+    const state = await run.reconcile({signal: signal()});
+    assert.equal(physicalStarts, 0);
+    console.log(JSON.stringify({ref: run.ref, state}));
+    return;
+  }
   if (phase === 'settlement-reconcile' || phase === 'settlement-status' || phase === 'settlement-result') {
     if (phase === 'settlement-reconcile') await run.reconcile({signal: signal()});
     const state = phase === 'settlement-reconcile' ? await run.wait({signal: signal()}) : await run.status();
@@ -8035,7 +8041,10 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           }
           assert.equal(modelSends - before, 0);
           let witness: {active: ReturnType<typeof readModelResponseCommits>; leaseGeneration: string | null;
-            runDefinitionCid: string; cancellationPid: number} | undefined;
+            runDefinitionCid: string; cancellationPid: number; liveReconciliationPid?: number} | undefined;
+          const reconcileCancellation = (runId: string) => entry === 'cli'
+            ? native('reconcile', runId, '--json')
+            : sdk('observe-cancelled-model-reconciliation', reference);
           cancelWhileProviderHeld = async () => {
             assert.equal(modelSends - before, 1);
             assert.equal(providerReturns, 0);
@@ -8061,8 +8070,23 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               : await sdk('cancel-observed-model-send', reference);
             assert.equal(entry === 'cli' ? cancellation.value.action : cancellation.value.cancellation.kind, 'accepted');
             assert.equal(cancellation.value.ref.runDefinitionCid, runDefinitionCid);
+            let liveReconciliationPid: number | undefined;
+            if (waiting) {
+              const original = readModelResponseCommits(journal, runDefinitionCid);
+              const prior = storeEvidence();
+              const observed = await reconcileCancellation(runId);
+              const state: RunState = observed.value.state ?? observed.value;
+              assert.deepEqual([state.run_id, state.status, state.control?.physical_stop,
+                state.control?.cancellation_requested, state.result_available],
+              [runId, 'resuming', 'unknown', true, false]);
+              assert.equal(state.control?.revision, original.revision);
+              assert.deepEqual(readModelResponseCommits(journal, runDefinitionCid), original);
+              assert.deepEqual(storeEvidence(), prior);
+              assert.deepEqual([modelSends - before, providerReturns], [1, 0]);
+              liveReconciliationPid = observed.pid;
+            }
             witness = {active, leaseGeneration,
-              runDefinitionCid, cancellationPid: cancellation.pid};
+              runDefinitionCid, cancellationPid: cancellation.pid, liveReconciliationPid};
           };
           const stopped = waiting
             ? entry === 'cli'
@@ -8074,7 +8098,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assert.ifError(failure);
           assert(witness, 'Cancellation must observe the original entered call before the one transport returns');
           assert.equal(providerReturns, 1);
-          const {active, runDefinitionCid, leaseGeneration, cancellationPid} = witness;
+          const {active, runDefinitionCid, leaseGeneration, cancellationPid, liveReconciliationPid} = witness;
           const stoppedState: RunState = stopped.value.state ?? stopped.value;
           const assertStopped = (state: RunState) => {
             assert.deepEqual([state.run_id, state.status, state.control?.cancellation_requested,
@@ -8093,7 +8117,13 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
           assertStopped(coldState);
           assert.deepEqual([coldState.revision, coldState.control, coldState.terminal_error],
             [stoppedState.revision, stoppedState.control, stoppedState.terminal_error]);
-          const pids = [stopped.pid, cancellationPid, cold.pid, ...(waiting ? [waiting.pid] : [])];
+          const reconciled = await reconcileCancellation(active.runId);
+          const reconciledState: RunState = reconciled.value.state ?? reconciled.value;
+          assertStopped(reconciledState);
+          assert.deepEqual([reconciledState.revision, reconciledState.control, reconciledState.terminal_error],
+            [coldState.revision, coldState.control, coldState.terminal_error]);
+          const pids = [stopped.pid, cancellationPid, cold.pid, reconciled.pid,
+            ...(waiting ? [waiting.pid] : []), ...(liveReconciliationPid === undefined ? [] : [liveReconciliationPid])];
           assert.equal(new Set(pids).size, pids.length);
           assert.deepEqual(storeEvidence(), frozen);
           assert.deepEqual(readModelResponseCommits(journal, runDefinitionCid), stoppedOriginal);

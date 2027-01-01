@@ -491,6 +491,8 @@ pub fn native_model_output_policy_valid(Bytes, @check_environment.Limits) -> Boo
 
 pub fn native_model_plan_quantities(Array[@run_publication_host.ClientInferPlanGraph]) -> @physical_resources.QuantityAmounts?
 
+pub fn native_model_resume_after_store_open_refusal(@publication_store.NativePublicationStoreIssue) -> NativeOriginalModelResumeStart?
+
 pub fn native_model_resume_observation(NativeModelResumeReply?, NativeStoppedRun?) -> (String, Bool)?
 
 pub fn native_operator_policy(Bytes) -> Result[NativeOperatorPolicy, NativeLocalAdoptionIssue]
@@ -5336,7 +5338,6 @@ pub(all) struct NativeOriginalModelResumeSelection[Work] {
 pub enum NativeOriginalModelResumeStart {
   OriginalModelResumeReady(NativeOriginalModelResumeExecution)
   OriginalEffectModelResumeReady
-  OriginalModelResumeStopped(String)
   OriginalModelResumeObserved(NativeClientSavedRunState)
   OriginalModelResumeNotClaimed(@run_publication_host.ClientModelResumeClaim)
 }

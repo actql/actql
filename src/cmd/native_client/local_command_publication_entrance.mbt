@@ -1,9 +1,7 @@
 ///|
 fn local_cli_publication_work(operation : String) -> Bool {
   local_quick_query_operation(operation) ||
-  ["approve", "reject", "reconcile", "upgrade-policy", "new-submission"].contains(
-    operation,
-  )
+  ["approve", "reject", "upgrade-policy", "new-submission"].contains(operation)
 }
 
 ///|

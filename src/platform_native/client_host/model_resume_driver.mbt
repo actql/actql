@@ -233,9 +233,21 @@ pub fn NativeOriginalModelResumeExecution::request_identity(
 pub enum NativeOriginalModelResumeStart {
   OriginalModelResumeReady(NativeOriginalModelResumeExecution)
   OriginalEffectModelResumeReady
-  OriginalModelResumeStopped(String)
   OriginalModelResumeObserved(NativeClientSavedRunState)
   OriginalModelResumeNotClaimed(@host.ClientModelResumeClaim)
+}
+
+///|
+/// Store contention keeps the original producer in charge. The caller can
+/// reobserve the authorized Run only once its own failed acquisition returns.
+pub fn native_model_resume_after_store_open_refusal(
+  issue : @publication_store.NativePublicationStoreIssue,
+) -> NativeOriginalModelResumeStart? {
+  match issue {
+    Filesystem(AdvisoryLockHeld) =>
+      Some(OriginalModelResumeNotClaimed(ModelClaimBusy))
+    _ => None
+  }
 }
 
 ///|
@@ -415,9 +427,8 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
     let (recovery, continuation) = pair
     let claim = match continuation {
       RunOriginalModel(claim) => claim
-      StoppedOriginalModel(state) =>
-        return Ok(OriginalModelResumeStopped(state))
-      OriginalModelNotClaimed(@host.ModelClaimNeedsObservation) =>
+      StoppedOriginalModel(_)
+      | OriginalModelNotClaimed(@host.ModelClaimNeedsObservation) =>
         return self
           .observe_model_resume_in_original_read(selected, request)
           .map(saved => OriginalModelResumeObserved(saved))

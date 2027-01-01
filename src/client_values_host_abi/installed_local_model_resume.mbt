@@ -429,8 +429,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 })
                 Ok(resumed)
               }
-              @installed_host.OriginalModelResumeStopped(_)
-              | @installed_host.OriginalModelResumeObserved(_)
+              @installed_host.OriginalModelResumeObserved(_)
               | @installed_host.OriginalModelResumeNotClaimed(_) => Ok(resumed)
             }
           })
@@ -456,6 +455,11 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
   let cleanup = submission.close().map_err(issue => Submission(issue))
   if cleanup is Ok(_) {
     self.original.forget_submission(submission)
+    if observed is Err(Submission(Store(issue))) &&
+      @installed_host.native_model_resume_after_store_open_refusal(issue)
+      is Some(pending) {
+      return Ok(pending)
+    }
   }
   match observed {
     Ok(
