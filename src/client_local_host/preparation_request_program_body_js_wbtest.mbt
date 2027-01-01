@@ -515,7 +515,7 @@ test "Request final Plan encoding refusal preserves its original spent phase wit
   let (parent, input, _) = request_program_body_fixture()
   let limits = {
     ..@publication_host.client_standard_pure_compilation_limits(),
-    max_wire_bytes: @utf8.encode(wire).length() - 1,
+    max_executable_plan_bytes: @utf8.encode(wire).length() - 1,
   }
   let calls = Ref(0)
   let failed = Ok(

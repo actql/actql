@@ -6962,7 +6962,9 @@ async function runPhase() {
     return;
   }
   if (phase === 'protected-lookup-submit' || phase === 'result-policy-submit') {
-    const checked = await client.check(original, {kind: format ? 'text' : 'program', format, scope: 'bound_input'});
+    const checked = await client.check(original, format
+      ? {kind: 'text', format, scope: 'bound_input'}
+      : {kind: 'program', scope: 'bound_input'});
     const check = phase === 'protected-lookup-submit' ? protectedLookupCheck(checked) : checked.report.runnable;
     if (phase === 'result-policy-submit') requireAdoptedModelCheck(checked, journal, false);
     assertNoAdoptedModelRun(journal);
