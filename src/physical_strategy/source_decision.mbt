@@ -256,6 +256,19 @@ pub fn SourceDecision::matches_whole_read(
 }
 
 ///|
+/// The original Whole read's full fallback delivery, in checked port order.
+pub fn SourceDecision::whole_read_ports(
+  self : Self,
+  original : @acquisition.SourceAcquisition,
+) -> ArrayView[LocalInputSlot]? {
+  guard self.matches_whole_read(original) else { return None }
+  match self.delivery {
+    Supply(ports) | OrderedCandidate({ supply: ports, .. }) => Some(ports)
+    _ => None
+  }
+}
+
+///|
 fn source_decisions_for_projection(
   original : CheckedDAG,
 ) -> SourceDecisionState {
@@ -949,7 +962,7 @@ fn checked_whole_source_ports(
     }
     previous = task
   }
-  let slots = stage_declared_source_ports(graph, stage, source_input)
+  let slots = stage_declared_source_ports(graph, stage, source_input).collect()
   for port in slots {
     guard checked_source_port(
         graph,

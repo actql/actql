@@ -181,6 +181,7 @@ fn probe_static_debug_graph(
 ) -> Bool {
   let owners = []
   for stage in 0..<stages {
+    // Debug planning borrows one lowering owner for each entire Stage.
     guard @strategy.graph_stage_operation_task(graph, stage, 0) is Some(task) &&
       @strategy.graph_task_owner(graph, task) is Some(owner) else {
       return false

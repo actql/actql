@@ -76,6 +76,8 @@ fn plan_installed_capture_source_decisions(
         )
       }
       InstalledWholeMaterial(stage, source, limits, reader) => {
+        // Borrow the Stage's lowering owner for the pushdown assessment.
+        // The Source decision binds its actual receiving ports separately.
         guard @strategy.graph_stage_operation_task(graph, stage, 0)
           is Some(task) &&
           @strategy.graph_task_owner(graph, task) is Some(owner) else {
@@ -668,37 +670,40 @@ fn installed_source_captures_match_receipts(
     return false
   }
   for index, source in captures {
-    guard @publication_host.client_direct_acquisition_occurrence_at(
-        direct, index,
-      )
-      is Some((_, _, task)) else {
-      return false
-    }
-    match prepared_installed_managed_whole_source_capacity(plan, index) {
-      Some(capacity) => {
-        guard @sourceviews.source_acquisition_input(capacity.original)
-          is @pipeline.Input(port) else {
-          return false
-        }
-        if !@query.captured_source_matches_selected_acquisition(
+    match
+      @publication_host.client_direct_acquisition_binding_at(direct, index) {
+      Some(@publication_host.SupplyPort(task, input)) => {
+        guard prepared_installed_managed_whole_source_capacity(plan, index)
+          is Some(capacity) &&
+          graph.direct_source_decision(index) is Ok(decision) &&
+          decision.whole_read_ports(capacity.original) is Some(ports) &&
+          ports.get(0) is Some(first) &&
+          first.consumer == task &&
+          first.input == input &&
+          @query.captured_source_matches_selected_acquisition(
             source,
             capacity.original,
-          ) ||
-          !@strategy.captured_source_input_original_matches(
-            run,
-            task,
-            port,
-            source,
-            after_completion=receipt_completed(task),
-          ) {
+          ) else {
+          return false
+        }
+        if !ports.all(port => {
+            @strategy.captured_source_input_original_matches(
+              run,
+              port.consumer,
+              port.input,
+              source,
+              after_completion=receipt_completed(port.consumer),
+            )
+          }) {
           return false
         }
       }
-      None =>
+      Some(@publication_host.CaptureTask(task)) =>
         if installed_plan_query_capacity(plan, index) is None ||
           !@strategy.captured_task_source_matches(run, task, source) {
           return false
         }
+      None => return false
     }
   }
   true

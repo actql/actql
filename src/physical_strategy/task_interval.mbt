@@ -176,22 +176,59 @@ fn stage_declared_source_ports(
   graph : CheckedDAG,
   stage : Int32,
   source_input : Int32,
-) -> Array[LocalInputSlot] {
-  let receiving = []
-  guard graph.stage_tasks.get(stage) is Some(tasks) else { return receiving }
-  let mut previous = -1
-  for task in tasks {
-    if task != previous {
-      for slot in 0..<graph.task_inputs[task].length() {
-        if task_declared_source_port(graph, task, slot, source_input)
-          is Some(port) {
-          receiving.push(port)
-        }
-      }
-      previous = task
-    }
+) -> Iter[LocalInputSlot] {
+  guard graph.stage_tasks.get(stage) is Some(tasks) else {
+    return Iter::empty()
   }
-  receiving
+  let mut step = 0
+  let mut slot = 0
+  let mut finished_task = -1
+  Iter::new(fn() {
+    while step < tasks.length() {
+      let task = tasks[step]
+      if task != finished_task {
+        while slot < graph.task_inputs[task].length() {
+          let input = slot
+          slot += 1
+          if task_declared_source_port(graph, task, input, source_input)
+            is Some(port) {
+            return Some(port)
+          }
+        }
+        finished_task = task
+      }
+      step += 1
+      slot = 0
+    }
+    None
+  })
+}
+
+///|
+/// Borrow the receiving slots of the original checked Source acquisition.
+/// Their order is the source decision's delivery order, across all Tasks.
+pub fn graph_whole_source_ports(
+  graph : CheckedDAG,
+  acquisition : @acquisition.SourceAcquisition,
+) -> Iter[LocalInputSlot] {
+  let stage = @acquisition.declaration(
+      @acquisition.mode_input(@acquisition.source_acquisition_mode(acquisition)),
+    ).stage_index
+  guard @context.program_identity_stage_requests(
+      @checked.source_identity(graph.program),
+      stage,
+    )
+    is Some(requests) &&
+    physical_equal(requests, @acquisition.source_acquisition_owner(acquisition)) &&
+    @acquisition.source_acquisition_input(acquisition) is @pipeline.Input(input) &&
+    @checked.unit_pipeline(graph.program, stage) is Some(pipeline) &&
+    physical_equal(
+      pipeline,
+      @acquisition.source_acquisition_pipeline(acquisition),
+    ) else {
+    return Iter::empty()
+  }
+  stage_declared_source_ports(graph, stage, input)
 }
 
 ///|

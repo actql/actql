@@ -45,10 +45,9 @@ fn installed_complete_input_rows_for_task(
 ) -> Int32? {
   let mut rows = None
   for (source, maximum) in inputs {
-    let stage = @sourceviews.declaration(
-        @sourceviews.mode_input(@sourceviews.source_acquisition_mode(source)),
-      ).stage_index
-    if @strategy.graph_stage_operation_task(graph, stage, 0) == Some(task) {
+    if @graph.graph_whole_source_ports(graph, source).any(port => {
+        port.consumer == task
+      }) {
       let admitted = registered_rows.bind(bound => {
         @planning.source_acquisition_evidence_facts(source).bind(facts => {
           installed_registered_source_rows(bound, facts.source_ref)

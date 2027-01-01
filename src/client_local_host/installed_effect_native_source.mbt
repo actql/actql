@@ -392,11 +392,11 @@ fn prepare_installed_effect_whole_source_capacity(
   guard @publication_host.client_source_acquisition_matches_effect_program(
       prepared, stage, ordinal, original,
     ) &&
-    @strategy.graph_stage_operation_task(graph, stage, 0) is Some(task) &&
-    @strategy.graph_task_owner(graph, task) is Some(owner) else {
+    @graph.graph_whole_source_ports(graph, original).next() is Some(receiving) &&
+    @strategy.graph_task_owner(graph, receiving.consumer) is Some(owner) else {
     return Err(ForeignOriginal)
   }
-  guard sequences.get(task) is Some(generated) &&
+  guard sequences.get(receiving.consumer) is Some(generated) &&
     physical_equal(@execution.generated_sequence_owner(generated), owner) else {
     return Err(ForeignOriginal)
   }

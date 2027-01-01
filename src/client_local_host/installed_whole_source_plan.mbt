@@ -355,9 +355,10 @@ fn prepare_installed_whole_source_capacity_original(
   guard @publication_host.client_source_acquisition_matches_program(
       prepared, stage, ordinal, original,
     ) &&
-    @strategy.graph_stage_operation_task(graph, stage, 0) is Some(task) else {
+    @graph.graph_whole_source_ports(graph, original).next() is Some(receiving) else {
     return Err(ForeignOriginal)
   }
+  let task = receiving.consumer
   // The same nominal Source original already attests a bounded snapshot and
   // bound request. Its correspondence above selects THIS complete sequence;
   // inspecting the narrower Query grammar again would discard root placement

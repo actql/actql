@@ -1636,3 +1636,99 @@ test "successive Model occurrences require only their own checked Source receipt
     is Ok(_),
   )
 }
+
+///|
+test "late Whole Source records the actual split Task and compact receiving slot" {
+  let (environment, _) = client_keyed_plan_test_environment()
+  let document =
+    #|{"version":"actql/0.1","id":"whole-source-after-infer","stages":[{"id":"review","inputs":{"early":{"connector":"lookup-fixture","resource":"files"},"late":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"early","select":["id","text"],"as":"original"},{"from":"original","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"assessed"},{"from":"assessed","join":{"with":"late","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":4,"select":{"id":"left.id","outcome":"left.outcome","text":"right.text"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","outcome","text"]}}}],"results":{"answer":{"from":{"stage":"review","result":"rows"}}}}
+  let prepare = () => {
+    prepare_effect_free_client_program(
+      document,
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ).unwrap()
+  }
+  let prepared = prepare()
+  let graph = prepared.graph
+  let owner = @strategy.graph_program(graph)
+  let pipeline = @checked.unit_pipeline(owner, 0).unwrap()
+  guard @pipeline.lookup(pipeline, "late")
+    is Some(@pipeline.Input(authored_slot)) else {
+    fail("the late Source must remain an authored input")
+  }
+  let first = @strategy.graph_stage_operation_task(graph, 0, 0).unwrap()
+  let receiver = @strategy.graph_stage_operation_task(graph, 0, 3).unwrap()
+  assert_not_eq(first, receiver)
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let mut late_index = None
+  let limits : @planning.SourcePushdownLimits = {
+    work: 1000,
+    bindings: 100,
+    name_bytes: 1000,
+    expression: {
+      max_work: 1000,
+      max_nodes: 100,
+      max_depth: 10,
+      max_literal_nodes: 100,
+      max_literal_text_bytes: 1000,
+    },
+  }
+  let reads = direct.checks.mapi((index, checked) => {
+    let subject = @checked.source_execution_subject(checked)
+    let requests = @context.program_identity_stage_requests(
+      subject.owner,
+      subject.stage,
+    ).unwrap()
+    let route = @strategy.select_checked_source_acquisition_route(
+      graph,
+      subject.stage,
+      requests,
+      subject.input,
+      1000000,
+    ).0.unwrap()
+    let task = direct.bindings[index].task()
+    let assessment = @planning.assess_checked_source_pushdown(
+      route,
+      @strategy.graph_task_owner(graph, task).unwrap(),
+      None,
+      limits,
+    ).unwrap()
+    match route {
+      @acquisition.QueryRoute(query) =>
+        @strategy_view.QueryRead(query, assessment, UnspecifiedQueryPlacement)
+      @acquisition.WholeInputRoute(acquisition) => {
+        if @acquisition.source_acquisition_input(acquisition) ==
+          @pipeline.Input(authored_slot) {
+          late_index = Some((index, acquisition))
+        }
+        @strategy_view.OriginalRead(acquisition, assessment)
+      }
+    }
+  })
+  let (index, original) = late_index.unwrap()
+  let bound = plan_client_source_decisions(direct, reads[:], 1000000)
+    .unwrap()
+    .bind()
+    .unwrap()
+  let decision = bound.direct_source_decision(index).unwrap()
+  let ports = decision.whole_read_ports(original).unwrap()
+  assert_eq(ports.length(), 1)
+  let port = ports[0]
+  assert_eq(port.consumer, receiver)
+  assert_eq(port.operation_input, Some((3, 1)))
+  assert_eq(
+    client_direct_acquisition_binding_at(direct, index),
+    Some(SupplyPort(port.consumer, port.input)),
+  )
+  assert_eq(
+    client_direct_acquisition_occurrence_at(direct, index),
+    Some((0, @acquisition.source_acquisition_source_index(original), receiver)),
+  )
+  assert_true(
+    @strategy_view.graph_whole_source_ports(prepare().graph, original).next()
+    is None,
+  )
+}

@@ -165,7 +165,8 @@ fn graph_direct_plan_slots(
   for port in required {
     if graph.data.any(edge => {
         edge.consumer == port.consumer && edge.input == port.input
-      }) || !admit_planned_source_slot(slots, port) {
+      }) ||
+      !admit_planned_source_slot(slots, port) {
       return None
     }
   }
@@ -194,7 +195,7 @@ fn graph_direct_plan_slots(
       is Some(@pipeline.Input(input)) else {
       return None
     }
-    let receiving = stage_declared_source_ports(graph, subject.stage, input)
+    let receiving = stage_declared_source_ports(graph, subject.stage, input).collect()
     if receiving.is_empty() {
       guard checked_direct_source_has_no_receiving_use(graph.program, check) else {
         return None

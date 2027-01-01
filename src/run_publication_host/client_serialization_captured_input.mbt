@@ -70,8 +70,9 @@ pub fn admit_client_serialization_whole_captured_input(
     prepared_client_captured_prefix_count(owner) == 1 &&
     client_serialization_single_capture_shape(owner, component.task) &&
     client_single_direct_observation_covers_sources(owner) &&
-    client_serialization_whole_source_task(owner, capacity) is Some(task) &&
-    @strategy.graph_task_owner(owner.graph, task) is Some(preparation) &&
+    @strategy_view.graph_whole_source_ports(owner.graph, capacity).next()
+    is Some(port) &&
+    @strategy.graph_task_owner(owner.graph, port.consumer) is Some(preparation) &&
     @query.captured_source_matches(
       source,
       @checked.source_identity(@strategy.graph_program(owner.graph)),
@@ -231,33 +232,6 @@ pub fn admit_client_serialization_whole_captured_inputs(
     direct_inputs: None,
     whole_originals: Some((ledger, originals)),
   })
-}
-
-///|
-// Read the existing checked occurrence without rebuilding its route or its
-// inventory. The original whole-capture port already binds the acquisition,
-// parameters and supplied input to this same prepared task.
-fn client_serialization_whole_source_task(
-  owner : PreparedClientProgram,
-  capacity : @acquisition.SourceAcquisition,
-) -> Int32? {
-  let checked = @strategy.graph_program(owner.graph)
-  for index in 0..<@checked.source_execution_count(checked) {
-    let check = @checked.source_execution_at(checked, index).unwrap()
-    let subject = @checked.source_execution_subject(check)
-    if @checked.source_execution_kind(check) is @checked.CarrierResponse &&
-      subject.request is @acquisition.Direct(mode, _) &&
-      physical_equal(mode, @acquisition.source_acquisition_mode(capacity)) &&
-      client_source_acquisition_matches_program(
-        owner,
-        subject.stage,
-        subject.input,
-        capacity,
-      ) {
-      return @strategy.graph_stage_operation_task(owner.graph, subject.stage, 0)
-    }
-  }
-  None
 }
 
 ///|

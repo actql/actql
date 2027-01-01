@@ -699,19 +699,21 @@ fn ClientInferSourceInput::matches_run(
       @strategy.captured_task_source_matches(run, port.task, self.source)
     }
     Whole(acquisition) => {
-      guard self.original_stage() is Some(unit) &&
-        @acquisition.source_acquisition_input(acquisition)
-        is @pipeline.Input(port) &&
-        @strategy.graph_stage_operation_task(graph, unit, 0) is Some(task) else {
+      guard graph.direct_source_decision(slot) is Ok(decision) &&
+        decision.whole_read_ports(acquisition) is Some(ports) &&
+        !ports.is_empty() else {
         return false
       }
-      @strategy.captured_source_input_original_matches(
-        run,
-        task,
-        port,
-        self.source,
-        after_completion~,
-      )
+      ports.all(port => {
+        @strategy.captured_source_input_original_matches(
+          run,
+          port.consumer,
+          port.input,
+          self.source,
+          after_completion=after_completion &&
+            @strategy.captured_task_completed(run, port.consumer),
+        )
+      })
     }
   }
 }

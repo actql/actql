@@ -169,6 +169,8 @@ pub fn graph_task_target(CheckedDAG, Int32) -> @pipeline_typing.Target?
 
 pub fn graph_task_unit_index(CheckedDAG, Int32) -> Int32?
 
+pub fn graph_whole_source_ports(CheckedDAG, @sourceview_resolution.SourceAcquisition) -> Iter[LocalInputSlot]
+
 pub fn local_input_slot_origin(LocalInputSlot) -> @execution_relation.TaskInputOrigin
 
 pub fn prepare_checked_dag(@program_check.CheckedProgram, Array[@lowering_relation.BoundPrepared], Int32, Int32, source_free_root? : Bool, captured_prefix? : Int32) -> Result[CheckedDAG, GraphIssue]
@@ -513,6 +515,7 @@ pub fn SourceDecision::pushdown_steps(Self) -> ArrayView[@check_environment.Sour
 pub fn SourceDecision::query_acquisition(Self) -> @sourceview_resolution.QueryAcquisition?
 pub fn SourceDecision::reader(Self) -> @sourceview_resolution.ResolvedInput
 pub fn SourceDecision::residual_unary_steps(Self) -> ArrayView[Int32]
+pub fn SourceDecision::whole_read_ports(Self, @sourceview_resolution.SourceAcquisition) -> ArrayView[LocalInputSlot]?
 
 pub(all) struct SourceDecisionInput {
   occurrence : Int32

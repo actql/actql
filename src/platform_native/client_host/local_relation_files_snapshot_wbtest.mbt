@@ -272,12 +272,25 @@ test "Whole publication selects original task coordinates and refuses equal-wire
         0
       },
     ).unwrap()
-    assert_eq(native_whole_source_publication_task(prepared, left), Some(0))
+    let graph = @host.prepared_client_graph(prepared)
+    let other = @host.prepared_client_graph(foreign)
     assert_eq(
-      native_whole_source_publication_task(prepared, right),
+      @strategy_view.graph_whole_source_ports(graph, left)
+      .next()
+      .map(port => port.consumer),
+      Some(0),
+    )
+    assert_eq(
+      @strategy_view.graph_whole_source_ports(graph, right)
+      .next()
+      .map(port => port.consumer),
       Some(if shared { 0 } else { 1 }),
     )
-    assert_true(native_whole_source_publication_task(foreign, left) is None)
-    assert_true(native_whole_source_publication_task(foreign, right) is None)
+    assert_true(
+      @strategy_view.graph_whole_source_ports(other, left).next() is None,
+    )
+    assert_true(
+      @strategy_view.graph_whole_source_ports(other, right).next() is None,
+    )
   }
 }

@@ -136,7 +136,7 @@ pub fn prepare_source_inputs_dag(
       ) else {
       return Err(UnsupportedIncoming(stage))
     }
-    let ports = stage_declared_source_ports(original, stage, input)
+    let ports = stage_declared_source_ports(original, stage, input).collect()
     if ports.is_empty() {
       return Err(UnsupportedIncoming(stage))
     }

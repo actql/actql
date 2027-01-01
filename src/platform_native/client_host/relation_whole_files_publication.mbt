@@ -1,28 +1,4 @@
 ///|
-// Resolve DATA from the SAME original acquisition and prepared Program. The
-// physical Source-input graph preserves these task numbers/owners; this is
-// neither a completion, a current observation nor permission to read again.
-fn native_whole_source_publication_task(
-  prepared : @host.PreparedClientProgram,
-  original : @sourceviews.SourceAcquisition,
-) -> Int32? {
-  let stage = @sourceviews.declaration(
-      @sourceviews.mode_input(@sourceviews.source_acquisition_mode(original)),
-    ).stage_index
-  let source_index = @sourceviews.source_acquisition_source_index(original)
-  if !@host.client_source_acquisition_matches_program(
-      prepared, stage, source_index, original,
-    ) {
-    return None
-  }
-  @strategy.graph_stage_operation_task(
-    @host.prepared_client_graph(prepared),
-    stage,
-    0,
-  )
-}
-
-///|
 // The exact objects produced from the still-held physical captures, before
 // choosing whether Source-only or Model observation owns the invocation.
 priv struct NativeRelationFileWholeEvidence {
@@ -212,11 +188,10 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
       members,
       receipts,
       {
-        // Per Source, same-original Stage requests Some H1/R1/W1 plus
-        // graph_stage_operation_task H8/R4/W10: unit get/map Some+closure,
-        // Step tag, Stage-task and task gets, owner get and returned Some.
-        // Sum H9/R5/W11 = 272 logical bytes per original, before allocation;
-        // no cursor/metadata phase or GC reuse supplies these products.
+        // Keep H9/R5/W11 per Source for the original decision, fallback port
+        // view and receiving slot lookup. The bound graph owns the port array;
+        // the publication constructor borrows it and reserves its lookup
+        // controls without relying on reclamation between Sources.
         // Retain the evidence and its Result beside the capture arrays. A
         // Model Work also holds one Some with the exact funded writer bounds.
         record_headers: 15L +
@@ -394,7 +369,11 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
         Err(issue) => return Err(issue)
       }
       let proof : @host.ClientInferSourceReceipt = {
-        source: input, identity, original: @host.Query(requirement), logical, evidence,
+        source: input,
+        identity,
+        original: @host.Query(requirement),
+        logical,
+        evidence,
       }
       match self.retain_file_source_receipt_geometry(proof) {
         Ok(_) => self.source_receipts[index] = proof
@@ -409,10 +388,11 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     }
     let acquisition = @local.installed_whole_source_acquisition(capacity)
     let original = @local.installed_whole_source_original(capacity)
-    let task = match
-      native_whole_source_publication_task(self.prepared, original) {
-      None => return Err(InputLogical(@host.ForeignPrepared))
-      Some(value) => value
+    guard @strategy.captured_dag_graph(run).direct_source_decision(index)
+      is Ok(decision) &&
+      decision.whole_read_ports(original) is Some(ports) &&
+      ports.get(0) is Some(receiving) else {
+      return Err(InputLogical(@host.ForeignPrepared))
     }
     let (identity, logical) = match
       self.whole_input_identity(
@@ -420,7 +400,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
         metadata,
         acquisition,
         original,
-        task,
+        receiving.consumer,
         @local.installed_whole_source_dependency_body_limit(capacity),
         model_source_bindings~,
       ) {
@@ -437,7 +417,11 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
       Err(issue) => return Err(issue)
     }
     let proof : @host.ClientInferSourceReceipt = {
-      source: input, identity, original: @host.Whole(original), logical, evidence,
+      source: input,
+      identity,
+      original: @host.Whole(original),
+      logical,
+      evidence,
     }
     match self.retain_file_source_receipt_geometry(proof) {
       Ok(_) => self.source_receipts[index] = proof

@@ -208,39 +208,43 @@ fn client_direct_acquisition_occurrence_coordinate(
       return Err(WorkLimit)
     Err(_) => return Err(UnsupportedShape)
   }
-  let (target, pipeline, source_input) = match route {
-    @acquisition.QueryRoute(acquisition) =>
-      (
-        @acquisition.query_acquisition_capture(acquisition),
-        @acquisition.query_acquisition_pipeline(acquisition),
-        false,
-      )
-    @acquisition.WholeInputRoute(acquisition) =>
-      (
-        @acquisition.source_acquisition_input(acquisition),
-        @acquisition.source_acquisition_pipeline(acquisition),
-        true,
-      )
-  }
-  let task = match target {
-    @pipeline.Step(step) =>
-      @strategy.graph_stage_operation_task(graph, subject.stage, step)
-    @pipeline.Input(_) =>
-      @strategy.graph_stage_operation_task(graph, subject.stage, 0)
-  }
-  guard task is Some(task) &&
-    task >= 0 &&
-    task < tasks &&
-    (source_input || task < captures) &&
-    @strategy.graph_task_owner(graph, task) is Some(owner) &&
-    physical_equal(@lower.pipeline(@lower.bound_preparation(owner)), pipeline) else {
-    return Err(UnsupportedShape)
-  }
-  if source_input {
-    guard target is @pipeline.Input(port) else { return Err(UnsupportedShape) }
-    Ok(SupplyPort(task, port))
-  } else {
-    Ok(CaptureTask(task))
+  match route {
+    @acquisition.QueryRoute(acquisition) => {
+      guard @acquisition.query_acquisition_capture(acquisition)
+        is @pipeline.Step(step) &&
+        @strategy.graph_stage_operation_task(graph, subject.stage, step)
+        is Some(task) &&
+        task >= 0 &&
+        task < captures &&
+        @strategy.graph_task_owner(graph, task) is Some(owner) &&
+        physical_equal(
+          @lower.pipeline(@lower.bound_preparation(owner)),
+          @acquisition.query_acquisition_pipeline(acquisition),
+        ) else {
+        return Err(UnsupportedShape)
+      }
+      Ok(CaptureTask(task))
+    }
+    @acquisition.WholeInputRoute(acquisition) => {
+      // Debit the Stage entries and compact slots before walking receiving
+      // ports. The selector's existing Task charge covers this inventory pass.
+      for task in 0..<tasks {
+        if @strategy_view.graph_task_interval(graph, task)
+          is Some({ unit, first, end, .. }) &&
+          unit == subject.stage &&
+          @strategy_view.graph_task_input_origins(graph, task) is Some(inputs) {
+          let steps = end - first
+          if steps > remaining.val || inputs.length() > remaining.val - steps {
+            return Err(WorkLimit)
+          }
+          remaining.val -= steps + inputs.length()
+        }
+      }
+      match @strategy_view.graph_whole_source_ports(graph, acquisition).next() {
+        Some(port) => Ok(SupplyPort(port.consumer, port.input))
+        None => Err(UnsupportedShape)
+      }
+    }
   }
 }
 
