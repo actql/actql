@@ -1812,12 +1812,12 @@ async function checkHttpsSourceReplay() {
       consumer, env, 'sdk-explain-source');
     assert.deepEqual(JSON.parse(local.stdout), planned.explanation);
     assertUnobservedSourcePlan(planned.explanation.plan);
+    compiledPlanCid = planned.explanation.plan.compiled_plan_cid;
+    assert.match(compiledPlanCid, /^sha256:[0-9a-f]{64}$/u);
     const native = child([cli, '--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json',
       'explain', '--format', 'aql-json', '--program-file', basename(program), '--explanation-json'],
     root, env, 'cli-explain-source');
     const nativeExplanation = JSON.parse(native.stdout);
-    compiledPlanCid = planned.explanation.plan.compiled_plan_cid;
-    assert.match(compiledPlanCid, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(nativeExplanation.plan.compiled_plan_cid, compiledPlanCid);
     const operators = (steps: readonly {operator: string | null}[]) => steps.map(step => step.operator);
     const logicalOperators = operators(planned.explanation.plan.logical_map.steps);
