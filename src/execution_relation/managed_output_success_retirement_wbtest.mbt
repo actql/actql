@@ -47,7 +47,7 @@ test "successful receipt scratch retirement begins without hidden work and prese
     assert_eq(managed_output_measurement_index_cells(receipt), Some(200))
     assert_eq(managed_output_value_measurement(receipt), measured)
     assert_eq(managed_output_value_usage(receipt), usage)
-    assert_eq(receipt.reference_rows[99].length(), 2)
+    assert_eq(exact_receipt_test_rows(receipt)[99].length(), 2)
     request_managed_output_values_disposal(stream)
     assert_true(advance_managed_output_values_reclamation(stream, 1))
   }

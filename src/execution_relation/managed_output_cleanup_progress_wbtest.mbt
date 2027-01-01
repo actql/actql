@@ -96,5 +96,5 @@ test "managed cleanup progress observes actual bounded retirement without acknow
   assert_eq(managed_output_values_reclamation_steps(values), 1004L)
   assert_false(managed_output_values_reclamation_runnable(values))
   assert_eq(managed_output_value_row_count(receipt), 500)
-  assert_eq(receipt.reference_rows.length(), 500)
+  assert_eq(exact_receipt_test_rows(receipt).length(), 500)
 }

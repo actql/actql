@@ -297,5 +297,6 @@ pub fn[P] complete_trusted_retained_output(
     target: port.target,
     table: None,
     representation: Some(material),
+    reference_free: false,
   })
 }

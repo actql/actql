@@ -332,7 +332,7 @@ pub fn[P] readmit_trusted_retained_output(
       }
     }),
   }
-  Ok({ completion, target, table, representation, })
+  Ok({ completion, target, table, representation, reference_free: false, })
 }
 
 ///|

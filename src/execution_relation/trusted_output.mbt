@@ -538,6 +538,7 @@ fn[P] complete_checked_trusted_output(
   port : TrustedOutputPort[P],
   proof : P,
   readmitted~ : Bool,
+  reference_free~ : Bool = false,
 ) -> Result[CompletedOutput, TrustedOutputIssue] {
   guard (port.verify)(proof) is Some(rows) else { return Err(Unverified) }
   let owner = completion_preparation_owner(port.generated)
@@ -592,6 +593,7 @@ fn[P] complete_checked_trusted_output(
     target: port.target,
     table: Some(table),
     representation: None,
+    reference_free,
   })
 }
 

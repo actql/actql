@@ -3,7 +3,7 @@ fn completion_measurement_test_stream(
   output : CompletedOutput,
   work : Int32,
   growth : WorkspaceGrowth,
-) -> ManagedOutputValues raise {
+) -> ManagedOutputValues {
   let stream = prepare_managed_output_values(
     @lower.sequence_owner(output.completion.sequence),
     output.target,
@@ -13,10 +13,7 @@ fn completion_measurement_test_stream(
     { ..managed_test_measure_limits(), max_work: work, },
     completed_projection=Some(output),
   ).unwrap()
-  stream.buffer.budget.retention = Some(growth)
-  assert_true(
-    prepare_managed_output_scratch(stream.buffer.budget, stream.buffer.schema),
-  )
+  prepare_test_managed_scratch(stream, growth)
   stream
 }
 

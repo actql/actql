@@ -27,15 +27,20 @@ fn fund_managed_output_metadata(budget : ValueBudget, bytes : Int64) -> Bool {
 fn prepare_managed_output_scratch(
   budget : ValueBudget,
   schema : @schema.Schema,
-) -> Bool {
+) -> ManagedOutputReferenceAdmission? {
   guard budget.retention is Some(growth) && growth.retained_outputs is Some(_) else {
-    return true
+    return if managed_schema_reference_free(schema, budget.limits.max_nodes) ==
+      Some(true) {
+      Some(CollectProvenReferenceFreeRows)
+    } else {
+      Some(CollectReferenceRows)
+    }
   }
-  // Original-projection tuples/nullable overlap and the bridge's completion
-  // aliases plus the receipt's funded row high-water word.
+  // Original-projection tuples and bridge aliases coexist with the admitted
+  // reference state and the exact receipt's inventory tag.
   guard preparation_representation_cost({
-      record_headers: 6L,
-      reference_slots: 24L,
+      record_headers: 7L,
+      reference_slots: 26L,
       scalar_words: 5L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -54,7 +59,7 @@ fn prepare_managed_output_scratch(
       retained=Some(retained),
       after_reservation=budget.after_reservation,
     ) else {
-    return false
+    return None
   }
   let proof_peak = Ref(0L)
   let reference_free = managed_schema_reference_free(
@@ -89,10 +94,10 @@ fn prepare_managed_output_scratch(
     }),
   )
   if growth.failed {
-    return false
+    return None
   }
   if reference_free != Some(true) {
-    return true
+    return Some(CollectReferenceRows)
   }
   let width = @schema.field_count(schema).to_int64()
   // Three live column arrays and their finish copies, two row arrays and two
@@ -115,8 +120,12 @@ fn prepare_managed_output_scratch(
     ])
     is Some(units) &&
     preparation_representation_cost(units) is Some(bytes) else {
-    return false
+    return None
   }
   budget.row_scratch_start = Some((0, 0))
-  fund_managed_output_metadata(budget, bytes)
+  if fund_managed_output_metadata(budget, bytes) {
+    Some(OmitReferenceRows)
+  } else {
+    None
+  }
 }

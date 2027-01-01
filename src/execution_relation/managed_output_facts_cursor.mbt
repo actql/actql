@@ -60,6 +60,14 @@ fn prepare_managed_output_facts_cursor(
     usage.work > limits.max_work {
     return Err(OutputRepresentationRequired)
   }
+  if facts.rows > 0 {
+    match stream.reference_admission {
+      CollectReferenceRows => return Err(OutputRepresentationRequired)
+      CollectProvenReferenceFreeRows =>
+        stream.reference_admission = OmitReferenceRows
+      OmitReferenceRows => ()
+    }
+  }
   let budget = stream.measurement
   Ok({
     stream,

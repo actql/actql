@@ -14,6 +14,7 @@ struct ManagedOutputValues {
   mut column_usage : Array[(Int32, Int32)]
   mut column_maxima : Array[Int32]
   mut column_nulls : Array[Int32]
+  mut reference_admission : ManagedOutputReferenceAdmission
   mut reference_rows : Array[Array[Array[@admitted.ReferenceValue?]]]
   mut row_measurements : ManagedRowMeasurements?
   // Only a complete ordered copy can transfer this original occurrence.
@@ -31,6 +32,19 @@ struct ManagedOutputValues {
   mut disposal_complete : Bool
   mut reclamation_steps : Int64
   mut issue : FixedInputGuardIssue?
+}
+
+///|
+priv enum ManagedOutputReferenceAdmission {
+  OmitReferenceRows
+  CollectReferenceRows
+  CollectProvenReferenceFreeRows
+}
+
+///|
+priv enum ManagedOutputReferences {
+  ReferenceFree
+  ExactRows(Array[Array[Array[@admitted.ReferenceValue]]])
 }
 
 ///|
@@ -53,7 +67,7 @@ struct ManagedOutputValueReceipt {
   column_usage : Array[(Int32, Int32)]
   column_maxima : Array[Int32]
   column_nulls : Array[Int32]
-  reference_rows : Array[Array[Array[@admitted.ReferenceValue]]]
+  references : ManagedOutputReferences
   measured_depth : Int32
   mut row_measurements : ManagedRowMeasurements?
   completed_projection : (Ref[Unit], @pipeline.Target)?
@@ -101,7 +115,11 @@ pub fn prepare_managed_output_values(
     Ok(value) => value
     Err(issue) => return Err(Admission(issue))
   }
-  if !prepare_managed_output_scratch(output.buffer.budget, output.buffer.schema) {
+  guard prepare_managed_output_scratch(
+      output.buffer.budget,
+      output.buffer.schema,
+    )
+    is Some(reference_admission) else {
     return Err(Admission(CaptureLimit))
   }
   let carrier_binding = match @managed_carrier.prepare_binding(owner, target) {
@@ -148,6 +166,7 @@ pub fn prepare_managed_output_values(
     column_usage: Array::make(@schema.field_count(output.buffer.schema), (0, 0)),
     column_maxima: Array::make(@schema.field_count(output.buffer.schema), 0),
     column_nulls: Array::make(@schema.field_count(output.buffer.schema), 0),
+    reference_admission,
     reference_rows: [],
     row_measurements: None,
     completed_projection: projection,
@@ -681,7 +700,7 @@ fn finish_managed_output_row_active(
         )
     }
   }
-  if stream.buffer.budget.row_scratch_start is None {
+  if !(stream.reference_admission is OmitReferenceRows) {
     let references : Array[Array[@admitted.ReferenceValue]] = []
     for column in 0..<@schema.field_count(stream.buffer.schema) {
       let value = match presence {
@@ -834,7 +853,11 @@ fn issue_managed_output_value_receipt(
     column_usage: cursor.column_usage,
     column_maxima: cursor.column_maxima,
     column_nulls: cursor.column_nulls,
-    reference_rows: cursor.references,
+    references: match stream.reference_admission {
+      OmitReferenceRows => ReferenceFree
+      CollectReferenceRows | CollectProvenReferenceFreeRows =>
+        ExactRows(cursor.references)
+    },
     measured_depth: stream.measurement.depth,
     row_measurements: stream.row_measurements,
     completed_projection: stream.completed_projection.bind(tuple => {

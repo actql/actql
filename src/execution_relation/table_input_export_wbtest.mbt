@@ -264,6 +264,7 @@ fn table_input_managed_fixture(
   owner : @lower.BoundPrepared,
   source : CompletedOutput,
   live : Ref[Bool],
+  reference_free~ : Bool = false,
 ) -> ManagedCompletedOutput[Int32] raise {
   let values = prepare_managed_output_values(
     owner,
@@ -273,6 +274,9 @@ fn table_input_managed_fixture(
     100,
     managed_test_measure_limits(),
   ).unwrap()
+  if reference_free {
+    fund_test_reference_free_stream(values)
+  }
   let retention = prepare_managed_output_retention_port(values, (
     receipt : ManagedOutputValueReceipt,
   ) => Some((receipt, 7, 46L, () => live.val))).unwrap()
@@ -306,10 +310,12 @@ test "private Table capture bridge retains sparse managed rows without granting 
   for reference_free in [false, true] {
     let (owner, source) = table_input_source_fixture()
     let live = Ref(true)
-    let output = table_input_managed_fixture(owner, source, live)
-    if reference_free {
-      output.material.receipt.reference_rows.clear()
-    }
+    let output = table_input_managed_fixture(
+      owner,
+      source,
+      live,
+      reference_free~,
+    )
     let bridge = prepare_managed_publication_bridge(
       output,
       output.material,

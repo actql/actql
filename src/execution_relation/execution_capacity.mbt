@@ -120,14 +120,16 @@ pub fn borrowed_graph_constructor_capacity(
   measurement : FixedInputGuardMeasureLimits,
 ) -> ExecutionCapacity? {
   guard generated_sequence_step_count(generated) == 1 &&
-    generated_sequence_step_at(generated, 0) is Some(@lower.GraphConstructionStep(_)) else {
+    generated_sequence_step_at(generated, 0)
+    is Some(@lower.GraphConstructionStep(_)) else {
     return None
   }
   generated_sequence_capacity_with_roots(
     generated,
     limits,
     measurement,
-    limits.rows.retained_entries.to_int64() + limits.rows.metadata_entries.to_int64(),
+    limits.rows.retained_entries.to_int64() +
+    limits.rows.metadata_entries.to_int64(),
     limits.rows.metadata_entries.to_int64(),
     false,
     borrowed_input_values=true,

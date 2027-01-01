@@ -70,7 +70,7 @@ test "managed bridge accepts a reference-free summary-backed view" {
   ) => physical_equal(proof, token)).unwrap()
   let receipt = finish_managed_view_output(port, token).unwrap()
   assert_eq(receipt.rows, 1)
-  assert_eq(receipt.reference_rows.length(), 0)
+  assert_true(receipt.references is ReferenceFree)
   let material = retain_managed_output(retention, receipt).unwrap()
   let generated = prepare_completion(
     registered_relation_contracts(),
@@ -228,9 +228,16 @@ fn managed_checked_output(
 ///|
 fn managed_nested_reference_owner() -> @lower.BoundPrepared {
   let reference = "{\"type\":\"resource_ref\",\"nullable\":false,\"resource_kind\":\"mail/message\"}"
+  managed_nested_array_output_owner(reference)
+}
+
+///|
+fn managed_nested_array_output_owner(
+  item_contract : String,
+) -> @lower.BoundPrepared {
   let contract = select_checked_contract(
     "{\"type\":\"object\",\"nullable\":false,\"additional_properties\":false,\"fields\":{\"refs\":{\"type\":\"array\",\"nullable\":false,\"items\":" +
-    reference +
+    item_contract +
     ",\"max_items\":2}}}",
   )
   let schema = @schema.from_fields(
@@ -263,6 +270,120 @@ fn managed_nested_reference_owner() -> @lower.BoundPrepared {
     max_parameters=0,
     max_name_bytes=0,
   ).unwrap()
+}
+
+///|
+test "managed reference-free nested rows cross both bridges at the exact column limit" {
+  let owner = managed_nested_array_output_owner(
+    "{\"type\":\"string\",\"nullable\":false}",
+  )
+  let schema = @lower.preparation_schema_at(
+    @lower.bound_preparation(owner),
+    Step(0),
+  ).unwrap()
+  assert_true(managed_schema_reference_free(schema, 1) is None)
+  let receiver = projected_consumer(
+    owner,
+    "[\"nested\"]",
+    "[{\"select\":[\"nested\"]}]",
+    target=Step(0),
+  )
+  let prepared = prepare_completion(
+    registered_relation_contracts(),
+    prepared_sequence(owner),
+    ["select_0"],
+    10000,
+    1000,
+  ).unwrap()
+  let wire = "{\"nested\":{\"refs\":[\"alpha\",\"beta\"]}}"
+  let limits = stream_value_limits()
+  let decode = retained_row_test_limits()
+  for count in [0, 1] {
+    let values = prepare_managed_output_values(
+      owner,
+      Step(0),
+      count,
+      limits,
+      8192,
+      managed_test_measure_limits(),
+    ).unwrap()
+    fund_test_reference_free_stream(values)
+    let retention = prepare_managed_output_retention_port(values, receipt => {
+      Some((receipt, 9, 1024L, () => true))
+    }).unwrap()
+    if count > 0 {
+      let cells = decode_retained_presence_cells(schema, wire, decode).unwrap()
+      append_managed_output_values(values, 1, column => cells[column]).unwrap()
+    }
+    let receipt = finish_managed_output_values(values).unwrap()
+    assert_true(receipt.references is ReferenceFree)
+    let material = retain_managed_output(retention, receipt).unwrap()
+    let port = prepare_managed_completion_port(
+      managed_test_profile(),
+      prepared,
+      Step(0),
+      1000,
+      10000,
+      (_ : Unit) => Some(material),
+    ).unwrap()
+    let output = complete_managed_output(port, ()).unwrap()
+    let publication = prepare_managed_publication_bridge(
+      output, material, count, limits, 1, 10000,
+    ).unwrap()
+    let input = prepare_managed_producer_read(
+      receiver, 0, owner, output, 1000, 10000,
+    ).unwrap()
+    let producer = prepare_managed_producer_bridge(
+      input, count, limits, 1, 10000,
+    ).unwrap()
+    if count > 0 {
+      append_managed_producer_bridge_wire(producer, wire, decode).unwrap()
+      append_managed_publication_bridge_wire(publication, wire, decode).unwrap()
+    }
+    let completed = finish_managed_publication_bridge(publication).unwrap()
+    assert_eq(completed_row_count(completed), count)
+    assert_true(completed.reference_free)
+    let preparation = start_completed_output_export(
+      completed,
+      count,
+      limits,
+      row_wire_limits(),
+      4096,
+      100,
+    ).unwrap()
+    let fund_metadata = capacity => {
+      execution_capacity_retained_bytes(capacity) > 0L
+    }
+    while !advance_completed_output_export_preparation(
+            preparation,
+            100,
+            before_metadata=Some(fund_metadata),
+          ).unwrap().0 {
+
+    }
+    let stream = finish_completed_output_export_preparation(preparation).unwrap()
+    assert_true(stream.references is None)
+    let body = StringBuilder()
+    while next_completed_output_export(stream).unwrap() is Some(batch) {
+      body.write_string(batch)
+    }
+    let (_, tail) = finish_completed_output_export(stream).unwrap()
+    body.write_string(tail)
+    assert_eq(
+      body.to_string(),
+      if count == 0 {
+        "[]"
+      } else {
+        "[" + wire + "]"
+      },
+    )
+    let read = finish_managed_producer_bridge(producer, 1000, 10000).unwrap()
+    assert_true(producer_read_available(read))
+    close_managed_producer_bridge(producer)
+    assert_false(producer_read_available(read))
+    close_managed_publication_bridge(publication)
+    assert_false(completed_output_available(completed))
+  }
 }
 
 ///|
@@ -474,7 +595,7 @@ test "managed bridge rejects a reference absent from the producer receipt" {
 test "managed bridge rejects missing authority for reference-bearing rows" {
   let producer = managed_reference_owner()
   let output = managed_reference_output(producer, Ref(true))
-  output.material.receipt.reference_rows.clear()
+  exact_receipt_test_rows(output.material.receipt).clear()
   let receiver = projected_consumer(
     producer,
     "[\"r\"]",

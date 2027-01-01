@@ -35,6 +35,7 @@ struct CompletedOutput {
   target : @pipeline.Target
   table : CompletedTable?
   representation : RetainedOutputMaterial?
+  reference_free : Bool
 }
 
 ///|
@@ -242,7 +243,13 @@ pub fn completed_output(
   let store = completion.store
   if store is RetainedStore(_, retained_target, material) {
     return if target == retained_target && (material.available)() {
-      Some({ completion, target, table: None, representation: Some(material), })
+      Some({
+        completion,
+        target,
+        table: None,
+        representation: Some(material),
+        reference_free: false,
+      })
     } else {
       None
     }
@@ -251,7 +258,13 @@ pub fn completed_output(
   // adjacent pure fragment. Do not expose any other target through that store.
   if store is ImportedStore(_, retained_target, table) {
     return if target == retained_target {
-      Some({ completion, target, table: Some(table), representation: None, })
+      Some({
+        completion,
+        target,
+        table: Some(table),
+        representation: None,
+        reference_free: false,
+      })
     } else {
       None
     }
@@ -271,7 +284,13 @@ pub fn completed_output(
     }
   }
   guard store.table_at(slot) is Some(table) else { return None }
-  Some({ completion, target, table: Some(table), representation: None, })
+  Some({
+    completion,
+    target,
+    table: Some(table),
+    representation: None,
+    reference_free: false,
+  })
 }
 
 ///|

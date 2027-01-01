@@ -42,8 +42,8 @@ test "managed receipt finish copies bounded entries with quantum independent fac
     let receipt = receipt.unwrap()
     assert_true(stream.finish_cursor is None)
     assert_eq(receipt.rows, 100)
-    assert_eq(receipt.reference_rows.length(), 100)
-    assert_eq(receipt.reference_rows[99].length(), 2)
+    assert_eq(exact_receipt_test_rows(receipt).length(), 100)
+    assert_eq(exact_receipt_test_rows(receipt)[99].length(), 2)
     assert_eq(receipt.column_usage, stream.column_usage)
     assert_eq(receipt.column_maxima, stream.column_maxima)
     assert_eq(receipt.column_nulls, stream.column_nulls)
@@ -109,7 +109,7 @@ test "managed receipt reference revalidation yields between authority callbacks"
   }
   assert_eq(total_steps, 406)
   assert_eq(calls.val, 80)
-  assert_eq(receipt.unwrap().reference_rows[79][0].length(), 1)
+  assert_eq(exact_receipt_test_rows(receipt.unwrap())[79][0].length(), 1)
 }
 
 ///|

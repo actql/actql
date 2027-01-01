@@ -196,7 +196,7 @@ fn completed_export_needs_reference_inventory(
   rows : CompletedExportRows,
   funding : (ExecutionCapacity, (ExecutionCapacity) -> Bool)?,
 ) -> Result[Bool, CompletedExportIssue] {
-  if IndexedRows::row_count(rows) == 0 {
+  if source.reference_free || IndexedRows::row_count(rows) == 0 {
     return Ok(false)
   }
   guard funding is Some((base, fund)) else {

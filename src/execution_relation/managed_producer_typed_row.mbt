@@ -172,7 +172,7 @@ pub fn[T] share_managed_producer_typed_rows(
 ) -> Result[Bool, ManagedProducerBridgeIssue] {
   guard bridge.typed_rows is Some(plan) &&
     plan.positions is None &&
-    bridge.references is ReferenceFree &&
+    bridge.input.output.material.receipt.references is ReferenceFree &&
     bridge.imported_rows == 0 &&
     bridge.rows.val is None &&
     plan.original.table is Some(AdmittedTable(table)) else {
@@ -345,8 +345,8 @@ pub fn[T] measure_managed_producer_typed_row(
     let retained_nodes = nodes.to_int64() + 2L * absent
     // A Reference's logical text charge includes its entire canonical
     // envelope. The measured wire bounds this on an exact-reference receipt.
-    let (reference_entries, reference_arrays, text_bound) = if bridge.references
-      is ExactRows {
+    let (reference_entries, reference_arrays, text_bound) = if bridge.input.output.material.receipt.references
+      is ExactRows(_) {
       (2L * nodes.to_int64(), 2L, bytes.to_int64())
     } else {
       (0L, 0L, text.to_int64())
@@ -416,11 +416,9 @@ fn[T] managed_producer_typed_cells(
   schema : @schema.Schema,
 ) -> Array[@admitted.CheckedValue?]? {
   let width = @schema.field_count(schema)
-  let reference_cells = match bridge.references {
-    ExactRows => {
-      guard bridge.input.output.material.receipt.reference_rows.get(row)
-        is Some(cells) &&
-        cells.length() == width else {
+  let reference_cells = match bridge.input.output.material.receipt.references {
+    ExactRows(rows) => {
+      guard rows.get(row) is Some(cells) && cells.length() == width else {
         return None
       }
       Some(cells)

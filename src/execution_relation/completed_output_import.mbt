@@ -268,6 +268,7 @@ pub fn finish_completed_output_import(
     target: original.target,
     table: Some(table),
     representation: None,
+    reference_free: value.source.reference_free,
   }
   // The original source is needed only through identity verification above.
   // Reuse its existing slot after handoff; no second standing output/Some is

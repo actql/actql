@@ -1411,6 +1411,7 @@ fn bind_completed_export_material(
     target: source.target,
     table: None,
     representation: Some(material),
+    reference_free: source.reference_free,
   })
 }
 

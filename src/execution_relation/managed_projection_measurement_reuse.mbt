@@ -13,7 +13,7 @@ pub fn[T] reuse_completed_projection_measurement(
   // and only for the exact rows already funded by the completed receiver.
   guard bridge.finished &&
     bridge.handed_off is Some(_) &&
-    bridge.references is ReferenceFree &&
+    bridge.input.output.material.receipt.references is ReferenceFree &&
     bridge.admitted.buffer.rows.is_empty() &&
     bridge.admitted.buffer.presence_rows.is_empty() &&
     bridge.rows.val is Some(imported) &&
@@ -61,7 +61,7 @@ fn reuse_verified_projection_measurement(
     physical_equal(identity, output.completion.result_identity) &&
     table.projection_measure is Some(projection) &&
     source.row_measurements is None &&
-    source.reference_rows.is_empty() &&
+    source.references is ReferenceFree &&
     source.storage_bytes is Some(storage) else {
     return Ok(false)
   }

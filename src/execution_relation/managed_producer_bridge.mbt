@@ -4,7 +4,6 @@
 /// this type never interprets a path, backend name, or provider payload.
 struct ManagedProducerBridge[T] {
   input : ManagedProducerRead[T]
-  references : ManagedProducerReferences
   admitted : AdmittedOutput
   rows : Ref[AdmittedOutputRows?]
   port : TrustedOutputPort[Unit]
@@ -13,12 +12,6 @@ struct ManagedProducerBridge[T] {
   mut imported_rows : Int32
   mut finished : Bool
   mut handed_off : ProducerBindingIdentity?
-}
-
-///|
-priv enum ManagedProducerReferences {
-  ExactRows
-  ReferenceFree
 }
 
 ///|
@@ -95,12 +88,7 @@ pub fn[T] prepare_managed_producer_bridge(
   }
   let source = input.output
   let receipt = source.material.receipt
-  let references = if receipt.reference_rows.length() == receipt.rows {
-    ExactRows
-  } else if receipt.reference_rows.length() == 0 &&
-    managed_schema_reference_free(receipt.schema, max_entries) == Some(true) {
-    ReferenceFree
-  } else {
+  if receipt.references is ExactRows(rows) && rows.length() != receipt.rows {
     return Err(Wire(InvalidShape))
   }
   let admitted = match
@@ -134,7 +122,6 @@ pub fn[T] prepare_managed_producer_bridge(
   }
   Ok({
     input,
-    references,
     admitted,
     rows,
     port,
@@ -161,14 +148,12 @@ pub fn[T] append_managed_producer_bridge_wire(
     close_managed_producer_bridge(bridge)
     return Err(Unavailable)
   }
-  let schema = bridge.input.output.material.receipt.schema
-  let decoded = match bridge.references {
+  let receipt = bridge.input.output.material.receipt
+  let schema = receipt.schema
+  let decoded = match receipt.references {
     ReferenceFree => decode_retained_presence_cells(schema, text, limits)
-    ExactRows => {
-      guard bridge.input.output.material.receipt.reference_rows.get(
-          bridge.imported_rows,
-        )
-        is Some(source_references) else {
+    ExactRows(rows) => {
+      guard rows.get(bridge.imported_rows) is Some(source_references) else {
         close_managed_producer_bridge(bridge)
         return Err(Wire(InvalidShape))
       }
@@ -260,7 +245,7 @@ pub fn[T] finish_managed_producer_bridge(
     return Err(Closed)
   }
   let typed = bridge.typed_rows is Some(_) &&
-    bridge.references is ReferenceFree &&
+    bridge.input.output.material.receipt.references is ReferenceFree &&
     flat_projection_storage_schema(bridge.admitted.buffer.schema)
   // This lane bound the receipt's original completion and read every row
   // from it in order. The bridge supplies independently admitted storage.
@@ -295,7 +280,15 @@ pub fn[T] finish_managed_producer_bridge(
     rows
   }
   bridge.rows.val = Some(rows)
-  let output = match complete_trusted_output(bridge.port, ()) {
+  let reference_free = bridge.input.output.material.receipt.references
+    is ReferenceFree
+  let output = match
+    complete_checked_trusted_output(
+      bridge.port,
+      (),
+      readmitted=false,
+      reference_free~,
+    ) {
     Ok(value) =>
       match original_identity {
         Some(identity) =>

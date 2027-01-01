@@ -49,6 +49,7 @@ test "managed full completed projection preserves original output through public
     4096,
     managed_test_measure_limits(),
   ).unwrap()
+  fund_test_reference_free_stream(values)
   let live = Ref(true)
   let retention = prepare_managed_output_retention_port(values, (
     receipt : ManagedOutputValueReceipt,
@@ -251,7 +252,6 @@ test "managed full completed projection preserves original output through public
   assert_true(completed_relation_export_original_source(receipt) is None)
   assert_false(completed_output_available(converted))
   assert_true(completed_output_available(original))
-  material.receipt.reference_rows.clear()
   let reference_free = prepare_managed_producer_bridge(
     input,
     2,
@@ -259,7 +259,9 @@ test "managed full completed projection preserves original output through public
     1000,
     10000,
   ).unwrap()
-  assert_true(reference_free.references is ReferenceFree)
+  assert_true(
+    reference_free.input.output.material.receipt.references is ReferenceFree,
+  )
   assert_true(
     bind_managed_producer_typed_rows(reference_free, original, limits, _ => true),
   )
@@ -842,6 +844,7 @@ test "shared typed backing preserves independent accounting and cleanup" {
   let original = complete_trusted_output(port, ()).unwrap()
   let issue_output = fn(short : Int64) {
     let values = managed_projection_stream(owner, original)
+    fund_test_reference_free_stream(values)
     let retention = prepare_managed_output_retention_port(values, receipt => {
       Some(
         (
@@ -856,9 +859,6 @@ test "shared typed backing preserves independent accounting and cleanup" {
       append_completed_projection_managed_values(values, original, row).unwrap()
     }
     let receipt = finish_managed_output_values(values).unwrap()
-    // The funded flat lane omits the empty per-row reference lists.
-    // This unbudgeted Number fixture builds them before sealing.
-    receipt.reference_rows.clear()
     let material = retain_managed_output(retention, receipt).unwrap()
     let port = prepare_managed_completion_port(
       selected_managed_execution_profile(),

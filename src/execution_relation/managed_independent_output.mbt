@@ -157,6 +157,7 @@ pub fn copy_completed_output_independent(
     target: output.target,
     table: Some(table),
     representation: None,
+    reference_free: output.reference_free,
   })
 }
 
@@ -358,6 +359,7 @@ fn independent_row_copy_step(
             target: source.target,
             table: Some(table),
             representation: None,
+            reference_free: false,
           },
           progress,
           used,

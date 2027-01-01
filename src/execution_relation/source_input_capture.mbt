@@ -72,7 +72,13 @@ pub fn capture_supplied_source_input(
     input_bindings: [read.identity],
     live: Some(fn() { supplied_relation_read_available(read) }),
   }
-  Ok({ completion, target, table: Some(table), representation: None, })
+  Ok({
+    completion,
+    target,
+    table: Some(table),
+    representation: None,
+    reference_free: false,
+  })
 }
 
 ///|

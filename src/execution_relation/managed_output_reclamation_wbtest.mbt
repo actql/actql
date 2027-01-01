@@ -52,8 +52,8 @@ test "managed admission retirement is incremental and preserves receipt facts" {
     assert_eq(managed_output_value_measurement(receipt), measured)
     assert_eq(managed_output_value_usage(receipt), usage)
     assert_eq(receipt.column_usage, columns)
-    assert_eq(receipt.reference_rows.length(), 100)
-    assert_eq(receipt.reference_rows[99].length(), 2)
+    assert_eq(exact_receipt_test_rows(receipt).length(), 100)
+    assert_eq(exact_receipt_test_rows(receipt)[99].length(), 2)
     assert_true(finish_managed_output_values(stream) is Err(Closed))
     assert_true(
       append_managed_output_values(stream, 0, _ => None) is Err(Closed),
@@ -140,7 +140,7 @@ test "managed reference retirement keeps receipt authority independent" {
     )
   }
   assert_true(managed_output_values_scratch_released(values))
-  for row in receipt.reference_rows {
+  for row in exact_receipt_test_rows(receipt) {
     assert_eq(row.length(), 1)
     assert_eq(row[0].length(), 1)
     assert_eq(
@@ -150,5 +150,7 @@ test "managed reference retirement keeps receipt authority independent" {
     assert_true(@admitted.reference_available(row[0][0]))
   }
   live.val = false
-  assert_false(@admitted.reference_available(receipt.reference_rows[0][0][0]))
+  assert_false(
+    @admitted.reference_available(exact_receipt_test_rows(receipt)[0][0][0]),
+  )
 }

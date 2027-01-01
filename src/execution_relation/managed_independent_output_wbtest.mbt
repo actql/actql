@@ -228,6 +228,7 @@ test "bounded independent copy reads selected and admitted source layouts" {
       target: Step(1),
       table: Some(table),
       representation: None,
+      reference_free: false,
     }
     let permission = Ref(true)
     let scoped = restrict_completed_output(source, fn() { permission.val })

@@ -17,7 +17,6 @@ pub(all) struct ManagedPublicationBridgeLimits {
 /// common runtime retains the completion, schema, and occurrence authority.
 struct ManagedPublicationBridge[T] {
   output : ManagedCompletedOutput[T]
-  references : ManagedProducerReferences
   admitted : AdmittedOutput
   rows : Ref[AdmittedOutputRows?]
   port : TrustedOutputPort[Unit]
@@ -246,12 +245,7 @@ pub fn[T] prepare_managed_publication_bridge(
     return Err(Unavailable)
   }
   let receipt = output.material.receipt
-  let references = if receipt.reference_rows.length() == receipt.rows {
-    ExactRows
-  } else if receipt.reference_rows.length() == 0 &&
-    managed_schema_reference_free(receipt.schema, max_entries) == Some(true) {
-    ReferenceFree
-  } else {
+  if receipt.references is ExactRows(rows) && rows.length() != receipt.rows {
     return Err(Wire(InvalidShape))
   }
   let admitted = match
@@ -284,7 +278,6 @@ pub fn[T] prepare_managed_publication_bridge(
   }
   Ok({
     output,
-    references,
     admitted,
     rows,
     port,
@@ -307,11 +300,10 @@ pub fn[T] append_managed_publication_bridge_wire(
     return Err(Closed)
   }
   let receipt = bridge.output.material.receipt
-  let appended = match bridge.references {
+  let appended = match receipt.references {
     ReferenceFree => append_admitted_output_wire(bridge.admitted, text, limits)
-    ExactRows => {
-      guard receipt.reference_rows.get(bridge.imported_rows)
-        is Some(source_references) else {
+    ExactRows(rows) => {
+      guard rows.get(bridge.imported_rows) is Some(source_references) else {
         close_managed_publication_bridge(bridge)
         return Err(Wire(InvalidShape))
       }
@@ -404,7 +396,15 @@ pub fn[T] finish_managed_publication_bridge(
     }
   }
   bridge.rows.val = Some(rows)
-  match complete_trusted_output(bridge.port, ()) {
+  let reference_free = bridge.output.material.receipt.references
+    is ReferenceFree
+  match
+    complete_checked_trusted_output(
+      bridge.port,
+      (),
+      readmitted=false,
+      reference_free~,
+    ) {
     Ok(value) => {
       // Only the existing full-copy rule can seal this original occurrence.
       // Keep the bridge's readmission, generation and live callback unchanged.
