@@ -9,6 +9,9 @@ priv struct NativeLocalJournalOriginalResources {
   mut host_metadata_retained : Int64
   mut model_scratch_live : Int64
   mut model_scratch_changing : Bool
+  mut journal_callbacks : Int32
+  mut run_decode_return_unconfirmed : Bool
+  retired_run_decodes : Array[NativeLocalReadMetadata]
   metadata_owners : Array[NativeLocalReadMetadata]
   mut metadata_read : NativeLocalReadMetadata?
   mut mock_project : NativeLocalSdkMockProject?
@@ -42,6 +45,9 @@ fn native_local_journal_original_resources(
     host_metadata_retained: metadata_retained,
     model_scratch_live: 0L,
     model_scratch_changing: false,
+    journal_callbacks: 0,
+    run_decode_return_unconfirmed: false,
+    retired_run_decodes: [],
     metadata_owners: [],
     metadata_read: None,
     mock_project: None,

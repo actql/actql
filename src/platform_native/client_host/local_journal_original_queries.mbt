@@ -323,6 +323,7 @@ fn NativeLocalJournalReadQueries::access(
     database: self.database,
     before_submitted_decode: Some(stage => self.prepare_submitted_decode(stage)),
     before_run_decode: Some(stage => self.prepare_run_decode(stage)),
+    run_read_ownership: Parent(self.original),
     before_metadata_construction: Some((r, e, raw) => {
       self.prepare_metadata_construction(r, e, raw)
     }),

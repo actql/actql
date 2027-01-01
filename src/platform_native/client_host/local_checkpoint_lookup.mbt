@@ -302,6 +302,9 @@ fn NativeClientRunJournal::lookup_checkpoint_metadata(
           _ => submitted_run
         }
         if run is Some(_) {
+          if self.borrow_admitted_run_decode(reads) is Err(issue) {
+            return Err(issue)
+          }
           let projection = project(submission, run)
           if projection is Err(_) {
             self.invalidate_operation_record()

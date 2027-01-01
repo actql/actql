@@ -460,7 +460,7 @@ fn NativeClientRunJournal::require_unstarted_model_work_run(
   if !current() {
     return Err(AuthorizationDenied)
   }
-  let run = match self.retained(request, reads=Some(reads)) {
+  let run = match self.retained_for_run_observation(request, reads) {
     Ok(Some(record)) => record
     Ok(None) => return Err(ForeignRun)
     Err(issue) => return Err(issue)
@@ -511,7 +511,7 @@ fn NativeClientRunJournal::require_resumed_model_work_run(
   if current(AuthorizationDenied) is Err(issue) {
     return Err(issue)
   }
-  let run = match self.retained(request, reads=Some(reads)) {
+  let run = match self.retained_for_run_observation(request, reads) {
     Ok(Some(record)) => record
     Ok(None) => return Err(ForeignRun)
     Err(issue) => return Err(issue)

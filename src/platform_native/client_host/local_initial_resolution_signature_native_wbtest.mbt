@@ -364,6 +364,7 @@ test "Signing custody uses the routed Run decoder at opening and point writes at
     ..access,
     reads: {
       ..access.reads,
+      run_read_ownership: Standalone,
       before_run_decode: Some(_ => {
         decoded.val += 1
         Ok(())

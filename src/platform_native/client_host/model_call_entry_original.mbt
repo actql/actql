@@ -500,7 +500,7 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           return Err(ForeignRun)
         }
         let record = match
-          host.journal.retained(request, reads=Some(operations.reads)) {
+          host.journal.retained_for_run_observation(request, operations.reads) {
           Ok(Some(value)) => value
           Ok(None) => return Err(CustodyLost)
           Err(issue) => return Err(issue)

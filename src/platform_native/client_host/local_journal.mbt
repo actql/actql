@@ -491,7 +491,7 @@ fn NativeLocalHostConnection::close_original_signing_attempts(
 fn NativeLocalHostConnection::close_journal_database(
   self : NativeLocalHostConnection,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  self.journal.admitted_record = None
+  self.journal.replace_admitted_run(None, None)
   self.journal.admitted_adoption = None
   if !self.database_closed {
     // The existing close owns this exact SQLite scope. A returned Discovery

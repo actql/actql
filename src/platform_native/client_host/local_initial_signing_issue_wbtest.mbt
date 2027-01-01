@@ -560,6 +560,7 @@ test "Signing grant custody routes older Run construction through the same datab
     ..access,
     reads: {
       ..access.reads,
+      run_read_ownership: Standalone,
       before_run_decode: Some(_ => {
         decoded.val += 1
         Ok(())
@@ -635,6 +636,7 @@ test "Signing grant custody retains a routed constructor refusal without rewriti
     ..access,
     reads: {
       ..access.reads,
+      run_read_ownership: Standalone,
       before_run_decode: Some(_ => {
         decoded.val += 1
         Err(@host.ClientJournalDecodingIssue::CustodyLost)

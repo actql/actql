@@ -475,6 +475,7 @@ fn saved_journal_decoder_execution_boundary(
           } else {
             let reads = {
               ..reads,
+              run_read_ownership: Standalone,
               before_run_decode: Some(stage => {
                 if stage is @host.RunJournalDefinition(_, _, _, _, _) {
                   return admit(journal_run_decode_working(stage).unwrap().1, () => {

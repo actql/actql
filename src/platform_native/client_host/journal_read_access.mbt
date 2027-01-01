@@ -1,4 +1,11 @@
 ///|
+priv enum NativeJournalRunReadOwnership {
+  Standalone
+  Parent(NativeLocalJournalOriginalResources)
+  BorrowedRun(NativeLocalJournalOriginalResources)
+}
+
+///|
 // Private call routing inside the original Journal Owner. Each callback uses
 // the same Database and its actual scope; these functions issue no authority,
 // capacity, new transaction or original row. Legacy callers keep direct reads.
@@ -20,6 +27,7 @@ priv struct NativeClientJournalReadAccess {
     Unit,
     @host.ClientJournalDecodingIssue,
   ])?
+  run_read_ownership : NativeJournalRunReadOwnership
   read_effect_data_version : () -> Result[
     (Int64, Int64),
     @sqlite.NativeSqliteIssue,

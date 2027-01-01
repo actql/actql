@@ -626,7 +626,8 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     host.journal
     .transaction_with_reads(
       () => {
-        let run = match host.journal.retained(self.request, reads=Some(reads)) {
+        let run = match
+          host.journal.retained_for_run_observation(self.request, reads) {
           Ok(Some(value)) => value
           Ok(None) => return Err(ForeignRun)
           Err(issue) => return Err(issue)

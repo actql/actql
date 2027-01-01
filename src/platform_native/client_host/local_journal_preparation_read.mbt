@@ -307,7 +307,7 @@ fn NativeLocalJournalCapture::begin_original_read(
     )
   })
   host.journal.admitted_publications.clear()
-  host.journal.admitted_record = None
+  host.journal.replace_admitted_run(None, None)
   if !opened_here {
     host.journal.admitted_adoption = None
     native_timing_count(32)
@@ -361,8 +361,12 @@ fn[T] NativeLocalJournalCapture::finish_original_read(
   host.journal.operation_active = false
   host.journal.admitted_publications.clear()
   self.clear_read_operation_facts()
-  host.journal.admitted_record = None
+  host.journal.replace_admitted_run(None, None)
   host.journal.admitted_adoption = None
+  let returned = entry.original.return_retired_run_decodes(
+    result is Ok(_) && !host.journal.fenced && !entry.original.interrupted,
+    host.journal,
+  )
   entry.original.finish_metadata_read(
     entry.metadata,
     entry.ownership,
@@ -373,7 +377,11 @@ fn[T] NativeLocalJournalCapture::finish_original_read(
   // The actual Read leave/return and any recorded failure remain with stage.
   self.flush_observation_callbacks()
   self.notify_original_read_return()
-  result
+  if returned {
+    result
+  } else {
+    result.bind(_ => Err(OriginalResourceScopePending))
+  }
 }
 
 ///|

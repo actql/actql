@@ -70,7 +70,7 @@ fn native_model_raw_run_current(
   binding : String,
   reads : NativeClientJournalReadAccess,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  match host.journal.retained(request, reads=Some(reads)) {
+  match host.journal.retained_for_run_observation(request, reads) {
     Ok(Some(run)) if run.dispatch_reserved &&
       run.physical_start_claimed &&
       !run.cancellation_requested() &&

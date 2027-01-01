@@ -992,6 +992,8 @@ fn native_business_journal_loan_case(
         assert_eq(original.metadata_retained(), coheld)
       }
       assert_eq(operation.receiver.route(Some(library), 3), 0)
+      original.metadata_read = Some(read)
+      assert_model_run_observation_loan(capture, name)
     }
     assert_false(operation.pending_scope().unwrap())
     operation.begin_captured_journal_read().unwrap() |> ignore
@@ -2784,4 +2786,252 @@ async test "Native publication construction keeps the exact retained prefix thro
       },
     )
   }
+}
+
+///|
+fn assert_model_run_observation_loan(
+  capture : NativeLocalJournalCapture,
+  label : String,
+) -> Unit raise {
+  let (request, _, _, definition) = journal_test_run(
+    label + "-model-request",
+    label + "-model-run",
+  )
+  capture
+  .with_current_adoption_material_in_original_read((host, _, operations) => {
+    host.journal
+    .transaction_with_reads(
+      () => host.journal.bind_run_locked(request, definition, operations~),
+      reads=Some(operations.reads),
+    )
+    .map(_ => host.journal.invalidate_operation_run())
+    .map_err(issue => Journal(issue))
+  })
+  .unwrap()
+  let original = capture.original_resources.unwrap()
+  let baseline = original.metadata_retained()
+  let extent = capture
+    .with_current_adoption_material_in_original_read((host, _, operations) => {
+      guard host.journal.retained_for_run_observation(request, operations.reads)
+        is Ok(Some(first)) &&
+        host.journal.admitted_run_decode is Some(loan) &&
+        loan.metadata.retained > 0L &&
+        first.revision == 0L else {
+        return Err(Journal(CustodyLost))
+      }
+      Ok(loan.metadata.retained)
+    })
+    .unwrap()
+  assert_eq(original.metadata_retained(), baseline + extent)
+  let second : Result[Unit, NativeLocalAdoptionIssue] = capture.with_current_adoption_material_in_original_read((
+      host,
+      _,
+      operations,
+    ) => {
+      guard host.journal.admitted_record is Some(cached) &&
+        host.journal.retained_for_run_observation(request, operations.reads)
+        is Ok(Some(same)) &&
+        physical_equal(cached.record, same) &&
+        original.metadata_retained() == baseline + extent &&
+        host.journal.recheck_model_run_cut(request, operations.reads) is Ok(_) else {
+        return Err(Journal(CustodyLost))
+      }
+      host.journal.invalidate_operation_run()
+      guard original.metadata_retained() == baseline + extent &&
+        host.journal.retained_for_run_observation(request, operations.reads)
+        is Ok(Some(next)) &&
+        !physical_equal(same, next) &&
+        same.revision == next.revision &&
+        original.metadata_retained() == baseline + 2L * extent else {
+        return Err(Journal(CustodyLost))
+      }
+      Err(Journal(AuthorizationDenied))
+    },
+  )
+  assert_true(second is Err(Journal(AuthorizationDenied)))
+  assert_eq(original.metadata_retained(), baseline + extent)
+  capture
+  .with_current_adoption_material_in_original_read((host, _, operations) => {
+    guard host.journal.admitted_record is Some(cached) &&
+      host.journal.retained(request, reads=Some(operations.reads))
+      is Ok(Some(exported)) &&
+      physical_equal(cached.record, exported) &&
+      host.journal.admitted_run_decode is None else {
+      return Err(Journal(CustodyLost))
+    }
+    host.journal.invalidate_operation_run()
+    Ok(())
+  })
+  .unwrap()
+  assert_eq(original.metadata_retained(), baseline + extent)
+}
+
+///|
+test "two Model settlements reuse one checked Run across Entry Raw and evidence reads" {
+  let physical = journal_metadata_original_read_fixture(
+    journal_name="journal-model-settlement-loan",
+  )
+  defer account_original_read_close_fixture(physical)
+  let fixture = saved_result_chunk_fixture(
+    physical, "model-settlement-journal-loan",
+  )
+  defer fixture.close()
+  fixture.evidence.capture
+  .with_original_read(_ => {
+    try model_settlement_run_loan_case(fixture) catch {
+      issue => Err(issue)
+    } noraise {
+      _ => Ok(())
+    }
+  })
+  .unwrap()
+  .unwrap()
+}
+
+///|
+fn model_settlement_run_loan_case(
+  fixture : SavedResultChunkFixture,
+) -> Unit raise {
+  let capture = fixture.evidence.capture
+  let original = capture.original_resources.unwrap()
+  let store = fixture.store
+  let namespace_id = "local"
+  let (authority, device, inode) = store.custody_location().unwrap()
+  let binding = installed_publication_binding(
+    namespace_id, authority, device, inode,
+  ).unwrap()
+  let (request, _, _, definition) = journal_test_run(
+    "settlement-loan-request", "settlement-loan-run",
+  )
+  let run = capture
+    .with_current_adoption_material_in_original_read((host, _, operations) => {
+      host.journal
+      .transaction_with_reads(
+        () => host.journal.bind_run_locked(request, definition, operations~),
+        reads=Some(operations.reads),
+      )
+      .bind(_ => {
+        host.journal.bind_publication(request, binding, () => true, operations)
+      })
+      .bind(_ => {
+        match
+          claim_native_client_retained_work_first_start_with_operations(
+            host.journal,
+            request,
+            () => Ok(()),
+            operations~,
+          ) {
+          Ok(_) => Ok(())
+          Err(Journal(issue)) => Err(issue)
+          Err(_) => Err(CustodyLost)
+        }
+      })
+      .bind(_ => host.journal.retained(request, reads=Some(operations.reads)))
+      .map_err(issue => Journal(issue))
+    })
+    .unwrap()
+    .unwrap()
+  let entries = [0, 1].map(slot => {
+    saved_model_journal_rows(run, authority, binding, slot, timestamped=true)
+  })
+  capture
+  .with_original_journal_queries((host, _) => {
+    host.journal.invalidate_operation_run()
+    Ok(())
+  })
+  .unwrap()
+  let mut after_first = None
+  for (attempt, _, entry, settlement) in entries {
+    // The fixture provides canonical rows. Exercise the actual clocked
+    // Entry and settlement Writes and both original read/key operations.
+    for
+      (namespace_name, body) in [
+        ("client_model_call_originals", entry),
+        ("client_model_call_settlements", settlement),
+      ] {
+      if namespace_name == "client_model_call_settlements" {
+        capture
+        .with_current_adoption_material_in_original_read((host, _, operations) => {
+          native_model_raw_run_current(
+            host,
+            request,
+            definition,
+            binding,
+            operations.reads,
+          )
+        })
+        .unwrap()
+        capture
+        .with_current_adoption_material_in_original_read((host, _, operations) => {
+          native_model_settlement_evidence_key(
+            host,
+            request,
+            namespace_id,
+            store,
+            operations.reads,
+            current => {
+              current.revision == run.revision &&
+              !current.cancellation_requested()
+            },
+          ).map(_ => ())
+        })
+        .unwrap()
+      }
+      capture
+      .with_current_adoption_material_in_original_read((host, _, operations) => {
+        let reads = operations.reads
+        host.journal
+        .with_model_clocked_write(None, reads, _ => {
+          guard host.journal.retained_for_run_observation(request, reads)
+            is Ok(Some(current)) &&
+            current.revision == run.revision else {
+            return Err(ForeignRun)
+          }
+          insert_client_journal_value(
+            host.database,
+            namespace_name,
+            attempt,
+            body,
+            operations,
+          )
+          .map(_ => ())
+          .map_err(issue => Physical(issue))
+        })
+        .map_err(issue => Journal(issue))
+      })
+      .unwrap()
+    }
+    let retained = original.metadata_retained()
+    match after_first {
+      None => after_first = Some(retained)
+      Some(before) => assert_eq(retained, before)
+    }
+  }
+  capture
+  .with_original_journal_queries((host, queries) => {
+    guard host.journal.admitted_run_decode is Some(loan) &&
+      loan.metadata.retained > 0L &&
+      entries.all(row => {
+        read_client_journal_value(
+          host.database,
+          "client_model_call_originals",
+          row.0,
+          Some(queries.access()),
+        )
+        is Ok({ body, .. }) &&
+        body == row.2 &&
+        read_client_journal_value(
+          host.database,
+          "client_model_call_settlements",
+          row.0,
+          Some(queries.access()),
+        )
+        is Ok({ body: saved, .. }) &&
+        saved == row.3
+      }) else {
+      return Err(Journal(CustodyLost))
+    }
+    Ok(())
+  })
+  .unwrap()
 }

@@ -959,11 +959,7 @@ fn NativeClientRunJournal::read_exact_saved_run_locked(
   // This snapshot must read the Run and its retained observation together.
   // Re-read the physical row and its companions. Only immutable decoding
   // inputs survive within this Read. The decoder matches their wires again.
-  let identity = self.operation_run_identity
-  self.invalidate_operation_run()
-  if self.operation_active {
-    self.operation_run_identity = identity
-  }
+  self.invalidate_run_observation_preserving_identity()
   self
   .verify_submission_locked(epoch, reference, scope, true, reads=Some(reads))
   .bind(_ => self.saved_run_state_locked(reference, request, reads=Some(reads)))

@@ -354,6 +354,37 @@ pub fn NativeClientMockModelWork::advance_settlement_export(
 }
 
 ///|
+// Read the Run only to authenticate the original evidence Store. The key
+// and any later evidence holdings have their own owners.
+fn native_model_settlement_evidence_key(
+  host : NativeLocalHostConnection,
+  request : @host.ClientRequestIdentity,
+  namespace_id : String,
+  store : @publication_store.Store,
+  reads : NativeClientJournalReadAccess,
+  matches : (NativeClientRunRecord) -> Bool,
+) -> Result[Bytes, NativeLocalAdoptionIssue] {
+  let record = match host.journal.retained_for_run_observation(request, reads) {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(Journal(CustodyLost))
+    Err(issue) => return Err(Journal(issue))
+  }
+  let (authority, device, inode) = match store.custody_location() {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(PublicationObservation(issue)))
+  }
+  let binding = match
+    installed_publication_binding(namespace_id, authority, device, inode) {
+    Ok(value) => value
+    Err(issue) => return Err(Journal(issue))
+  }
+  if !matches(record) || record.publication_binding != Some(binding) {
+    return Err(Journal(ForeignRun))
+  }
+  native_content_evidence_key(host, reads)
+}
+
+///|
 /// Outer Read boundary only, after the original Model batch returned. Retain
 /// EACH original Store child before its first fallible persistence. A failure
 /// is sticky on this same record; it cannot resend, replace the child, infer
@@ -398,31 +429,14 @@ pub fn NativeClientMockModelWork::persist_settlement_evidence_in_original_read(
         _material,
         operations,
       ) => {
-        let record = match
-          host.journal.retained(self.request, reads=Some(operations.reads)) {
-          Ok(Some(value)) => value
-          Ok(None) => return Err(Journal(CustodyLost))
-          Err(issue) => return Err(Journal(issue))
-        }
-        let (authority, device, inode) = match store.custody_location() {
-          Ok(value) => value
-          Err(issue) => return Err(Journal(PublicationObservation(issue)))
-        }
-        let binding = match
-          installed_publication_binding(
-            self.namespace_id,
-            authority,
-            device,
-            inode,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(Journal(issue))
-        }
-        if !self.matches_model_call_journal_run(record) ||
-          record.publication_binding != Some(binding) {
-          return Err(Journal(ForeignRun))
-        }
-        native_content_evidence_key(host, operations.reads)
+        native_model_settlement_evidence_key(
+          host,
+          self.request,
+          self.namespace_id,
+          store,
+          operations.reads,
+          record => self.matches_model_call_journal_run(record),
+        )
       })
       .map_err(issue => NativeClientMockModelIssue::Original(issue)),
     )

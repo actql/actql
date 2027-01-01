@@ -146,7 +146,10 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
               return Err(CustodyLost)
             }
             let record = match
-              host.journal.retained(self.request, reads=Some(operations.reads)) {
+              host.journal.retained_for_run_observation(
+                self.request,
+                operations.reads,
+              ) {
               Ok(Some(value)) => value
               Ok(None) => return Err(CustodyLost)
               Err(issue) => return Err(issue)
@@ -548,7 +551,7 @@ fn NativeClientMockModelWork::retain_empty_model_input_in_original_read(
     host.journal
     .with_model_clocked_write(Some(self.current_time), reads, observed_at => {
       let record = match
-        host.journal.retained(self.request, reads=Some(reads)) {
+        host.journal.retained_for_run_observation(self.request, reads) {
         Ok(Some(record)) => record
         Ok(None) => return Err(CustodyLost)
         Err(issue) => return Err(issue)

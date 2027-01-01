@@ -52,6 +52,7 @@ struct NativeClientRunJournal {
   mut admitted_record : @host.ClientJournalRunRowObservation[
     NativeClientRunRecord,
   ]?
+  mut admitted_run_decode : NativeLocalRunDecodeLoan?
   // Immutable header/compiler DATA for this operation, not a retained row or
   // authority. New revisions still admit the outer row and changed metadata.
   mut operation_run_identity : (
@@ -703,6 +704,7 @@ fn open_native_client_run_journal_with_reads(
         operation_checkpoint_version: None,
         effect_ledger_operation: None,
         admitted_record: None,
+        admitted_run_decode: None,
         operation_run_identity: None,
         operation_prepared_binding: None,
         admitted_adoption: None,
@@ -940,6 +942,9 @@ fn NativeClientRunJournal::admit_retained_record(
         ),
       )
     }
+    if self.borrow_admitted_run_decode(reads) is Err(issue) {
+      return Err(issue)
+    }
     native_timing_count(36)
     return Ok(original.record)
   }
@@ -953,7 +958,7 @@ fn NativeClientRunJournal::admit_retained_record(
   } else {
     (None, None)
   }
-  let record = match
+  let decode = () => {
     read_run_record_in_mode(
       row,
       mode,
@@ -966,23 +971,58 @@ fn NativeClientRunJournal::admit_retained_record(
         self.database,
         reads,
       ),
-    ) {
+    )
+  }
+  let decoded = match reads {
+    Some({ run_read_ownership: BorrowedRun(original), .. }) =>
+      original.lend_run_decode(decode).map(pair => (pair.0, Some(pair.1)))
+    _ => decode().map(value => (value, None))
+  }
+  let (record, decode_loan) = match decoded {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  // A refreshed row can reuse the exact request, definition or parsed
+  // observation. Their original quote includes the enclosing decode, so
+  // keep that owner funded when any of these aliases actually survives.
+  let inherited = match (identity, observation) {
+    (Some((request, definition)), _) if physical_equal(request, record.request) ||
+      physical_equal(definition, record.definition) => true
+    (_, Some(old)) if record.observation_original is Some(current) &&
+      physical_equal(old, current) => true
+    _ => false
+  }
+  if inherited && self.admitted_run_decode is Some(_) {
+    if self.transfer_admitted_run_decode_to_parent(reads) is Err(issue) {
+      if decode_loan is Some(loan) {
+        loan.retire()
+      }
+      return Err(issue)
+    }
+  }
   if self.transaction_active || self.operation_active {
-    self.admitted_record = Some(
-      @host.client_journal_run_row_observation(
-        key,
-        row.body,
-        row.revision,
-        mode,
-        record,
+    if self.admitted_run_decode is Some(_) {
+      self.invalidate_cached_run_relationship()
+    }
+    self.replace_admitted_run(
+      Some(
+        @host.client_journal_run_row_observation(
+          key,
+          row.body,
+          row.revision,
+          mode,
+          record,
+        ),
       ),
+      decode_loan,
     )
     self.operation_run_identity = Some(
       (key, record.request, record.definition, record.observation_original),
     )
+  }
+  if !(self.transaction_active || self.operation_active) &&
+    decode_loan is Some(loan) {
+    loan.retire()
   }
   Ok(record)
 }
@@ -998,6 +1038,20 @@ fn NativeClientRunJournal::retained(
   self
   .retained_with_issuance(requested, reads~, observe_fresh_run~, ledger_write~)
   .map(value => value.0)
+}
+
+///|
+// A currentness check consumes the Run inside the original Journal callback.
+fn NativeClientRunJournal::retained_for_run_observation(
+  self : Self,
+  requested : @host.ClientRequestIdentity,
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeClientRunRecord?, NativeClientRunJournalIssue] {
+  let scoped = match reads.run_read_ownership {
+    Parent(original) => { ..reads, run_read_ownership: BorrowedRun(original), }
+    _ => reads
+  }
+  self.retained(requested, reads=Some(scoped))
 }
 
 ///|
@@ -1027,7 +1081,8 @@ fn NativeClientRunJournal::retained_with_issuance(
     @host.client_request_scope_cid(original.request) {
     return match
       @host.client_request_identity_relation(requested, original.request) {
-      SameRequest => Ok((Some(original), None))
+      SameRequest =>
+        self.borrow_admitted_run_decode(reads).map(_ => (Some(original), None))
       ChangedIntent => Err(ChangedIntent)
       DifferentRequest => Err(CustodyLost)
     }
@@ -1152,7 +1207,9 @@ fn NativeClientRunJournal::retained_policy_wire(
     self.operation_record is Some(original) &&
     @host.client_request_scope_cid(requested) ==
     @host.client_request_scope_cid(original.request) {
-    return extract_admitted_run_policy_wire(original, requested)
+    return self
+      .borrow_admitted_run_decode(reads)
+      .bind(_ => extract_admitted_run_policy_wire(original, requested))
   }
   let key = @host.client_request_scope_cid(requested)
   let row = match self.operation_row(key) {
@@ -1961,8 +2018,69 @@ fn NativeClientRunJournal::invalidate_operation_run(
   self : NativeClientRunJournal,
 ) -> Unit {
   self.invalidate_cached_run_relationship()
-  self.admitted_record = None
+  self.replace_admitted_run(None, None)
   self.operation_run_identity = None
+}
+
+///|
+fn NativeClientRunJournal::replace_admitted_run(
+  self : Self,
+  record : @host.ClientJournalRunRowObservation[NativeClientRunRecord]?,
+  decode : NativeLocalRunDecodeLoan?,
+) -> Unit {
+  if self.admitted_run_decode is Some(original) {
+    original.retire()
+  }
+  self.admitted_record = record
+  self.admitted_run_decode = decode
+}
+
+///|
+fn NativeClientRunJournal::borrow_admitted_run_decode(
+  self : Self,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  match (self.admitted_run_decode, reads) {
+    (None, _) => Ok(())
+    (Some(loan), Some({ run_read_ownership: BorrowedRun(original), .. })) if physical_equal(
+        loan.original,
+        original,
+      ) => Ok(())
+    _ => self.transfer_admitted_run_decode_to_parent(reads)
+  }
+}
+
+///|
+fn NativeClientRunJournal::transfer_admitted_run_decode_to_parent(
+  self : Self,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard self.admitted_run_decode is Some(loan) else { return Ok(()) }
+  let original = match reads {
+    Some({ run_read_ownership: Parent(original) | BorrowedRun(original), .. }) =>
+      original
+    _ => loan.original
+  }
+  guard physical_equal(loan.original, original) && loan.transfer_to_parent() else {
+    return Err(CustodyLost)
+  }
+  self.admitted_run_decode = None
+  loan.retire()
+  Ok(())
+}
+
+///|
+// A selected saved-state read discards the old row observation, but can
+// still use its immutable identity while validating the fresh physical row.
+fn NativeClientRunJournal::invalidate_run_observation_preserving_identity(
+  self : Self,
+) -> Unit {
+  if self.operation_active {
+    self.invalidate_cached_run_relationship()
+    self.admitted_record = None
+  } else {
+    self.invalidate_operation_run()
+  }
 }
 
 ///|

@@ -7,6 +7,7 @@ fn journal_test_read_access(
 ) -> NativeClientJournalReadAccess {
   {
     before_submitted_decode: None,
+    run_read_ownership: Standalone,
     before_run_decode: None,
     before_metadata_construction: None,
     try_metadata_construction: None,

@@ -254,11 +254,24 @@ fn[T] NativeLocalJournalCapture::with_original_journal_entries(
       }
     },
   }
+  original.journal_callbacks += 1
   let result = match loan {
     IndependentJournalRead => independent(host, queries)
     BorrowedJournalWrite(write) => borrowed(host, queries, write)
   }
   let returned = finish()
+  if !original.finish_run_decode_callback(
+      returned is Ok(_) &&
+      queries.failure is None &&
+      self.read_operation_issue is None &&
+      !(result is Err(issue) && issue.requires_transaction_reconciliation()) &&
+      !original.interrupted &&
+      !host.journal.fenced,
+      host.journal,
+    ) &&
+    queries.failure is None {
+    queries.failure = Some(OriginalResourceScopePending)
+  }
   let retire_installation_snapshot = installation_written is Some(written) &&
     written.val
   if retire_installation_snapshot {

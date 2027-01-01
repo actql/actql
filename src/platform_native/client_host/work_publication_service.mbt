@@ -153,6 +153,9 @@ fn[E] install_native_client_work_publication_service(
         run.local_run_policy_originals is Some(policy) else {
         return Err(@native_publication.CommitFenceUnavailable)
       }
+      if journal.borrow_admitted_run_decode(None) is Err(_) {
+        return Err(@native_publication.CommitFenceUnavailable)
+      }
       let parent = match host.session.parent.private_ownership() {
         Ok(value) => value
         Err(issue) =>

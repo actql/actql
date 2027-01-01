@@ -78,6 +78,7 @@ fn standalone_journal_access(
       try_metadata_construction: None,
       database,
       before_submitted_decode: None,
+      run_read_ownership: Standalone,
       before_run_decode: None,
       run_definition_schema: () => database.client_run_definition_schema(),
       run_definition_key: cid => database.client_run_definition_key(cid),

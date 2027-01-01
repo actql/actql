@@ -646,6 +646,9 @@ fn NativeLocalRunPolicyBinding::admit_saved_run_policy(
     record.observation_original is Some(observed) else {
     return Err(CustodyLost)
   }
+  if journal.borrow_admitted_run_decode(reads) is Err(issue) {
+    return Err(issue)
+  }
   let mut construction_issue : NativeClientRunJournalIssue? = None
   let alternate : ((String) -> Bool)? = stdout_restore.map(capture => {
     cid => {

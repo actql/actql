@@ -1325,7 +1325,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
                 settled.preceding.get(0).unwrap_or(settled.saved).input.scope,
               ),
             ) &&
-            host.journal.retained(settled.request, reads=Some(reads))
+            host.journal.retained_for_run_observation(settled.request, reads)
             is Ok(Some(record)) &&
             settled.matches_initial_cut(record) &&
             record.cancellation_head == cancellation else {

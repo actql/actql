@@ -420,7 +420,10 @@ fn NativeClientMockModelWork::observe_model_step_in_original_read(
           }
         }
         let record = match
-          host.journal.retained(self.request, reads=Some(operations.reads)) {
+          host.journal.retained_for_run_observation(
+            self.request,
+            operations.reads,
+          ) {
           Ok(Some(value)) => value
           Ok(None) => return Err(Journal(CustodyLost))
           Err(issue) => return Err(Journal(issue))

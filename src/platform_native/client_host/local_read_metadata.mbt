@@ -132,3 +132,109 @@ fn NativeLocalJournalOriginalResources::retain_read_frame(
   )
   .map(_ => original.retain_metadata_total(total))
 }
+
+///|
+// The cached Run owns the decoded value until its existing retirement edge.
+// Once detached, the original Read retains the loan through all overlapping
+// Journal callbacks that can still borrow the old row.
+priv struct NativeLocalRunDecodeLoan {
+  original : NativeLocalJournalOriginalResources
+  metadata : NativeLocalReadMetadata
+}
+
+///|
+fn NativeLocalRunDecodeLoan::retire(self : Self) -> Unit {
+  self.original.retired_run_decodes.push(self.metadata)
+}
+
+///|
+fn NativeLocalJournalOriginalResources::finish_run_decode_callback(
+  self : Self,
+  returned : Bool,
+  journal : NativeClientRunJournal,
+) -> Bool {
+  self.journal_callbacks -= 1
+  self.return_retired_run_decodes(returned, journal)
+}
+
+///|
+fn NativeLocalJournalOriginalResources::return_retired_run_decodes(
+  self : Self,
+  returned : Bool,
+  journal : NativeClientRunJournal,
+) -> Bool {
+  if !returned {
+    self.run_decode_return_unconfirmed = true
+  }
+  if self.journal_callbacks > 0 ||
+    journal.transaction_active ||
+    self.run_decode_return_unconfirmed {
+    return true
+  }
+  while self.retired_run_decodes.length() > 0 {
+    let index = self.retired_run_decodes.length() - 1
+    let owner = self.retired_run_decodes[index]
+    if !self.return_metadata(owner) {
+      self.run_decode_return_unconfirmed = true
+      return false
+    }
+    ignore(self.retired_run_decodes.pop())
+  }
+  true
+}
+
+///|
+// Existing parent and child reservations already cover these same objects.
+// Move the owned increment without quoting the Run again.
+fn NativeLocalRunDecodeLoan::transfer_to_parent(self : Self) -> Bool {
+  let original = self.original
+  guard !original.interrupted &&
+    original.active_phase is Some(@arena.HostRead) &&
+    original.metadata_owners.any(owner => physical_equal(owner, self.metadata)) &&
+    !(original.metadata_read is Some(active) &&
+    physical_equal(active, self.metadata)) else {
+    return false
+  }
+  let total = original.metadata_retained()
+  self.metadata.retained = 0L
+  original.retain_metadata_total(total)
+  true
+}
+
+///|
+// The Run and its companion use one loan. Other metadata, including the
+// checked adoption material and proofs built by the caller, stays on its owner.
+fn NativeLocalJournalOriginalResources::lend_run_decode(
+  self : Self,
+  decode : () -> Result[NativeClientRunRecord, NativeClientRunJournalIssue],
+) -> Result[
+  (NativeClientRunRecord, NativeLocalRunDecodeLoan),
+  NativeClientRunJournalIssue,
+] {
+  guard self.journal_callbacks > 0 &&
+    !self.interrupted &&
+    self.active_phase is Some(@arena.HostRead) else {
+    return Err(CustodyLost)
+  }
+  let owner : NativeLocalRunDecodeLoan = {
+    original: self,
+    metadata: self.lend_metadata(),
+  }
+  let parent = self.metadata_read
+  self.metadata_read = None
+  defer {
+    self.metadata_read = parent
+  }
+  let result = if self.use_metadata(owner.metadata) {
+    decode()
+  } else {
+    Err(CustodyLost)
+  }
+  match result {
+    Ok(record) => Ok((record, owner))
+    Err(issue) => {
+      owner.retire()
+      Err(issue)
+    }
+  }
+}

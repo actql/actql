@@ -55,6 +55,9 @@ fn local_reviewer_proof_snapshot(
       journal.operation_record is Some(record) &&
       @host.client_request_identity_relation(record.request, request) ==
       @host.SameRequest {
+      if journal.borrow_admitted_run_decode(None) is Err(issue) {
+        return Err(issue)
+      }
       return local_reviewer_proof_snapshot_from_admitted_record(
         record,
         request,
