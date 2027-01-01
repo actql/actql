@@ -95,9 +95,11 @@ const internalResult = selection === '--engine-internal-result' &&
     ...(extra[2] === 'same-unit' ? {sameUnit: true as const} : {}),
     ...(extra[2] === 'later-source' ? {sourceAfterInfer: true as const} : {})} as const : undefined;
 const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
+const modelCancellationSdkOnly = selection === '--model-send-cancellation' &&
+  extra.length === 1 && extra[0] === 'sdk';
 if (internalResult) assert(engineStoreDefaultsFile && isAbsolute(engineStoreDefaultsFile));
 assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeModelApprovalEntry !== undefined ||
-  engineAcceptanceOutput !== undefined || internalResult !== undefined) &&
+  engineAcceptanceOutput !== undefined || internalResult !== undefined || modelCancellationSdkOnly) &&
   (selection === undefined || selection === '--project-source-diagnostics' ||
     selection === '--ordered-file-model-effect' ||
     selection === '--ordered-file-model-effect-cli' || selection === '--file-effect-with-unused-model' ||
@@ -9572,7 +9574,8 @@ try {
     await checkEnginePublicAcceptance(engineAcceptanceOutput);
   } else if (selection === '--model-send-cancellation') {
     const failures: Error[] = [];
-    for (const entry of ['cli', 'sdk'] as const) {
+    const entries = modelCancellationSdkOnly ? ['sdk'] as const : ['cli', 'sdk'] as const;
+    for (const entry of entries) {
       for (const modelCancellation of ['approval', 'allow'] as const) {
         try {
           await checkProjectModelApproval('all', [], undefined, {
