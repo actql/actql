@@ -15,6 +15,7 @@ import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSource
 import {
   projectCsvStoreInitialRefusal, projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2,
   projectFileStoreOrdinaryCases, projectFileStorePriorEmptyResult, projectFileStoreReviewBoundary, projectFileStoreRows101,
+  projectFileStoreThreeCsvCases,
   projectFileStoreWideEnvironmentCases,
 } from './project-file-store-inventory-cases.mjs';
 import {
@@ -25,6 +26,7 @@ import {
 } from './project-file-store-ledger-observation.mjs';
 import {projectFileStorePermissions, projectFileStoreReviewer, writeProjectFileStoreReviewer}
   from './project-file-store-reviewer.mjs';
+import {readCommittedRunSourceEvidence} from './two-source-public-query.mjs';
 
 const sdkStorePhase = String.raw`
 import assert from 'node:assert/strict';
@@ -253,6 +255,7 @@ type FixtureOptions = {
   writeAuthorized: boolean;
   sourceFiles?: readonly {path: string; body: string}[];
   wideEnvironment: boolean;
+  declaredSource?: ReturnType<typeof projectFileStoreThreeCsvCases>[number]['declaredSource'];
   splitListing: boolean;
   standardStore: boolean;
   resultBytes?: number;
@@ -260,7 +263,8 @@ type FixtureOptions = {
 };
 
 async function prepareInstalledStore(
-  {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing, standardStore, wideEnvironment}: FixtureOptions,
+  {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing, standardStore, wideEnvironment,
+    declaredSource}: FixtureOptions,
 ) {
   const directory = join(root, 'installation');
   const home = join(root, 'home');
@@ -279,7 +283,8 @@ async function prepareInstalledStore(
     await mkdir(sourceDirectory, {mode: 0o700});
     await Promise.all((sourceFiles ?? []).map(file => writeFile(join(sourceDirectory, file.path), file.body, {flag: 'wx'})));
   }
-  const tables = Object.fromEntries(
+  const sourceConnection = declaredSource?.connection ?? 'source';
+  const tables = declaredSource?.tables ?? Object.fromEntries(
     (wideEnvironment ? ['events', ...Array.from({length: 16}, (_, i) => `archive_${i}`)] : [])
       .map(name => [name, {format: 'csv', path: `${name}.csv`, key: ['id'],
         columns: {id: 'int64', note: 'string'}}]),
@@ -289,11 +294,12 @@ async function prepareInstalledStore(
       await writeFile(join(sourceDirectory, table.path), 'id,note\n42,alpha\n', {flag: 'wx'});
     }
   }
-  if (standardStore) {
+  if (standardStore || declaredSource) {
     const path = join(configuration, 'run-installation.json');
     const run = JSON.parse(await readFile(path, 'utf8'));
     run.native.run.store_capacity_bytes = nativeSourceResultStore.capacityBytes;
-    run.native.run.store_objects = nativeSourceResultStore.maxObjects;
+    run.native.run.store_objects = declaredSource ? 100_000 : nativeSourceResultStore.maxObjects;
+    if (declaredSource) run.native.run.store_record_bytes = 1_048_576;
     await writeFile(path, canonicalText(run));
   }
   const config = JSON.parse(await readFile(join(configuration, 'config.json'), 'utf8'));
@@ -310,9 +316,9 @@ async function prepareInstalledStore(
     ...projectFileStorePermissions('operator', writeAuthorized),
   );
   if (sourceFiles?.length) {
-    account.entries.push(
-      {...permission('read-source-files', 'files', 'read'), connection: {any_of: ['source']}},
-      {...permission('read-source-contents', 'contents', 'read'), connection: {any_of: ['source']}},
+    if (!declaredSource) account.entries.push(
+      {...permission('read-source-files', 'files', 'read'), connection: {any_of: [sourceConnection]}},
+      {...permission('read-source-contents', 'contents', 'read'), connection: {any_of: [sourceConnection]}},
     );
     // An acquired Result carries its accepted Run's effective policy.
     const path = join(configuration, 'read-installation.json');
@@ -321,9 +327,9 @@ async function prepareInstalledStore(
     installation.native.result_read = {...resultRead, accepted_run_policy: true};
     await writeFile(path, canonicalText(installation));
   }
-  if (wideEnvironment && sourceFiles?.length) account.entries.push(
-    {...permission('read-csv-events', 'events', 'read'), connection: {any_of: ['source']}},
-  );
+  const csvReads = declaredSource ? Object.keys(declaredSource.tables) : wideEnvironment ? ['events'] : [];
+  if (sourceFiles?.length) account.entries.push(...csvReads.map(resource =>
+    ({...permission('read-csv-' + resource, resource, 'read'), connection: {any_of: [sourceConnection]}})));
   const key = join(operator, projectFileStoreReviewer.privateKeyFile);
   const host = join(operator, 'host.json');
   if (entry === 'sdk') {
@@ -342,8 +348,8 @@ async function prepareInstalledStore(
     'actql.config.json': {version: 'actql-config/0.1', connectors: 'connectors.json'},
     'connectors.json': {version: 'actql-connectors/0.1', connections: {
       destination: {connector: 'local', root: '../destination'},
-      ...(sourceFiles?.length || wideEnvironment ? {source: {connector: 'local',
-        root: `../${basename(sourceDirectory)}`, ...(wideEnvironment ? {tables} : {})}} : {}),
+      ...(sourceFiles?.length || wideEnvironment ? {[sourceConnection]: {connector: 'local',
+        root: `../${basename(sourceDirectory)}`, ...(declaredSource || wideEnvironment ? {tables} : {})}} : {}),
     }},
   }).map(([name, body]) => writeFile(join(configuration, name), canonicalText(body))));
   const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
@@ -367,7 +373,7 @@ export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'initial-refusal'; boundary: 'rows' | 'bytes'} |
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
   {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases | typeof projectFileStoreWideEnvironmentCases>[number] |
-    ReturnType<typeof projectFileStorePriorEmptyResult>} |
+    ReturnType<typeof projectFileStorePriorEmptyResult> | ReturnType<typeof projectFileStoreThreeCsvCases>[number]} |
   {kind: 'split-listing'; observeFirstFailure?: boolean} |
   {kind: 'review-boundary'; count: 135 | 136} |
   {kind: 'single-listing'; count: 82 | 101 | 256; publicationLimit?: '64-kib'} |
@@ -408,13 +414,14 @@ export async function checkInstalledProjectFileStore(
     : splitListing ? projectFileStoreRows101(true) : receiptCut ? projectFileStoreMembers2() : one;
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
   const wideEnvironment = 'wideEnvironment' in authored && authored.wideEnvironment;
+  const declaredSource = 'declaredSource' in authored ? authored.declaredSource : undefined;
   const conflict = 'conflict' in authored;
   const refuse = 'refuse' in authored;
   const root = join(options.root, entry, authored.name);
   const {directory, configuration, destination, sourceDirectory, env, key} =
     await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse,
-      sourceFiles: authored.inputs, splitListing: usesSplitListing, standardStore, wideEnvironment,
-      resultBytes: resultBytes ?? (standardStore ? nativeSourceResultStore.capacityBytes : undefined)});
+      sourceFiles: authored.inputs, splitListing: usesSplitListing, standardStore, wideEnvironment, declaredSource,
+      resultBytes: resultBytes ?? (standardStore || declaredSource ? nativeSourceResultStore.capacityBytes : undefined)});
   const sql = authored.format === 'sql';
   const input = join(root, sql ? 'store.sql' : 'store.json');
   const handoff = join(root, 'original.json');
@@ -906,6 +913,8 @@ export async function checkInstalledProjectFileStore(
   assert.equal(terminal.status, conflict ? 'failed' : 'succeeded', JSON.stringify(terminal));
   if ('expectedPhysicalStop' in authored) {
     assert.equal(terminal.control?.physical_stop, authored.expectedPhysicalStop);
+  } else if ('expectedTerminalStop' in authored) {
+    assert.equal(terminal.control?.physical_stop, authored.expectedTerminalStop);
   } else if (splitListing || reviewBoundary === 135 || recovery || capacityBoundary === 'exact') {
     assert.equal(terminal.control?.physical_stop, 'confirmed');
   }
@@ -930,6 +939,12 @@ export async function checkInstalledProjectFileStore(
     const receipt = ledger.receipts.find(receipt => receipt.path === file.path);
     assert(receipt);
     assert.deepEqual(applied[index].generation, receipt.acknowledgment.replacement_generation);
+  }
+  const originalSources = declaredSource ? readCommittedRunSourceEvidence(directory, ref.runDefinitionCid,
+    authored.inputs.map(file => join(sourceDirectory, file.path))) : undefined;
+  if (originalSources) {
+    assert.equal(originalSources.length, authored.inputs.length);
+    assert.equal(new Set(originalSources.map(evidence => evidence.source_ref)).size, authored.inputs.length);
   }
   const cold = entry === 'cli' ? cli('cold', 'status', waiting.run_id, '--json') : sdk('cold');
   if (recovery) {
@@ -999,6 +1014,8 @@ export async function checkInstalledProjectFileStore(
     }), authored.expectedProjection);
   }
   assert.deepEqual(await observeProjectFileStoreLedger(directory, expected, {conflict}), ledger);
+  if (originalSources) assert.deepEqual(readCommittedRunSourceEvidence(directory, ref.runDefinitionCid,
+    authored.inputs.map(file => join(sourceDirectory, file.path))), originalSources);
   const additionalAttempts = observeColdAttempts(coldObservedStarts);
   assert.deepEqual(await Promise.all(expected.map(file => observeFile(destination, file.path))), applied);
   assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
@@ -1009,11 +1026,12 @@ export async function checkInstalledProjectFileStore(
   options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
     ...(capacityBoundary ? {publicationCapacityCase: capacityBoundary, resultBytes} : {}),
     ...(splitListing || reviewBoundary === 135 ? {resultRows: rows?.length} : {}),
-    ...('expectedPhysicalStop' in authored ? {physicalStop: terminal.control?.physical_stop, startPid,
+    ...('expectedPhysicalStop' in authored || 'expectedTerminalStop' in authored ? {physicalStop: terminal.control?.physical_stop, startPid,
       approvePid: approved.pid, coldPid: cold.pid, rows} : {}),
     ...(recovery ? {recoveryCut: recovery.cut, reconcileEntry: resumeEntry,
       cutPid: interruptedPid, reconcilePid: approved.pid, coldPid: cold.pid,
       terminal, reconcileWrites: receiptCut ? 0 : ledger.successfulStores} : {}),
+    ...(originalSources ? {sourceEvidenceCids: originalSources.map(evidence => evidence.source_evidence_cid)} : {}),
     successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts});
   if (reviewBoundary === 135) {
     console.log('ACTQL_FILE_STORE_REVIEW_BOUNDARY ' + JSON.stringify({

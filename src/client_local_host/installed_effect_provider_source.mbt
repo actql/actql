@@ -46,6 +46,18 @@ pub fn prepared_installed_effect_saved_source_receiver(
   plan : ClientInstalledEffectManagedPlan,
   occurrence : Int32,
 ) -> Result[ClientSavedSourceReceiver, ClientInstalledManagedRunIssue] {
+  installed_effect_bound_source_receiver(plan, occurrence).map(pair => pair.1)
+}
+
+///|
+/// Borrow the admitted delivery and its receipt contract from the same plan.
+fn installed_effect_bound_source_receiver(
+  plan : ClientInstalledEffectManagedPlan,
+  occurrence : Int32,
+) -> Result[
+  (@graph.SourceDelivery, ClientSavedSourceReceiver),
+  ClientInstalledManagedRunIssue,
+] {
   guard plan.graph.direct_source_decision(occurrence) is Ok(decision) else {
     return Err(ForeignOriginal)
   }
@@ -58,14 +70,14 @@ pub fn prepared_installed_effect_saved_source_receiver(
         is Some(_) else {
         return Err(ForeignOriginal)
       }
-      Ok(RestoredQuery(capacity.requirement, capacity))
+      Ok((decision.delivery, RestoredQuery(capacity.requirement, capacity)))
     }
     @graph.Supply(_) | @graph.OrderedCandidate(_) => {
       guard plan.whole_sources.get(occurrence) is Some(Some((_, capacity))) &&
         decision.matches_whole_read(capacity.original) else {
         return Err(ForeignOriginal)
       }
-      Ok(RestoredWhole(capacity))
+      Ok((decision.delivery, RestoredWhole(capacity)))
     }
     @graph.Lookup(_, _, _) => Err(ForeignOriginal)
   }

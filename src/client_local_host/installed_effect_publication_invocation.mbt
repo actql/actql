@@ -400,37 +400,44 @@ fn installed_effect_original_capture_bindings(
   let originals : Array[@publication_host.ClientDirectSourceOriginal] = []
   let mut matches = true
   for slot in 0..<count {
-    match prepared_installed_effect_managed_whole_source(plan, slot) {
-      Ok((acquisition, _, _)) => {
-        guard @publication_host.client_direct_acquisition_occurrence_at(
-            direct, slot,
-          )
-          is Some((_, input, task)) else {
-          return Err(ForeignOriginal)
-        }
-        // A completed predecessor closed its receiving read. Publication
-        // still requires the original Source to be held at the same port.
-        if !@strategy.captured_source_input_original_matches(
+    match installed_effect_bound_source_receiver(plan, slot) {
+      Ok((@graph.Completed(port, _), RestoredQuery(requirement, _))) => {
+        if !@strategy.captured_task_source_matches(
             dag,
-            task,
-            input,
+            port.task,
             sources[slot],
-            after_completion=@strategy.captured_task_completed(dag, task),
           ) {
           matches = false
         }
-        originals.push(@publication_host.WholeSourceOriginal(acquisition))
+        originals.push(@publication_host.QuerySourceOriginal(requirement))
       }
-      Err(_) =>
-        match prepared_installed_effect_managed_query_requirement(plan, slot) {
-          Ok(requirement) => {
-            if !@strategy.captured_task_source_matches(dag, slot, sources[slot]) {
-              matches = false
-            }
-            originals.push(@publication_host.QuerySourceOriginal(requirement))
-          }
-          Err(_) => return Err(ForeignOriginal)
+      Ok(
+        (
+          @graph.Supply(ports)
+          | @graph.OrderedCandidate({ supply: ports, .. }),
+          RestoredWhole(source),
+        ),
+      ) => {
+        // Publication proves the same supplied reads after their Tasks close.
+        // A declaration's input number does not identify an operation operand.
+        if ports.is_empty() ||
+          !ports.all(port => {
+            @strategy.captured_source_input_original_matches(
+              dag,
+              port.consumer,
+              port.input,
+              sources[slot],
+              after_completion=@strategy.captured_task_completed(
+                dag,
+                port.consumer,
+              ),
+            )
+          }) {
+          matches = false
         }
+        originals.push(@publication_host.WholeSourceOriginal(source.original))
+      }
+      _ => return Err(ForeignOriginal)
     }
   }
   match require_installed_managed_run(owner) {

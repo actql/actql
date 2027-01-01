@@ -165,6 +165,47 @@ export function projectCsvStoreInitialRefusal(boundary: 'rows' | 'bytes') {
       "|> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)"};
 }
 
+export function projectFileStoreThreeCsvCases() {
+  const inputs = [
+    {path: 'events.csv', body: 'id,name\n1,row-01\n2,row-02\n3,row-03\n'},
+    {path: 'labels.csv', body: 'id,name\n1,label-01\n2,label-02\n3,label-03\n'},
+    {path: 'third.csv', body: 'id,name\n1,third-01\n2,third-02\n3,third-03\n'},
+  ];
+  const resources = ['events', 'labels', 'third'] as const;
+  const declaredSource = {connection: 'local', tables: Object.fromEntries(resources.map(resource =>
+    [resource, {format: 'csv', path: resource + '.csv', key: ['id'], columns: {id: 'int64', name: 'string'}}]))};
+  const body = '{"id":1,"a":"row-01","b":"label-01","c":"third-01"}\n' +
+    '{"id":2,"a":"row-02","b":"label-02","c":"third-02"}\n' +
+    '{"id":3,"a":"row-03","b":"label-03","c":"third-03"}\n';
+  const expectedFiles = [{path: 'f102.jsonl', body}];
+  return (['direct', 'select'] as const).map(variant => {
+    const name = 'f102-serialize-' + variant;
+    const intermediateSelect = variant === 'select';
+    const program = {id: name, version: 'actql/0.1', stages: [{
+      id: 'main',
+      inputs: Object.fromEntries(resources.map(resource => [resource, {connector: 'local', resource, view: 'records'}])),
+      steps: [
+        ...(intermediateSelect ? [{from: 'third', as: 'third_selected', select: ['id', 'name']}] : []),
+        {from: 'events', as: 'pairs', join: {kind: 'inner', with: 'labels',
+          on: [{left: 'id', right: 'id'}], select: {id: 'left.id', a: 'left.name', b: 'right.name'}}},
+        {from: 'pairs', as: 'all_three', join: {kind: 'inner', with: intermediateSelect ? 'third_selected' : 'third',
+          on: [{left: 'id', right: 'id'}], select: {id: 'left.id', a: 'left.a', b: 'left.b', c: 'right.name'}}},
+        {as: 'attachment', from: 'all_three', serialize: {format: 'jsonl', fields: ['id', 'a', 'b', 'c'],
+          name: 'f102.jsonl', order_by: [{field: 'id', dir: 'asc', nulls: 'last'}],
+          bounds: {max_rows: 3, max_bytes: 4096}}},
+      ],
+      results: {answer: {from: 'attachment', fields: ['name', 'content', 'media_type', 'size_bytes', 'row_count']}},
+      effects: {save00: {command: {contract: 'command:destination.local.files.store.v1',
+        from: {result: 'answer'}, input: {content: {field: 'content'}, path: {field: 'name'}},
+        target: {published_store: {mapping_ref: store.mapping_ref, target_ref: store.target_ref}}}}},
+    }], results: {answer: {from: {stage: 'main', result: 'answer'}}}};
+    return {name, format: 'json' as const, source: JSON.stringify(program), declaredSource,
+      inputs, capturedContents: [], derivedContents: expectedFiles, expectedFiles, expectedWrites: 1,
+      expectedDefinitions: 1, resultName: 'answer', expectedTerminalStop: 'confirmed' as const,
+      expectedProjection: [{name: 'f102.jsonl', size_bytes: Buffer.byteLength(body), row_count: 3}]};
+  });
+}
+
 export function projectFileStoreOrdinaryCases() {
   const one = projectFileStoreMember1();
   return [one, projectFileStoreMembers2(), projectFileStoreMembers17(),
