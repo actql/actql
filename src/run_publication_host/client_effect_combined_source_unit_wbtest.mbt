@@ -425,22 +425,23 @@ fn check_combined_unit_receiving_ports(
       ),
     )
   }
-  let edge = @strategy.graph_data_at(graph, edges[0]).unwrap()
+  let first_edge = if positions[0] == 0 { edges[0] } else { edges[1] }
+  let edge = @strategy.graph_data_at(graph, first_edge).unwrap()
   let original_owner = @strategy.graph_task_owner(
     graph,
     @strategy.data_edge_producer(edge),
   ).unwrap()
-  let rebuilt = match origins[0] {
-    @execution.DeclaredInput(input) =>
-      @execution.bind_completed_input(owner, input, original_owner, source)
-    @execution.OperationOperand(step, operand) =>
-      @execution.bind_completed_operation_input(
-        owner, step, operand, original_owner, source,
-      )
-  }
+  // Imported Results are bound at the declared input. The Task can expose
+  // that input as an operation operand without changing the Reader binding.
+  let rebuilt = @execution.bind_completed_input(
+    owner,
+    @execution.producer_read_input_index(reads[0]),
+    original_owner,
+    source,
+  ).unwrap()
   let replacement = @execution.prepare_producer_read(
     owner,
-    rebuilt.unwrap(),
+    rebuilt,
     10000,
     20000,
   ).unwrap()
