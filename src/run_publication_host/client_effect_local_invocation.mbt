@@ -69,7 +69,11 @@ fn issue_source_free_effect_unit_invocation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
+  before_body~ : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)? = None,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   let (unit_definition_cid, used_values_cid, local_contracts_cid, policy_cid) = match
     checked_source_free_effect_unit(owner, unit, custody) {
@@ -169,7 +173,11 @@ fn[Owner] issue_client_local_unit_invocation(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
+  before_body~ : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)? = None,
 ) -> Result[ClientLocalUnitInvocation[Owner], ClientEffectLocalInvocationIssue] {
   if before_body is Some(back) {
     let measure = @encode.construction_key_measuring_writer(

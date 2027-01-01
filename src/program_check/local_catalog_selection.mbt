@@ -148,19 +148,24 @@ pub fn advance_checked_local_catalog_selection(
 pub fn checked_local_catalog_selection_geometry(
   value : CheckedLocalCatalogSelection,
 ) -> (Int32, Int32, Int32)? {
-  checked_local_catalog_selected_member(value).map(@environment.member_emission_geometry)
+  checked_local_catalog_selected_member(value).map(
+    @environment.member_emission_geometry,
+  )
 }
 
 ///|
 fn checked_local_catalog_selected_member(
   value : CheckedLocalCatalogSelection,
 ) -> @environment.Member? {
-  guard !value.closed && value.next == value.count &&
+  guard !value.closed &&
+    value.next == value.count &&
     value.selected is Some(index) else {
     return None
   }
   @environment.member_at(
-    checked_environment(value.program), value.section, index,
+    checked_environment(value.program),
+    value.section,
+    index,
   )
 }
 

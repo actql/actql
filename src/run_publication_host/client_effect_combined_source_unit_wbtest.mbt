@@ -5,7 +5,11 @@ fn issue_scope_model_result_import_observations(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
+  before_body~ : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)? = None,
 ) -> Result[
   Array[ClientScopeResultImportObservation],
   ClientEffectLocalInvocationIssue,
@@ -37,7 +41,11 @@ fn live_model_scope_imports(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
+  before_body : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)?,
 ) -> Result[
   Array[ClientScopeResultImportObservation],
   ClientEffectAcquiredEvidenceIssue,
@@ -1891,16 +1899,24 @@ fn combined_source_unit_completed_fixture(
       ).unwrap()
       let pin = @strategy.captured_completed_unit_result_at(producer_pins, 0).unwrap()
       for borrower in [cancelled, unit] {
-        assert_true(physical_equal(
-          @strategy.captured_effect_local_result_borrow(
-            @strategy.captured_effect_local_unit_result_at(borrower, 0).unwrap(),
+        assert_true(
+          physical_equal(
+            @strategy.captured_effect_local_result_borrow(
+              @strategy.captured_effect_local_unit_result_at(borrower, 0).unwrap(),
+            ),
+            pin,
           ),
-          pin,
-        ))
+        )
       }
-      assert_true(@strategy.release_captured_effect_local_unit_inputs(cancelled))
-      assert_false(@strategy.release_captured_effect_local_unit_inputs(cancelled))
-      assert_true(@strategy.captured_completed_unit_result_at(producer_pins, 0) is Some(_))
+      assert_true(
+        @strategy.release_captured_effect_local_unit_inputs(cancelled),
+      )
+      assert_false(
+        @strategy.release_captured_effect_local_unit_inputs(cancelled),
+      )
+      assert_true(
+        @strategy.captured_completed_unit_result_at(producer_pins, 0) is Some(_),
+      )
       assert_true(
         @strategy.pin_captured_completed_unit_results(dag, 0, 1, 65536)
         is Err(Physical(HoldingLimit)),
@@ -1952,7 +1968,9 @@ fn combined_source_unit_completed_fixture(
         is Err(Invocation(MissingCapturedInput)),
       )
       assert_false(funded.val)
-      let admitted = proof([OriginalDirect(combined.original)], (_, _, _) => true).unwrap()
+      let admitted = proof([OriginalDirect(combined.original)], (_, _, _) => {
+        true
+      }).unwrap()
       let expected = client_effect_combined_source_unit_dependency_bodies(
         combined,
       ).filter(body => body.0 == "source_evidence")
@@ -2042,7 +2060,9 @@ fn combined_source_unit_completed_fixture(
         run, 0, producer_pins, 1,
       ).unwrap()
       let independent_export = start_export(revoked)
-      let (independent_stream, other_receipt) = combined_unit_finish_export(independent_export)
+      let (independent_stream, other_receipt) = combined_unit_finish_export(
+        independent_export,
+      )
       let unexpected_funding = Ref(false)
       let revoke_result = Ref(false)
       let readback = @execution.completed_relation_export_content
@@ -2052,18 +2072,37 @@ fn combined_source_unit_completed_fixture(
       )
       assert_true(
         @strategy.retain_captured_effect_local_unit_result_pending_input(
-          exported, other_receipt, edge, 10000, 20000, _ => { unexpected_funding.val = true; false },
-        ) is Err(ForeignOutput),
+          exported,
+          other_receipt,
+          edge,
+          10000,
+          20000,
+          _ => {
+            unexpected_funding.val = true
+            false
+          },
+        )
+        is Err(ForeignOutput),
       )
       assert_true(
         @strategy.retain_captured_effect_local_unit_result_pending_input(
-          independent_export, other_receipt, edge, 10000, 20000, _ => {
-            revoke_result.val = @strategy.release_captured_effect_local_unit_inputs(revoked)
+          independent_export,
+          other_receipt,
+          edge,
+          10000,
+          20000,
+          _ => {
+            revoke_result.val = @strategy.release_captured_effect_local_unit_inputs(
+              revoked,
+            )
             true
           },
-        ) is Err(ForeignOutput),
+        )
+        is Err(ForeignOutput),
       )
-      assert_false(@strategy.captured_next_task_has_prepared_input(dag, input_slot))
+      assert_false(
+        @strategy.captured_next_task_has_prepared_input(dag, input_slot),
+      )
       assert_false(unexpected_funding.val)
       assert_true(revoke_result.val)
       @execution.cancel_completed_relation_export_receipt(other_receipt)
@@ -2150,9 +2189,16 @@ fn combined_source_unit_completed_fixture(
       assert_false(@execution.completed_output_available(lent))
       assert_true(@strategy.release_captured_effect_local_unit_inputs(unit))
       assert_false(proves(lent))
-      assert_eq(@strategy.captured_completed_unit_result_count(producer_pins), 1)
-      assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
-      assert_false(@strategy.release_captured_completed_unit_results(producer_pins))
+      assert_eq(
+        @strategy.captured_completed_unit_result_count(producer_pins),
+        1,
+      )
+      assert_true(
+        @strategy.release_captured_completed_unit_results(producer_pins),
+      )
+      assert_false(
+        @strategy.release_captured_completed_unit_results(producer_pins),
+      )
       @strategy.stop_captured_dag(dag)
       assert_true(@strategy.retire_captured_task_outputs(dag))
       if child is Some(provider) {
@@ -2780,13 +2826,18 @@ fn combined_source_unit_completed_fixture(
           ),
         )
         assert_true(@strategy.release_captured_effect_local_unit_inputs(unit))
-        assert_eq(@strategy.captured_completed_unit_result_count(producer_pins), 1)
+        assert_eq(
+          @strategy.captured_completed_unit_result_count(producer_pins),
+          1,
+        )
         assert_true(
           live_model_scope_imports(compiled, scope, 100000, 10000, 100, None)
           is Err(Invocation(IncompleteResultImports)),
         )
         assert_false(client_infer_call_scope_generation_available(scope))
-        assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
+        assert_true(
+          @strategy.release_captured_completed_unit_results(producer_pins),
+        )
         if direct_source {
           assert_true(
             @strategy.captured_any_result_borrow_export_original_output(
@@ -3168,7 +3219,11 @@ fn combined_source_unit_completed_fixture(
           let offered_manifest = Ref(producer)
           let acquire = (
             count : Int32,
-            fund : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
+            fund : ((
+              String,
+              @encode.EncodingConstructionGeometry,
+              ClientEffectDependencyKeySource,
+            ) -> Bool)?,
           ) => {
             issue_effect_model_unit_acquisition(
               unit,
@@ -3192,7 +3247,9 @@ fn combined_source_unit_completed_fixture(
               fund,
             )
           }
-          assert_true(acquire(0, None) is Err(Invocation(IncompleteResultImports)))
+          assert_true(
+            acquire(0, None) is Err(Invocation(IncompleteResultImports)),
+          )
           let foreign_manifest = {
             ..producer,
             artifacts: producer.artifacts.copy(),
@@ -4029,7 +4086,9 @@ fn combined_source_unit_completed_fixture(
     )
     assert_false(@strategy.release_captured_effect_local_unit_inputs(unit))
     assert_eq(@strategy.captured_completed_unit_result_count(producer_pins), 1)
-    assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
+    assert_true(
+      @strategy.release_captured_completed_unit_results(producer_pins),
+    )
     if child is Some(provider) {
       @local.cancel_managed_provider(provider) |> ignore
       assert_true(@local.cleanup_managed_provider(provider) is Ok(true))

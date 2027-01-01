@@ -357,30 +357,41 @@ fn NativeLocalFileEffectWork::retain_effect_model_unit_exports(
   let producer = match selected {
     Some(original) => original
     None => {
-      guard @checked.unit_publication_count(@strategy.graph_program(graph), unit)
+      guard @checked.unit_publication_count(
+          @strategy.graph_program(graph),
+          unit,
+        )
         is Some(count) else {
         refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
       }
-      let producer = match native_pin_whole_model_producer(
-        dag, unit, count, 65536, capacity => {
+      let producer = match
+        native_pin_whole_model_producer(dag, unit, count, 65536, capacity => {
           @local.reserve_effect_unit_publication_capacity(
             run, plan, request, capacity,
-          ) is Ok(_)
-        },
-      ) {
+          )
+          is Ok(_)
+        }) {
         Ok(value) => value
         Err(@local.Driver(Execution(issue))) => {
-          let refusal = NativeLocalEffectProposalIssue::UnitPublication(Pin(issue))
+          let refusal = NativeLocalEffectProposalIssue::UnitPublication(
+            Pin(issue),
+          )
           Err(refusal).require_native_local_effect_proposal(report)
         }
-        Err(_) => refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+        Err(_) =>
+          refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
       }
       producers[unit] = Some(producer)
       producer
     }
   }
   let inputs = @local.borrow_installed_effect_model_unit_results(
-      run, plan, request, captured, unit, producer.pins,
+      run,
+      plan,
+      request,
+      captured,
+      unit,
+      producer.pins,
     )
     .map_err(issue => NativeLocalEffectProposalIssue::UnitPublication(issue))
     .require_native_local_effect_proposal(report)

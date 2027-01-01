@@ -421,18 +421,27 @@ fn NativeLocalEffectCaptureConstruction::canonical_dependency_funding(
   max_depth : Int32,
   report : (NativeLocalEffectProposalIssue) -> Unit,
 ) -> Result[
-  (String, @encode.EncodingConstructionGeometry, @host.ClientEffectDependencyKeySource) -> Bool,
+  (
+    String,
+    @encode.EncodingConstructionGeometry,
+    @host.ClientEffectDependencyKeySource,
+  ) -> Bool,
   NativeLocalEffectProposalIssue,
 ] {
-  self.prepare_body_result(
+  self
+  .prepare_body_result(
     native_local_effect_dependency_measurement_bytes(max_nodes, max_depth).bind(bytes => {
-      @execution.execution_capacity(0L, bytes)
-    }),
-  ).map(_ => (_, shape, keys) => {
-    let { bytes, nodes, depth, .. } = shape
-    native_local_effect_fund_canonical_body(bytes, nodes, depth, keys, capacity => {
-      self.prepare_body(report, capacity)
-    })
+        @execution.execution_capacity(0L, bytes)
+      },
+    ),
+  )
+  .map(_ => {
+    (_, shape, keys) => {
+      let { bytes, nodes, depth, .. } = shape
+      native_local_effect_fund_canonical_body(bytes, nodes, depth, keys, capacity => {
+        self.prepare_body(report, capacity)
+      })
+    }
   })
 }
 
@@ -649,7 +658,8 @@ fn NativeLocalEffectCaptureConstruction::snapshot_dependency_funding(
   key_extent : (Int32, Int32),
 ) -> (String, String, Int32, Int32, Int32) -> Bool {
   (kind, wire, bytes, nodes, depth) => {
-    let source : @host.ClientEffectDependencyKeySource = if kind == "relation_value" {
+    let source : @host.ClientEffectDependencyKeySource = if kind ==
+      "relation_value" {
       // The same live export already supplies the exact wrapped rows extent.
       MeasuredKeys(key_extent.0, key_extent.1)
     } else {
@@ -674,9 +684,11 @@ fn native_local_effect_fund_canonical_body(
   let (keys, largest) = match source {
     MeasuredKeys(keys, largest) => (keys, largest)
     OriginalWire(wire) => {
-      if !prepare(native_local_effect_key_scan_capacity(depth).bind(layout => {
-          @execution.execution_capacity(0L, layout.0)
-        })) {
+      if !prepare(
+          native_local_effect_key_scan_capacity(depth).bind(layout => {
+            @execution.execution_capacity(0L, layout.0)
+          }),
+        ) {
         return false
       }
       // A refused lexical observation leaves the original backing quote and
@@ -688,9 +700,11 @@ fn native_local_effect_fund_canonical_body(
       }).map_or((bytes, bytes), value => (value.1, value.2))
     }
   }
-  prepare(@local.installed_effect_canonical_body_capacity_with_key_extent(
-    bytes, nodes, depth, keys, largest,
-  ))
+  prepare(
+    @local.installed_effect_canonical_body_capacity_with_key_extent(
+      bytes, nodes, depth, keys, largest,
+    ),
+  )
 }
 
 ///|

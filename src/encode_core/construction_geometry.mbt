@@ -69,8 +69,15 @@ pub fn construction_key_measuring_writer(
     max_nodes,
     max_depth,
     KeyGeometryOutput(
-      { arrays: 0, objects: 0, fields: 0, largest_object: 0, strings: 0, text_units: 0 },
-      { key_bytes: 0, largest_key_bytes: 0, start_remaining: 0 },
+      {
+        arrays: 0,
+        objects: 0,
+        fields: 0,
+        largest_object: 0,
+        strings: 0,
+        text_units: 0,
+      },
+      { key_bytes: 0, largest_key_bytes: 0, start_remaining: 0, },
     ),
   )
 }
@@ -210,7 +217,9 @@ pub fn finish_construction_measurement(
   active(writer)
   construction_work_step(writer, 1)
   let state = match writer.output {
-    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) => state
+    GeometryOutput(state)
+    | KeyGeometryOutput(state, _)
+    | WorkGeometryOutput(state, _, _) => state
     _ => fail(writer, InvalidStructure)
   }
   finish_state(writer)
@@ -293,7 +302,9 @@ pub fn emit_construction_measurement(
 ///|
 fn observe_construction_container(writer : Writer, object~ : Bool) -> Unit {
   match writer.output {
-    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) =>
+    GeometryOutput(state)
+    | KeyGeometryOutput(state, _)
+    | WorkGeometryOutput(state, _, _) =>
       if object {
         state.objects += 1
       } else {
@@ -306,7 +317,9 @@ fn observe_construction_container(writer : Writer, object~ : Bool) -> Unit {
 ///|
 fn observe_construction_field(writer : Writer) -> Unit {
   match writer.output {
-    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) => state.fields += 1
+    GeometryOutput(state)
+    | KeyGeometryOutput(state, _)
+    | WorkGeometryOutput(state, _, _) => state.fields += 1
     _ => ()
   }
 }
@@ -321,7 +334,9 @@ fn observe_embedded_construction(
   // Opaque embedded measurements have no key-spelling evidence.
   observe_construction_key_extent(writer, bytes)
   match writer.output {
-    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) => {
+    GeometryOutput(state)
+    | KeyGeometryOutput(state, _)
+    | WorkGeometryOutput(state, _, _) =>
       match shape {
         Some(value) => {
           state.arrays += value.arrays
@@ -344,7 +359,6 @@ fn observe_embedded_construction(
           state.largest_object = Int32::max(state.largest_object, nodes - 1)
         }
       }
-    }
     _ => ()
   }
 }
@@ -352,7 +366,9 @@ fn observe_embedded_construction(
 ///|
 fn observe_construction_object_end(writer : Writer, fields : Int32) -> Unit {
   match writer.output {
-    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) =>
+    GeometryOutput(state)
+    | KeyGeometryOutput(state, _)
+    | WorkGeometryOutput(state, _, _) =>
       state.largest_object = Int32::max(state.largest_object, fields)
     _ => ()
   }
@@ -368,7 +384,9 @@ fn observe_construction_text(
   value~ : Bool,
 ) -> Unit {
   match writer.output {
-    GeometryOutput(state) | KeyGeometryOutput(state, _) | WorkGeometryOutput(state, _, _) => {
+    GeometryOutput(state)
+    | KeyGeometryOutput(state, _)
+    | WorkGeometryOutput(state, _, _) => {
       state.text_units += units
       if value {
         state.strings += 1

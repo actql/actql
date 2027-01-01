@@ -393,7 +393,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             construction.prepare_body(report, quote)
           }
           let before_body = Some((bytes, nodes, depth, source) => {
-            native_local_effect_fund_canonical_body(bytes, nodes, depth, source, prepare)
+            native_local_effect_fund_canonical_body(
+              bytes, nodes, depth, source, prepare,
+            )
           })
           let before_emit = Some((bytes, nodes, depth, digest) => {
             prepare(

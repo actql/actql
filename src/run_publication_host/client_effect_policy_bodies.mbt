@@ -175,19 +175,26 @@ fn checked_client_source_policy_bodies(
       // Traverse this SAME checked policy emitter without allocating output.
       // Existing callers fund the measuring Writer at entry. Scoped callers
       // fund it above, then fund the exact owned body after measurement.
-      let measure = @encode.construction_key_measuring_writer(remaining, max_nodes, max_depth) catch {
+      let measure = @encode.construction_key_measuring_writer(
+        remaining, max_nodes, max_depth,
+      ) catch {
         _ => return Err(BudgetExceeded)
       }
       emit(measure) catch {
         issue => return Err(Encoding(issue))
       }
-      let (shape, keys, largest) = @encode.finish_construction_key_measurement(measure) catch {
+      let (shape, keys, largest) = @encode.finish_construction_key_measurement(
+        measure,
+      ) catch {
         issue => return Err(Encoding(issue))
       }
       let { bytes, nodes, depth, .. } = shape
       let funded = match before_emit {
         Some(prepare) => prepare(bytes, nodes, depth)
-        None => before_body.map_or(true, prepare => prepare(bytes, nodes, depth, keys, largest))
+        None =>
+          before_body.map_or(true, prepare => {
+            prepare(bytes, nodes, depth, keys, largest)
+          })
       }
       if !funded {
         return Err(BudgetExceeded)
@@ -217,7 +224,8 @@ fn checked_client_source_policy_bodies(
       if "sha256:" + @sha.hex(@utf8.encode(wire)) != identity {
         return Err(ForeignBody)
       }
-      if before_body is Some(prepare) && !prepare(bytes, nodes, depth, keys, largest) {
+      if before_body is Some(prepare) &&
+        !prepare(bytes, nodes, depth, keys, largest) {
         return Err(BudgetExceeded)
       }
       if current is Some(available) && !available() {
@@ -522,7 +530,8 @@ fn capture_checked_client_catalog_dependency(
     Ok(value) => value
     Err(issue) => return Err(if lost_current { ForeignBody } else { issue })
   }
-  if before_body is Some(prepare) && !prepare(bytes, nodes, depth, keys, largest) {
+  if before_body is Some(prepare) &&
+    !prepare(bytes, nodes, depth, keys, largest) {
     return Err(BudgetExceeded)
   }
   if current is Some(available) && !available() {

@@ -130,7 +130,11 @@ pub fn issue_client_effect_imported_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
+  before_body~ : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)? = None,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
   issue_effect_preview_input_evidence(
     owner,
@@ -179,7 +183,11 @@ pub fn issue_completed_client_effect_unit_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  fund : (String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool,
+  fund : (
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool,
 ) -> Result[
   (ClientEffectLocalInvocation, ClientEffectImportedEvidence?),
   ClientEffectImportedEvidenceIssue,
@@ -211,7 +219,11 @@ fn issue_completed_effect_preview_unit(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  fund : (String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool,
+  fund : (
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool,
 ) -> Result[
   (ClientEffectLocalInvocation, ClientEffectImportedEvidence?),
   ClientEffectImportedEvidenceIssue,
@@ -365,7 +377,11 @@ fn issue_effect_preview_input_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
+  before_body : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)?,
   keyed : ClientEffectImportedLookupEvidence?,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
   guard observations.length() <= max_nodes - direct.length() else {
@@ -397,7 +413,11 @@ fn issue_original_effect_imported_evidence(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
+  before_body : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)?,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
   // Each caller built this list from the original ports. The construction
   // callback receives geometry without access to the evidence list.
@@ -493,7 +513,11 @@ fn issue_original_effect_imported_evidence(
       scope_bytes,
       scope_nodes,
       scope_depth,
-      before_body=before_body.map(prepare => (kind, shape, keys, largest) => prepare(kind, shape, MeasuredKeys(keys, largest))),
+      before_body=before_body.map(prepare => {
+        (kind, shape, keys, largest) => {
+          prepare(kind, shape, MeasuredKeys(keys, largest))
+        }
+      }),
       observed_requests=keyed_completion.map(completed => {
         (completed.scope, observed_requests.map(request => request.cid))
       }),
@@ -910,7 +934,11 @@ fn append_effect_import_relation(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
+  before_body : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)?,
 ) -> Result[Unit, @publication.AcquisitionRelationIssue] {
   let relation = match
     @publication.issue_derived_input_relation(
@@ -921,7 +949,11 @@ fn append_effect_import_relation(
       max_bytes,
       max_nodes,
       max_depth,
-      before_body=before_body.map(prepare => (kind, shape, keys, largest) => prepare(kind, shape, MeasuredKeys(keys, largest))),
+      before_body=before_body.map(prepare => {
+        (kind, shape, keys, largest) => {
+          prepare(kind, shape, MeasuredKeys(keys, largest))
+        }
+      }),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

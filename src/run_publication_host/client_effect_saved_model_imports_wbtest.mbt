@@ -9,7 +9,11 @@ fn issue_source_free_model_client_effect_evidence(
   max_nodes : Int32,
   max_depth : Int32,
   saved_scope~ : ClientInferSavedCallScope? = None,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
+  before_body~ : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)? = None,
 ) -> Result[
   ClientEffectModelAcquiredEvidence,
   ClientEffectAcquiredEvidenceIssue,

@@ -658,7 +658,8 @@ fn registered_effect_recovery_capacity(
   guard units <= limits.max_wire_bytes.to_int64() &&
     native_local_effect_key_scan_capacity(limits.max_depth) is Some((scan, _)) &&
     @encode.measuring_key_writer_construction_extent(
-      limits.max_nodes, limits.max_depth,
+      limits.max_nodes,
+      limits.max_depth,
     )
     is Some(measuring) &&
     @execution.preparation_representation_cost({
@@ -755,7 +756,8 @@ fn NativeRegisteredMutationOriginal::recovery_binding(
       installed.site,
       publication,
       recovery,
-      context_cid.length().to_int64() + runtime_cid.length().to_int64() +
+      context_cid.length().to_int64() +
+      runtime_cid.length().to_int64() +
       environment_cid.length().to_int64(),
       limits,
       fund,

@@ -274,7 +274,11 @@ fn prepare_imported_client_effect_direct_source(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  fund : (String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool,
+  fund : (
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool,
 ) -> Result[
   ClientEffectImportedDirectEvidence,
   ClientEffectAcquiredEvidenceIssue,
@@ -285,12 +289,11 @@ fn prepare_imported_client_effect_direct_source(
   }
   let bodies = []
   match
-    measure_client_effect_source_unit_request(
-      receipt.original,
-      request => @acquisition.parameterized_request_canonical_key_geometry(
+    measure_client_effect_source_unit_request(receipt.original, request => {
+      @acquisition.parameterized_request_canonical_key_geometry(
         request, max_bytes, max_nodes, max_depth,
-      ),
-    ) {
+      )
+    }) {
     Ok(Some(geometry)) => bodies.push(("request_values", geometry))
     Ok(None) => ()
     Err(issue) => return Err(issue)
@@ -313,7 +316,9 @@ fn prepare_imported_client_effect_direct_source(
     Err(issue) => return Err(Relation(issue))
   }
   for (kind, (geometry, keys, largest)) in bodies {
-    guard fund(kind, geometry, MeasuredKeys(keys, largest)) else { return Err(Invocation(Encoding)) }
+    guard fund(kind, geometry, MeasuredKeys(keys, largest)) else {
+      return Err(Invocation(Encoding))
+    }
     guard custody.current() else {
       return Err(Invocation(ForeignSourceObservation))
     }
@@ -563,7 +568,9 @@ pub fn client_effect_combined_source_unit_catalog_bodies(
           remaining,
           max_nodes,
           max_depth,
-          before_body=before_body.map(prepare => (b, n, d, _, _) => prepare(b, n, d)),
+          before_body=before_body.map(prepare => {
+            (b, n, d, _, _) => prepare(b, n, d)
+          }),
         ) {
         Ok(value) => value
         Err(issue) => return Err(Dependency(issue))
@@ -974,7 +981,10 @@ fn client_effect_source_unit_has_models(
 ///|
 fn[T] measure_client_effect_source_unit_request(
   original : ClientInferSourceOriginal,
-  measure : (@acquisition.ParameterizedRequest) -> Result[T, @acquisition.RequestWireIssue],
+  measure : (@acquisition.ParameterizedRequest) -> Result[
+    T,
+    @acquisition.RequestWireIssue,
+  ],
 ) -> Result[T?, ClientEffectAcquiredEvidenceIssue] {
   match original {
     Query(_) => Ok(None) // The admitted Query document is borrowed.
@@ -1016,9 +1026,11 @@ fn measure_client_effect_source_unit(
     match
       measure_client_effect_source_unit_request(
         source.receipts[slot].original,
-        request => @acquisition.parameterized_request_canonical_geometry(
-          request, max_bytes, max_nodes, max_depth,
-        ),
+        request => {
+          @acquisition.parameterized_request_canonical_geometry(
+            request, max_bytes, max_nodes, max_depth,
+          )
+        },
       ) {
       Ok(Some(geometry)) => bodies.push(("request_values", geometry))
       Ok(None) => ()

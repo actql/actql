@@ -126,7 +126,9 @@ pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(
       before_body=Some((bytes, nodes, depth, keys, largest) => {
         construction.prepare_body(
           report,
-          @local.installed_effect_canonical_body_capacity_with_key_extent(bytes, nodes, depth, keys, largest),
+          @local.installed_effect_canonical_body_capacity_with_key_extent(
+            bytes, nodes, depth, keys, largest,
+          ),
         )
       }),
     )

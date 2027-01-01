@@ -361,7 +361,11 @@ fn issue_completed_effect_preconsumer_unit(
   max_nodes : Int32,
   max_depth : Int32,
   max_work : Int32,
-  fund : (String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool,
+  fund : (
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool,
 ) -> Result[ClientEffectImportedEvidence, ClientEffectImportedEvidenceIssue] {
   let {
     owner,

@@ -165,7 +165,12 @@ pub fn source_unit_metadata_construction_geometry(
   AcquisitionRelationIssue,
 ] {
   measure_source_unit_metadata(
-    sources, inputs, rows, retention, max_nodes, include_union,
+    sources,
+    inputs,
+    rows,
+    retention,
+    max_nodes,
+    include_union,
     () => @encode.construction_measuring_writer(max_bytes, max_nodes, max_depth),
     @encode.finish_construction_measurement,
   )
@@ -186,8 +191,15 @@ pub fn source_unit_metadata_key_geometry(
   AcquisitionRelationIssue,
 ] {
   measure_source_unit_metadata(
-    sources, inputs, rows, retention, max_nodes, include_union,
-    () => @encode.construction_key_measuring_writer(max_bytes, max_nodes, max_depth),
+    sources,
+    inputs,
+    rows,
+    retention,
+    max_nodes,
+    include_union,
+    () => {
+      @encode.construction_key_measuring_writer(max_bytes, max_nodes, max_depth)
+    },
     @encode.finish_construction_key_measurement,
   )
 }
@@ -202,10 +214,7 @@ fn[T] measure_source_unit_metadata(
   include_union : Bool,
   create : () -> @encode.Writer raise @encode.EncodeFailure,
   finish : (@encode.Writer) -> T raise @encode.EncodeFailure,
-) -> Result[
-  Array[(String, T)],
-  AcquisitionRelationIssue,
-] {
+) -> Result[Array[(String, T)], AcquisitionRelationIssue] {
   if sources.is_empty() ||
     sources.length() > max_nodes ||
     sources.length() != inputs.length() ||
@@ -229,21 +238,14 @@ fn[T] measure_source_unit_metadata(
         let writer = create()
         active = Some(writer)
         emit_result_retention_for_data_policy(writer, retention, policy)
-        bodies.push(
-          (
-            "result_retention_policy",
-            finish(writer),
-          ),
-        )
+        bodies.push(("result_retention_policy", finish(writer)))
       }
       let writer = create()
       active = Some(writer)
       emit_acquisition_scope_body(writer, writer => {
         emit_acquisition_scope_entry(writer, producer, Some(producer), None)
       })
-      bodies.push(
-        ("acquisition_scope", finish(writer)),
-      )
+      bodies.push(("acquisition_scope", finish(writer)))
       let writer = create()
       active = Some(writer)
       emit_occurrence_ordering_evidence_body(
@@ -252,9 +254,7 @@ fn[T] measure_source_unit_metadata(
         "source",
         writer,
       )
-      bodies.push(
-        ("ordering_evidence", finish(writer)),
-      )
+      bodies.push(("ordering_evidence", finish(writer)))
       let writer = create()
       active = Some(writer)
       emit_acquisition_relation_body(
@@ -271,12 +271,7 @@ fn[T] measure_source_unit_metadata(
         "source",
         source.identity,
       )
-      bodies.push(
-        (
-          "acquisition_relation",
-          finish(writer),
-        ),
-      )
+      bodies.push(("acquisition_relation", finish(writer)))
     }
     if !include_union {
       return Ok(bodies)
@@ -289,9 +284,7 @@ fn[T] measure_source_unit_metadata(
         emit_acquisition_scope_entry(writer, producer, Some(producer), None)
       }
     })
-    bodies.push(
-      ("acquisition_scope", finish(writer)),
-    )
+    bodies.push(("acquisition_scope", finish(writer)))
     Ok(bodies)
   } catch {
     _ => {

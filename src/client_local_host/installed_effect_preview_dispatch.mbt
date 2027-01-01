@@ -139,20 +139,23 @@ pub fn installed_effect_preview_dispatch_capacity(
       } else {
         guard @publication.effect_preview_row_correlation_wire(
             preview, index, row,
-          ) is Some(correlation) else {
+          )
+          is Some(correlation) else {
           return Err(InvalidRowKey)
         }
-        let (bytes, keys, largest_key) = match @source.preflight_json_source_with_key_extent(correlation, {
-          max_input_bytes: max_key_bytes,
-          max_nodes: max_key_nodes,
-          max_depth: max_key_depth,
-        }) {
+        let (bytes, keys, largest_key) = match
+          @source.preflight_json_source_with_key_extent(correlation, {
+            max_input_bytes: max_key_bytes,
+            max_nodes: max_key_nodes,
+            max_depth: max_key_depth,
+          }) {
           Some((geometry, keys, largest_key)) if geometry.input_bytes > 0 =>
             (geometry.input_bytes, keys, largest_key)
           _ => {
             // Keep the original constructor's response for malformed rows.
             // The old bound remains valid when no key extent was proved.
-            guard @scalar.admit_utf8_length(correlation, max_key_bytes) is Ok(bytes) &&
+            guard @scalar.admit_utf8_length(correlation, max_key_bytes)
+              is Ok(bytes) &&
               bytes > 0 else {
               return Err(InvalidRowKey)
             }

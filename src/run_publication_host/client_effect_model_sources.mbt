@@ -45,7 +45,11 @@ fn build_model_effect_direct_sources(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)? = None,
+  before_body~ : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)? = None,
 ) -> Result[
   Array[ClientEffectAcquiredEvidence],
   ClientEffectAcquiredEvidenceIssue,

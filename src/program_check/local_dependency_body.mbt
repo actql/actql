@@ -74,9 +74,12 @@ pub fn checked_local_catalog_dependency_body(
   }
   if before_body is Some(prepare) {
     let (bytes, nodes, depth) = @environment.member_emission_geometry(item)
-    let (key_units, largest) = @decode.observe_subtree_key_utf16(@environment.member_body(item))
+    let (key_units, largest) = @decode.observe_subtree_key_utf16(
+      @environment.member_body(item),
+    )
     // The canonical constructor consumes decoded names from this same owner.
-    if key_units > bytes.to_int64() || !prepare(bytes, nodes, depth, key_units.to_int(), largest) {
+    if key_units > bytes.to_int64() ||
+      !prepare(bytes, nodes, depth, key_units.to_int(), largest) {
       return Err(BudgetExceeded)
     }
   }

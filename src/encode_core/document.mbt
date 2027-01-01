@@ -47,7 +47,10 @@ pub fn emit_document(
   match w.output {
     TextOutput(output) | WorkTextOutput(output, _) =>
       output.write_string(value.text)
-    MeasureOutput | GeometryOutput(_) | KeyGeometryOutput(_, _) | WorkGeometryOutput(_, _, _) => ()
+    MeasureOutput
+    | GeometryOutput(_)
+    | KeyGeometryOutput(_, _)
+    | WorkGeometryOutput(_, _, _) => ()
     MeasureRowOutput(_, _) => fail(w, InvalidStructure)
     CompareOutput(output) | WorkCompareOutput(output, _) =>
       compare_range(output, value.text, 0, value.text.length())

@@ -111,7 +111,8 @@ pub fn issue_client_whole_model_unit_invocation(
     client_whole_model_unit_sources_match(whole, observation_ports, call) &&
     client_infer_call_scope_matches(call, compiled.owner, call.input) &&
     (match sources {
-      Some(original) => client_infer_composed_sources_match_run(original, run, true)
+      Some(original) =>
+        client_infer_composed_sources_match_run(original, run, true)
       None => client_whole_local_unit_source_free_original(plan.occurrence, run)
     }) &&
     original_current() &&

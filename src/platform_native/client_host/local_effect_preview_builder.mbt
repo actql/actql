@@ -999,11 +999,13 @@ fn build_native_local_effect_preview(
     .require_native_local_preview_proposal(report)
   let identity = @publication.authored_effect_preview_identity(authored)
   let (_, _, correlation_depth) = @effect.effect_dispatch_key_codec_limits()
-  construction.prepare_body_result(
+  construction
+  .prepare_body_result(
     native_local_effect_key_scan_capacity(correlation_depth).bind(layout => {
       @execution.execution_capacity(0L, layout.0)
     }),
-  ).require_native_local_preview_proposal(report)
+  )
+  .require_native_local_preview_proposal(report)
   let capacity = @local.installed_effect_preview_dispatch_capacity(identity)
     .map_err(issue => {
       match issue {

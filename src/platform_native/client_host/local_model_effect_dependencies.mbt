@@ -321,7 +321,9 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
         before_body=Some((bytes, nodes, depth, keys, largest) => {
           construction.prepare_body(
             report,
-            @local.installed_effect_canonical_body_capacity_with_key_extent(bytes, nodes, depth, keys, largest),
+            @local.installed_effect_canonical_body_capacity_with_key_extent(
+              bytes, nodes, depth, keys, largest,
+            ),
           )
         }),
       )

@@ -218,8 +218,15 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     let funding = if !(scope is StandaloneWire) && serial is Some(funding) {
       funding.before
     } else {
-      before_body.map(prepare => (b, n, d) => {
-        prepare(b, n, d, measured_keys.unwrap_or_else(() => OriginalWire(wire)))
+      before_body.map(prepare => {
+        (b, n, d) => {
+          prepare(
+            b,
+            n,
+            d,
+            measured_keys.unwrap_or_else(() => OriginalWire(wire)),
+          )
+        }
       })
     }
     let (body, bytes) = require_native_lookup_dependency(
@@ -358,7 +365,9 @@ fn keyed_lookup_native_dependency_bodies_from_original(
         }
       }
       let (measure, keys, largest) = try {
-        let writer = @encode.construction_key_measuring_writer(remaining, max_nodes, max_depth)
+        let writer = @encode.construction_key_measuring_writer(
+          remaining, max_nodes, max_depth,
+        )
         produce(writer)
         @encode.finish_construction_key_measurement(writer)
       } catch {
@@ -367,7 +376,10 @@ fn keyed_lookup_native_dependency_bodies_from_original(
       let { bytes, nodes, depth, .. } = measure
       let funded = match emit_funding {
         Some(prepare) => prepare(bytes, nodes, depth)
-        None => body_funding.map_or(true, prepare => prepare(bytes, nodes, depth, keys, largest))
+        None =>
+          body_funding.map_or(true, prepare => {
+            prepare(bytes, nodes, depth, keys, largest)
+          })
       }
       if !funded {
         raise NativeLookupDependencyStop(ConstructionRefused)
@@ -395,7 +407,14 @@ fn keyed_lookup_native_dependency_bodies_from_original(
       }
       None => None
     }
-    append_measured(kind, cid, wire, Some((bytes, nodes, depth)), StandaloneWire, key_source)
+    append_measured(
+      kind,
+      cid,
+      wire,
+      Some((bytes, nodes, depth)),
+      StandaloneWire,
+      key_source,
+    )
   }
   fn carrier(
     original : @carrier.Carrier,
@@ -656,7 +675,9 @@ fn keyed_lookup_native_dependency_bodies_from_original(
             if !(policy_funding.begin_batch)(bodies.length()) {
               raise NativeLookupDependencyStop(ConstructionRefused)
             }
-            policy_funding.before.map(prepare => (b, n, d, _, _) => prepare(b, n, d))
+            policy_funding.before.map(prepare => {
+              (b, n, d, _, _) => prepare(b, n, d)
+            })
           }
         }
         {

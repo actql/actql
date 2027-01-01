@@ -700,7 +700,10 @@ fn check_ordinary_whole_local_unit_handoff(
   assert_true(client_infer_whole_result_reader_retained(reader_original))
   assert_true(
     client_infer_whole_result_sources_match(
-      artifact, manifest, reader_original, Some(sources),
+      artifact,
+      manifest,
+      reader_original,
+      Some(sources),
     ),
   )
   let aliases = []
@@ -711,7 +714,10 @@ fn check_ordinary_whole_local_unit_handoff(
   let aliased_sources = { ..sources, ports: aliases, }
   assert_true(
     client_infer_whole_result_sources_match(
-      artifact, manifest, reader_original, Some(aliased_sources),
+      artifact,
+      manifest,
+      reader_original,
+      Some(aliased_sources),
     ),
   )
   let left_aliases = aliases.filter(port => port.0 == 0)
@@ -720,7 +726,7 @@ fn check_ordinary_whole_local_unit_handoff(
       artifact,
       manifest,
       reader_original,
-      Some({ ..aliased_sources, ports: left_aliases }),
+      Some({ ..aliased_sources, ports: left_aliases, }),
     ),
   )
   let only_left : Map[Int32, ClientInferSourceInput] = Map([])
@@ -730,7 +736,7 @@ fn check_ordinary_whole_local_unit_handoff(
       artifact,
       manifest,
       reader_original,
-      Some({ ..aliased_sources, inputs: only_left }),
+      Some({ ..aliased_sources, inputs: only_left, }),
     ),
   )
   let swapped : Map[Int32, ClientInferSourceInput] = Map([])
@@ -741,7 +747,7 @@ fn check_ordinary_whole_local_unit_handoff(
       artifact,
       manifest,
       reader_original,
-      Some({ ..aliased_sources, inputs: swapped }),
+      Some({ ..aliased_sources, inputs: swapped, }),
     ),
   )
   let (prefix, suffix) = @local_query_time.select_installed_model_component(
@@ -923,11 +929,10 @@ fn check_ordinary_whole_local_unit_handoff(
   ).unwrap()
   assert_eq(observes.length(), 1)
   assert_true(physical_equal(observes[0].input, original))
-  let (_, keys, largest) = @source.preflight_json_source_with_key_extent(observes[0].wire, {
-    max_input_bytes: 65536,
-    max_nodes: 8192,
-    max_depth: 64,
-  }).unwrap()
+  let (_, keys, largest) = @source.preflight_json_source_with_key_extent(
+    observes[0].wire,
+    { max_input_bytes: 65536, max_nodes: 8192, max_depth: 64, },
+  ).unwrap()
   assert_eq(key_extent.val, Some((keys, largest)))
   assert_true(largest > 0 && keys < @utf8.encode(observes[0].wire).length())
   let imported = [(original.interface, artifact, manifest)]
@@ -1046,7 +1051,10 @@ fn check_ordinary_whole_local_unit_handoff(
     ..artifact,
     invocation: {
       ..artifact.invocation,
-      unit_definition_cid: @checked.unit_definition_cid(program, occurrence.stage).unwrap(),
+      unit_definition_cid: @checked.unit_definition_cid(
+        program,
+        occurrence.stage,
+      ).unwrap(),
     },
   }
   assert_true(
@@ -1590,21 +1598,33 @@ fn whole_model_recorded_outcome_control(
 test "one of two same-schema Unit Results requires only its checked Source receipt" {
   let program =
     #|{"version":"actql/0.1","id":"model-one-selected-unit-result","stages":[{"id":"source","inputs":{"left":{"connector":"crm/main","resource":"r","view":"v"},"right":{"connector":"crm/right","resource":"r","view":"v"}},"steps":[{"from":"left","select":["id","amount"],"as":"left_projection"},{"from":"right","select":["id","amount"],"as":"right_projection"}],"results":{"a_right":{"from":"right_projection","fields":["id","amount"]},"z_left":{"from":"left_projection","fields":["id","amount"]}}},{"id":"model","inputs":{"rows":{"result":{"stage":"source","result":"z_left"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"model","result":"rows"}}}}
-  let prepared = client_composed_whole_sibling_test_program(authored=Some(program))
+  let prepared = client_composed_whole_sibling_test_program(
+    authored=Some(program),
+  )
   let graph = prepared_client_graph(prepared)
   let selected = prepared_client_composed_infer_occurrences(prepared).unwrap()
   assert_eq(selected.length(), 1)
   let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
   assert_eq(direct.checks.length(), 2)
-  let left_address = @strategy_view.checked_source_occurrence_address(direct.checks[0]).unwrap()
-  let right_address = @strategy_view.checked_source_occurrence_address(direct.checks[1]).unwrap()
+  let left_address = @strategy_view.checked_source_occurrence_address(
+    direct.checks[0],
+  ).unwrap()
+  let right_address = @strategy_view.checked_source_occurrence_address(
+    direct.checks[1],
+  ).unwrap()
   assert_true(left_address != right_address)
   for (name, expected) in [("z_left", left_address), ("a_right", right_address)] {
     let port = @strategy_view.checked_unit_result_port(graph, 0, name).unwrap()
-    let task = @strategy.graph_stage_target_task(graph, 0, @results.port_target(port)).unwrap()
+    let task = @strategy.graph_stage_target_task(
+      graph,
+      0,
+      @results.port_target(port),
+    ).unwrap()
     let owner = @strategy.graph_task_owner(graph, task).unwrap()
     let result = @execution.bind_managed_result_occurrence(owner, name, port).unwrap()
-    let provenance = @strategy_view.checked_result_provenance(graph, task, result).unwrap()
+    let provenance = @strategy_view.checked_result_provenance(
+      graph, task, result,
+    ).unwrap()
     let receipts = @strategy_view.checked_operand_source_receipts(provenance).unwrap()
     assert_eq(receipts.length(), 1)
     assert_true(receipts.contains(expected))

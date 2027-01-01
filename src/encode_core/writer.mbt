@@ -641,7 +641,7 @@ fn quoted_contents(
           MeasureOutput
           | MeasureRowOutput(_, _)
           | GeometryOutput(_)
-    | KeyGeometryOutput(_, _)
+          | KeyGeometryOutput(_, _)
           | WorkGeometryOutput(_, _, _) => ()
           CompareOutput(output) | WorkCompareOutput(output, _) =>
             if scalar < 65536 {
@@ -1193,7 +1193,10 @@ pub fn advance_ordered_key(
       cursor.position = quoted_contents(w, cursor.text, cursor.position, end)
       if cursor.position == cursor.text.length() {
         if w.output is KeyGeometryOutput(_, census) {
-          observe_construction_key_extent(w, census.start_remaining - w.remaining_bytes)
+          observe_construction_key_extent(
+            w,
+            census.start_remaining - w.remaining_bytes,
+          )
         }
         finish_ordered_key(w, cursor.text)
         cursor.done = true

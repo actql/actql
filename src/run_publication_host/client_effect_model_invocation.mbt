@@ -37,7 +37,11 @@ fn EffectModelInvocationUnit::issue(
   max_wire_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((String, @encode.EncodingConstructionGeometry, ClientEffectDependencyKeySource) -> Bool)?,
+  before_body : ((
+    String,
+    @encode.EncodingConstructionGeometry,
+    ClientEffectDependencyKeySource,
+  ) -> Bool)?,
 ) -> Result[ClientEffectLocalInvocation, ClientEffectLocalInvocationIssue] {
   for model in models {
     observations.push(@publication.captured_effect_dependency_body_cid(model))
