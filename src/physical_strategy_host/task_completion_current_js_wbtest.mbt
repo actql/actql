@@ -408,7 +408,7 @@ priv enum TaskCompletionLoanFixture {
 ///|
 test "receiving slots retain their admitted producer from preparation to commit" {
   let program =
-    #|{"version":"actql/0.1","id":"boundary.admitted-operand","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"event_id":{"type":"number","nullable":false},"occurred_at":{"type":"number","nullable":false}},"rows":[{"event_id":1,"occurred_at":1}]},"as":"rows"},{"from":"rows","to_events":{"id":"event_id","time":"occurred_at"},"as":"stream"},{"from":"stream","events":true,"as":"result_rows"}],"results":{"rows":{"from":"result_rows"}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+    #|{"version":"actql/0.1","id":"boundary.admitted-operand","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"event_id":{"type":"number","nullable":false},"occurred_at":{"type":"number","nullable":false}},"rows":[{"event_id":1,"occurred_at":1}]},"as":"rows"},{"from":"rows","to_events":{"id":"event_id","time":"occurred_at"},"as":"stream"},{"from":"stream","events":true,"as":"result_rows"}],"results":{"rows":{"from":"result_rows","fields":["event_id","occurred_at"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let load = task_completion_fixture_require(task_completion_fixture_url())
   let graph = task_completion_fixture_graph(program~, tasks=Some(3), tea=true)
   for fixture in [OrdinaryLoan, RelationLoan, CarrierLoan] {
