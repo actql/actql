@@ -33,6 +33,7 @@ type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source
     engineCsvRows?: number;
     engineStoreDefaultsFile?: string;
     terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true;
+    settledEffectRecovery?: true;
     logicalStoreOnly?: boolean}};
 type SourceView = {connector: string; resource: string; contract_cid: string};
 const permit = (id: string, resource: string, operations: string[], selected = connection, subject = principal) => ({
@@ -169,7 +170,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     permit('direct-resolve', 'run', ['resolve']),
     permit('direct-sign', 'key/' + authorization.hostKey, ['sign'], connection, authorization.attester),
     {...permit('direct-task', configured.task.contract_cid, ['infer'], provider),
-      outcome: fixture?.terminalParity === 'activation' ? 'deny' : 'delegate'});
+      outcome: fixture?.terminalParity === 'activation' ? 'deny'
+        : fixture?.settledEffectRecovery ? 'allow' : 'delegate'});
   if (caseId === 'direct-project-https' || fixture?.terminalParity !== undefined) {
     account.entries.push(permit('direct-https-submit', 'source-free-values', ['write']));
   }
