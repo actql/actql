@@ -243,7 +243,10 @@ async fn check_split_keyed_effect(
     ).unwrap()
     @strategy_view.QueryRead(original, assessment, UnspecifiedQueryPlacement)
   })
-  let (graph, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let graph = plan_client_source_decisions(direct, reads[:], 1000000)
+    .unwrap()
+    .bind()
+    .unwrap()
   let host = @strategy.open_source_inputs_effect_run_dag(
     prepared_client_effect_run_graph(bound),
     graph,
@@ -1095,7 +1098,10 @@ async fn check_split_whole_keyed_predecessors(
     ).unwrap()
     reads.push(OriginalRead(original, assessment))
   }
-  let (physical, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let physical = plan_client_source_decisions(direct, reads[:], 1000000)
+    .unwrap()
+    .bind()
+    .unwrap()
   let (_, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
   assert_true(
     @strategy.open_source_inputs_effect_run_dag(

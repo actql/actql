@@ -30,11 +30,14 @@ test "checked Lookups in one task preserve separate source originals and input s
       },
     },
   ).unwrap()
-  let (graph, _) = bind_client_source_decisions(
-    direct,
-    [QueryRead(query, assessment, UnspecifiedQueryPlacement)],
-    1000000,
-  ).unwrap()
+  let graph = plan_client_source_decisions(
+      direct,
+      [QueryRead(query, assessment, UnspecifiedQueryPlacement)],
+      1000000,
+    )
+    .unwrap()
+    .bind()
+    .unwrap()
   let task = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
   assert_eq(@strategy.graph_stage_operation_task(graph, 1, 1), Some(task))
   let ports = @strategy_view.graph_bound_source_lookup_ports(graph, task).collect()

@@ -66,7 +66,10 @@ fn prepare_keyed_work_bound_left(
   let reads : Array[@strategy_view.PlannedSourceRead] = [
     OriginalRead(original, assessment),
   ]
-  let (physical, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let physical = plan_client_source_decisions(direct, reads[:], 1000000)
+    .unwrap()
+    .bind()
+    .unwrap()
   let source = @row_host.row_captured_input_source(row).unwrap()
   let bound = bind_client_effect_compiled_run(
     prepared,

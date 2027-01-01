@@ -385,6 +385,9 @@ async function checkTextOrder(
       const candidates = report.context.items.filter(item => item.kind === 'source');
       assert.equal(candidates.length, 1);
       const [source] = candidates;
+      assert(Object.hasOwn(source, 'acquisition_method') && typeof source.acquisition_method === 'string');
+      assert(Object.hasOwn(source, 'not_delegated_reason') &&
+        (source.not_delegated_reason === null || typeof source.not_delegated_reason === 'string'));
       return {method: source.acquisition_method, reason: source.not_delegated_reason,
         contract: source.source_view?.contract_cid};
     };

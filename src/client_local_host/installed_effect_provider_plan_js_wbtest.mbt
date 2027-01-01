@@ -603,7 +603,7 @@ test "Effect plan retains the registered physical Query selection" {
         requirement,
         foreign.retained_bytes,
         foreign.execution_bytes,
-        SelectedQueryWithoutPlacement,
+        QueryAtSource,
       )
       issued = capacity
       capacity

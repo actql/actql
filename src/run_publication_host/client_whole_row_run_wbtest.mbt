@@ -316,11 +316,14 @@ test "whole Source evidence and Compute root keep original input distinct from t
     None,
     limits,
   ).unwrap()
-  let (graph, _) = bind_client_source_decisions(
-    direct,
-    [OriginalRead(original, assessment)],
-    limits.work,
-  ).unwrap()
+  let graph = plan_client_source_decisions(
+      direct,
+      [OriginalRead(original, assessment)],
+      limits.work,
+    )
+    .unwrap()
+    .bind()
+    .unwrap()
   assert_true(
     @strategy.source_inputs_dag_matches_original(graph, prepared.graph),
   )

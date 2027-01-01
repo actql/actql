@@ -57,7 +57,6 @@ pub(all) enum SourceDecisionStop {
 /// the reason it placed the Query at the Source or the Host.
 pub(all) enum SourceQueryPlacement {
   UnspecifiedQueryPlacement
-  SelectedQueryWithoutPlacement
   QueryUsesDeclaredRows
   QueryAtSource
   QueryAtHostPreferred

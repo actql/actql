@@ -184,11 +184,14 @@ test "Effect Direct input after Values supplies its original receiving port" {
       },
     },
   ).unwrap()
-  let (bound, _) = bind_client_source_decisions(
-    direct,
-    [OriginalRead(source, assessed)],
-    1000,
-  ).unwrap()
+  let bound = plan_client_source_decisions(
+      direct,
+      [OriginalRead(source, assessed)],
+      1000,
+    )
+    .unwrap()
+    .bind()
+    .unwrap()
   assert_true(@strategy.source_inputs_dag_matches_original(bound, graph))
   assert_true(@strategy.graph_ordered_inputs_complete(bound))
   assert_eq(bound.supplied_slots_count(), 1)
@@ -503,7 +506,10 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
     .find_first(input => physical_equal(input.original, original))
     .unwrap().read_plan
   })
-  let (bound, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let bound = plan_client_source_decisions(direct, reads[:], 1000000)
+    .unwrap()
+    .bind()
+    .unwrap()
   let decisions = bound.bound_source_decisions().unwrap()
   assert_eq(bound.task_source_decisions(acquisition_task).unwrap().to_owned(), [
     acquisition,
@@ -595,11 +601,14 @@ test "Lookup uses only its checked left lineage and a projected task borrows its
   installed_reads[late.direct_read_index().unwrap()] = OriginalRead(
     late_read, late_assessment,
   )
-  let (installed, _) = bind_client_source_decisions(
-    direct,
-    installed_reads[:],
-    1000000,
-  ).unwrap()
+  let installed = plan_client_source_decisions(
+      direct,
+      installed_reads[:],
+      1000000,
+    )
+    .unwrap()
+    .bind()
+    .unwrap()
   let decisions_with_whole = installed.bound_source_decisions().unwrap()
   let supplied = installed.direct_source_decision(1).unwrap()
   guard supplied.matches_whole_read(late_read) &&
@@ -939,7 +948,10 @@ test "Direct input routes keep each receiving port distinct from query completio
       .find_first(input => physical_equal(input.original, original))
       .unwrap().read_plan
     })
-    let (raw_bound, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+    let raw_bound = plan_client_source_decisions(direct, reads[:], 1000000)
+      .unwrap()
+      .bind()
+      .unwrap()
     assert_true(
       @strategy_view.graph_has_original_task_bindings(raw_bound, prepared.graph),
     )
@@ -1184,11 +1196,11 @@ test "the source plan refuses a Lookup that needs an earlier Lookup output" {
     },
   ).unwrap()
   assert_true(
-    bind_client_source_decisions(
+    plan_client_source_decisions(
       direct,
       [QueryRead(query, assessment, UnspecifiedQueryPlacement)],
       1000000,
-    )
+    ).bind(plan => plan.bind())
     is Err(UnsupportedLookupDependency(2)),
   )
 }
@@ -1294,11 +1306,14 @@ test "fused and split Units retain unused Source declarations without receiving 
         },
       },
     ).unwrap()
-    let (bound, _) = bind_client_source_decisions(
-      direct,
-      [QueryRead(query, pushdown, UnspecifiedQueryPlacement)],
-      1000000,
-    ).unwrap()
+    let bound = plan_client_source_decisions(
+        direct,
+        [QueryRead(query, pushdown, UnspecifiedQueryPlacement)],
+        1000000,
+      )
+      .unwrap()
+      .bind()
+      .unwrap()
     let decisions = bound.bound_source_decisions().unwrap()
     assert_eq(decisions.direct_acquisitions().count(), 1)
     assert_true(bound.task_source_decisions(first).unwrap().is_empty())

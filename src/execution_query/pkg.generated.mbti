@@ -421,7 +421,6 @@ pub(all) struct SourcePushdownLimits {
 
 pub(all) enum SourceQueryPlacement {
   UnspecifiedQueryPlacement
-  SelectedQueryWithoutPlacement
   QueryUsesDeclaredRows
   QueryAtSource
   QueryAtHostPreferred

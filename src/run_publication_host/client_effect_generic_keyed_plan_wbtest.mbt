@@ -382,7 +382,10 @@ fn open_pending_keyed_listing_union(
     ).unwrap()
     @strategy_view.OriginalRead(original, assessment)
   })
-  let (physical, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let physical = plan_client_source_decisions(direct, reads[:], 1000000)
+    .unwrap()
+    .bind()
+    .unwrap()
   let ledger = @resources.create_ledger({
     planning_work: 1000000,
     attempts: 128,

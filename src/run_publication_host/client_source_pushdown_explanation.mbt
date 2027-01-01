@@ -83,7 +83,7 @@ fn static_source_decision_fields(
         QueryAtHostEstimatedFastest =>
           return Some(("query", Some("estimated_fastest")))
         QueryUsesDeclaredRows => "query"
-        UnspecifiedQueryPlacement | SelectedQueryWithoutPlacement => return None
+        UnspecifiedQueryPlacement => return None
       }
   }
   let reason = match decision.stopped_by {

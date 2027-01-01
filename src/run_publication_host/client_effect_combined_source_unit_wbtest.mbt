@@ -1540,7 +1540,10 @@ fn combined_source_unit_completed_fixture(
         @strategy_view.OriginalRead(whole, assessment)
     }
   })
-  let (selected, _) = bind_client_source_decisions(direct, reads[:], 1000000).unwrap()
+  let selected = plan_client_source_decisions(direct, reads[:], 1000000)
+    .unwrap()
+    .bind()
+    .unwrap()
   let before_open = @resources.ledger_usage(ledger)
   assert_true(
     @strategy.open_source_inputs_effect_run_dag(

@@ -252,22 +252,6 @@ pub fn client_direct_acquisition_occurrence_count(
 }
 
 ///|
-/// Bind the admitted Direct reads in their existing inventory order. The
-/// checked Program supplies the original occurrence and all Lookup requests.
-pub fn bind_client_source_decisions(
-  direct : ClientDirectAcquisitionOccurrences,
-  reads : ArrayView[@strategy_view.PlannedSourceRead],
-  max_work : Int32,
-) -> Result[
-  (@strategy_view.CheckedDAG, (Int64, Int64)),
-  @strategy_view.SourceDecisionIssue,
-] {
-  plan_client_source_decisions(direct, reads, max_work).bind(plan => {
-    plan.bind().map(graph => (graph, plan.extent()))
-  })
-}
-
-///|
 /// Exact original inputs and their binding geometry. The Request can fund
 /// the binding before constructing the graph or exposing its decisions.
 pub struct ClientPlannedSourceDecisions {

@@ -357,11 +357,14 @@ test "Source-only keyed DAG retains the actual supplied binding and refuses fore
       expression: limits.sequence.expressions,
     },
   ).unwrap()
-  let (graph, _) = bind_client_source_decisions(
-    direct,
-    [@strategy_view.QueryRead(query, assessment, UnspecifiedQueryPlacement)][:],
-    1000000,
-  ).unwrap()
+  let graph = plan_client_source_decisions(
+      direct,
+      [@strategy_view.QueryRead(query, assessment, UnspecifiedQueryPlacement)][:],
+      1000000,
+    )
+    .unwrap()
+    .bind()
+    .unwrap()
   let (acquisition, _, _) = bound_client_keyed_source_port(keyed, graph).unwrap()
   let before = @resources.ledger_usage(ledger)
   assert_true(

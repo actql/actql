@@ -6471,11 +6471,14 @@ fn request_captured_models_original_case(
     assert_eq(sources.length(), 2)
     assert_true(sources.all(route => route is @sourceviews.WholeInputRoute(_)))
     let reads = test_model_source_plan_reads(prepared, direct, sources)
-    let (physical, _) = @publication_host.bind_client_source_decisions(
-      direct,
-      reads[:],
-      1000000,
-    ).unwrap()
+    let physical = @publication_host.plan_client_source_decisions(
+        direct,
+        reads[:],
+        1000000,
+      )
+      .unwrap()
+      .bind()
+      .unwrap()
     for index in 0..<2 {
       let (stage, _, task) = @publication_host.client_direct_acquisition_occurrence_at(
         direct, index,
@@ -6495,11 +6498,11 @@ fn request_captured_models_original_case(
       )
     }
     assert_true(
-      @publication_host.bind_client_source_decisions(
+      @publication_host.plan_client_source_decisions(
         direct,
         [reads[1], reads[0]][:],
         1000000,
-      )
+      ).bind(plan => plan.bind())
       is Err(ForeignSourcePort(_)),
     )
     assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
@@ -6616,11 +6619,14 @@ fn request_captured_models_original_case(
     let saved_reads = test_model_source_plan_reads(
       prepared, restored, restored_routes,
     )
-    let (saved_physical, _) = @publication_host.bind_client_source_decisions(
-      restored,
-      saved_reads[:],
-      1000000,
-    ).unwrap()
+    let saved_physical = @publication_host.plan_client_source_decisions(
+        restored,
+        saved_reads[:],
+        1000000,
+      )
+      .unwrap()
+      .bind()
+      .unwrap()
     abort_request_preparation_after_cleanup(saved).unwrap()
     assert_eq(@resources.ledger_usage(saved.ledger).live_reservations, 0)
     for index, route in sources {
@@ -6657,11 +6663,14 @@ fn request_captured_models_original_case(
       )
     }
     let reads = test_model_source_plan_reads(prepared, direct, sources)
-    let (physical, _) = @publication_host.bind_client_source_decisions(
-      direct,
-      reads[:],
-      1000000,
-    ).unwrap()
+    let physical = @publication_host.plan_client_source_decisions(
+        direct,
+        reads[:],
+        1000000,
+      )
+      .unwrap()
+      .bind()
+      .unwrap()
     for index in 0..<2 {
       guard @publication_host.client_direct_acquisition_occurrence_at(
           direct, index,
@@ -6672,15 +6681,17 @@ fn request_captured_models_original_case(
       assert_eq(physical.is_capture_task(task), index != position)
     }
     assert_true(
-      @publication_host.bind_client_source_decisions(
+      @publication_host.plan_client_source_decisions(
         authored,
         [reads[1], reads[0]][:],
         1000000,
-      )
+      ).bind(plan => plan.bind())
       is Err(ForeignSourcePort(_)),
     )
     assert_true(
-      @publication_host.bind_client_source_decisions(direct, reads[:], 0)
+      @publication_host.plan_client_source_decisions(direct, reads[:], 0).bind(plan => {
+        plan.bind()
+      })
       is Err(SourceDecisionWorkLimit),
     )
     let (values, fragment, ordered) = installed_sequence_bodies(contracts)
@@ -6739,7 +6750,7 @@ fn request_captured_models_original_case(
       requirement,
       1024L,
       2048L,
-      SelectedQueryWithoutPlacement,
+      QueryAtSource,
     ).unwrap()
     let whole_capacity = prepare_installed_whole_source_capacity(
       prepared,

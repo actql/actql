@@ -1796,6 +1796,7 @@ async function checkHttpsSourceReplay() {
     consumer, env, 'sdk-plan-values');
   assert.deepEqual(JSON.parse(remotePlan.stdout), JSON.parse(localPlan.stdout));
   for (const file of sourceFiles) await rename(file, file + '.plan-held');
+  let choices: ReturnType<typeof staticSourceChoices>;
   try {
     const planned = JSON.parse(remote('explain-source', databases).stdout);
     assert.deepEqual(planned.provider, {
@@ -1814,7 +1815,7 @@ async function checkHttpsSourceReplay() {
     assert.equal(nativeExplanation.plan.provider_io, 0);
     assert.deepEqual(operators(nativeExplanation.plan.logical_map.steps), logicalOperators);
     assert(logicalOperators.includes('join'));
-    const choices = staticSourceChoices(planned.explanation);
+    choices = staticSourceChoices(planned.explanation);
     assert.deepEqual(staticSourceChoices(nativeExplanation), choices);
     assert.deepEqual(choices.map(choice => choice.acquisition), ['query', 'query']);
     assert.equal(choices[0].reason, null, 'Native query delegates the checked filter');
@@ -1826,7 +1827,7 @@ async function checkHttpsSourceReplay() {
   } finally {
     for (const file of sourceFiles) await rename(file + '.plan-held', file);
   }
-  const submitted = remote('submit', databases);
+  const submitted = remote('submit-source-start-order', databases);
   const {ref, provider}: {ref: RunReference; provider: ReturnType<ReturnType<typeof observeTwoSourceProvider>['snapshot']>} =
     JSON.parse(submitted.stdout);
   assert.deepEqual(provider.sourceProviderOpens, [left, right]);
@@ -1841,6 +1842,9 @@ async function checkHttpsSourceReplay() {
   const committed = inspectCommittedSourceRun(journal);
   const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
   const receipt = inspectSourceReceipt(journal);
+  const sources = readCommittedRunSourceEvidence(root, ref.runDefinitionCid, sourceFiles);
+  assert.deepEqual(sources.map(item => item.source_contract_cid).sort(), choices.map(item => item.view?.contract_cid).sort());
+  assert(sources.every(item => item.completeness === 'complete'));
   for (const path of [program, ...sourceFiles]) await rename(path, path + '.withheld');
   const restored = remote('read', databases);
   assert.notEqual(restored.pid, submitted.pid);
@@ -1860,6 +1864,8 @@ async function checkHttpsSourceReplay() {
   assert.equal(inspectCommittedSourceRun(journal), committed);
   assert.deepEqual(inspectNamedResultManifest(journal, ref.runDefinitionCid), manifest);
   assert.deepEqual(inspectSourceReceipt(journal), receipt);
+  report.push({case: 'duckdb-static-source-explanation', sourceSha,
+    explained: ['cli', 'sdk-local', 'https'], choices, run: ref, coldSourceOpens: 0});
 }
 
 function staticSourceChoices(view: {context: {items: Array<{
@@ -1867,12 +1873,13 @@ function staticSourceChoices(view: {context: {items: Array<{
   source_view?: {connector: string; resource: string; contract_cid: string};
   acquisition_method?: string; not_delegated_reason?: string | null;
 }>}}) {
-  return view.context.items.filter(item => item.kind === 'source').map(item => ({
-    input: item.stage_input,
-    view: item.source_view,
-    acquisition: item.acquisition_method,
-    reason: item.not_delegated_reason,
-  }));
+  return view.context.items.filter(item => item.kind === 'source').map(item => {
+    assert(Object.hasOwn(item, 'acquisition_method') && typeof item.acquisition_method === 'string');
+    assert(Object.hasOwn(item, 'not_delegated_reason') &&
+      (item.not_delegated_reason === null || typeof item.not_delegated_reason === 'string'));
+    return {input: item.stage_input, view: item.source_view,
+      acquisition: item.acquisition_method, reason: item.not_delegated_reason};
+  });
 }
 
 // The same adopted LIST_FILES input is valid for CSV. Selecting Iceberg in
@@ -7326,6 +7333,8 @@ async function checkAdoptedCsvExplanation(root: string, origin: string, key: str
     choices = staticSourceChoices(planned);
     for (const result of [planned, local, https]) {
       assert.equal(result.plan.provider_io, 0);
+      assert.equal(result.plan.compiled_plan_cid, planned.plan.compiled_plan_cid);
+      assert.deepEqual(result.plan.logical_map, planned.plan.logical_map);
       assert.deepEqual(staticSourceChoices(result), choices);
     }
     assert.deepEqual(choices.map(item => [item.view?.connector, item.view?.resource, item.acquisition]),
@@ -7354,7 +7363,7 @@ async function checkAdoptedCsvExplanation(root: string, origin: string, key: str
   } finally {await rename(csv + '.explain-held', csv);}
 }
 
-async function checkProjectModelHttpParity() {
+async function checkProjectModelHttpParity({checkStaticSources = false} = {}) {
   const root = join(scratch.path, 'http-check-parity');
   await mkdir(root, {mode: 0o700});
   const {key, certificate} = issueProjectModelTestCertificate(root);
@@ -7381,7 +7390,7 @@ async function checkProjectModelHttpParity() {
         ['--input-type=module', '-e', projectModelApprovalClient, project, phase, program, journal],
         {cwd: consumer, env, timeout: 30000})).stdout);
       assert.deepEqual(sdk.runnable, checked.report.runnable);
-      if (selection === '--static-source-explanation' && selected) {
+      if (checkStaticSources && selected) {
         const adoptedPlan = JSON.parse((await native('explain', ...input)).stdout);
         assert.equal(adoptedPlan.provider_io, 0);
         assert(adoptedPlan.logical_map.steps.some((step: {operator: string}) => step.operator === 'infer'));
@@ -7421,7 +7430,7 @@ async function checkProjectModelHttpParity() {
         console.log(JSON.stringify(evidence));
       }
     }
-    if (selection === '--static-source-explanation') {
+    if (checkStaticSources) {
       await checkAdoptedCsvExplanation(root, `https://localhost:${(provider.address() as AddressInfo).port}`, key, certificate);
       assert.deepEqual({requests, modelSends, restGets}, {requests: 0, modelSends: 0, restGets: 0});
     }
@@ -9331,7 +9340,7 @@ async function checkInstalledSourceInterop() {
   checks.push(...await checkAdoptedDependentModelRecovery());
   checks.push(...await checkAdoptedDependentModelReplyLoss());
   checks.push(...await Promise.allSettled([
-    checkProjectModelHttpParity(),
+    checkProjectModelHttpParity({checkStaticSources: true}),
     checkProjectModelApproval('without-large-file'),
     checkProjectCsvModelApproval(),
     checkProjectModelApproval('values-store'),
@@ -9409,7 +9418,7 @@ try {
     await checkDuckDbSourceStartOrder();
   } else if (selection === '--static-source-explanation') {
     await checkLocalSourceRegistrationVisibility();
-    await checkProjectModelHttpParity();
+    await checkProjectModelHttpParity({checkStaticSources: true});
     await checkHttpsSourceReplay();
     await checkInstalledProjectQuery('csv-static-source-explanation',
       'SELECT o.id AS oid,p.id AS pid,p.amount FROM local.orders o ' +

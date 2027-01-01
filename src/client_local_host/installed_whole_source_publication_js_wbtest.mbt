@@ -219,11 +219,14 @@ test "published SQL and Pipe share the checked Source ordered slice" {
         installed,
         limits,
       ).unwrap()
-      let (bound, _) = @publication_host.bind_client_source_decisions(
-        direct,
-        [OriginalRead(original, assessment)],
-        10000,
-      ).unwrap()
+      let bound = @publication_host.plan_client_source_decisions(
+          direct,
+          [OriginalRead(original, assessment)],
+          10000,
+        )
+        .unwrap()
+        .bind()
+        .unwrap()
       let entry = bound.bound_source_decisions().unwrap().at(0).unwrap()
       let supply = match entry.delivery {
         OrderedCandidate(candidate) => {
