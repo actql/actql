@@ -4493,6 +4493,69 @@ fn whole_model_filter_document() -> String {
 }
 
 ///|
+fn request_model_filter_step_fixture(
+  sequence : @execution.GeneratedSequence,
+) -> Int32 raise {
+  let mut found = None
+  for position in 0..<@execution.generated_sequence_step_count(sequence) {
+    if @execution.generated_sequence_step_at(sequence, position)
+      is Some(@lower.RowStep(kernel)) &&
+      @lower.kernel_body(kernel) is @lower.Filter(_) {
+      assert_eq(found, None)
+      found = @execution.generated_sequence_step_index_at(sequence, position)
+    }
+  }
+  guard found is Some(step) else { fail("one Filter in its checked Task") }
+  step
+}
+
+///|
+fn request_whole_model_receiving_port_fixture(
+  plan : ClientInstalledManagedCapturePlan,
+  source : ClientInstalledWholeSourceCapacity,
+  occurrence : @publication_host.ClientInferOccurrence,
+  model : @execution.GeneratedSequence,
+) -> (@strategy.LocalInputSlot, Int32) raise {
+  let graph = plan.graph
+  guard graph.direct_source_decision(0) is Ok(decision) &&
+    decision.whole_read_ports(source.original) is Some([port]) else {
+    fail("one checked receiving port for the original Whole Source")
+  }
+  let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  assert_true(
+    @publication_host.client_infer_boundary_sequence_matches(occurrence, model),
+  )
+  let operand = @publication_host.client_infer_occurrence_operand_slot(
+    occurrence,
+  ).unwrap()
+  let mut consumer = task
+  while consumer != port.consumer {
+    let edges = graph
+      .data_iter()
+      .filter(edge => @strategy.data_edge_consumer(edge) == consumer)
+      .collect()
+    guard edges is [edge] &&
+      @graph.graph_data_producer_target_matches(graph, edge) else {
+      fail(
+        "the original Whole Source must reach the Model on its checked edges",
+      )
+    }
+    if consumer == task {
+      assert_eq(@strategy.data_edge_input(edge), operand)
+      assert_eq(
+        @strategy.data_edge_input_origin(edge),
+        @execution.OperationOperand(step, 0),
+      )
+    }
+    consumer = @strategy.data_edge_producer(edge)
+  }
+  assert_true(task != port.consumer)
+  (port, request_model_filter_step_fixture(plan.sequences[port.consumer]))
+}
+
+///|
 test "initial Whole Model prefix keeps its original Source input row limit before filtering" {
   let f = request_serialized_model_fixture(
     single_capture=true,
@@ -4534,17 +4597,23 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
     _ => [],
     components_factory=record_model_input_fixture(views),
   )
-  let prefix = views.val.unwrap().0
-  let requirements = @execution.generated_sequence_requirements(prefix, 100).unwrap()
-  let filter = @lower.sequence_requirements_fragment_for_step(requirements, 0).unwrap()
+  let (port, step) = request_whole_model_receiving_port_fixture(
+    plan,
+    source,
+    f.occurrence,
+    views.val.unwrap().0,
+  )
+  let sequence = plan.sequences[port.consumer]
+  let requirements = @execution.generated_sequence_requirements(sequence, 100).unwrap()
+  let filter = @lower.sequence_requirements_fragment_for_step(
+    requirements, step,
+  ).unwrap()
   assert_eq(filter.logical.max_input_rows, 256L)
   assert_eq(
     @row_source_host.row_input_acquisition_max_rows(source.acquisition),
     256,
   )
-  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
-    f.occurrence,
-  )
+  check_whole_model_filter_rows(sequence, port, step, 256, [256])
   let facts = @planning.source_acquisition_evidence_facts(original).unwrap()
   let narrowed_task = prepare_client_local_sequences_owned(
       Pure(f.prepared),
@@ -4552,7 +4621,7 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
       f.contracts.original.values_body,
       f.contracts.original.fragment_body,
       f.contracts.original.ordered_body,
-      selected_task=Some(task),
+      selected_task=Some(port.consumer),
       registered_rows=Some({ source_ref: facts.source_ref, max_rows: 32, }),
       complete_input_rows=Some((task, registered_rows) => {
         installed_whole_input_rows_for_task(
@@ -4563,25 +4632,20 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
         )
       }),
     ).unwrap()[0]
-  let (constrained, _) = select_installed_model_component(
-    narrowed_task,
-    f.occurrence,
-  ).unwrap()
   let funded_task = @execution.bind_generated_workspace_growth(
     narrowed_task,
     plan.capacity_plan.execution,
     536870912L,
     _ => Ok(()),
   ).unwrap()
-  let constrained = @execution.borrow_generated_component_workspace(
-    funded_task, constrained,
-  ).unwrap()
   let requirements = @execution.generated_sequence_requirements(
-    constrained, 100,
+    funded_task, 100,
   ).unwrap()
-  let filter = @lower.sequence_requirements_fragment_for_step(requirements, 0).unwrap()
+  let filter = @lower.sequence_requirements_fragment_for_step(
+    requirements, step,
+  ).unwrap()
   assert_eq(filter.logical.max_input_rows, 32L)
-  check_whole_model_filter_rows(constrained, 32, [32, 33])
+  check_whole_model_filter_rows(funded_task, port, step, 32, [32, 33])
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   abort_request_preparation_after_cleanup(f.parent).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
@@ -4589,17 +4653,18 @@ test "initial Whole Model prefix keeps its original Source input row limit befor
 
 ///|
 fn check_whole_model_filter_rows(
-  prefix : @execution.GeneratedSequence,
+  sequence : @execution.GeneratedSequence,
+  port : @strategy.LocalInputSlot,
+  step : Int32,
   bound : Int32,
   counts : Array[Int32],
 ) -> Unit raise {
-  let filter = @execution.select_generated_sequence_step(prefix, 0).unwrap()
-  let owner = @execution.generated_sequence_owner(filter)
-  let (values, execution, _) = client_local_execution_limits(max_rows=256)
+  let owner = @execution.generated_sequence_owner(sequence)
+  let (values, _, _) = client_local_execution_limits(max_rows=256)
   for count in counts {
     let rows = @execution.capture_input(
       owner,
-      0,
+      port.source_input,
       Array::makei(count, row => {
         funded_value_cursor(
           "{\"id\":" + (row + 1).to_string() + ",\"amount\":7}",
@@ -4608,42 +4673,57 @@ fn check_whole_model_filter_rows(
       max_rows=256,
       values,
     ).unwrap()
-    let read = @execution.prepare_supplied_relation_read(owner, 0, rows, () => {
-      true
-    }).unwrap()
-    let filter_run = @execution.start_bounded_binding_rows(
-      @bounded.control(),
-      filter,
-      @execution.trusted_output_supplied_relation_input(read),
-      execution.rows.max_rows,
-      values,
-      values,
-      execution.max_work,
-      execution.max_frames,
-      execution.rows.operation_entries,
-      10000,
-    )
-    if count > bound {
-      assert_true(filter_run is Err(Rows(LogicalRows(InputRowLimit))))
-      continue
-    }
-    let active = filter_run.unwrap()
-    let mut completed = false
-    for _ in 0..<1000 {
-      match @execution.advance_bounded_binding_rows(active, 64).unwrap() {
-        BoundedBindingRowsContinue(..) => ()
-        BoundedBindingRowsComplete(output, ..) => {
-          assert_eq(@execution.completed_row_count(output), 1)
-          completed = true
-          break
-        }
-        _ => fail("the input at the registered Compute row limit must complete")
-      }
-    }
-    assert_true(completed)
-    @execution.cleanup_bounded_binding_rows(active).unwrap() |> ignore
-    assert_false(@execution.bounded_binding_rows_cleanup_pending(active))
+    let read = @execution.prepare_supplied_relation_read(
+      owner,
+      port.source_input,
+      rows,
+      () => true,
+    ).unwrap()
+    check_whole_model_filter_read(sequence, step, read, bound)
   }
+}
+
+///|
+fn check_whole_model_filter_read(
+  sequence : @execution.GeneratedSequence,
+  step : Int32,
+  read : @execution.SuppliedRelationRead,
+  bound : Int32,
+) -> Unit raise {
+  let filter = @execution.select_generated_sequence_step(sequence, step).unwrap()
+  let (values, execution, _) = client_local_execution_limits(max_rows=256)
+  let filter_run = @execution.start_bounded_binding_rows(
+    @bounded.control(),
+    filter,
+    @execution.trusted_output_supplied_relation_input(read),
+    execution.rows.max_rows,
+    values,
+    values,
+    execution.max_work,
+    execution.max_frames,
+    execution.rows.operation_entries,
+    10000,
+  )
+  if @execution.supplied_relation_read_row_count(read) > bound {
+    assert_true(filter_run is Err(Rows(LogicalRows(InputRowLimit))))
+    return
+  }
+  let active = filter_run.unwrap()
+  let mut completed = false
+  for _ in 0..<1000 {
+    match @execution.advance_bounded_binding_rows(active, 64).unwrap() {
+      BoundedBindingRowsContinue(..) => ()
+      BoundedBindingRowsComplete(output, ..) => {
+        assert_eq(@execution.completed_row_count(output), 1)
+        completed = true
+        break
+      }
+      _ => fail("the input at the registered Compute row limit must complete")
+    }
+  }
+  assert_true(completed)
+  @execution.cleanup_bounded_binding_rows(active).unwrap() |> ignore
+  assert_false(@execution.bounded_binding_rows_cleanup_pending(active))
 }
 
 ///|
@@ -4690,6 +4770,10 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
       _ => [],
       components_factory=model_input_fixture_component,
     )
+    guard captured_plan.graph.direct_source_decision(0) is Ok(decision) &&
+      decision.whole_read_ports(source.original) is Some([initial_port]) else {
+      fail("initial Whole Source must have its checked receiving port")
+    }
     let layout = request_node_model_layout_declaration(f.graph)
     let plan = prepare_request_node_model_plan_fixture(
       f.parent,
@@ -4759,7 +4843,7 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
       captured,
       identity,
       original,
-      task=0,
+      task=initial_port.consumer,
     ).unwrap()
     let started = "2026-11-04T00:00:00.000Z"
     let completed = "2026-11-04T00:00:01.000Z"
@@ -4914,34 +4998,83 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
       },
       { occurrences, sources: [Whole(restored_capacity, snapshot)], },
     )
-    let (selected_task, prefix) = recovered_prefix.val.unwrap()
-    assert_eq(selected_task, 0)
-    let requirements = @execution.generated_sequence_requirements(prefix, 100).unwrap()
-    let filter = @lower.sequence_requirements_fragment_for_step(requirements, 0).unwrap()
+    let (selected_component, prefix) = recovered_prefix.val.unwrap()
+    assert_eq(selected_component, 0)
+    let saved_plan = recovered.captured_preparation.unwrap()
+    let (port, step) = request_whole_model_receiving_port_fixture(
+      saved_plan,
+      restored_capacity,
+      graph_set[0].occurrence,
+      prefix,
+    )
+    let sequence = saved_plan.sequences[port.consumer]
+    let requirements = @execution.generated_sequence_requirements(sequence, 100).unwrap()
+    let filter = @lower.sequence_requirements_fragment_for_step(
+      requirements, step,
+    ).unwrap()
     assert_eq(filter.logical.max_input_rows, bound.to_int64())
+    let ledger = recovered.ledger.unwrap()
+    let restored = snapshot
+      .restore(restored_capacity, binding, ledger, () => true)
+      .unwrap()
+    let (_, pending, _) = open_installed_managed_pending_capture_host(
+      recovered,
+      materials.prepared,
+      f.request,
+      keyed=None,
+    )
+    let decisions = @strategy.captured_dag_graph(pending)
+      .bound_source_decisions()
+      .unwrap()
+    let (acquisition, _) = decisions.direct_entry(0).unwrap()
+    install_restored_pending_source_capture(
+      recovered, pending, 0, acquisition, restored,
+    ).unwrap()
+    let receipt = installed_pending_source_receipt_original(recovered, 0).unwrap()
+    complete_installed_pending_source_capture(
+      recovered,
+      pending,
+      port.consumer,
+      acquisition,
+      receipt,
+    ).unwrap()
+    let original_read = accounted_client_source_original_read(restored).unwrap()
+    let supplied = @strategy.captured_supplied_task_input(
+      pending,
+      port.consumer,
+      input_index=port.input,
+    ).unwrap()
+    assert_true(
+      @execution.supplied_relation_read_same_binding(supplied, original_read),
+    )
+    check_whole_model_filter_read(sequence, step, supplied, bound)
     if bound == 256 {
-      let without_original = select_installed_model_component(
-          prepare_client_local_sequences(
-            materials.prepared,
-            f.contracts,
-            f.contracts.original.values_body,
-            f.contracts.original.fragment_body,
-            f.contracts.original.ordered_body,
-          ).unwrap()[@publication_host.client_infer_occurrence_coordinates(
-            graph_set[0].occurrence,
-          ).0],
-          graph_set[0].occurrence,
-        ).unwrap().0
-      let previous = @execution.generated_sequence_requirements(
-        without_original, 100,
+      let baseline = prepare_client_local_sequences(
+          materials.prepared,
+          f.contracts,
+          f.contracts.original.values_body,
+          f.contracts.original.fragment_body,
+          f.contracts.original.ordered_body,
+        ).unwrap()[port.consumer]
+      let previous = @execution.generated_sequence_requirements(baseline, 100).unwrap()
+      let filter = @lower.sequence_requirements_fragment_for_step(
+        previous, step,
       ).unwrap()
-      let filter = @lower.sequence_requirements_fragment_for_step(previous, 0).unwrap()
       assert_eq(filter.logical.max_input_rows, 100L)
-      check_whole_model_filter_rows(without_original, 100, [256])
-      check_whole_model_filter_rows(prefix, 256, [256])
+      check_whole_model_filter_rows(baseline, port, step, 100, [256])
+      check_whole_model_filter_rows(sequence, port, step, 256, [256])
     } else {
-      check_whole_model_filter_rows(prefix, 32, [32, 33])
+      check_whole_model_filter_rows(sequence, port, step, 32, [32, 33])
     }
+    assert_true(
+      retire_installed_whole_source_ports(
+        recovered,
+        materials.prepared,
+        f.request,
+      ),
+    )
+    assert_true(close_accounted_client_source_capture(restored, quantum=4096))
+    assert_false(@execution.supplied_relation_read_available(original_read))
     @publication_host.finish_client_model_read_scope(
       scopes[0],
       compiled,
@@ -5122,18 +5255,46 @@ test "plain Model factory receives input views of its actual checked Task" {
     ).unwrap()
     let calls = ticks.val
     let (prefix, suffix) = views.val.unwrap()
-    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+    let graph = original.graph
+    let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
       f.occurrence,
     )
-    let owner = @strategy.graph_task_owner(original.graph, task).unwrap()
+    let owner = @strategy.graph_task_owner(graph, task).unwrap()
     assert_true(
       physical_equal(@execution.generated_sequence_owner(prefix), owner),
     )
-    assert_eq(suffix is Some(_), nonterminal)
-    if suffix is Some(sequence) {
+    assert_true(
+      @publication_host.client_infer_boundary_sequence_matches(
+        f.occurrence,
+        prefix,
+      ),
+    )
+    assert_true(suffix is None)
+    let result_task = @strategy.graph_result_task(graph, 0).unwrap()
+    if nonterminal {
+      assert_true(result_task != task)
+      let edges = graph
+        .data_iter()
+        .filter(edge => {
+          @strategy.data_edge_producer(edge) == task &&
+          @strategy.data_edge_consumer(edge) == result_task
+        })
+        .collect()
+      guard edges is [edge] &&
+        @strategy.data_edge_target(edge) == @pipeline.Step(step) &&
+        @graph.graph_data_producer_target_matches(graph, edge) else {
+        fail("the checked Result Filter must receive the original Model output")
+      }
+      let sequence = original.sequences[result_task]
       assert_true(
-        physical_equal(@execution.generated_sequence_owner(sequence), owner),
+        physical_equal(
+          @execution.generated_sequence_owner(sequence),
+          @strategy.graph_task_owner(graph, result_task).unwrap(),
+        ),
       )
+      assert_eq(request_model_filter_step_fixture(sequence), step + 1)
+    } else {
+      assert_eq(result_task, task)
     }
     assert_eq(ticks.val, calls)
     assert_eq(
