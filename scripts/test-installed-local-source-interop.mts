@@ -3587,13 +3587,16 @@ async function checkLocalSourceRegistrationVisibility() {
         assert.equal(checked.report.verdict, 'undetermined');
         assert.deepEqual(checked.report.reasons, []);
         assert.deepEqual(checked.report.requirements, []);
-        const refused = child([...args, 'explain', ...flags, '--explanation-json'], root, env, label + '-explain', 1);
-        assert.equal(refused.stdout.trim(), '');
-        assert.doesNotMatch(refused.stderr, /fixture[.](?:records|absent)|LocalBusinessOriginalUnavailable/u);
+        const cli = ['--json', '--explanation-json'].map(presentation => {
+          const refused = child([...args, 'explain', ...flags, presentation], root, env, label + presentation, 1);
+          assert.equal(refused.stdout.trim(), '');
+          assert.doesNotMatch(refused.stderr, /fixture[.](?:records|absent)|LocalBusinessOriginalUnavailable/u);
+          return refused.stderr.trim();
+        });
         const sdk = JSON.parse(child(['--input-type=module', '-e', sdkOperation, root, 'protected-alias', file],
           consumer, env, label + '-sdk').stdout);
         assert.deepEqual(checked.report.coverage, sdk.coverage);
-        return {sdk, cli: refused.stderr.trim()};
+        return {sdk, cli};
       };
       assert.deepEqual(await observe('records'), await observe('absent'));
       const db = new DatabaseSync(journal, {readOnly: true});
