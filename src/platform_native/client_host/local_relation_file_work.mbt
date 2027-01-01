@@ -2,19 +2,14 @@
 priv enum NativeRelationSourceCapture {
   RowCapture(@rows.RowSourceCapture)
   BorrowedCapture(@resident.ResidentOpenedSourceInput)
+  RestoredCapture(@local.ClientAccountedSourceCapture, NativeRecoveredModelFileSnapshot)
 }
 
 ///|
-priv enum NativeRelationFileSources {
-  RestoredWhole(
-    Array[@local.ClientAccountedSourceCapture],
-    Array[NativeRecoveredModelFileSnapshot],
-  )
-  Managed(
-    () -> Int32,
-    (Int32) -> Result[NativeRelationSourceCapture, NativeClientSourceWorkIssue],
-    () -> Bool,
-  )
+priv struct NativeRelationFileSources {
+  count : () -> Int32
+  capture : (Int32) -> Result[NativeRelationSourceCapture, NativeClientSourceWorkIssue]
+  close : () -> Bool
 }
 
 ///|
@@ -37,7 +32,9 @@ struct NativeClientRelationFileWork {
   plan : NativeRelationFileExecutionPlan
   entry : NativeClientRelationFileWorkEntry
   mut output_bridges : Array[@local.LocalValuesResultExport]?
+  source_started_at : String
   mut capture_times : (String, String)?
+  source_receipts : Map[Int32, @host.ClientInferSourceReceipt]
   mut whole_evidence : NativeRelationFileWholeEvidence?
   mut model_content : NativeLocalScheduledContent?
   mut keyed_lookup : @host.ClientKeyedLookupInput?
@@ -231,6 +228,7 @@ fn NativeClientRelationFileWork::close_children(self : Self) -> Bool {
     self.identity_scan = None
   }
   self.whole_evidence = None
+  self.source_receipts.clear()
   self.publication_original = None
   self.publication = None
   self.publication_basis = None
@@ -292,18 +290,11 @@ fn NativeClientRelationFileWork::close_physical_children(self : Self) -> Bool {
   if !consumers_closed || !self.close_placed_file_producers() {
     return false
   }
-  let sources_closed = match self.source {
-    RestoredWhole(sources, _) => close_recovered_whole_file_captures(sources)
-    Managed(_, _, close_sources) => close_sources()
-  }
-  if !sources_closed {
+  if !(self.source.close)() {
     return false
   }
-  self.physical_children_closed = match
-    (self.execution, self.source, self.access.source) {
-    (None, _, _) | (_, Managed(_, _, _), ManagedRelationFiles(_, _, _)) =>
-      retire_managed_relation_file_ports(self.access, self.prepared)
-    _ => true
-  }
+  self.physical_children_closed = retire_managed_relation_file_ports(
+    self.access, self.prepared,
+  )
   self.physical_children_closed
 }

@@ -1,18 +1,10 @@
 ///|
-// The captured Unit owns the original pins. Each view is keyed by its exact
-// checked Result within those pins, even when two names share one Task.
-priv struct NativeTaskResultInputExports {
-  pins : @strategy.CapturedCompletedUnitResults
-  views : Map[Int32, @local.LocalWholeUnitResultExport]
-  mut returned : Bool
-}
-
-///|
 priv struct NativeTaskResultInputs {
   first_receiver : Int32
   // One index over the checked receiving slots of this original Run.
   mut edges : (FixedArray[Int32], FixedArray[Int32])?
-  units : Map[Int32, NativeTaskResultInputExports]
+  units : Map[Int32, NativeWholeModelProducer]
+  mut model_producers : FixedArray[NativeWholeModelProducer?]?
 }
 
 ///|
@@ -111,15 +103,9 @@ fn NativeTaskResultInputs::close(inputs : Self) -> Bool {
   inputs.edges = None
   let mut returned = true
   for _, unit in units {
-    if unit.returned {
-      continue
+    if !unit.close() {
+      returned = false
     }
-    for _, view in unit.views {
-      view.close()
-    }
-    unit.views.clear()
-    unit.returned = @strategy.release_captured_completed_unit_results(unit.pins)
-    returned = returned && unit.returned
   }
   if returned {
     units.clear()
@@ -132,7 +118,12 @@ fn NativeTaskResultInputs::new(
   run : @strategy.CapturedDAG,
 ) -> Result[NativeTaskResultInputs?, @local.LocalValuesExecutionIssue] {
   native_first_task_result_receiver(run).map(first => {
-    first.map(first_receiver => { first_receiver, edges: None, units: Map([]), })
+    first.map(first_receiver => {
+      first_receiver,
+      edges: None,
+      units: Map([]),
+      model_producers: None,
+    })
   })
 }
 
@@ -226,7 +217,11 @@ fn[P] NativeTaskResultInputs::stage(
       is Some(unit) else {
       return Err(UnsupportedGraph)
     }
-    let original = match units.get(unit) {
+    let original = match inputs.model_producers {
+      Some(producers) => producers[unit]
+      None => units.get(unit)
+    }
+    let original = match original {
       Some(value) => value
       None => {
         guard @checked.unit_publication_count(
@@ -234,21 +229,20 @@ fn[P] NativeTaskResultInputs::stage(
             unit,
           )
           is Some(count) &&
-          count > 0 &&
-          count <= entries &&
-          native_whole_producer_controls(count) is Some(controls) &&
-          fund(controls) else {
+          count <= entries else {
           return Err(refusal.val.unwrap_or(UnsupportedGraph))
         }
-        let pins = match
-          @strategy.pin_captured_completed_unit_results(
-            run, unit, count, entries,
-          ) {
+        let value = match
+          native_pin_whole_model_producer(run, unit, count, entries, fund) {
           Ok(value) => value
-          Err(issue) => return Err(Driver(Execution(issue)))
+          Err(UnsupportedGraph) =>
+            return Err(refusal.val.unwrap_or(UnsupportedGraph))
+          Err(issue) => return Err(issue)
         }
-        let value = { pins, views: Map([]), returned: false, }
-        units[unit] = value
+        match inputs.model_producers {
+          Some(producers) => producers[unit] = Some(value)
+          None => units[unit] = value
+        }
         value
       }
     }
@@ -258,31 +252,16 @@ fn[P] NativeTaskResultInputs::stage(
       Err(@strategy.MissingOutput) => return Err(MissingOutput)
       Err(issue) => return Err(Driver(Execution(issue)))
     }
-    let view = match original.views.get(result) {
-      Some(value) => value
-      None =>
-        match
-          @local.prepare_local_unit_result_export(
-            selected,
-            owner,
-            request,
-            unit,
-            original.pins,
-            result,
-            quantum,
-            max_rounds,
-            fund,
-          ) {
-          Ok(value) => {
-            original.views[result] = value
-            value
-          }
-          Err(@local.Handoff(issue)) => return Err(Driver(Execution(issue)))
-          Err(@local.ForeignOriginal) => return Err(Fenced)
-          Err(@local.Capacity) =>
-            return Err(refusal.val.unwrap_or(FinalizationLimit))
-          Err(_) => return Err(MissingOutput)
-        }
+    let view = match
+      original.prepare_export(
+        selected, owner, request, unit, result, quantum, max_rounds, fund,
+      ) {
+      Ok(value) => value
+      Err(@local.Handoff(issue)) => return Err(Driver(Execution(issue)))
+      Err(@local.ForeignOriginal) => return Err(Fenced)
+      Err(@local.Capacity) =>
+        return Err(refusal.val.unwrap_or(FinalizationLimit))
+      Err(_) => return Err(MissingOutput)
     }
     guard view.handoff() is Some(handoff) && current() else {
       return Err(Fenced)
@@ -299,16 +278,90 @@ fn[P] NativeTaskResultInputs::stage(
 }
 
 ///|
+fn NativeClientValuesWork::prepare_model_result_stage(
+  self : Self,
+  owner : @local.ClientInstalledManagedRun,
+  plans : Array[@host.ClientInferPlanGraph],
+  configuration : NativeWholeModelResults,
+) -> Result[NativeWholeModelResultStage?, NativeClientSourceWorkIssue] {
+  let run = self.run
+  let graph = @strategy.captured_dag_graph(run)
+  guard native_model_predecessor_units(graph, plans) is Some(dependencies) else {
+    return Err(FileWorkControlQuote)
+  }
+  let needs_dependencies = for index in 0..<plans.length() {
+    if (configuration.requires_dependencies)(index) {
+      break true
+    }
+  } nobreak {
+    false
+  }
+  if dependencies.count == 0L && !needs_dependencies {
+    return Ok(None)
+  }
+  guard @local.installed_unit_result_entry_limit(
+      owner,
+      self.start.request(),
+      run,
+    )
+    is Some(entries) else {
+    return Err(FileWorkControlQuote)
+  }
+  self
+  .dependency_funding()
+  .bind(backing => {
+    let funding : NativeWholeModelProducerFunding = {
+      run,
+      request: self.start.request(),
+      compiled: self.compiled,
+      definition: self.definition,
+      current: () => {
+        self.require_current().map_err(issue => OriginalOperation(issue))
+      },
+      backing,
+      failure: Ref(None),
+    }
+    NativeWholeModelResultStage::new(
+      owner,
+      plans[:],
+      None,
+      0,
+      configuration,
+      dependencies,
+      entries,
+      funding,
+    ).map(stage => Some(stage))
+  })
+}
+
+///|
 fn NativeClientValuesWork::stage_result_inputs(
   self : Self,
   owner : @local.ClientInstalledManagedRun,
   task : Int32,
   selected : @local.LocalTaskPreparation,
-  inputs : NativeTaskResultInputs,
   quantum : Int32,
   max_rounds : Int32,
 ) -> Result[Unit, @local.LocalValuesExecutionIssue] {
-  if !inputs.receives(task) {
+  let modeled = self.model_result_stage
+  if modeled is Some(stage) && stage.receives(task) {
+    return stage
+      .stage_model_result_dependencies(task, selected, quantum, max_rounds)
+      .map_err(issue => {
+        if self.original_access is Some(access) {
+          access.retain(issue.values_start_issue()) |> ignore
+        }
+        Fenced
+      })
+  }
+  guard self.result_inputs is Some(inputs) else { return Ok(()) }
+  // On the Model frontier, the shared stage already installed the same
+  // checked edge. Defer the ordinary index to the first remaining receiver.
+  if !inputs.receives(task) &&
+    !(modeled is Some(_) &&
+    inputs.edges is None &&
+    task > inputs.first_receiver &&
+    native_unit_task_has_result_import(self.run, task)) {
     return Ok(())
   }
   guard self.dependency_funding() is Ok(backing) else {
@@ -325,4 +378,84 @@ fn NativeClientValuesWork::stage_result_inputs(
     backing,
     () => self.require_current() is Ok(_),
   )
+}
+
+///|
+fn native_unit_task_has_result_import(
+  run : @strategy.CapturedDAG,
+  task : Int32,
+) -> Bool {
+  let graph = @strategy.captured_dag_graph(run)
+  guard @strategy.graph_task_unit_index(graph, task) is Some(unit) else {
+    return false
+  }
+  let count = @checked.unit_result_import_count(
+    @strategy.graph_program(graph),
+    unit,
+  ).unwrap_or(0)
+  for index in 0..<count {
+    if @host.client_whole_unit_result_import_edge(run, task, index) is Some(_) {
+      break true
+    }
+  } nobreak {
+    false
+  }
+}
+
+///|
+fn NativeLocalFileEffectWork::retain_task_result_inputs(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  current : () -> Bool,
+) -> ((Int32, @local.LocalTaskPreparation) -> Result[
+  Unit,
+  @local.LocalValuesExecutionIssue,
+])? raise NativeLocalDirectFileEffectIssue {
+  let captured_run = @strategy.captured_effect_run_dag(captured)
+  if self.result_inputs is Some(_) {
+    raise Execution(Fenced)
+  }
+  match NativeTaskResultInputs::new(captured_run) {
+    Ok(inputs) => self.result_inputs = inputs
+    Err(issue) => raise Execution(issue)
+  }
+  // Register the return owner before invoking the first staged Result loan.
+  self.result_inputs.map(inputs => {
+    (task, selected) => {
+      if !inputs.receives(task) {
+        return Ok(())
+      }
+      guard @local.effect_model_dependency_funding(
+          run,
+          self._retained_plan,
+          self.first.request,
+        )
+        is Ok(backing) else {
+        return Err(@local.UnsupportedGraph)
+      }
+      inputs.stage(
+        captured_run,
+        run,
+        self.first.request,
+        task,
+        selected,
+        256,
+        100000,
+        backing,
+        current,
+      )
+    }
+  })
+}
+
+///|
+fn NativeLocalFileEffectWork::return_task_result_inputs(self : Self) -> Bool {
+  if self.result_inputs is Some(inputs) {
+    if !inputs.close() {
+      return false
+    }
+    self.result_inputs = None
+  }
+  true
 }

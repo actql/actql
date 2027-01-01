@@ -289,6 +289,26 @@ pub(all) enum ClientInferDependencyEdge {
 }
 
 ///|
+/// The authored operand and its compact Task slot are different coordinates.
+/// Use the edge that the checked occurrence already bound to its operand.
+fn client_infer_internal_dependency_edge(
+  occurrence : ClientInferOccurrence,
+  operand : Int32,
+) -> (Int32, @strategy_view.DataEdge)? {
+  let graph = occurrence.owner.graph
+  guard client_infer_checked_receiving_edge(occurrence) is Some(index) &&
+    @strategy.graph_data_at(graph, index) is Some(edge) &&
+    @strategy.data_edge_operation_input(edge) ==
+    Some((occurrence.step, operand)) &&
+    @strategy.data_edge_target(edge) is @pipeline.Step(_) &&
+    @strategy.graph_task_unit_index(graph, @strategy.data_edge_producer(edge)) ==
+    Some(occurrence.stage) else {
+    return None
+  }
+  Some((index, edge))
+}
+
+///|
 /// Match the exact receiving port and producer Model coordinates.
 /// This compares compilation evidence only. Actual data still comes from the
 /// original settled output and the same runtime ProducerRead.
@@ -299,7 +319,6 @@ pub fn client_infer_pending_egress_dependency_edge(
   producer : ClientInferPlanGraph,
 ) -> ClientInferDependencyEdge? {
   let occurrence = pending.candidate.occurrence
-  let graph = occurrence.owner.graph
   guard client_infer_pending_egress_matches(pending, receiving) &&
     client_infer_occurrence_matches(producer.occurrence, occurrence.owner) &&
     client_infer_occurrence_matches_plan(producer.occurrence, producer) else {
@@ -318,8 +337,7 @@ pub fn client_infer_pending_egress_dependency_edge(
     }
     return Some(ResultImport)
   }
-  guard client_infer_checked_receiving_edge(occurrence) is Some(index) &&
-    producer.task < occurrence.task &&
+  guard producer.task < occurrence.task &&
     producer.source_ordinal < occurrence.step else {
     return None
   }
@@ -331,17 +349,10 @@ pub fn client_infer_pending_egress_dependency_edge(
       break
     }
   }
-  guard original &&
-    @strategy.graph_data_at(graph, index) is Some(edge) &&
-    @strategy.data_edge_input(edge) == import_index &&
-    @strategy.data_edge_operation_input(edge) ==
-    Some((occurrence.step, import_index)) &&
-    @strategy.data_edge_target(edge) is @pipeline.Step(_) &&
-    @strategy.graph_task_unit_index(graph, @strategy.data_edge_producer(edge)) ==
-    Some(occurrence.stage) else {
-    return None
-  }
-  Some(InternalOperation(index, edge))
+  guard original else { return None }
+  client_infer_internal_dependency_edge(occurrence, import_index).map(pair => {
+    InternalOperation(pair.0, pair.1)
+  })
 }
 
 ///|

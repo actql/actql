@@ -215,6 +215,7 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
     ..unstarted,
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
   }
   let claimed_start = inventory_row(
     key,
@@ -323,6 +324,7 @@ fn verify_retained_effect_review(normalized~ : Bool) -> Unit raise {
     _ => Ok(()),
     effect_authorization=Some(target_approval),
     target_capture=Some((model_capture, [])),
+    source_update=None,
   )
   assert_true(unauthorized_replacement is Err(ReplacementOriginalChanged))
   assert_true(
@@ -1645,6 +1647,7 @@ fn verify_model_effect_checkpoint_replacement(
     request: run.request,
     checkpoint: original,
     approval: Some(approval),
+    waiting_revision: 2L,
     current: Some(
       (
         before,
@@ -1716,6 +1719,7 @@ fn verify_model_effect_checkpoint_replacement(
       model_lease=Some(acknowledged),
       next_binding=Some(next_binding),
       target_capture=Some((captured, [])),
+      source_update=None,
     )
   }
   let archive_funding = Ref(0)

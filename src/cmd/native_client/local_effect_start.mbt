@@ -174,9 +174,11 @@ async fn local_effect_prepare_start_with_clocks(
   let observed_at = utc_now()
   // The existing Owner looks up this exact request before issuing a Policy.
   // A concurrent accepted request selects its saved original, not this clock.
-  let binding = local_run_policy_binding(settings, business)
+  let binding = local_run_policy_binding(
+    business.original, business.capture, business.configuration,
+  )
   let selected = local_business_policy_result(
-    business,
+    business.original,
     business.capture.prepare_local_compiled_run_in_original_read(
       binding,
       reference,

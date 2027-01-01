@@ -560,23 +560,22 @@ pub fn prepare_native_local_direct_effect_proposals(
     )
     guard captures <= effect_limits.max_work &&
       direct.captures.length() == captures &&
-      acquisition.input_originals.length() +
-      acquisition.restored_queries.length() ==
-      captures &&
-      first.borrow_file_effect_captured_inputs(
-        run,
-        acquisition.captured_inputs,
-        restored=acquisition.restored_queries,
-      )
-      is Ok(sources) &&
+      acquisition.direct_receipts.length() == captures &&
+      first.borrow_file_effect_captured_inputs(run, acquisition) is Ok(sources) &&
       sources.length() == captures else {
       raise NativeLocalEffectProposalStop::ImportsUnavailable
     }
     for slot, source in sources {
-      let independent_rows = acquisition.input_originals.get(
-          slot - acquisition.restored_queries.length(),
+      let receipt = acquisition.direct_receipts.get(slot)
+      let independent_rows = receipt
+        is Some(
+          LiveEffectSource(
+            _,
+            QueryEffectInput(_, _)
+            | WholeEffectInput(_, _),
+            _,
+          ),
         )
-        is Some(QueryEffectInput(_, _) | WholeEffectInput(_, _))
       guard occurrences is Some(original) &&
         @host.client_direct_acquisition_occurrence_at(original, slot)
         is Some((stage, _, task)) &&
@@ -585,7 +584,7 @@ pub fn prepare_native_local_direct_effect_proposals(
         (
           independent_rows ||
           (
-            acquisition.restored_queries.get(slot) is Some(saved) &&
+            receipt is Some(RestoredEffectSource(saved)) &&
             saved.original is Whole(_) &&
             saved.task == task
           ) ||

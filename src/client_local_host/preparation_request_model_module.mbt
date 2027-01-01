@@ -1158,39 +1158,3 @@ fn request_model_provider_count(families : Int32, models : Int32) -> Int32? {
   }
   Some(total.to_int())
 }
-
-///|
-/// A signed Model's waiting write retains every original Lookup receipt.
-/// The scheduler visits the lowest ready Task first, and predecessors have
-/// lower Task numbers. Require every Lookup by the first Model's checkpoint.
-pub fn check_effect_model_approval_source_plan(
-  prepared : @publication_host.PreparedClientEffectComputation,
-  models : Iter[@publication_host.ClientInferPlanGraph],
-) -> Unit raise ClientRequestProgramPlanIssue {
-  let graph = @strategy.checked_effect_computation_graph(
-    @publication_host.prepared_client_effect_computation_graph(prepared),
-  )
-  let tasks = @strategy.graph_task_count(graph)
-  let invalid = ClientRequestProgramPlanIssue::ModelGraph(UnsupportedProgram)
-  let mut first_model = tasks
-  let mut last_lookup = -1
-  for model in models {
-    let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
-      model.occurrence,
-    )
-    guard task >= 0 &&
-      task < tasks &&
-      @publication_host.client_infer_occurrence_matches_effect(
-        model.occurrence,
-        prepared,
-      ) else {
-      raise invalid
-    }
-    first_model = Int32::min(first_model, task)
-    if @publication_host.client_infer_plan_lookup_task(model) is Some(receiving) {
-      guard receiving >= 0 && receiving < tasks else { raise invalid }
-      last_lookup = Int32::max(last_lookup, receiving)
-    }
-  }
-  guard last_lookup <= first_model else { raise invalid }
-}

@@ -109,6 +109,7 @@ fn target_read_test_original(name : String) -> TargetReadTestOriginal raise {
           Err(AuthorizationDenied)
         }
       },
+      NoPendingSourceInventory,
       operations~,
     )
     is Err(AuthorizationDenied),
@@ -121,6 +122,7 @@ fn target_read_test_original(name : String) -> TargetReadTestOriginal raise {
     journal,
     request,
     () => Ok(()),
+    NoPendingSourceInventory,
     operations~,
   ).unwrap()
   let before = start
@@ -260,6 +262,7 @@ test "a target preflight persists one original gate with the accepted Effect and
           Ok(())
         }
       }),
+      source_update=None,
     )
   }
   assert_true(wait(seal(1), false, true) is Err(Checkpoint(InvalidMaterial)))

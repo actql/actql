@@ -24,6 +24,7 @@ type CheckpointPorts = {
   site: SiteRequest;
   engine: InstalledEngineLoader;
   decide: ReturnType<typeof bindHostDecision> | undefined;
+  reviewerAccount: (principal: string) => Uint8Array | undefined;
 };
 type ModelHttp = typeof import('./original-model-http-transport.mjs').prepareInstalledModelHttp;
 type AccountRead = (original: unknown, principal: string, account: CurrentAccount, wire: string,
@@ -61,7 +62,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
   clientInstalledConfiguredHttpsStaticPlan(original: unknown, principal: string, account: CurrentAccount,
     request: unknown, explanation: boolean): Reply<string, string>;
   clientInstalledConfiguredHttpsSubmit(original: unknown, principal: string, realization: string,
-    account: CurrentAccount, wire: string, now: () => number, signal: AbortSignal, loadEngine: InstalledEngineLoader,
+    account: CheckpointPorts['reviewerAccount'], wire: string, now: () => number, signal: AbortSignal, loadEngine: InstalledEngineLoader,
     yieldTurn: () => Promise<boolean>,
     site: SiteRequest,
     body: unknown, decide?: ReturnType<typeof bindHostDecision>): Promise<Reply<string, OperationIssue>>;
@@ -265,12 +266,13 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       site: requestSite(signal),
       engine: loadEngine(signal),
       decide: decisionPort(signal),
+      reviewerAccount: currentAccount,
     });
     function submitIntent(request: Request) {
       const {principalId, signal} = request;
       const ports = requestPorts(signal);
       return abi.clientInstalledConfiguredHttpsSubmit(original, principalId, realization,
-        observedAccount(principalId), requestWire(request), now, signal ?? uncancelledRequest, ports.engine,
+        currentAccount, requestWire(request), now, signal ?? uncancelledRequest, ports.engine,
         () => sleep(0, true, {signal}).catch(() => false), ports.site, request[configuredRequestBody], ports.decide)
         .then(result => JSON.parse(operationReply(result)));
     }

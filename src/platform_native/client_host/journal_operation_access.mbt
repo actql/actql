@@ -12,7 +12,9 @@ priv enum NativeJournalConstruction {
 // Journal, permission, initialization route or acknowledgement.
 priv struct NativeClientJournalOperationAccess {
   reads : NativeClientJournalReadAccess
+  queries : NativeLocalJournalReadQueries?
   publication_read : @publication_store.NativePublicationReadEntry
+  terminal_source_owner : (NativeTerminalSourceOwner, @sqlite.NativeStoreWrite?)?
   lookup_claim : (String, String) -> Result[Int64?, @sqlite.NativeSqliteIssue]
   construction : NativeJournalConstruction
   apply_read_evidence_charge : (@host.ClientPublicationReadEvidenceReservation) -> Result[
@@ -73,6 +75,7 @@ fn standalone_journal_access(
   database : @sqlite.Database,
 ) -> NativeClientJournalOperationAccess {
   {
+    queries: None,
     reads: {
       before_metadata_construction: None,
       try_metadata_construction: None,
@@ -100,6 +103,7 @@ fn standalone_journal_access(
       scan: (table, key) => database.scan_after(table, key),
     },
     publication_read: @publication_store.standalone_publication_read_entry(),
+    terminal_source_owner: None,
     matches_row: (table, row) => {
       match database.read(table, row.key) {
         Ok(current) =>

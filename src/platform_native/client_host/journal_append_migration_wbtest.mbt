@@ -48,6 +48,7 @@ fn journal_append_legacy_fixture(
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    source_progress: None,
     debug_park: None,
     local_run_policy_originals: None,
     run_observation_originals: None,

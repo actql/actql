@@ -69,12 +69,11 @@ pub fn verify_client_infer_internal_output_dependency(
   let graph = occurrence.owner.graph
   guard dependency is InternalOperation(edge_index, edge) &&
     physical_equal(occurrence.owner, producer.owner) &&
-    @strategy.graph_data_at(graph, edge_index) is Some(original_edge) &&
-    physical_equal(edge, original_edge) &&
-    @strategy.data_edge_consumer(edge) == occurrence.task &&
     @strategy.data_edge_operation_input(edge) is Some((step, input)) &&
-    step == occurrence.step &&
-    @strategy.data_edge_input(edge) == input &&
+    client_infer_internal_dependency_edge(occurrence, input)
+    is Some((original_index, original_edge)) &&
+    edge_index == original_index &&
+    physical_equal(edge, original_edge) &&
     @execution.producer_read_matches_operation_input(
       read,
       occurrence.preparation,

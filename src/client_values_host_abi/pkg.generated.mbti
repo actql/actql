@@ -131,7 +131,7 @@ pub fn client_installed_configured_https_static_plan(InstalledLocalRuntime, Stri
 
 pub fn client_installed_configured_https_status(InstalledLocalRuntime, String, String, () -> Bytes?, String, () -> Double, InstalledLocalCheckpointPorts) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
-pub fn client_installed_configured_https_submit(InstalledLocalRuntime, String, String, () -> Bytes?, String, () -> Double, @js_async.AbortSignal, (String) -> @js_async.Promise[@node_engine.NodeInstalledEngine], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite, ConfiguredHttpsRequestBody, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
+pub fn client_installed_configured_https_submit(InstalledLocalRuntime, String, String, (String) -> Bytes?, String, () -> Double, @js_async.AbortSignal, (String) -> @js_async.Promise[@node_engine.NodeInstalledEngine], () -> @js_async.Promise[Bool], NodeConfiguredHttpsSite, ConfiguredHttpsRequestBody, NodeConfiguredSourceDecision) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]]
 
 pub fn client_installed_configured_https_wait(InstalledLocalRuntime, String, String, () -> Bytes?, String, () -> Double, () -> String, (Int32) -> @js_async.Promise[Bool], InstalledLocalCheckpointPorts) -> @js_async.Promise[Result[String, String]]
 
@@ -2070,6 +2070,7 @@ pub(all) struct InstalledLocalCheckpointPorts {
   site : NodeConfiguredHttpsSite
   engine : (String) -> @js_async.Promise[@node_engine.NodeInstalledEngine]
   decide : NodeConfiguredSourceDecision
+  reviewerAccount : ((String) -> Bytes?)?
 }
 
 pub(all) struct InstalledLocalOpeningRefusal {

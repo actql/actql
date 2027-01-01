@@ -1176,6 +1176,39 @@ fn check_saved_work_diagnostic(
 }
 
 ///|
+test "expired Source delegation is saved only for a confirmed pre-acquisition refusal" {
+  let unavailable = NativeClientSourceWorkIssue::OriginalOperation(
+    SourceDelegationUnavailable,
+  )
+  let stopped = file_effect_terminal_failure(
+    before_effect_source_acquisition(unavailable),
+  ).unwrap()
+  assert_true(stopped is SourceRefused(DelegationUnavailable))
+  assert_eq(
+    stopped.diagnostic(),
+    (
+      @authorization.DELEGATION_UNAVAILABLE_CODE,
+      "Source read delegation is unavailable",
+    ),
+  )
+  assert_true(
+    file_effect_terminal_failure(
+      NativeLocalDirectFileEffectIssue::Authority(unavailable),
+    )
+    is None,
+  )
+  let saved = check_saved_work_diagnostic(
+    "expired-unconsumed-source-approval",
+    Some(stopped.diagnostic()),
+  )
+  assert_true(saved.is_unpublished_terminal())
+  assert_true(
+    NativeStoppedRun::ReturnedUnpublished(saved).returned_unpublished()
+    is Some(_),
+  )
+}
+
+///|
 test "only explicit pre-acquisition Source denial supplies an Account terminal cause" {
   let refusal = before_effect_source_acquisition(
     OriginalOperation(SourceAccountDenied),

@@ -11,15 +11,18 @@ priv struct ClientWholeModelUnitOriginal {
 ///|
 fn client_whole_model_unit_sources_match(
   original : ClientWholeLocalUnitOriginal,
+  ports : Array[(Int32, String)],
   call : ClientInferCallScope,
 ) -> Bool {
-  let ports = original.sources.observation_ports
+  if ports.is_empty() && call.source is Some(_) {
+    return false
+  }
   if call.sources.length() != ports.length() ||
     call.named_sources.length() != ports.length() {
     return false
   }
   for index, port in ports {
-    let input = original.sources.inputs[port.0]
+    guard original.sources.get(port.0) is Some(input) else { return false }
     if !physical_equal(call.sources[index], input.observation) ||
       call.named_sources[index].0 != port.1 ||
       !physical_equal(call.named_sources[index].1, input.observation) ||
@@ -43,7 +46,7 @@ pub fn issue_client_whole_model_unit_invocation(
   request : ClientRequestIdentity,
   run : @strategy.CapturedDAG,
   results : @strategy.CapturedCompletedUnitResults,
-  sources : ClientInferComposedSources,
+  sources : ClientInferComposedSources?,
   call : ClientInferCallScope,
   model : @publication.CapturedEffectDependencyBody,
   outcome : @execution.CompletedRelationExportReceipt,
@@ -60,10 +63,23 @@ pub fn issue_client_whole_model_unit_invocation(
   let program = @strategy.graph_program(compiled.owner.graph)
   let identity = prepared_client_identity(compiled.owner)
   let provenance = plan.occurrence.input.provenance
+  let (receipt_inputs, observation_ports) = match sources {
+    Some(original) => {
+      guard physical_equal(original.occurrence, plan.occurrence) else {
+        return Err(ForeignCapturedInput)
+      }
+      (original.inputs, original.observation_ports)
+    }
+    None => {
+      guard client_whole_local_unit_source_free_original(plan.occurrence, run) else {
+        return Err(ForeignCapturedInput)
+      }
+      (Map([]), [])
+    }
+  }
   guard compiled.compilation is Tasks(_) &&
     physical_equal(call.owner, compiled.owner) &&
     physical_equal(call.plan, plan) &&
-    physical_equal(sources.occurrence, plan.occurrence) &&
     identity.program_definition_cid == request.program_definition_cid &&
     identity.parameter_values_cid == request.parameter_values_cid &&
     @checked.unit_definition_cid(program, unit) is Some(unit_definition) &&
@@ -72,7 +88,7 @@ pub fn issue_client_whole_model_unit_invocation(
     return Err(ForeignCapturedInput)
   }
   let import_count = provenance.result_import_ordinals().length()
-  let count = 1L + sources.inputs.length().to_int64() + import_count.to_int64()
+  let count = 1L + receipt_inputs.length().to_int64() + import_count.to_int64()
   guard count <= max_nodes.to_int64() &&
     call.unit_definition_cid == unit_definition &&
     call.source_ordinal == plan.occurrence.step &&
@@ -85,22 +101,25 @@ pub fn issue_client_whole_model_unit_invocation(
     run,
     unit,
     results,
-    sources,
+    sources: receipt_inputs,
     request,
     model: None,
     imports: [],
   }
   let current = () => {
     client_whole_local_unit_original_live(whole) &&
-    client_whole_model_unit_sources_match(whole, call) &&
+    client_whole_model_unit_sources_match(whole, observation_ports, call) &&
     client_infer_call_scope_matches(call, compiled.owner, call.input) &&
-    client_infer_composed_sources_match_run(sources, run, true) &&
+    (match sources {
+      Some(original) => client_infer_composed_sources_match_run(original, run, true)
+      None => client_whole_local_unit_source_free_original(plan.occurrence, run)
+    }) &&
     original_current() &&
     client_whole_model_outcome_matches(call, outcome) &&
     call.whole_terminal is Recorded(_) &&
     client_whole_local_unit_original_live(whole) &&
     client_infer_result_input_inventory_current(call) &&
-    client_whole_model_unit_sources_match(whole, call)
+    client_whole_model_unit_sources_match(whole, observation_ports, call)
   }
   if !current() {
     return Err(ForeignCapturedInput)
@@ -134,7 +153,7 @@ pub fn issue_client_whole_model_unit_invocation(
   for imported in original.imports {
     observations.push(imported.cid)
   }
-  for input in sources.inputs {
+  for _, input in receipt_inputs {
     guard input.original_stage() is Some(stage) else {
       return Err(ForeignSourceObservation)
     }

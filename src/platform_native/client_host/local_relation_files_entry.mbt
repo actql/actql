@@ -181,8 +181,9 @@ fn NativeLocalSiteReadScope::values_http_access(
     },
     current: () => {
       if self.phase is OriginalReadBorrowed {
-        guard start is FirstValuesStart(first) else { return false }
-        self.access.require_start_current(first, observe_fresh_run=true)
+        self.access.base.require_work_current(
+          start, source=self.access.source, observe_fresh_run=true,
+        )
         is Ok(_)
       } else {
         current()

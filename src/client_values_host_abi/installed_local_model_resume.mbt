@@ -368,6 +368,7 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 saved,
                 materials,
                 work,
+                Some(answer_origin),
                 clock,
               )
             }),
@@ -477,6 +478,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
   saved : @host.ClientModelResumePreparationOriginal,
   materials : @host.ClientEffectRunMaterials,
   model : @installed_host.NativeEffectModelResume,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin?,
   clock : () -> String,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] {
   let submission = self.submission
@@ -573,6 +575,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
       installation,
       saved,
       model,
+      answer_origin,
       physical,
       writers,
       reference,
@@ -816,6 +819,7 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
   admitted : @installed_host.NativeClientSubmittedRunAdmission,
   reference : @installed_host.NativeClientSubmissionReference,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin?,
   physical : InstalledLocalSourcePorts,
   yield_turn : async () -> Bool noraise,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
@@ -866,6 +870,7 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
     admitted,
     reference,
     configured,
+    answer_origin,
     physical.site_request,
     physical.engine,
     yield_turn,
@@ -896,6 +901,7 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
   admitted : @installed_host.NativeClientSubmittedRunAdmission,
   reference : @installed_host.NativeClientSubmissionReference,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin?,
   site : NodeConfiguredHttpsSite,
   engine : NodeInstalledEngineLoader,
   yield_turn : async () -> Bool noraise,
@@ -976,7 +982,7 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
       current_policy().bind(policy => {
         { ..original, policy, }.prepare_scheduled_effect_work(
           owner, runtime, journal, reference, contracts, site, engine, saved, materials,
-          model, clock,
+          model, answer_origin, clock,
         )
       })
     },

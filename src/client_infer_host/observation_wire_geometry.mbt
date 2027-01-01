@@ -138,28 +138,39 @@ priv struct ObservationSourceInventory {
 }
 
 ///|
-/// Source references can deduplicate at issuance. Their admitted times still
-/// bound the same interval, since a duplicate with different times is refused.
+// In a File Run the terminal Source owner supplies the whole receipt order.
+// Each Model's narrower scope must still name exactly the same receipts.
 fn original_observation_sources(
   owners : Array[Execution],
+  completed : Array[@publication.ModelSourceObservation]?,
 ) -> ObservationSourceInventory {
   let mut references = 0L
   let mut interval = None
-  for active in owners {
-    let scope = active.call_scope.unwrap()
-    let count = observation_scope_source_count(scope)
-    references += count.to_int64()
-    for index in 0..<count {
-      let source = match scope.source {
-        Some(value) => value
-        None => scope.sources[index]
-      }
-      interval = Some(
-        @publication.extend_model_source_observation_interval(interval, source),
-      )
-    }
+  for source in observation_source_candidates(owners, completed) {
+    references += 1L
+    interval = Some(
+      @publication.extend_model_source_observation_interval(interval, source),
+    )
   }
   { references, interval, }
+}
+
+///|
+fn observation_source_candidates(
+  owners : Array[Execution],
+  completed : Array[@publication.ModelSourceObservation]?,
+) -> Iter[@publication.ModelSourceObservation] {
+  match completed {
+    Some(sources) => sources.iter()
+    None =>
+      owners.iter().flat_map(active => {
+        let scope = active.call_scope.unwrap()
+        match scope.source {
+          Some(source) => [source].iter()
+          None => scope.sources.iter()
+        }
+      })
+  }
 }
 
 ///|

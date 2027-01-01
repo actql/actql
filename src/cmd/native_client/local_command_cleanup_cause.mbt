@@ -25,6 +25,7 @@ fn command_preparation_cleanup_cause(
         SourceUnavailable => "SourceUnavailable"
         ModelUnavailable => "ModelUnavailable"
         ModelSourceUnavailable(_) => "ModelSourceUnavailable"
+        KeyedSourceNotInstalled => "KeyedSourceNotInstalled"
         ValuesProfile => "ValuesProfile"
         InitialRefusal(_, _) => "InitialRefusal"
         Capacity(_) => "Capacity"

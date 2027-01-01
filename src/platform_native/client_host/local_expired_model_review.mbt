@@ -33,6 +33,43 @@ fn NativeLocalHostConnection::expire_model_review(
     Err(issue) => return Err(issue)
   }
   guard run.publication_binding == Some(binding) else { return Ok(()) }
+  let check_source_pending = (run : NativeClientRunRecord) => {
+    original_run_source_retirement_pending(capture, store, run, operations)
+  }
+  let review_retained = match location.state {
+    @host.ActiveCheckpointLocator =>
+      run.checkpoint is Some(checkpoint) &&
+      checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+      location.matches_active(
+        locator.body,
+        request,
+        checkpoint.artifact,
+        run.revision,
+      ) &&
+      (match checkpoint.resolution_cid {
+        Some(_) => model_review_retained_after(run, now)
+        None =>
+          checkpoint.state.status == @publication.Cancelled &&
+          run.cancellation_requested() &&
+          @checkpoint.checkpoint_expired_at(checkpoint.artifact, now)
+          is Ok(false)
+      })
+    @host.CheckpointArchiveReference(_) =>
+      location.waiting_revision < run.revision &&
+      model_review_retained_after(run, now)
+    @host.PreparationCheckpointLocator(_) => false
+  }
+  // Check before opening a Write or reading an archived Checkpoint. While
+  // its Review is retained, the marker alone proves the receipt removals.
+  let checked_pending = if review_retained {
+    match check_source_pending(run) {
+      Ok(false) => return Ok(())
+      Ok(true) => true
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    false
+  }
   self.journal.transaction_with_reads(
     () => {
       let original = match
@@ -40,6 +77,13 @@ fn NativeLocalHostConnection::expire_model_review(
         Ok(Some(value)) if value.revision == run.revision => value
         Ok(_) => return Err(Checkpoint(StaleRevision))
         Err(issue) => return Err(issue)
+      }
+      let source_pending = () => {
+        if checked_pending {
+          Ok(true)
+        } else {
+          check_source_pending(original)
+        }
       }
       let limits = native_checkpoint_limits()
       let checkpoint = match location.state {
@@ -113,21 +157,17 @@ fn NativeLocalHostConnection::expire_model_review(
           policy.scope == @host.client_request_authority_scope_cid(request) else {
           return Ok(())
         }
-        let source_pending = match
-          @publication_store.model_waiting_source_holdings_present(
-            write.read_access(),
-            location.checkpoint_cid,
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(PublicationObservation(issue))
-        }
         let review_expired = @checkpoint.checkpoint_expired_at(
             checkpoint.artifact,
             now,
           )
           is Ok(true)
-        if !source_pending && !review_expired {
-          return Ok(())
+        if !review_expired {
+          match source_pending() {
+            Ok(false) => return Ok(())
+            Ok(true) => ()
+            Err(issue) => return Err(issue)
+          }
         }
         guard current() else { return Err(AuthorizationDenied) }
         // A lost cancellation reply leaves the same Run and stopped producer
@@ -161,6 +201,7 @@ fn NativeLocalHostConnection::expire_model_review(
                   store,
                   write,
                   operations,
+                  original,
                   checkpoint,
                   now,
                   fund,
@@ -169,13 +210,19 @@ fn NativeLocalHostConnection::expire_model_review(
                   cancelled_source=Some(source),
                 )
               }
-              native_content_evidence_key(self, operations.reads)
-              .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
-              .bind(key => {
-                retire_proven_model_sources(
-                  capture, store, write, source, key, current,
-                )
-              })
+              retire_proven_run_sources(
+                capture,
+                store,
+                Some(write),
+                operations.reads,
+                original,
+                () => {
+                  native_content_evidence_key(self, operations.reads).map_err(_ => {
+                    CustodyLost
+                  })
+                },
+                current,
+              )
             })
           })
       }
@@ -231,8 +278,8 @@ fn NativeLocalHostConnection::expire_model_review(
           Err(_) => return Err(CustodyLost)
         }
         if stage_expired_model_review(
-            self, capture, store, write, operations, checkpoint, now, fund, fund_task_read,
-            current,
+            self, capture, store, write, operations, original, checkpoint, now, fund,
+            fund_task_read, current,
           )
           is Err(issue) {
           return Err(issue)
@@ -251,23 +298,11 @@ fn NativeLocalHostConnection::expire_model_review(
         checkpoint.artifact.checkpoint_cid == location.checkpoint_cid else {
         return Ok(())
       }
-      let source_pending = match
-        @publication_store.model_waiting_source_holdings_present(
-          write.read_access(),
-          location.checkpoint_cid,
-        ) {
+      let source_pending = match source_pending() {
         Ok(value) => value
-        Err(issue) => return Err(PublicationObservation(issue))
+        Err(issue) => return Err(issue)
       }
-      if !source_pending &&
-        original.local_run_policy_originals is Some(policy_wire) &&
-        @host.client_saved_run_retention_delete_by(
-          @utf8.encode(policy_wire),
-          request,
-          original.definition,
-        )
-        is Ok(deadline) &&
-        now < deadline {
+      if !source_pending && model_review_retained_after(original, now) {
         return Ok(())
       }
       let (reference, retention) = match
@@ -351,10 +386,16 @@ fn NativeLocalHostConnection::expire_model_review(
       native_content_evidence_key(self, operations.reads)
       .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
       .bind(key => {
-        if source_retirement is Some(source) {
+        if source_retirement is Some(_) {
           guard current() else { return Err(AuthorizationDenied) }
-          if retire_proven_model_sources(
-              capture, store, write, source, key, current,
+          if retire_proven_run_sources(
+              capture,
+              store,
+              Some(write),
+              operations.reads,
+              original,
+              () => Ok(key),
+              current,
             )
             is Err(issue) {
             return Err(issue)
@@ -388,104 +429,203 @@ fn NativeLocalHostConnection::expire_model_review(
 }
 
 ///|
-fn retire_proven_model_sources(
-  capture : NativeLocalJournalCapture,
-  store : @publication_store.Store,
-  write : @sqlite.NativeStoreWrite,
-  source : @host.ClientCompletedModelSourceRetirement,
-  key : Bytes,
-  current : () -> Bool,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  let (fund, fund_task_read) = capture.model_review_funding()
-  store
-  .retire_completed_model_sources_in_journal_write(
-    write,
-    source,
-    capture.crypto,
-    key,
-    bytes => fund_task_read(bytes) is Ok(_),
-    (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
-    current,
+fn model_review_retained_after(
+  run : NativeClientRunRecord,
+  now : String,
+) -> Bool {
+  run.local_run_policy_originals is Some(policy_wire) &&
+  @host.client_saved_run_retention_delete_by(
+    @utf8.encode(policy_wire),
+    run.request,
+    run.definition,
   )
-  .map_err(issue => PublicationObservation(issue))
+  is Ok(deadline) &&
+  now < deadline
 }
 
 ///|
-/// Retire the completed Model's transient inputs while its original Store
-/// is still lent to cleanup. The Result and stop have already been saved.
-fn NativeLocalJournalCapture::retire_published_model_sources_in_original_read(
-  self : Self,
-  reference : NativeClientSubmissionReference,
-  observed : NativeLocalObservedRunState,
-  checkpoint_cid : String,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
-  self
-  .retain_effect_journal_route_controls()
-  .bind(_ => {
-    self.with_borrowed_journal_in_original_read(
-      () => Err(OriginalResourceScopePending),
-      (host, material, operations, borrowed) => {
-        guard physical_equal(host, observed.host) else {
-          return Err(Journal(ForeignRun))
-        }
-        let store = observed.publisher.store
-        let write = borrowed.rows
-        let reads = Some(operations.reads)
-        let current = () => {
-          observed.publication_current_after_return(host, material)
-        }
-        host.journal
-        .transaction_with_reads(
-          () => {
-            guard current() else { return Err(AuthorizationDenied) }
-            let (submission, run) = match
-              host.journal.saved_run_state_locked(
-                reference,
-                observed.request,
-                reads~,
-              ) {
-              Ok(value) => value
-              Err(issue) => return Err(issue)
-            }
-            guard run.publication_binding ==
-              Some(observed.publisher.store_binding) &&
-              !run.cancellation_requested() &&
-              run.checkpoint is Some(checkpoint) &&
-              checkpoint.artifact.checkpoint_cid == checkpoint_cid &&
-              submission.restored_state_original is Some(saved) &&
-              saved.original.original_manifest() is Some(manifest) &&
-              @publication.publication_contract_identity(manifest) ==
-              @publication.publication_contract_identity(
-                observed.original_manifest(),
-              ) &&
-              checkpoint.completed_model_source_retirement(saved, run.revision)
-              is Some(source) else {
-              return Err(CustodyLost)
-            }
-            match
-              @publication_store.model_waiting_source_holdings_present(
-                write.read_access(),
-                checkpoint_cid,
-              ) {
-              Ok(false) => return Ok(())
-              Ok(true) => ()
-              Err(issue) => return Err(PublicationObservation(issue))
-            }
-            native_content_evidence_key(host, operations.reads)
-            .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
-            .bind(key => {
-              retire_proven_model_sources(
-                self, store, write, source, key, current,
-              )
-            })
-            .bind(_ => if current() { Ok(()) } else { Err(AuthorizationDenied) })
-          },
-          reads~,
-        )
-        .map_err(issue => Journal(issue))
-      },
-    )
+// Absence of a body is determined from the authenticated Run inventory, not
+// from whether that inventory contains Source occurrences.
+fn original_run_source_body_inventory(
+  progress : String?,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[String?, NativeClientRunJournalIssue] {
+  guard progress is Some(wire) else { return Err(CustodyLost) }
+  if wire == "[]" {
+    return Ok(None)
+  }
+  @host.decode_authenticated_run_source_progress(
+    wire,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    fund,
+  )
+  .map_err(issue => {
+    match issue {
+      @host.CapacityExceeded => NativeClientRunJournalIssue::CapacityExceeded
+      _ => CustodyLost
+    }
   })
+  .map(progress => {
+    if progress.occurrences().any(entry => entry.1 is @host.Received(_)) {
+      Some(wire)
+    } else {
+      None
+    }
+  })
+}
+
+///|
+fn original_run_source_retirement_pending(
+  capture : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  run : NativeClientRunRecord,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Bool, NativeClientRunJournalIssue] {
+  let (fund, fund_task_read) = capture.model_review_funding()
+  original_run_source_body_inventory(run.source_progress, (bytes, nodes, depth) => {
+    fund(bytes, nodes, depth) is Ok(_)
+  }).bind(wire => {
+    guard wire is Some(wire) else { return Ok(false) }
+    operations.publication_read
+    .with_read(store, read => {
+      read.run_source_retirement_confirmed(run.definition, wire, bytes => {
+        fund_task_read(bytes) is Ok(_)
+      })
+    })
+    .map(confirmed => !confirmed)
+    .map_err(issue => PublicationObservation(issue))
+  })
+}
+
+///|
+priv struct NativeTerminalSourceOwner {
+  capture : NativeLocalJournalCapture
+  host : NativeLocalHostConnection
+  store : @publication_store.Store
+  request : @host.ClientRequestIdentity
+  definition_cid : String
+  store_binding : String
+}
+
+///|
+fn NativeClientJournalOperationAccess::with_terminal_source_owner(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  publisher : NativeLocalPublisherBinding,
+  write : NativeClientBorrowedJournalWrite?,
+) -> Self {
+  self.with_terminal_source_store(
+    {
+      capture,
+      host: publisher.authority.host,
+      store: publisher.store,
+      request: publisher.request,
+      definition_cid: @publication.publication_contract_identity(
+        publisher.definition,
+      ),
+      store_binding: publisher.store_binding,
+    },
+    write,
+  )
+}
+
+///|
+fn NativeClientJournalOperationAccess::with_terminal_source_store(
+  self : Self,
+  owner : NativeTerminalSourceOwner,
+  write : NativeClientBorrowedJournalWrite?,
+) -> Self {
+  {
+    ..self,
+    terminal_source_owner: Some((owner, write.map(loan => loan.rows))),
+  }
+}
+
+///|
+fn NativeTerminalSourceOwner::retire(
+  self : Self,
+  run : NativeClientRunRecord,
+  operations : NativeClientJournalOperationAccess,
+  write : @sqlite.NativeStoreWrite?,
+  current : () -> Bool,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard physical_equal(operations.reads.database, self.host.database) &&
+    @host.client_request_identity_relation(run.request, self.request)
+    is SameRequest &&
+    @publication.publication_contract_identity(run.definition) ==
+    self.definition_cid &&
+    run.publication_binding == Some(self.store_binding) else {
+    return Err(CustodyLost)
+  }
+  retire_proven_run_sources(
+    self.capture,
+    self.store,
+    write,
+    operations.reads,
+    run,
+    () => {
+      self.capture.read_saved_model_evidence_key(self.host, operations.reads)
+    },
+    current,
+  )
+}
+
+///|
+fn retire_proven_run_sources(
+  capture : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  write : @sqlite.NativeStoreWrite?,
+  reads : NativeClientJournalReadAccess,
+  original : NativeClientRunRecord,
+  read_key : () -> Result[Bytes, NativeClientRunJournalIssue],
+  current : () -> Bool,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard current() else { return Err(AuthorizationDenied) }
+  let (fund, fund_task_read) = capture.model_review_funding()
+  let fund_inventory = (bytes, nodes, depth) => {
+    fund(bytes, nodes, depth) is Ok(_)
+  }
+  original_run_source_body_inventory(original.source_progress, fund_inventory).bind(wire => {
+      guard wire is Some(wire) else { return Ok(()) }
+      let write = match write {
+        Some(write) => write
+        None => {
+          // The pinned combined Store can lend rows from the same transaction
+          // even after the Business route was returned. This enters no Store.
+          guard reads.database.uses_pinned_local_journal() &&
+            store.uses_combined_publication() else {
+            return Err(CustodyLost)
+          }
+          match reads.database.enter_store_operation(None) {
+            Ok(write) => write
+            Err(issue) => return Err(Physical(issue))
+          }
+        }
+      }
+      let key_issue = Ref(None)
+      store
+      .retire_run_source_receipts_in_journal_write(
+        write,
+        original.definition,
+        wire,
+        capture.crypto,
+        () => {
+          match read_key() {
+            Ok(value) => Some(value)
+            Err(issue) => {
+              key_issue.val = Some(issue)
+              None
+            }
+          }
+        },
+        bytes => fund_task_read(bytes) is Ok(_),
+        fund_inventory,
+      )
+      .map_err(issue => key_issue.val.unwrap_or(PublicationObservation(issue)))
+      .bind(_ => if current() { Ok(()) } else { Err(AuthorizationDenied) })
+    },
+  )
 }
 
 ///|
@@ -506,15 +646,6 @@ fn NativeLocalJournalCapture::retire_cancelled_model_sources_in_original_read(
         host.journal
         .transaction_with_reads(
           () => {
-            match
-              @publication_store.model_waiting_source_holdings_present(
-                write.read_access(),
-                cancelled.checkpoint_cid,
-              ) {
-              Ok(false) => return Ok(())
-              Ok(true) => ()
-              Err(issue) => return Err(PublicationObservation(issue))
-            }
             let (authority, device, inode) = match store.custody_location() {
               Ok(value) => value
               Err(issue) => return Err(PublicationObservation(issue))
@@ -549,13 +680,19 @@ fn NativeLocalJournalCapture::retire_cancelled_model_sources_in_original_read(
             }
             let current = () => self.check_original_read_lifetime() is Ok(_)
             guard current() else { return Err(AuthorizationDenied) }
-            native_content_evidence_key(host, operations.reads)
-            .map_err(_ => NativeClientRunJournalIssue::CustodyLost)
-            .bind(key => {
-              retire_proven_model_sources(
-                self, store, write, source, key, current,
-              )
-            })
+            retire_proven_run_sources(
+              self,
+              store,
+              Some(write),
+              operations.reads,
+              run,
+              () => {
+                native_content_evidence_key(host, operations.reads).map_err(_ => {
+                  CustodyLost
+                })
+              },
+              current,
+            )
           },
           reads~,
         )

@@ -736,14 +736,24 @@ fn prepare_split_keyed_compute_host(
     },
     captured_effect=Some(captured),
   ).unwrap()
-  let open_scope = acquire => {
+  let open_scope = (
+    acquire : (Int32, @strategy.CapturedManagedRelationRead) -> (async () -> Result[
+      Unit,
+      @local_query_time.LocalValuesExecutionIssue,
+    ] noraise)?,
+  ) => {
     @local_query_time.open_retained_effect_local_tasks_guarded(
       host,
       captured,
       256,
       100000,
       () => true,
-      acquire_input=acquire,
+      receive_input=async fn(task, _, _, borrow) noraise {
+        guard acquire(task, borrow) is Some(receive) else {
+          return Err(@local_query_time.UnsupportedGraph)
+        }
+        receive()
+      },
     )
   }
   (open_scope, input.row, sequences)
@@ -1328,6 +1338,24 @@ async fn check_split_whole_keyed_predecessors(
           SameDAG => {
             let left = found.unwrap()
             assert_eq(client_keyed_left_read_rows(left), Some(labels.length()))
+            let unrelated = captured_inputs.copy()
+            unrelated.push(captured_inputs[0])
+            let excessive = @row_host.borrow_dag_row_captured_inputs(
+              unrelated, ledger, execution.rows.operation_entries,
+            ).unwrap()
+            assert_true(
+              prepare_client_effect_bound_keyed_left(
+                parent,
+                host,
+                excessive,
+                sequences[task],
+                execution.rows.operation_entries,
+                measurement.max_bytes,
+                Some(borrow),
+              )
+              is Err(ForeignLeft),
+            )
+            assert_true(@strategy.captured_dag_failure(dag) is None)
             assert_false(@strategy.captured_task_completed(dag, task))
             let schema = @execution.producer_read_schema(left.read)
             let path = for column in 0..<@schema.field_count(schema) {

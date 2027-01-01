@@ -645,7 +645,7 @@ fn check_combined_unit_model_request(
         saved,
         completed,
         receipt,
-        sources=Some({ ..ancestry, inputs: ancestry.inputs.rev(), }),
+        sources=Some(swap_infer_source_receipt_slots(ancestry)),
       )
       is Err(ForeignInput),
     )
@@ -1019,7 +1019,7 @@ fn combined_source_unit_completed_fixture(
           nodes,
           20,
           retained_source_metadata=retained,
-        ).map(value => value.source.sources[0])
+        ).map(value => value.source.receipts[0].evidence)
       } else {
         prepare_client_effect_direct_sources_publication(
           prepared,
@@ -1040,7 +1040,7 @@ fn combined_source_unit_completed_fixture(
           nodes,
           20,
           retained_source_metadata=retained,
-        ).map(value => value.source.original.sources[0])
+        ).map(value => value.source.original.receipts[0].evidence)
       }
     }
     // The first overrun must be determined from the original sealed wire.
@@ -1549,7 +1549,7 @@ fn combined_source_unit_completed_fixture(
   assert_true(
     @strategy.open_source_inputs_effect_run_dag(
       prepared_client_effect_run_graph(bound),
-      selected,
+      graph,
       [],
       ledger,
     )
@@ -1581,7 +1581,41 @@ fn combined_source_unit_completed_fixture(
       )
       is Err(_),
     )
-    let unit = @strategy.pin_captured_effect_acquired_unit_results(run, 0, 10).unwrap()
+    let dag = @strategy.captured_effect_run_dag(run)
+    let producer = if finished_result_loan {
+      Some(@strategy.pin_captured_completed_unit_results(dag, 0, 1, 65536).unwrap())
+    } else {
+      None
+    }
+    let unit = match producer {
+      None =>
+        @strategy.pin_captured_effect_acquired_unit_results(run, 0, 10).unwrap()
+      Some(original) => {
+        let cancelled = @strategy.borrow_captured_effect_acquired_unit_results(
+          run, 0, original, 1,
+        ).unwrap()
+        let surviving = @strategy.borrow_captured_effect_acquired_unit_results(
+          run, 0, original, 1,
+        ).unwrap()
+        let pin = @strategy.captured_completed_unit_result_at(original, 0).unwrap()
+        for borrower in [cancelled, surviving] {
+          assert_true(physical_equal(
+            @strategy.captured_effect_local_result_borrow(
+              @strategy.captured_effect_local_unit_result_at(borrower, 0).unwrap(),
+            ),
+            pin,
+          ))
+        }
+        assert_true(@strategy.release_captured_effect_local_unit_inputs(cancelled))
+        assert_false(@strategy.release_captured_effect_local_unit_inputs(cancelled))
+        assert_true(@strategy.captured_completed_unit_result_at(original, 0) is Some(_))
+        assert_true(
+          @strategy.pin_captured_completed_unit_results(dag, 0, 1, 65536)
+          is Err(Physical(HoldingLimit)),
+        )
+        surviving
+      }
+    }
     assert_eq(@strategy.captured_effect_local_unit_result_count(unit), 1)
     assert_true(
       @strategy.captured_effect_local_unit_inputs_match_unit(
@@ -1667,22 +1701,25 @@ fn combined_source_unit_completed_fixture(
       max_nodes: 10000,
       max_depth: 20,
     }
-    let exported = @strategy.start_captured_effect_local_unit_result_export(
-      unit,
-      0,
-      {
-        max_fields: 2,
-        max_mapping_work: 1000,
-        max_order_work: 10000,
-        max_workspace_entries: 20,
-      },
-      10,
-      execution.rows.input_values,
-      wire,
-      wire,
-      { max_fields: 2, max_bytes: 10000, max_nodes: 1000, max_depth: 20, },
-      1000,
-    ).unwrap()
+    let start_export = owner => {
+      @strategy.start_captured_effect_local_unit_result_export(
+        owner,
+        0,
+        {
+          max_fields: 2,
+          max_mapping_work: 1000,
+          max_order_work: 10000,
+          max_workspace_entries: 20,
+        },
+        10,
+        execution.rows.input_values,
+        wire,
+        wire,
+        { max_fields: 2, max_bytes: 10000, max_nodes: 1000, max_depth: 20, },
+        1000,
+      ).unwrap()
+    }
+    let exported = start_export(unit)
     let (stream, receipt) = combined_unit_finish_export(exported)
     if finished_result_loan {
       let dag = @strategy.captured_effect_run_dag(run)
@@ -1695,6 +1732,36 @@ fn combined_source_unit_completed_fixture(
         .unwrap()
         .unwrap()
       assert_true(@results.port_order_term_count(port) > 0)
+      let revoked = @strategy.borrow_captured_effect_acquired_unit_results(
+        run, 0, producer.unwrap(), 1,
+      ).unwrap()
+      let independent_export = start_export(revoked)
+      let (independent_stream, other_receipt) = combined_unit_finish_export(independent_export)
+      let unexpected_funding = Ref(false)
+      let revoke_result = Ref(false)
+      let readback = @execution.completed_relation_export_content
+      assert_eq(
+        @execution.output_stream_identity(readback(other_receipt)),
+        @execution.output_stream_identity(readback(receipt)),
+      )
+      assert_true(
+        @strategy.retain_captured_effect_local_unit_result_pending_input(
+          exported, other_receipt, edge, 10000, 20000, _ => { unexpected_funding.val = true; false },
+        ) is Err(ForeignOutput),
+      )
+      assert_true(
+        @strategy.retain_captured_effect_local_unit_result_pending_input(
+          independent_export, other_receipt, edge, 10000, 20000, _ => {
+            revoke_result.val = @strategy.release_captured_effect_local_unit_inputs(revoked)
+            true
+          },
+        ) is Err(ForeignOutput),
+      )
+      assert_false(@strategy.captured_next_task_has_prepared_input(dag, input_slot))
+      assert_false(unexpected_funding.val)
+      assert_true(revoke_result.val)
+      @execution.cancel_completed_relation_export_receipt(other_receipt)
+      @execution.cancel_completed_output_export(independent_stream)
       let funded = Ref(0)
       let stage = (edge, fund) => {
         @strategy.retain_captured_effect_local_unit_result_pending_input(
@@ -1777,6 +1844,10 @@ fn combined_source_unit_completed_fixture(
       assert_false(@execution.completed_output_available(lent))
       assert_true(@strategy.release_captured_effect_local_unit_inputs(unit))
       assert_false(proves(lent))
+      let producer = producer.unwrap()
+      assert_eq(@strategy.captured_completed_unit_result_count(producer), 1)
+      assert_true(@strategy.release_captured_completed_unit_results(producer))
+      assert_false(@strategy.release_captured_completed_unit_results(producer))
       @strategy.stop_captured_dag(dag)
       assert_true(@strategy.retire_captured_task_outputs(dag))
       if child is Some(provider) {
@@ -2028,12 +2099,21 @@ fn combined_source_unit_completed_fixture(
         assert_eq(input_slots.length(), 1)
         assert_true(infers[0].keyed is None)
         assert_true(infers[0].direct_occurrences is None)
+        let decisions = graph.bound_source_decisions().unwrap()
+        assert_true(
+          decisions.direct_entry(captures.length())
+          is Err(ForeignDirectSourceReads),
+        )
+        let source_acquisitions = Array::makei(captures.length(), slot => {
+          decisions.direct_entry(slot).unwrap().0
+        })
         assert_false(
           client_composed_keyed_host_inputs_match(
             run,
             infers[0],
             receiver,
             ledger,
+            source_acquisitions[:],
             captures,
             [WholeSourceOriginal(right.2), WholeSourceOriginal(left.2)],
             input_slots,
@@ -2045,6 +2125,7 @@ fn combined_source_unit_completed_fixture(
             infers[0],
             receiver,
             ledger,
+            source_acquisitions[:],
             captures,
             [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
             input_slots,
@@ -2056,6 +2137,7 @@ fn combined_source_unit_completed_fixture(
             infers[0],
             receiver,
             ledger,
+            source_acquisitions[:],
             [captures[1], captures[0]],
             [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
             input_slots,
@@ -2075,6 +2157,7 @@ fn combined_source_unit_completed_fixture(
             infers[0],
             receiver,
             foreign,
+            source_acquisitions[:],
             captures,
             [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
             input_slots,
@@ -2086,6 +2169,7 @@ fn combined_source_unit_completed_fixture(
             infers[0],
             receiver,
             ledger,
+            source_acquisitions[:],
             captures,
             [WholeSourceOriginal(left.2), WholeSourceOriginal(right.2)],
             [],
@@ -2615,7 +2699,7 @@ fn combined_source_unit_completed_fixture(
         )
         let sources = ancestry.unwrap()
         assert_eq(sources.inputs.length(), 2)
-        for original in sources.inputs {
+        for _, original in sources.inputs {
           assert_true(
             model_effect_scope_imported_source(observations, original),
           )
@@ -3111,7 +3195,7 @@ fn combined_source_unit_completed_fixture(
               restored,
               input,
               model_receipt,
-              sources=Some({ ..tuple, inputs: tuple.inputs.rev(), }),
+              sources=Some(swap_infer_source_receipt_slots(tuple)),
               result_inputs=[port],
             )
             is Err(ForeignInput),
@@ -4127,4 +4211,88 @@ test "Effect and pre-Model Whole inputs reuse the sealed listing Source and its 
     single_source=true,
     listing_extent=true,
   )
+}
+
+///|
+test "a completed Source Unit borrows its checked receipts before a later Source opens" {
+  let document =
+    #|{"version":"actql/0.1","id":"scoped-source-unit","stages":[{"id":"early","inputs":{"left_rows":{"connector":"crm/main","resource":"r"},"right_rows":{"connector":"crm/right","resource":"r"}},"from":"left_rows","steps":[{"join":{"with":"right_rows","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":4,"select":{"value":"left.id"}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}}},{"id":"late","inputs":{"early_rows":{"result":{"stage":"early","result":"out"}},"late_rows":{"connector":"crm/main","resource":"r"}},"from":"early_rows","steps":[{"join":{"with":"late_rows","kind":"inner","on":[{"left":"value","right":"id"}],"max_output_rows":4,"select":{"value":"left.value"}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"early":{"from":{"stage":"early","result":"out"}},"late":{"from":{"stage":"late","result":"out"}}}}
+  let environment = admit_client_check_environment(
+    bound_effect_source_environment,
+    "sha256:1217d8beb5008e7f6ff144033d8747d78fc327c16553c48db9b3d7b047b64108",
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  let prepared = prepare_client_effect_computation(
+    Unsubmitted,
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    client_standard_effect_computation_limits(),
+  ).unwrap()
+  let (allowed, definition) = combined_unit_model_compilation(prepared, false)
+  let occurrences = select_client_effect_direct_acquisition_occurrences(
+    prepared, 1000000,
+  ).unwrap()
+  assert_eq(client_direct_acquisition_occurrence_count(occurrences), 3)
+  let authority = "sha256:" + "a".repeat(64)
+  let policy = prepared_client_effect_publication_data_policy_cid(prepared).unwrap()
+  fn receipt(stage, input, current) {
+    let (source, identity, original, evidence, logical) = combined_unit_whole_capture(
+      prepared,
+      current,
+      input,
+      stage~,
+    )
+    { source, identity, original: Whole(original), logical, evidence, }
+  }
+  fn admit(unit, receipts) {
+    prepare_client_effect_source_unit_receipts(
+      prepared,
+      allowed.compilation,
+      client_effect_allowed_run_admission(allowed),
+      definition,
+      occurrences,
+      unit,
+      receipts,
+      authority,
+      policy,
+      100000,
+      10000,
+      100,
+      retained_source_metadata=0L,
+    )
+  }
+  let left_live = Ref(true)
+  let left = receipt(0, 0, left_live)
+  let right = receipt(0, 1, Ref(true))
+  let early = admit(0, Map([(1, right), (0, left)])).unwrap()
+  assert_true(physical_equal(early.source.receipts[0], left))
+  assert_true(physical_equal(early.source.receipts[1], right))
+  assert_false(early.source.receipts.contains(2))
+  assert_true(
+    admit(0, Map([(0, left)]))
+    is Err(@publication.RunEvidenceReferenceMismatch("source_coverage")),
+  )
+  assert_true(
+    admit(1, Map([(0, left), (1, right)]))
+    is Err(@publication.RunEvidenceReferenceMismatch("source_coverage")),
+  )
+  let (late_stage, late_input, _) = client_direct_acquisition_occurrence_at(
+    occurrences, 2,
+  ).unwrap()
+  assert_eq(late_stage, 1)
+  let late = receipt(late_stage, late_input, Ref(true))
+  assert_true(
+    admit(1, Map([(2, left)]))
+    is Err(@publication.RunEvidenceReferenceMismatch("source_coverage")),
+  )
+  let supplied = admit(1, Map([(0, left), (1, right), (2, late)])).unwrap()
+  assert_eq(supplied.source.receipts.length(), 1)
+  assert_true(physical_equal(supplied.source.receipts[2], late))
+  left_live.val = false
+  assert_true(admit(0, Map([(0, left), (1, right)])) is Err(_))
+  assert_true(admit(1, Map([(0, left), (1, right), (2, late)])) is Ok(_))
 }

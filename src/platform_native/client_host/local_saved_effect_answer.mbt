@@ -13,6 +13,7 @@ struct NativeLocalSavedEffectAnswer {
   mut _retained_publication_service : @native_publication.NativeRunPublicationService?
   mut registered_terminal : RegisteredEffectTerminalObservation?
   mut registered_unsent_stop : NativeRegisteredUnsentEffectStop?
+  mut terminal_source : NativeTerminalSourceOwner?
   mut terminal_review : (NativeLocalCheckpointSelection, String)?
   mut cleanup_observation : (() -> Unit)?
   mut failed : Bool
@@ -91,6 +92,7 @@ pub fn NativeLocalSavedEffectAnswer::new(
     _retained_publication_service: None,
     registered_terminal: None,
     registered_unsent_stop: None,
+    terminal_source: None,
     terminal_review: None,
     cleanup_observation: None,
     failed: false,
@@ -1408,6 +1410,32 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
   store : @publication_store.Store?,
   operation : NativeLocalStoreOperation?,
 ) -> Result[Unit, NativeLocalSavedEffectAnswerIssue] {
+  if self.terminal_source is None &&
+    (
+      self.registered_unsent_stop is Some(_) ||
+      self.registered_terminal is Some(_)
+    ) {
+    guard self.review is Some(review) &&
+      physical_equal(review.capture, journal) &&
+      store is Some(store) &&
+      physical_equal(store, review.store) &&
+      journal.opening is JournalAcquired(host) else {
+      return Err(SavedEffectAnswerAdoption(CustodyLost))
+    }
+    let store_binding = match
+      run_observation_store_binding(store, review.namespace_id) {
+      Ok(value) => value
+      Err(issue) => return Err(SavedEffectAnswerAdoption(Journal(issue)))
+    }
+    self.terminal_source = Some({
+      capture: journal,
+      host,
+      store,
+      request: review.selected.request,
+      definition_cid: review.selected.run_definition_cid,
+      store_binding,
+    })
+  }
   let application_children = self.application is Some(work) &&
     (
       work.response_pending is Some(_) ||

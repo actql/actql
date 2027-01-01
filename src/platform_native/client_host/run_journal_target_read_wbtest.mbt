@@ -304,7 +304,11 @@ test "acknowledged control CAS retains the same typed Run originals within the o
   let (started, observed) = journal
     .transaction(() => {
       let started = journal
-        .save({ ..next, physical_start_claimed: true, })
+        .save({
+          ..next,
+          physical_start_claimed: true,
+          source_progress: Some("[]"),
+        })
         .unwrap()
       Ok((started, journal.retained(request).unwrap().unwrap()))
     })

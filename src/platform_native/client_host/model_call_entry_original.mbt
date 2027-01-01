@@ -654,6 +654,37 @@ fn NativeClientMockModelWork::persist_model_entry_original(
           Err(@sqlite.CapacityExceeded) => return Err(CapacityExceeded)
           Err(issue) => return Err(Physical(issue))
         }
+        let source_handoff = if self.resumption is None &&
+          self.first_start is Some(first) &&
+          first.pending_source_handoff() is Some((claim, original)) {
+          let current = fn() -> Result[Unit, NativeClientRunJournalIssue] {
+            guard !self.closing &&
+              !self.closed &&
+              !self.advancing &&
+              self.owns_initial_model_run(record) &&
+              self.current_model_execution_account(host, material)
+              is Ok(account) &&
+              account.configuration_cid() == claim.review.configuration_cid else {
+              return Err(AuthorizationDenied)
+            }
+            Ok(())
+          }
+          match
+            capture.stage_source_read_handoff(
+              host,
+              operations,
+              first,
+              claim,
+              original,
+              FirstModelEntry,
+              current,
+            ) {
+            Ok(revision) => Some((first, claim, revision))
+            Err(issue) => return Err(issue)
+          }
+        } else {
+          None
+        }
         insert_client_journal_value(host.database, table, key, body, operations)
         .bind(_ => {
           apply_client_journal_mutation(host.database, ordinal, operations)
@@ -668,12 +699,22 @@ fn NativeClientMockModelWork::persist_model_entry_original(
             None => Ok(())
           }
         })
-        .map(_ => dependent_original)
-        .map_err(issue => Physical(issue))
+        .map_err(issue => NativeClientRunJournalIssue::Physical(issue))
+        .bind(_ => {
+          if source_handoff is Some((_, claim, _)) &&
+            claim.require_current_replacement((claim.clock)()) is Err(issue) {
+            return Err(issue)
+          }
+          Ok((dependent_original, source_handoff))
+        })
       },
     )
     .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-    .map(original => {
+    .map(pair => {
+      let (original, handoff) = pair
+      if handoff is Some((first, claim, revision)) {
+        first.acknowledge_source_handoff(claim, revision)
+      }
       if original is Some((staged, proof)) {
         staged.entered = Some(proof)
       }

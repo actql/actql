@@ -6,15 +6,14 @@
 pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
   self : NativeClientMockModelWork,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  self.commit_original_model_settlement(None, NoSourceReceipt).map(_ => ())
+  self.commit_original_model_settlement(None)
 }
 
 ///|
 fn NativeClientMockModelWork::commit_original_model_settlement(
   self : Self,
   initial_input : NativeInitialModelSettlementInput?,
-  sources : NativeModelSettlementSources,
-) -> Result[Bool, NativeClientMockModelIssue] {
+) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     guard !self.closing &&
       !self.closed &&
@@ -31,7 +30,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
       self.advancing = false
     }
     saved.journal_attempted = true
-    let input_retained = mock_model_require(
+    mock_model_require(
       self.capture
       .with_original_model_settlement_journal((host, operations, borrowed) => {
         let (authority, device, inode) = match store.custody_location() {
@@ -231,41 +230,10 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 Ok(_) => return Err(CustodyLost)
                 Err(issue) => return Err(issue)
               }
-              if sources is FirstSourceReceipt(captures) {
-                guard self.model_source_after_empty_predecessors() is Some(_) &&
-                  borrowed is Some(write) &&
-                  !record.cancellation_requested() else {
-                  return Err(CustodyLost)
-                }
-                staging_entered = true
-                let fund = bytes => {
-                  self.capture.fund_model_captured_input_store(bytes)
-                }
-                match
-                  self.capture
-                  .read_saved_model_evidence_key(host, operations.reads)
-                  .bind(key => {
-                    store
-                    .stage_captured_model_sources_in_journal_write(
-                      write.rows,
-                      record.definition,
-                      captures[:],
-                      self.capture.crypto,
-                      key,
-                      fund,
-                    )
-                    .map_err(issue => PublicationObservation(issue))
-                  }) {
-                  Ok(_) => holdings_staged = true
-                  Err(
-                    PublicationObservation(Database(CapacityExceeded)) as issue,
-                  ) => {
-                    refused = Some(InputCapacity)
-                    return Err(issue)
-                  }
-                  Err(issue) => return Err(issue)
-                }
-              }
+            }
+            match self.verify_original_model_source_receipts(record) {
+              Ok(_) => ()
+              Err(issue) => return Err(issue)
             }
             // Retain the invocation inventory with its first settlement.
             // A later Read can authenticate the saved prefix even if no
@@ -276,10 +244,6 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 (self.resumption is Some(resumed) && resumed.direct_successor())
               ) &&
               saved.slot == 0 &&
-              (
-                !@host.prepared_client_has_checked_sources(self.compiled.owner) ||
-                !(sources is NoSourceReceipt)
-              ) &&
               !record.cancellation_requested() &&
               self.initial_settlement_input_current(
                 original.authority,
@@ -299,7 +263,6 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                   record,
                   original.submitted,
                   saved.scope_cid,
-                  sources,
                 ) {
                 Ok(_) => holdings_staged = true
                 Err(PublicationObservation(Database(CapacityExceeded)) as issue) => {
@@ -426,10 +389,10 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 .recover_model_evidence_before_journal_write(write.rows, bytes => {
                   self.capture.fund_model_captured_input_store(bytes)
                 })
-                .map(_ => true)
+                .map(_ => ())
                 .map_err(issue => Journal(PublicationObservation(issue)))
             }
-            Ok(false)
+            Ok(())
           }
           // Only the original mutation error survives a confirmed rollback.
           // An uncertain COMMIT or failed ROLLBACK returns JournalStepFailed.
@@ -456,10 +419,29 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
       })
       .map_err(issue => NativeClientMockModelIssue::Original(issue)),
     )
-    Ok(input_retained)
+    Ok(())
   } catch {
     NativeMockModelStop(issue) => Err(issue)
   }
+}
+
+///|
+priv struct NativeInitialModelSettlementInput {
+  submitted : NativeClientSubmittedIntentRecord
+  authority : NativeInitialModelSettlementAuthority
+}
+
+///|
+priv enum NativeInitialModelSettlementAuthority {
+  ModelPublisher(NativeLocalPublisherBinding)
+  EffectFirstStart(NativeInitialEffectSettlementAuthority)
+}
+
+///|
+priv struct NativeInitialEffectSettlementAuthority {
+  work : NativeLocalFileEffectWork
+  start : NativeClientWorkFirstStart
+  policy : NativeLocalRunPolicyBinding
 }
 
 ///|
@@ -479,9 +461,16 @@ fn NativeClientMockModelWork::initial_settlement_input_current(
       let start = original.start
       let policy = original.policy
       guard self.resumption is None &&
+        start.request == self.request &&
+        original.work.source_start is Some(current_start) &&
+        physical_equal(current_start, start) &&
+        physical_equal(original.work.first.definition, self.definition) &&
         record.effect_material_originals is Some(_) &&
         record.checkpoint is None &&
-        start.origin is FirstPhysicalStart(_, _) &&
+        (
+          start.origin is FirstPhysicalStart(_, _) ||
+          start.recorded_source_handoff()
+        ) &&
         physical_equal(start.journal, host.journal) &&
         start.request == record.request &&
         start.definition_cid ==
@@ -504,6 +493,39 @@ fn NativeClientMockModelWork::initial_settlement_input_current(
 }
 
 ///|
+// The original receiving Task wrote the receipt and its body atomically.
+// Settlement reuses the Run observed in its own fenced Write.
+fn NativeClientMockModelWork::verify_original_model_source_receipts(
+  self : Self,
+  record : NativeClientRunRecord,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard @host.client_infer_occurrence_source_receipts(self.graph.occurrence)
+    is Ok(required) else {
+    return Err(CustodyLost)
+  }
+  self.verify_original_source_receipts(record, required)
+}
+
+///|
+fn NativeClientMockModelWork::verify_original_source_receipts(
+  self : Self,
+  record : NativeClientRunRecord,
+  required : @set.Set[@strategy_view.SourceOccurrenceAddress],
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard record.source_progress is Some(wire) else { return Err(CustodyLost) }
+  let (fund_read, _) = self.capture.original_model_resume_read_funding()
+  @host.read_client_run_source_progress_from_graph(
+    wire,
+    @host.prepared_client_graph(self.compiled.owner),
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    (bytes, nodes, depth) => fund_read(bytes, nodes, depth) is Ok(_),
+  )
+  .bind(progress => progress.verify_receipts(required))
+  .map_err(native_source_progress_issue)
+}
+
+///|
 fn[T] NativeLocalJournalCapture::with_original_model_settlement_journal(
   self : Self,
   commit : (
@@ -512,18 +534,11 @@ fn[T] NativeLocalJournalCapture::with_original_model_settlement_journal(
     NativeClientBorrowedJournalWrite?,
   ) -> Result[T, NativeLocalAdoptionIssue],
 ) -> Result[T, NativeLocalAdoptionIssue] {
-  self.with_original_journal_entries(
-    (host, queries) => {
-      self
-      .current_original_adoption_material(host, queries)
-      .bind(_ => commit(host, queries.operation_access(), None))
-    },
-    (host, queries, write) => {
-      self
-      .current_original_adoption_material(host, queries)
-      .bind(_ => commit(host, queries.operation_access(), Some(write)))
-    },
-  )
+  self.with_original_journal_loan((host, queries, write) => {
+    self
+    .current_original_adoption_material(host, queries)
+    .bind(_ => commit(host, queries.operation_access(), write))
+  })
 }
 
 ///|
@@ -581,6 +596,10 @@ fn NativeClientMockModelWork::retain_empty_model_input_in_original_read(
         entry == boundary.entry_id else {
         return Err(AuthorizationDenied)
       }
+      match self.verify_original_model_source_receipts(record) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
       self.stage_initial_model_settlement_input(
         host,
         operations,
@@ -589,7 +608,6 @@ fn NativeClientMockModelWork::retain_empty_model_input_in_original_read(
         record,
         submitted,
         scope_cid,
-        NoSourceReceipt,
         completed_empty=true,
       )
     })
@@ -606,7 +624,7 @@ fn NativeClientMockModelWork::retain_empty_model_input_in_original_read(
 }
 
 ///|
-/// Retain the exact captured Model input and any Whole Sources in the
+/// Retain the exact captured Model input in the
 /// original settlement Write with the Run-keyed scope location.
 fn NativeClientMockModelWork::stage_initial_model_settlement_input(
   self : Self,
@@ -617,7 +635,6 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
   record : NativeClientRunRecord,
   submitted : NativeClientSubmittedIntentRecord,
   scope_cid : String,
-  sources : NativeModelSettlementSources,
   completed_empty~ : Bool = false,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard submitted.owns_model_run(record) &&
@@ -627,10 +644,7 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
     @publication.model_invocation_scope_cid(scope) == scope_cid &&
     (
       !completed_empty ||
-      (
-        @publication.model_invocation_scope_slot_count(scope) == 0 &&
-        sources is NoSourceReceipt
-      )
+      @publication.model_invocation_scope_slot_count(scope) == 0
     ) else {
     return Err(CustodyLost)
   }
@@ -718,22 +732,6 @@ fn NativeClientMockModelWork::stage_initial_model_settlement_input(
       None => Ok(())
     }
     staged
-    .bind(_ => {
-      match sources {
-        FirstSourceReceipt(captures) =>
-          store
-          .stage_captured_model_sources_in_journal_write(
-            write.rows,
-            record.definition,
-            captures[:],
-            self.capture.crypto,
-            key,
-            fund_physical,
-          )
-          .map_err(issue => PublicationObservation(issue))
-        NoSourceReceipt | SettledSourceReceipt => Ok(())
-      }
-    })
     .bind(_ => {
       match staged_input {
         Some((_, index)) =>

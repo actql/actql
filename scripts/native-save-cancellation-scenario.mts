@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
 import {on, once} from 'node:events';
-import {readFile, readdir, realpath, stat, writeFile} from 'node:fs/promises';
+import {mkdir, readFile, readdir, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 import {observeFileStarts, watchFileAcquisition} from './fixtures/native-file-cancellation-observation.mjs';
+import {canonicalText} from './check-canonical-json.mjs';
+import {assertProjectCsvSourcesHaveNoBodies} from './fixtures/committed-model-settlement.fixture.mjs';
+import {generatedProjectCsvRows} from './fixtures/project-csv-binding-data.mjs';
 
 type CommandResult = {code: string | number | null; signal: string | null; stdout: string; stderr: string;
   pid?: number | null};
@@ -1257,12 +1260,14 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
 }) {
   const reports = [];
   const fixture = await readFile(new URL('./fixtures/native-file-task-boundary.json', import.meta.url), 'utf8');
-  for (const caseName of ['whole-file', 'whole-set', 'export', 'acquisition', 'save-header'] as const) {
+  for (const caseName of ['whole-file', 'whole-set', 'export', 'acquisition', 'save-header', 'large-csv-acquisition'] as const) {
     const project = join(root, 'file-currentness-' + caseName);
-    const init = await run(['init', '--template', 'churn-risk-mock', project], root);
+    const large = caseName === 'large-csv-acquisition';
+    const acquiring = caseName === 'acquisition' || large;
+    const init = await run(['init', '--template', large ? 'source-free' : 'churn-risk-mock', project], root);
     assert.equal(init.signal, null, init.stderr);
     assert.equal(init.code, 0, init.stderr);
-    const program = JSON.parse(fixture);
+    const program = JSON.parse(large ? fixture.replaceAll('account_id', 'payload') : fixture);
     const shortProgram = caseName === 'export' || caseName === 'save-header';
     if (shortProgram) {
       // Keep the real two-stage capture/compute route and its Named Result.
@@ -1272,16 +1277,39 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
     }
     // Preserve the admitted file's schema and read policy. The retained
     // input is a real expanded Project file rather than a fixture driver.
-    const path = join(project, 'mock/data.json');
-    const data = JSON.parse(await readFile(path, 'utf8'));
-    const table = data.snowflake.usage_30d;
-    const count = shortProgram ? table.rows.length : 24;
-    const seed = table.rows;
-    table.rows = Array.from({length: count}, (_, index) => ({
-      ...seed[index % seed.length],
-      account_id: index < seed.length ? seed[index].account_id
-        : 'account-' + '-'.repeat(512) + String(count - index).padStart(3, '0'),
-    }));
+    const path = join(project, large ? 'data/records.csv' : 'mock/data.json');
+    let source: string;
+    let count: number;
+    if (large) {
+      count = 6000;
+      source = generatedProjectCsvRows(count, 520).body;
+      assert.equal(Buffer.byteLength(source), 3_166_905);
+      await mkdir(join(project, 'data'), {recursive: true, mode: 0o700});
+      await Promise.all([
+        writeFile(join(project, 'actql.config.json'), canonicalText({version: 'actql-config/0.1',
+          connectors: './connectors.json', model_tasks: './model-tasks.json', state_dir: './.actql'})),
+        writeFile(join(project, 'connectors.json'), canonicalText({version: 'actql-connectors/0.1', connections: {
+          local: {connector: 'local', root: './data', tables: {
+            records: {path: 'records.csv', columns: {id: 'int64', payload: 'string', tag: 'int64'}, key: ['id']},
+          }},
+        }})),
+        writeFile(join(project, 'model-tasks.json'), canonicalText({
+          version: 'actql-model-tasks/0.1', tasks: {}, providers: {},
+        })),
+      ]);
+      program.stages[0].inputs.records = {connector: 'local', resource: 'records', view: 'records'};
+    } else {
+      const data = JSON.parse(await readFile(path, 'utf8'));
+      const table = data.snowflake.usage_30d;
+      count = shortProgram ? table.rows.length : 24;
+      const seed = table.rows;
+      table.rows = Array.from({length: count}, (_, index) => ({
+        ...seed[index % seed.length],
+        account_id: index < seed.length ? seed[index].account_id
+          : 'account-' + '-'.repeat(512) + String(count - index).padStart(3, '0'),
+      }));
+      source = JSON.stringify(data);
+    }
     const file = 'file-currentness.json';
     if (caseName === 'whole-set') {
       const second = structuredClone(program.stages[0]);
@@ -1298,15 +1326,15 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       {...main.steps.at(-1), from: 'matched'}];
       program.stages.splice(1, 0, second);
     }
-    if (!shortProgram) {
+    if (!shortProgram && !large) {
       const main = program.stages.find((stage: {id: string}) => stage.id === 'main');
       for (const step of main.steps) {
         if (step.from === 'records') step.from = 'ordered';
       }
       main.steps.unshift({from: 'records', sort: [{account_id: 'asc'}], as: 'ordered'});
     }
-    const source = JSON.stringify(data);
     await writeFile(path, source);
+    if (large) json(await run(['adopt', '--json'], project));
     await writeFile(join(project, file), JSON.stringify(program), {mode: 0o600, flag: 'wx'});
     const {report} = json(await run(['check', file, '--format', 'json', '--json'], project));
     assert.equal(report.runnable.verdict, 'yes');
@@ -1324,14 +1352,14 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
     const child = stoppedNative(binary, ['run', file, '--format', 'json', '--json'], project, {
       ...environment, ACTQL_NATIVE_TIMINGS: '1',
       ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: caseName === 'export' ? 'file-export-race'
-        : caseName === 'acquisition' ? 'file-acquisition-race' : 'file-compute-race',
+        : acquiring ? 'file-acquisition-race' : 'file-compute-race',
     }, true);
     const originalResults = () => database.prepare(
       "SELECT namespace FROM actql_records WHERE namespace IN ('client_cancellable_save','publication_payload','public_index')",
     ).all();
     try {
       const phase = caseName === 'export' ? 'ACTQL_NATIVE_FILE_EXPORT_BUILT'
-        : caseName === 'acquisition' ? 'ACTQL_NATIVE_FILE_ACQUISITION_PROGRESS'
+        : acquiring ? 'ACTQL_NATIVE_FILE_ACQUISITION_PROGRESS'
         : 'ACTQL_NATIVE_WHOLE_SET_COMPUTE';
       const deadline = Date.now() + 30_000;
       while (child.child.exitCode === null && child.child.signalCode === null &&
@@ -1340,7 +1368,7 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       assert.equal(child.child.exitCode, null);
       assert.deepEqual(originalResults(), []);
       await observation?.atCompute();
-      const verifyStarts = observeFileStarts(database, caseName === 'acquisition');
+      const verifyStarts = observeFileStarts(database, acquiring);
       const indexes = database.prepare("SELECT body FROM actql_records WHERE namespace = 'client_run_id_index'").all();
       assert.equal(indexes.length, 1);
       const submission = 'original-submission.json', reference = 'original-run.json';
@@ -1390,6 +1418,10 @@ export async function runNativeFileCurrentnessScenarios({root, binary, environme
       assert.equal(saved.state.result_available, false);
       assert.equal(saved.state.result_availability.answer.reason, 'not_published');
       verifyStarts();
+      if (large) {
+        const positions = assertProjectCsvSourcesHaveNoBodies(database, original.ref.runDefinitionCid);
+        assert.deepEqual(positions.map(position => position[3]), ['started_unconfirmed']);
+      }
       assert.deepEqual(originalResults(), [], 'The revoked execution did not enter the Save or publish a Result');
       await observation?.verify();
       assert.deepEqual(await readFile(path, 'utf8'), source);

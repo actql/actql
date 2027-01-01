@@ -43,7 +43,6 @@ fn NativeClientMockModelWork::save_original_model_waiting(
   authorities : Array[@checkpoint.ReviewerAuthority],
   installed_limits : @host.ClientModelCheckpointLimits,
   installed_binding : @checkpoint.ResumeBinding,
-  source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
   previous~ : NativeClaimedModelResume? = None,
 ) -> Result[
   (NativeConfirmedModelWaiting, NativeLocalAdoptionIssue?),
@@ -57,7 +56,6 @@ fn NativeClientMockModelWork::save_original_model_waiting(
     authorities,
     installed_limits,
     installed_binding,
-    source_captures,
     previous~,
   )
   .map_err(issue => WaitingWrite(issue))
@@ -80,7 +78,6 @@ fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
   authorities : Array[@checkpoint.ReviewerAuthority],
   installed_limits : @host.ClientModelCheckpointLimits,
   installed_binding : @checkpoint.ResumeBinding,
-  source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
   previous~ : NativeClaimedModelResume? = None,
 ) -> Result[NativeModelWaitingCommit, NativeClientMockModelIssue] {
   let fund = (bytes, nodes, depth) => {
@@ -101,7 +98,7 @@ fn NativeClientMockModelWork::commit_model_waiting_in_original_read(
   }
   let original = match
     self.prepare_waiting_in_original_read(
-      submitted, authorities, installed_limits, fund, source_captures,
+      submitted, authorities, installed_limits, fund,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -281,6 +278,18 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
     revision: predecessor.revision,
     body: predecessor.body,
   }
+  guard @host.decode_native_client_run_journal_row_with_checkpoint_companion(
+      predecessor.body,
+      Some((self.request, self.definition)),
+      before_construction=Some(fund_decode),
+    )
+    is Ok((run, _, _, _, _)) &&
+    run.source_progress == Some(original.source_progress) else {
+    return Err(CustodyLost)
+  }
+  let source_handoff = self.first_start.bind(first => {
+    first.pending_source_handoff().map(pair => (first, pair.0, pair.1))
+  })
   let (projection, guards, successors, prior_waiting_revision) = if previous
     is Some(claim) {
     let (projection, plan, prior_waiting_revision) = match
@@ -295,6 +304,69 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
       plan.guards,
       Array::from_iter(plan.mutations.iter()),
       Some(prior_waiting_revision),
+    )
+  } else if source_handoff is Some((first, claim, pending)) {
+    let binding = match
+      run_observation_store_binding(store, self.namespace_id) {
+      Ok(binding) => binding
+      Err(issue) => return Err(issue)
+    }
+    let (locator, _) = match
+      self.capture.target_resume_in_write(
+        host,
+        queries,
+        self.namespace_id,
+        binding,
+        first,
+        claim,
+        replacing=true,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let now = (claim.clock)()
+    guard @values.epoch_milliseconds_timestamp(now) is Some(at) &&
+      @checkpoint.bind_model_checkpoint(
+        original.checkpoint.artifact,
+        original.scope,
+        original.checkpoint.review,
+      )
+      is Ok(_) else {
+      return Err(CustodyLost)
+    }
+    let next_binding = @host.client_model_checkpoint_resume_binding(
+      self.compiled,
+      installed_binding,
+    )
+    let replacement = match
+      @host.prepare_client_checkpoint_replacement(
+        before,
+        locator,
+        claim.lease.claim,
+        claim.review.resume_binding(),
+        binding,
+        now,
+        original.checkpoint.artifact,
+        at,
+        fund,
+        fund_decode,
+        effect_authorization=Some(original.authorization),
+        next_binding=Some(next_binding),
+        source_update=Some(pending.update),
+      ) {
+      Ok(value) => value
+      Err(ReplacementCapacityExceeded) => return Err(CapacityExceeded)
+      Err(ReplacementLeaseEnded) => return Err(Checkpoint(Expired))
+      Err(_) => return Err(CustodyLost)
+    }
+    guard replacement.write_plan((claim.clock)()) is Ok(plan) else {
+      return Err(Checkpoint(Expired))
+    }
+    (
+      @host.client_checkpoint_waiting_projection(replacement.next),
+      plan.guards,
+      Array::from_iter(plan.mutations.iter()),
+      Some(replacement.prior_waiting_revision),
     )
   } else {
     let waiting = match
@@ -364,8 +436,6 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
       self.capture.crypto,
       key,
       fund_physical,
-      sources=original.source_captures[:],
-      previous=previous.map(claim => claim.original.source_checkpoint),
     ) {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))
@@ -382,6 +452,13 @@ fn NativeClientMockModelWork::stage_model_waiting_in_original_write(
   queries
   .stage_journal_write_plan(journal_plan)
   .map_err(native_model_waiting_stage_issue)
+  .bind(_ => {
+    if previous is None && source_handoff is Some((_, claim, _)) {
+      claim.require_current_replacement((claim.clock)())
+    } else {
+      Ok(())
+    }
+  })
   .map(_ => {
     successors.push(input)
     for holding in holdings {
@@ -472,6 +549,7 @@ fn NativeClientMockModelWork::plan_replacement_model_waiting(
       fund_decode,
       effect_authorization=Some(original.authorization),
       model_lease=Some(previous.lease),
+      source_update=None,
     ) {
     Ok(value) => value
     Err(ReplacementCapacityExceeded) => return Err(CapacityExceeded)

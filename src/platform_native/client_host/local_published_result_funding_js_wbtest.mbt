@@ -85,6 +85,60 @@ async test "a published Run cannot borrow another Run's business Store for statu
 
 ///|
 #cfg(target="js")
+async test "Source receipt Write borrows the same original Read before and after transport return" {
+  with_published_values_for_read_test((capture, _, operation, _, _) => {
+    let writes = Ref(0)
+    let write = () => {
+      operation.with_original_source_receipt_read(current => {
+        guard physical_equal(current, capture) else {
+          return Err(Journal(ForeignRun))
+        }
+        current.with_borrowed_journal_in_original_read(
+          () => Err(Journal(ForeignRun)),
+          (host, _, operations, _) => {
+            host.journal
+            .transaction_with_reads(
+              () => {
+                writes.val += 1
+                Ok(())
+              },
+              reads=Some(operations.reads),
+            )
+            .map_err(issue => Journal(issue))
+          },
+        )
+      })
+    }
+    assert_true(
+      write()
+      is Err(
+        OriginalOperation(OriginalOperation(None, StoreOperationUnavailable)),
+      ),
+    )
+    assert_eq(writes.val, 0)
+    let (restored_business, borrowed_after_return, pending) = capture
+      .with_original_read(_ => {
+        operation.enter_business_from_original_read().unwrap()
+        write().unwrap()
+        let restored_business = operation.receiver.borrowed_read
+        operation.return_business_to_original_read().unwrap()
+        write().unwrap()
+        (
+          restored_business,
+          operation.receiver.borrowed_read,
+          operation.pending_scope().unwrap(),
+        )
+      })
+      .unwrap()
+    assert_true(restored_business)
+    assert_false(borrowed_after_return)
+    assert_false(pending)
+    assert_eq(writes.val, 2)
+  })
+}
+
+///|
+#cfg(target="js")
 async test "carrier cleanup returns the original Store stage before resuming child cleanup" {
   let refuse_return = Ref(false)
   let refused_returns = Ref(0)
@@ -498,18 +552,6 @@ async fn with_published_values_for_read_test(
     wire == state.state_wire() &&
     wire.contains("\"physical_stop\":\"confirmed\""),
   )
-  let foreign_retirement = operation.with_returned_business_stop_read(() => {
-    capture
-    .with_original_read(_ => {
-      capture.retire_published_model_sources_in_original_read(
-        reference,
-        receipt,
-        "sha256:" + "f".repeat(64),
-      )
-    })
-    .bind(result => result)
-  })
-  assert_true(foreign_retirement is Err(Journal(CustodyLost)))
   // The one-byte refusal fences its Read, so keep it after the stop write.
   verify(capture, opened_store.val.unwrap(), operation, policy, reference)
 }

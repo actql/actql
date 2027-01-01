@@ -26,15 +26,24 @@ async fn InstalledPublicationStatusOwner::complete_observed_model(
     original.runtime is Some(runtime) else {
     return Err(Adoption(Closed))
   }
-  let (connection, authority) = match self {
+  let (connection, authority, answer_origin) = match self {
     LocalStatus(lease, _) =>
-      (lease.connection, InstalledLocalSubmitAuthority::AdoptedLocal)
+      (
+        lease.connection,
+        InstalledLocalSubmitAuthority::AdoptedLocal,
+        Some(@installed_host.AdoptedLocalCheckpointAnswer),
+      )
     ConfiguredHttpsStatus(_, principal, account, _) => {
       guard realization is Some(name) &&
         original.connections.connect() is Some(connection) else {
         return Err(Adoption(Closed))
       }
-      (connection, ConfiguredHttps(principal, name, account))
+      let origin = ports.reviewerAccount.map(current => {
+        @installed_host.ConfiguredHttpsCheckpointAnswer(
+          principal, current, name,
+        )
+      })
+      (connection, ConfiguredHttps(principal, name, account), origin)
     }
   }
   defer (if self is ConfiguredHttpsStatus(_, _, _, _) {
@@ -157,6 +166,7 @@ async fn InstalledPublicationStatusOwner::complete_observed_model(
         admission,
         selected.reference(),
         configured.unwrap_or([][:]),
+        answer_origin,
         ports.site,
         ports.engine,
         () => {

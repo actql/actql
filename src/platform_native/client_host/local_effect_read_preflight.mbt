@@ -183,9 +183,9 @@ fn NativeLocalFileEffectWork::save_waiting_read_review(
   namespace_id : String,
   review : @host.ClientEffectReadReview,
   account : @authorization.AdmittedAccountConfiguration,
-  source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
   current : () -> Bool,
   clock : () -> String,
+  source_bodies~ : NativeEffectSourceReviewBodies?,
 ) -> Unit raise NativeLocalDirectFileEffectIssue {
   let (principal, connection) = policy.subjects()
   let definition = self.first.definition
@@ -232,7 +232,7 @@ fn NativeLocalFileEffectWork::save_waiting_read_review(
       saved => self.source_review = Some(saved),
       store,
       self.first.allowed,
-      BeforeRead(waiting, source_captures),
+      BeforeRead(waiting, source_bodies),
       waiting.artifact,
       continuation,
       review.resume_binding(),
@@ -361,26 +361,38 @@ fn NativeLocalFileEffectWork::claim_file_effect_start(
         request,
         store,
         namespace_id,
-        (record, continuation, _, account) => {
-          if @host.client_effect_source_read_checkpoint(record.artifact) {
-            guard self.prepare_source_read_occurrences(policy)
-              is Ok(occurrences) &&
-              @host.restore_client_effect_source_read_continuation(
-                occurrences,
-                submission.preparation.intent_cid,
-                record.artifact,
-                continuation,
+        (closed, wire, _, account) => {
+          let artifact = closed.checkpoint.artifact
+          if @host.client_effect_source_read_checkpoint(artifact) {
+            guard closed.current is Some((_, (run, _, _))) &&
+              @local.prepared_installed_effect_source_decisions(
+                self._retained_plan,
+                self._retained_prepared,
+                request,
               )
-              is Ok(prefix) else {
+              is Ok(Some(decisions)) &&
+              read_effect_source_progress(
+                capture,
+                run.source_progress,
+                decisions,
+              )
+              is Ok(progress) &&
+              @host.restore_client_effect_source_read_continuation(
+                slot => {
+                  self.prepare_source_read_occurrence(policy, slot).to_option()
+                },
+                submission.preparation.intent_cid,
+                progress,
+                artifact,
+                wire,
+              )
+              is Ok(continuation) else {
               return None
             }
-            return occurrences
-              .get(prefix.captures().length())
-              .bind(occurrence => {
-                occurrence
-                .review(account.configuration_cid(), prefix)
-                .to_option()
-              })
+            return continuation
+              .occurrence()
+              .review(account.configuration_cid(), continuation)
+              .to_option()
           }
           plan.bind(active => {
             active.inventory
@@ -393,15 +405,28 @@ fn NativeLocalFileEffectWork::claim_file_effect_start(
         original.answer_origin,
       )
     }
-    None =>
+    None => {
+      let sources = match
+        @local.prepared_installed_effect_source_decisions(
+          self._retained_plan,
+          self._retained_prepared,
+          request,
+        ) {
+        Ok(Some(decisions)) =>
+          FirstStartSourceInventory(request, self.first.definition, decisions)
+        Ok(None) => NoPendingSourceInventory
+        Err(issue) => raise Host(issue)
+      }
       capture.claim_effect_start_in_original_read(
         request,
         policy.principal,
         policy.connection,
         current,
         retain,
+        sources,
         https_write=policy.configured_https_write().map(value => value.1),
       )
+    }
   }
   (require_direct_file_effect_authority(start), plan)
 }
@@ -595,9 +620,9 @@ async fn NativeLocalFileEffectWork::require_target_reads(
       namespace_id,
       review,
       account,
-      [],
       current,
       clock,
+      source_bodies=None,
     )
     return false
   }

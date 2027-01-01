@@ -537,7 +537,7 @@ fn installed_effect_inputs_match_originals(
   plan : ClientInstalledEffectManagedPlan,
   sources : Array[@query.CapturedInputSource],
 ) -> Bool {
-  if sources.length() != plan.whole_sources.length() {
+  if sources.length() > plan.whole_sources.length() {
     return false
   }
   for occurrence, source in sources {

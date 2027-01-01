@@ -10,6 +10,7 @@ priv enum NativeLookupActivation {
 // Source, Ledger, cleanup owner or issuer. Retained BEFORE first fallible I/O.
 priv struct NativeMockLookupJournalEntry {
   slot_cid : String
+  source : NativeBoundSourceStart
   mut activation : NativeLookupActivation
   mut attempted : Bool
   mut activation_body : Bytes?
@@ -67,67 +68,76 @@ fn NativeClientMockModelWork::bind_lookup_first_start(
 }
 
 ///|
-/// Activation and page persistence use the same retained Run fence inside
-/// the Journal Write. The caller still verifies its own exact activation or
-/// page and the active Read before writing either record.
-fn NativeClientMockModelWork::require_lookup_original_write(
-  self : Self,
-  journal : NativeClientRunJournal,
-  reads : NativeClientJournalReadAccess,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  let definition_cid = @publication.publication_contract_identity(
-    self.definition,
-  )
-  guard self.first_start is Some(start) &&
-    physical_equal(start.journal, journal) &&
-    @host.client_request_identity_relation(start.request, self.request)
-    is SameRequest &&
-    start.definition_cid == definition_cid else {
-    return Err(ForeignRun)
-  }
-  journal
-  .retained(self.request, reads=Some(reads))
-  .bind(selected => {
-    guard selected is Some(record) else { return Err(CustodyLost) }
-    guard record.dispatch_reserved &&
-      record.physical_start_claimed &&
-      record.checkpoint is None &&
-      !record.cancellation_requested() &&
-      start.owns_execution(record) &&
-      @publication.publication_contract_identity(record.definition) ==
-      definition_cid else {
-      return Err(ForeignRun)
-    }
-    // The retained read above authenticates the existing Task material
-    // locator. Its already bound compiler must describe this same Run.
-    match self.compiled.compilation {
-      @host.Effects(_) if record.effect_material_originals is Some(_) => Ok(())
-      @host.Tasks(_) if start.origin
-        is FirstPhysicalStart(_, Some(materials_cid)) &&
-        record.effect_material_originals is None &&
-        record.task_materials_cid == Some(materials_cid) =>
-        validate_native_client_run_binding(
-          self.request,
-          self.compiled.owner,
-          self.compiled,
-          self.definition,
-        )
-      _ => Err(ForeignRun)
-    }
-  })
+// Both first and resumed Lookup writes must follow the acknowledged entry
+// for that exact occurrence. A Model claim alone cannot authorize a page.
+priv struct NativeLookupSourceWrite {
+  start : NativeValuesWorkStart
+  entry : NativeBoundSourceStart
 }
 
 ///|
-/// Persist only this original accepted Run's selected first Native attempt.
-/// The same captured Read, epoch and Journal transaction own currentness and
-/// capacity. Existing or ambiguous entries never authorize another dispatch.
-/// Successful COMMIT is retained before any fallible return/current boundary;
-/// even that historical observation is not current Source permission or ACK.
-pub fn NativeClientMockModelWork::persist_lookup_activation_in_original_read(
-  self : Self,
-  original : @host.ClientKeyedNativeActivation,
-) -> Result[Unit, NativeClientMockModelIssue] {
-  self.persist_lookup_activation_for_graph(original, self.graph)
+fn NativeLookupSourceWrite::require_original(
+  source : Self,
+  capture : NativeLocalJournalCapture,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  compiled : @host.ClientCompiledRun,
+  journal : NativeClientRunJournal,
+  reads : NativeClientJournalReadAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let definition_cid = @publication.publication_contract_identity(definition)
+  let start = source.start
+  guard journal.transaction_active &&
+    physical_equal(start.journal(), journal) &&
+    source.entry.run_definition_cid == definition_cid &&
+    @host.client_request_identity_relation(start.request(), request)
+    is SameRequest &&
+    source.entry.address is @strategy_view.LookupInput(..) else {
+    return Err(ForeignRun)
+  }
+  journal.retained(request, reads=Some(reads), observe_fresh_run=true).bind(selected => {
+    guard selected is Some(record) &&
+      record.dispatch_reserved &&
+      record.physical_start_claimed &&
+      !record.cancellation_requested() &&
+      start.owns_source_write(record) &&
+      @publication.publication_contract_identity(record.definition) == definition_cid &&
+      record.source_progress is Some(wire) else {
+      return Err(ForeignRun)
+    }
+    match (compiled.compilation, start) {
+      (@host.Effects(_), _) if record.effect_material_originals is Some(_) => ()
+      (@host.Tasks(_), FirstValuesStart(first)) if first.origin is FirstPhysicalStart(_, Some(materials)) &&
+          record.effect_material_originals is None &&
+          record.task_materials_cid == Some(materials) => ()
+      (@host.Tasks(_), ResumedModelValuesStart(_)) if record.effect_material_originals is None &&
+          record.task_materials_cid is Some(_) => ()
+      _ => return Err(ForeignRun)
+    }
+    match validate_native_client_run_binding(
+      request, compiled.owner, compiled, definition,
+    ) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+    let (fund, _) = capture.original_model_resume_read_funding()
+    @host.read_client_run_source_progress_from_graph(
+      wire,
+      @host.prepared_client_graph(compiled.owner),
+      @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+      @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+      (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+    ).bind(progress => progress.observe(source.entry.address))
+    .map_err(native_source_progress_issue)
+    .bind(position => {
+      if position is @host.StartedUnconfirmed(revision) &&
+        revision == source.entry.revision {
+        Ok(())
+      } else {
+        Err(ForeignRun)
+      }
+    })
+  })
 }
 
 ///|
@@ -135,12 +145,18 @@ fn NativeClientMockModelWork::persist_lookup_activation_for_graph(
   self : Self,
   original : @host.ClientKeyedNativeActivation,
   graph : @host.ClientInferPlanGraph,
+  source : NativeLookupSourceWrite,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
-    self.first_start is Some(_) &&
-    self.lookup_entries is Some(entries) else {
+    self.lookup_entries is Some(entries) &&
+    @host.client_infer_plan_native_keyed_acquisition(graph)
+    .bind(keyed => {
+      @strategy_view.checked_source_occurrence_address(
+        @host.client_keyed_acquisition_check(keyed),
+      )
+    }) == Some(source.entry.address) else {
     return Err(ForeignOriginal)
   }
   for entry in entries {
@@ -197,8 +213,8 @@ fn NativeClientMockModelWork::persist_lookup_activation_for_graph(
         // and five (name,count) pairs,
         // and current-Read (3Refs+bound Int) / transaction (9Refs) closures.
         // Both final scope/key Strings and their concatenation intermediates.
-        record_headers: 21L,
-        reference_slots: 36L,
+        record_headers: 22L,
+        reference_slots: 39L,
         scalar_words: 15L,
         owned_utf16_units: 4L *
         @publication.publication_contract_identity(self.definition)
@@ -228,6 +244,7 @@ fn NativeClientMockModelWork::persist_lookup_activation_for_graph(
   }
   let entry = {
     slot_cid: @publication.publication_contract_identity(original.slot),
+    source: source.entry,
     activation: Retaining(original),
     attempted: false,
     activation_body: None,
@@ -282,7 +299,14 @@ fn NativeClientMockModelWork::persist_lookup_activation_for_graph(
     let reads = Some(operations.reads)
     let result = host.journal.transaction_with_reads(
       () => {
-        if self.require_lookup_original_write(host.journal, operations.reads)
+        if source.require_original(
+            self.capture,
+            self.request,
+            self.definition,
+            self.compiled,
+            host.journal,
+            operations.reads,
+          )
           is Err(issue) {
           return Err(issue)
         }

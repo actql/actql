@@ -18,13 +18,15 @@ pub(all) enum NativeLocalEffectSourceIdentityIssue {
 pub struct NativeLocalFileEffectEvidence {
   ledger : @resources.Ledger
   capacity : @resources.CapacityReservation
+  slots : Array[Int32]
   captures : Array[@execution_query.CapturedInputSource]
   identities : Array[@execution_query.CapturedSourceRelationIdentity]
   logicals : Array[@publication.RunEvidenceValue]
   observations : Array[@publication.RunEvidenceValue]
   mut scan : @execution_query.CapturedSourceCellIdentityScan?
-  mut content_inputs : (
+  mut complete_content_inputs : (
     @host.ClientEffectSourceUnitInputs,
+    @host.ClientKeyedLookupObservation?,
     String,
     String,
     String,
@@ -93,12 +95,21 @@ fn NativeLocalEffectCompilation::reserve_file_effect_evidence(
   retain : (NativeLocalFileEffectEvidence) -> Unit,
 ) -> NativeLocalFileEffectEvidence raise LocalDirectSourceEvidenceStop {
   let ledger = direct_source_original(
-    @local.installed_effect_managed_sources_ledger(
+    @local.installed_effect_source_acquisition_ledger(
       run,
       self.materials.prepared,
       self.request,
     ).map_err(issue => Installed(issue)),
   )
+  reserve_file_effect_evidence_on_ledger(ledger, bytes, retain)
+}
+
+///|
+fn reserve_file_effect_evidence_on_ledger(
+  ledger : @resources.Ledger,
+  bytes : Int64,
+  retain : (NativeLocalFileEffectEvidence) -> Unit,
+) -> NativeLocalFileEffectEvidence raise LocalDirectSourceEvidenceStop {
   let capacity = direct_source_original(
     @resources.reserve_capacity(ledger, bytes, bytes).map_err(issue => {
       Ledger(issue)
@@ -107,12 +118,13 @@ fn NativeLocalEffectCompilation::reserve_file_effect_evidence(
   let held : NativeLocalFileEffectEvidence = {
     ledger,
     capacity,
+    slots: [],
     captures: [],
     identities: [],
     logicals: [],
     observations: [],
     scan: None,
-    content_inputs: None,
+    complete_content_inputs: None,
     _retained_publication: None,
     _retained_values_publication: None,
     keyed_publication: None,
@@ -244,6 +256,7 @@ const FILE_EFFECT_EVIDENCE_NODES : Int32 = 1024
 // over the Source evidence construction quote on the same Effect reservation.
 fn NativeLocalFileEffectEvidence::retain_source_metadata(
   self : Self,
+  already_retained : Int64,
 ) -> Unit raise LocalDirectSourceEvidenceStop {
   guard @host.client_invocation_source_metadata_growth(
       self.observations,
@@ -251,12 +264,16 @@ fn NativeLocalFileEffectEvidence::retain_source_metadata(
       FILE_EFFECT_EVIDENCE_NODES,
     )
     is Some(additional) &&
-    @execution.checked_preparation_add_product(self.retained, additional, 1L)
+    additional >= already_retained else {
+    raise LocalDirectSourceEvidenceStop(Coverage)
+  }
+  let increment = additional - already_retained
+  guard @execution.checked_preparation_add_product(self.retained, increment, 1L)
     is Some(retained) else {
     raise LocalDirectSourceEvidenceStop(Coverage)
   }
-  if additional > 0L {
-    self.grow(@execution.execution_capacity(additional, additional).unwrap())
+  if increment > 0L {
+    self.grow(@execution.execution_capacity(increment, increment).unwrap())
     self.retained = retained
   }
   self.retained_source_metadata = additional
@@ -274,10 +291,26 @@ fn file_effect_source_evidence_bytes(count : Int32) -> Int64? {
     copies <= 2147483647L &&
     @execution.preparation_array_representation(8L, 8L * count.to_int64(), true)
     is Some(arrays) &&
+    @execution.preparation_array_representation(1L, count.to_int64(), true)
+    is Some(slots) &&
+    @host.client_source_receipt_inventory_controls(count.to_int64())
+    is Some(receipts) &&
     @execution.preparation_representation_cost({
-      record_headers: 19L + arrays.record_headers + 4L * count.to_int64(),
-      reference_slots: 44L + arrays.reference_slots + 8L * count.to_int64(),
-      scalar_words: 21L + arrays.scalar_words + 4L * count.to_int64(),
+      record_headers: 19L +
+      arrays.record_headers +
+      slots.record_headers +
+      4L * count.to_int64() +
+      receipts.record_headers,
+      reference_slots: 44L +
+      arrays.reference_slots +
+      slots.reference_slots +
+      8L * count.to_int64() +
+      receipts.reference_slots,
+      scalar_words: 21L +
+      arrays.scalar_words +
+      slots.scalar_words +
+      4L * count.to_int64() +
+      receipts.scalar_words,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })
@@ -300,140 +333,213 @@ fn NativeLocalEffectCompilation::collect_file_effect_source_evidence(
   run : @local.ClientInstalledManagedRun,
   plan : @local.ClientInstalledEffectManagedPlan,
   graph : @strategy.CheckedDAG,
-  captured_inputs : Array[@rows.RowCapturedInput],
-  input_originals : Array[NativeLocalFileEffectSourceOriginal],
+  receipts : NativeLocalFileEffectSources,
   completed : String,
   retain : (NativeLocalFileEffectEvidence) -> Unit,
-  expected_occurrences : Int32,
-  restored~ : Array[NativeRecoveredEffectQuery],
+  slots : Iter[Int32],
+  count : Int32,
   restored_limits~ : (Int32) -> @resident.ResidentSourceIdentityLimits?,
 ) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
   try {
-    let count = captured_inputs.length() + restored.length()
-    let prepared = first.materials.prepared
     guard count > 0 &&
-      count <= expected_occurrences &&
-      captured_inputs.length() == input_originals.length() &&
+      count <= receipts.direct_receipts.length() &&
       @local.prepared_installed_effect_source_occurrences(
         plan,
-        prepared,
+        first.materials.prepared,
         first.request,
       )
       is Ok(Some(occurrences)) &&
-      @host.client_direct_acquisition_occurrence_count(occurrences) ==
-      expected_occurrences else {
-      return Err(Coverage)
-    }
-    guard file_effect_source_evidence_bytes(count) is Some(metadata) else {
+      file_effect_source_evidence_bytes(count) is Some(metadata) else {
       return Err(Coverage)
     }
     let held = first.reserve_file_effect_evidence(run, metadata, retain)
-    let scope = @host.client_request_authority_scope_cid(first.request)
-    for index in 0..<count {
-      guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
-        is Some((_, _, task)) else {
-        return Err(Coverage)
-      }
-      if restored.get(index) is Some(saved) {
-        guard saved.task == task &&
-          physical_equal(saved.ledger, held.ledger) &&
-          saved.matches_plan(plan, index) &&
-          @local.accounted_client_source_capture_source(saved.capture)
-          is Some(source) &&
-          restored_limits(index) is Some(limits) else {
-          return Err(Coverage)
-        }
-        held.captures.push(source)
-        let identity = held.identify(
-          source,
-          limits.max_rows,
-          limits.values,
-          limits.payload_wire,
-          limits.logical_wire,
-          limits.schema,
-        )
-        let (logical, observed) = direct_source_original(
-          saved.restore_evidence(
-            graph,
-            source,
-            identity,
-            task,
-            FILE_EFFECT_EVIDENCE_BYTES,
-            FILE_EFFECT_EVIDENCE_NODES,
-            limits.logical_wire.max_depth,
-            extra => {
-              guard @execution.checked_preparation_add_product(
-                  held.retained_source_metadata,
-                  extra,
-                  1L,
-                )
-                is Some(total) &&
-                @execution.execution_capacity(total, total) is Some(extent) else {
-                return false
-              }
-              held.grow(extent) catch {
-                _ => return false
-              }
-              held.retained_source_metadata = total
-              true
-            },
-          ),
-        )
-        held.logicals.push(logical)
-        held.observations.push(observed)
-        continue
-      }
-      let live_index = index - restored.length()
-      let input = captured_inputs[live_index]
-      let entry = input_originals[live_index]
-      guard @rows.row_captured_input_source(input) is Some(source) else {
-        return Err(Coverage)
-      }
-      let limits = match entry {
-        BorrowedQueryEffectInput(original, requirement) => {
-          guard @rows.row_captured_query_matches(
-              input,
-              held.ledger,
-              task,
-              requirement,
-            ) &&
-            @local.prepared_installed_effect_managed_query_requirement(
-              plan, index,
-            )
-            is Ok(planned) &&
-            physical_equal(planned, requirement) else {
-            return Err(Coverage)
-          }
-          original.query_identity_limits()
-        }
-        WholeEffectInput(_, acquisition) =>
-          effect_source_identity_limits(
-            @rows.row_input_acquisition_limits(acquisition),
-          )
-        QueryEffectInput(_, bounds) => effect_source_identity_limits(bounds)
-      }
-      held.captures.push(source)
-      let identity = held.identify(
-        source,
-        limits.max_rows,
-        limits.values,
-        limits.payload_wire,
-        limits.logical_wire,
-        limits.schema,
+    for index in slots {
+      guard held.slots.length() < count else { return Err(Coverage) }
+      first.append_file_effect_source_receipt(
+        run, plan, graph, receipts, held, occurrences, index, completed, restored_limits,
       )
-      let (logical, observation) = direct_source_original(
-        entry.issue_original_evidence(
-          graph, input, source, identity, task, scope, completed,
-        ),
-      )
-      held.logicals.push(logical)
-      held.observations.push(observation)
     }
-    held.retain_source_metadata()
+    guard held.captures.length() == count else { return Err(Coverage) }
+    held.retain_source_metadata(0L)
     Ok(held)
   } catch {
     LocalDirectSourceEvidenceStop(issue) => Err(issue)
   }
+}
+
+///|
+/// Attach one received checked occurrence to the existing evidence owner.
+fn NativeLocalEffectCompilation::append_file_effect_source_receipt(
+  first : Self,
+  run : @local.ClientInstalledManagedRun,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  graph : @strategy.CheckedDAG,
+  receipts : NativeLocalFileEffectSources,
+  held : NativeLocalFileEffectEvidence,
+  occurrences : @host.ClientDirectAcquisitionOccurrences,
+  index : Int32,
+  completed : String,
+  restored_limits : (Int32) -> @resident.ResidentSourceIdentityLimits?,
+) -> Unit raise LocalDirectSourceEvidenceStop {
+  guard !held.slots.contains(index) &&
+    receipts.direct_receipts.get(index) is Some(receipt) &&
+    @host.client_direct_acquisition_occurrence_at(occurrences, index)
+    is Some((_, _, task)) else {
+    raise LocalDirectSourceEvidenceStop(Coverage)
+  }
+  if receipt is LiveEffectSource(_, _, _) {
+    let original = direct_source_original(
+      @local.installed_effect_received_source_ledger(
+        run,
+        first.materials.prepared,
+        first.request,
+        index,
+      ).map_err(issue => Installed(issue)),
+    )
+    guard physical_equal(held.ledger, original) else {
+      raise LocalDirectSourceEvidenceStop(Coverage)
+    }
+  }
+  held.retain_effect_source_evidence(
+    plan,
+    graph,
+    index,
+    task,
+    receipt,
+    @host.client_request_authority_scope_cid(first.request),
+    completed,
+    restored_limits,
+  )
+  held.slots.push(index)
+}
+
+///|
+/// Borrow the exact receipt of one checked Direct slot and preserve its
+/// original evidence and receive clock in both live and restored publications.
+fn NativeLocalFileEffectEvidence::retain_effect_source_evidence(
+  self : Self,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  graph : @strategy.CheckedDAG,
+  index : Int32,
+  task : Int32,
+  receipt : NativeLocalEffectSourceReceipt,
+  scope : String,
+  completed : String,
+  restored_limits : (Int32) -> @resident.ResidentSourceIdentityLimits?,
+) -> Unit raise LocalDirectSourceEvidenceStop {
+  if receipt is RestoredEffectSource(saved) {
+    guard saved.task == task &&
+      physical_equal(saved.ledger, self.ledger) &&
+      saved.matches_plan(plan, index) &&
+      @local.accounted_client_source_capture_source(saved.capture)
+      is Some(source) &&
+      restored_limits(index) is Some(limits) else {
+      raise LocalDirectSourceEvidenceStop(Coverage)
+    }
+    self.captures.push(source)
+    let identity = self.identify(
+      source,
+      limits.max_rows,
+      limits.values,
+      limits.payload_wire,
+      limits.logical_wire,
+      limits.schema,
+    )
+    let (logical, observed) = direct_source_original(
+      saved.restore_evidence(
+        graph,
+        source,
+        identity,
+        task,
+        FILE_EFFECT_EVIDENCE_BYTES,
+        FILE_EFFECT_EVIDENCE_NODES,
+        limits.logical_wire.max_depth,
+        extra => {
+          guard @execution.checked_preparation_add_product(
+              self.retained_source_metadata,
+              extra,
+              1L,
+            )
+            is Some(total) &&
+            @execution.execution_capacity(total, total) is Some(extent) else {
+            return false
+          }
+          self.grow(extent) catch {
+            _ => return false
+          }
+          self.retained_source_metadata = total
+          true
+        },
+      ),
+    )
+    self.logicals.push(logical)
+    self.observations.push(observed)
+    return
+  }
+  guard receipt is LiveEffectSource(input, original, received_at) &&
+    @publication.trusted_clock_not_before(Some(received_at), completed) else {
+    raise LocalDirectSourceEvidenceStop(Coverage)
+  }
+  self.retain_live_effect_source_evidence(
+    plan, graph, index, task, input, original, scope, received_at,
+  )
+}
+
+///|
+/// Identify a live response under its original receiving Task and plan.
+fn NativeLocalFileEffectEvidence::retain_live_effect_source_evidence(
+  self : Self,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  graph : @strategy.CheckedDAG,
+  occurrence : Int32,
+  task : Int32,
+  input : @rows.RowCapturedInput,
+  original : NativeLocalFileEffectSourceOriginal,
+  scope : String,
+  completed : String,
+) -> Unit raise LocalDirectSourceEvidenceStop {
+  guard @rows.row_captured_input_source(input) is Some(source) else {
+    raise LocalDirectSourceEvidenceStop(Coverage)
+  }
+  let limits = match original {
+    BorrowedQueryEffectInput(reader, requirement) => {
+      guard @rows.row_captured_query_matches(
+          input,
+          self.ledger,
+          task,
+          requirement,
+        ) &&
+        @local.prepared_installed_effect_managed_query_requirement(
+          plan, occurrence,
+        )
+        is Ok(planned) &&
+        physical_equal(planned, requirement) else {
+        raise LocalDirectSourceEvidenceStop(Coverage)
+      }
+      reader.query_identity_limits()
+    }
+    WholeEffectInput(_, acquisition) =>
+      effect_source_identity_limits(
+        @rows.row_input_acquisition_limits(acquisition),
+      )
+    QueryEffectInput(_, bounds) => effect_source_identity_limits(bounds)
+  }
+  self.captures.push(source)
+  let identity = self.identify(
+    source,
+    limits.max_rows,
+    limits.values,
+    limits.payload_wire,
+    limits.logical_wire,
+    limits.schema,
+  )
+  let (logical, observation) = direct_source_original(
+    original.issue_original_evidence(
+      graph, input, source, identity, task, scope, completed,
+    ),
+  )
+  self.logicals.push(logical)
+  self.observations.push(observation)
 }
 
 ///|
@@ -443,29 +549,36 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
   plan : @local.ClientInstalledEffectManagedPlan,
   bound : @host.PreparedClientEffectRun,
   captured : @strategy.CapturedEffectRunDAG,
-  captured_inputs : Array[@rows.RowCapturedInput],
-  input_originals : Array[NativeLocalFileEffectSourceOriginal],
+  receipts : NativeLocalFileEffectSources,
   started : String,
   completed : String,
   retain : (NativeLocalFileEffectEvidence) -> Unit,
-  restored : Array[NativeRecoveredEffectQuery],
   restored_limits : (Int32) -> @resident.ResidentSourceIdentityLimits?,
 ) -> Result[NativeLocalFileEffectEvidence, NativeLocalEffectSourceIdentityIssue] {
   try {
     let graph = @strategy.captured_dag_graph(
       @strategy.captured_effect_run_dag(captured),
     )
+    let count = receipts.direct_receipts.length()
+    guard @local.prepared_installed_effect_source_occurrences(
+        plan,
+        first.materials.prepared,
+        first.request,
+      )
+      is Ok(Some(occurrences)) &&
+      @host.client_direct_acquisition_occurrence_count(occurrences) == count else {
+      return Err(Coverage)
+    }
     let held = direct_source_original(
       first.collect_file_effect_source_evidence(
         run,
         plan,
         graph,
-        captured_inputs,
-        input_originals,
+        receipts,
         completed,
         retain,
-        captured_inputs.length() + restored.length(),
-        restored~,
+        @strategy.host_task_steps(0, count),
+        count,
         restored_limits~,
       ),
     )
@@ -481,30 +594,6 @@ fn NativeLocalEffectCompilation::issue_file_effect_source_evidence(
       .map_err(issue => Installed(issue)),
     )
     |> ignore
-    if @local.installed_effect_managed_plan_has_content(plan) {
-      let originals = direct_source_original(
-        @local.prepare_installed_effect_source_unit_inputs(
-          plan,
-          prepared,
-          first.request,
-          first.allowed.compilation,
-          @host.client_effect_allowed_run_admission(first.allowed),
-          first.definition,
-          held.captures,
-          held.identities,
-          held.observations,
-          held.logicals,
-          scope,
-          policy,
-          FILE_EFFECT_EVIDENCE_BYTES,
-          FILE_EFFECT_EVIDENCE_NODES,
-          20,
-          retained_source_metadata=held.retained_source_metadata,
-        ).map_err(issue => Invocation(PublicationInvocation(issue))),
-      )
-      held.content_inputs = Some((originals, scope, started, completed))
-      return Ok(held)
-    }
     let publication = direct_source_original(
       @local.issue_installed_effect_direct_sources_invocation(
         run,
@@ -646,10 +735,12 @@ pub fn NativeLocalFileEffectEvidence::close(
   if self.scan is Some(_) {
     return Err(Coverage)
   }
+  self.complete_content_inputs = None
   self._retained_publication = None
-  self.content_inputs = None
   self._retained_values_publication = None
   self.keyed_publication = None
+  self.slots.clear()
+  self.slots.shrink_to_fit()
   self.captures.clear()
   self.captures.shrink_to_fit()
   self.identities.clear()
@@ -848,4 +939,36 @@ fn NativeRecoveredEffectQuery::restore_evidence(
       Ok((logical, observation))
     }
   }
+}
+
+///|
+/// Project one retained capture with the original installed acquisition.
+fn NativeLocalFileEffectEvidence::content_source_receipt(
+  self : Self,
+  plan : @local.ClientInstalledEffectManagedPlan,
+  slot : Int32,
+) -> @host.ClientInferSourceReceipt? {
+  for rank, original_slot in self.slots {
+    if original_slot != slot {
+      continue
+    }
+    let original : @host.ClientInferSourceOriginal = match
+      @local.prepared_installed_effect_managed_whole_source(plan, slot) {
+      Ok((acquisition, _, _)) => Whole(acquisition)
+      Err(_) =>
+        match
+          @local.prepared_installed_effect_managed_query_requirement(plan, slot) {
+          Ok(requirement) => Query(requirement)
+          Err(_) => return None
+        }
+    }
+    return Some({
+      source: self.captures[rank],
+      identity: self.identities[rank],
+      original,
+      logical: self.logicals[rank],
+      evidence: self.observations[rank],
+    })
+  }
+  None
 }

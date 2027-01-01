@@ -34,27 +34,18 @@ fn client_source_keyed_composed_prefix_current(
     ) else {
     return false
   }
-  if original.origin is SourceEffectOrigin(_) &&
+  if original.sources.length() != left.length() ||
     original.sources.length() !=
     @row_host.row_captured_inputs_count(original.captures) {
     return false
   }
   if original.origin is SourceReadOrigin(_, saved_run, saved_index, _) &&
-    (
-      !physical_equal(saved_run, run) ||
-      saved_index != lookup_index ||
-      left.length() != original.sources.length()
-    ) {
+    (!physical_equal(saved_run, run) || saved_index != lookup_index) {
     return false
   }
-  for index, acquisition in left {
-    guard decisions.at(acquisition) is Some(decision) else { return false }
-    let source_index = match original.origin {
-      SourceEffectOrigin(_) => decision.direct_read_index()
-      _ => Some(index)
-    }
-    guard source_index.bind(index => original.sources.get(index))
-      is Some(source) else {
+  for rank, acquisition in left {
+    guard decisions.at(acquisition) is Some(decision) &&
+      original.sources.get(rank) is Some(source) else {
       return false
     }
     if !client_bound_direct_source_matches(run, decision, source) {
@@ -124,11 +115,13 @@ pub fn prepare_client_effect_bound_keyed_left(
       parent.keyed,
       @strategy.captured_dag_graph(run),
     )
-    is Some(_) &&
+    is Some((lookup, _, decisions)) &&
+    decisions.lookup_left_acquisitions(lookup) is Some(left) &&
     physical_equal(@strategy.captured_dag_ledger(run), parent.ledger) else {
     return Err(ForeignLeft)
   }
   let count = @row_host.row_captured_inputs_count(captures)
+  guard count == left.length() else { return Err(ForeignLeft) }
   let sources = Array(capacity=count)
   for index in 0..<count {
     guard @row_host.row_captured_inputs_source_at(captures, index)
@@ -147,7 +140,17 @@ pub fn prepare_client_effect_bound_keyed_left(
     [],
     run,
     Some(host),
-    index => sources.get(index),
+    slot => {
+      guard decisions.direct_entry(slot) is Ok((acquisition, _)) else {
+        return None
+      }
+      for rank, candidate in left {
+        if candidate == acquisition {
+          return sources.get(rank)
+        }
+      }
+      None
+    },
     sequence,
     max_entries,
     max_name_bytes,

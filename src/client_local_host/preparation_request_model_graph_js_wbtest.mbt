@@ -2799,15 +2799,7 @@ fn request_plain_captured_model_case(
     ).unwrap()
     let slots = @strategy.host_task_steps(first, 1)
     for turn = NextTask {
-      match
-        work.drive_until_wait(
-          slots,
-          7,
-          turn,
-          _ => (),
-          _ => (),
-          yield_committed=true,
-        ) {
+      match work.drive_until_wait(slots, 7, turn, _ => (), _ => ()) {
         Ok(AwaitAuthorization(plan)) => continue StartTask(plan)
         Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
         Ok(AfterTaskCommit(task)) => {
@@ -2889,9 +2881,10 @@ fn request_plain_captured_model_case(
     assert_eq(@resources.ledger_usage(ledger), before)
     assert_true(cleanup_client_infer_input(child).unwrap())
     assert_true(@query.captured_source_statistics(original_source) is Some(_))
-    let sources = csv_model_query_sources(
+    let receipt = csv_model_query_receipt(
       f, dag, acquisition, capture, original_source, requirement,
     )
+    let sources = csv_model_query_sources(f, receipt)
     assert_true(
       @publication_host.client_infer_composed_sources_matches(
         sources,
@@ -3015,14 +3008,20 @@ fn capture_model_csv_query(
 }
 
 ///|
-fn csv_model_query_sources(
+let csv_model_query_interval : (String, String) = (
+  "2026-11-12T00:00:00.000Z",
+  "2026-11-12T00:00:02.000Z",
+)
+
+///|
+fn csv_model_query_receipt(
   f : RequestSerializedModelFixture,
   run : @strategy.CapturedDAG,
   acquisition : @row_source_host.RowAcquisition,
   capture : @row_source_host.RowSourceCapture,
   source : @query.CapturedInputSource,
   requirement : @planning.QueryRequirement,
-) -> @publication_host.ClientInferComposedSources {
+) -> @publication_host.ClientInferSourceReceipt {
   let wire : @execution.RowWireLimits = {
     max_columns: 4,
     max_order_work: 10000,
@@ -3050,21 +3049,23 @@ fn csv_model_query_sources(
   let authority = @publication_host.client_request_authority_scope_cid(
     f.request,
   )
-  let started = "2026-11-12T00:00:00.000Z"
-  let completed = "2026-11-12T00:00:02.000Z"
   let evidence = @row_source_host.issue_row_source_evidence(
-    acquisition, capture, identity, logical, authority, data_policy, completed,
+    acquisition, capture, identity, logical, authority, data_policy, csv_model_query_interval.1,
   ).unwrap()
-  @publication_host.admit_client_infer_composed_sources(
+  { source, identity, original: @publication_host.Query(requirement), logical, evidence, }
+}
+
+///|
+fn csv_model_query_sources(
+  f : RequestSerializedModelFixture,
+  receipt : @publication_host.ClientInferSourceReceipt,
+) -> @publication_host.ClientInferComposedSources {
+  @publication_host.admit_client_infer_source_receipts(
     f.occurrence,
-    [source],
-    [identity],
-    [requirement],
-    [logical],
-    [evidence],
-    authority,
-    started,
-    completed,
+    { 0: receipt },
+    @publication_host.client_request_authority_scope_cid(f.request),
+    csv_model_query_interval.0,
+    csv_model_query_interval.1,
   ).unwrap()
 }
 
@@ -3075,7 +3076,7 @@ fn csv_model_query_predecessor(
   pins : @strategy.CapturedCompletedUnitResults,
   handoff : @strategy.CapturedCompletedUnitResultHandoff,
   scope : @publication_host.ClientModelReadScope,
-  sources : @publication_host.ClientInferComposedSources,
+  receipt : @publication_host.ClientInferSourceReceipt,
   receiving : @graph.CheckedOperandResultImport,
 ) -> @publication_host.ClientWholeUnitResultInput {
   let (port, _) = @strategy.captured_completed_unit_result_export_original(
@@ -3096,7 +3097,7 @@ fn csv_model_query_predecessor(
     f.request,
     run,
     pins,
-    sources,
+    Some(({ 0: receipt }, csv_model_query_interval)),
     0,
     65536,
     8192,
@@ -3903,6 +3904,7 @@ async fn run_csv_model_publication(
     },
   }
   let sources : Ref[@publication_host.ClientInferComposedSources?] = Ref(None)
+  let receipt : Ref[@publication_host.ClientInferSourceReceipt?] = Ref(None)
   let imports : Ref[@publication_host.ClientWholeUnitResultInput?] = Ref(None)
   let account = storage.account
   let observed_at = "2026-11-12T00:00:03.000Z"
@@ -4139,18 +4141,18 @@ async fn run_csv_model_publication(
         read, declaration, table, ledger, bytes, quote,
       )
       read_child.val = Some((read_owner, rows, capture))
-      sources.val = Some(
-        csv_model_query_sources(
-          f, run, acquisition, capture, captured, requirement,
-        ),
+      let original = csv_model_query_receipt(
+        f, run, acquisition, capture, captured, requirement,
       )
-      Ok(OriginalRows(capture))
+      receipt.val = Some(original)
+      sources.val = Some(csv_model_query_sources(f, original))
+      Ok((OriginalRows(capture), ()))
     },
     _ => MissingOutput,
-    capture_received=Some(() => {
+    capture_received=(_, _) => {
       source_receipts.val += 1
       Ok(())
-    }),
+    },
     keyed=None,
     scheduled_model=Some((task, operations) => {
       guard task == terminal_task || task == model_task else { return None }
@@ -4247,13 +4249,13 @@ async fn run_csv_model_publication(
       )
       guard original_export is Ok(value) &&
         value.handoff() is Some(handoff) &&
-        sources.val is Some(original_sources) else {
+        receipt.val is Some(original) else {
         return Err(MissingOutput)
       }
       exported.val = Some(value)
       imports.val = Some(
         csv_model_query_predecessor(
-          f, run, original_pins, handoff, scope, original_sources, receiving,
+          f, run, original_pins, handoff, scope, original, receiving,
         ),
       )
       Ok(())
@@ -4379,6 +4381,7 @@ async fn run_csv_model_publication(
   quiesce_installed_managed_run(owner).unwrap()
   read_child.val = None
   sources.val = None
+  receipt.val = None
   imports.val = None
   assert_true(
     @publication_host.finish_client_model_read_scope(
@@ -4777,18 +4780,21 @@ test "recovered Whole Model prefixes use the original 256-row and 32-row admissi
       f.definition,
       materials.prepared,
     ).unwrap()
-    guard request_model_recovery_source_routes(
-        owner,
-        input,
-        f.request,
-        f.definition,
-        materials.prepared,
-        occurrences,
-        [snapshot_wire][:],
-      )
-      is Some(
-        (occurrences, [@sourceviews.WholeInputRoute(restored_original)], false),
-      ) else {
+    guard (Ok(
+        request_model_recovery_source_routes(
+          owner,
+          input,
+          f.request,
+          f.definition,
+          materials.prepared,
+          occurrences,
+          slot => if slot == 0 { Some(snapshot_wire) } else { None },
+          requirement_for=(_, _) => Some(CompleteInput),
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
+      is Ok(([@sourceviews.WholeInputRoute(restored_original)], false)) else {
       fail("recovery changed the original input route")
     }
     let restored_capacity = prepare_installed_whole_source_capacity(
@@ -6690,21 +6696,73 @@ fn request_captured_models_original_case(
       )
     })
     assert_true(
-      request_model_recovery_source_routes(
-        saved,
-        saved_input.copy(),
-        request,
-        definition,
-        prepared,
-        original,
-        saved_bodies[:],
-      )
-      is None,
+      (Ok(
+        request_model_recovery_source_routes(
+          saved,
+          saved_input.copy(),
+          request,
+          definition,
+          prepared,
+          original,
+          slot => saved_bodies.get(slot),
+          requirement_for~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
+      is Err(Preparation(ForeignOriginal)),
     )
     let before = @resources.ledger_usage(saved.ledger)
     let corrupt = saved_bodies.copy()
     corrupt[position] = @utf8.encode("{}")
     assert_true(
+      (Ok(
+        request_model_recovery_source_routes(
+          saved,
+          saved_input,
+          request,
+          definition,
+          prepared,
+          original,
+          slot => corrupt.get(slot),
+          requirement_for~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
+      is Err(Preparation(ForeignOriginal)),
+    )
+    assert_eq(@resources.ledger_usage(saved.ledger), before)
+    guard (Ok(
+        request_model_recovery_source_routes(
+          saved,
+          saved_input,
+          request,
+          definition,
+          prepared,
+          original,
+          slot => saved_bodies.get(slot),
+          requirement_for~,
+        ),
+      ) catch {
+        issue => Err(issue)
+      })
+      is Ok((restored_routes, true)) else {
+      fail("expected the original saved kinds in both receiving positions")
+    }
+    let without_later_body = request_model_recovery_source_routes(
+        saved,
+        saved_input,
+        request,
+        definition,
+        prepared,
+        original,
+        slot => if slot == 1 { None } else { saved_bodies.get(slot) },
+        requirement_for~,
+      ).0
+    let foreign = saved_bodies.copy()
+    foreign[position] = saved_bodies[query_occurrence]
+    let crossed_route : Result[_, ClientRequestProgramPlanIssue] = Ok(
       request_model_recovery_source_routes(
         saved,
         saved_input,
@@ -6712,23 +6770,13 @@ fn request_captured_models_original_case(
         definition,
         prepared,
         original,
-        corrupt[:],
-      )
-      is None,
-    )
-    assert_eq(@resources.ledger_usage(saved.ledger), before)
-    guard request_model_recovery_source_routes(
-        saved,
-        saved_input,
-        request,
-        definition,
-        prepared,
-        original,
-        saved_bodies[:],
-      )
-      is Some((restored, restored_routes, true)) else {
-      fail("expected the original saved kinds in both receiving positions")
+        slot => foreign.get(slot),
+        requirement_for~,
+      ),
+    ) catch {
+      issue => Err(issue)
     }
+    assert_true(crossed_route is Err(Preparation(ForeignOriginal)))
     assert_eq(restored_routes.length(), sources.length())
     for index, route in restored_routes {
       assert_eq(route is @sourceviews.WholeInputRoute(_), index == position)
@@ -6743,13 +6791,22 @@ fn request_captured_models_original_case(
         restored_facts.source_data_policy_cid,
         original_facts.source_data_policy_cid,
       )
+      let pending_facts = checked_model_source_facts(without_later_body[index])
       assert_eq(
-        @publication_host.client_direct_acquisition_binding_at(restored, index),
+        without_later_body[index] is @sourceviews.WholeInputRoute(_),
+        index == position,
+      )
+      assert_eq(
+        pending_facts.source_view_contract_cid,
+        original_facts.source_view_contract_cid,
+      )
+      assert_eq(
+        @publication_host.client_direct_acquisition_binding_at(original, index),
         @publication_host.client_direct_acquisition_binding_at(direct, index),
       )
       assert_eq(
         @publication_host.client_direct_acquisition_occurrence_at(
-          restored, index,
+          original, index,
         ),
         @publication_host.client_direct_acquisition_occurrence_at(direct, index),
       )
@@ -6759,10 +6816,10 @@ fn request_captured_models_original_case(
       fail("the saved Query keeps its original occurrence")
     }
     let saved_reads = test_model_source_plan_reads(
-      prepared, restored, restored_routes,
+      prepared, original, restored_routes,
     )
     let saved_physical = @publication_host.plan_client_source_decisions(
-        restored,
+        original,
         saved_reads[:],
         1000000,
       )
@@ -7593,17 +7650,26 @@ fn request_captured_models_original_case(
       })
       .unwrap()
     })
-    let (_, captured, _) = open_installed_managed_capture_host(
-      adopted,
-      materials.prepared,
-      request,
-      restored.map(value => {
-        accounted_client_source_capture_source(value).unwrap()
-      }),
+    let (_, captured, _) = open_installed_managed_pending_capture_host(
+      adopted, materials.prepared, request, keyed=None,
     )
     assert_eq(@strategy.next_captured_task(captured), Some(0))
-    for value in restored {
-      retain_accounted_client_source_capture_input(value, captured, 0).unwrap()
+    let decisions = @strategy.captured_dag_graph(captured).bound_source_decisions().unwrap()
+    let (first, _) = decisions.direct_entry(0).unwrap()
+    let (second, _) = decisions.direct_entry(1).unwrap()
+    assert_true(
+      install_restored_pending_source_capture(adopted, captured, 0, second, restored[0])
+      is Err(PendingCaptureRead),
+    )
+    install_restored_pending_source_capture(adopted, captured, 0, first, restored[0]).unwrap()
+    assert_true(installed_pending_source_receipt_original(adopted, 1) is None)
+    install_restored_pending_source_capture(adopted, captured, 1, second, restored[1]).unwrap()
+    for slot, value in restored {
+      let receipt = installed_pending_source_receipt_original(adopted, slot).unwrap()
+      assert_true(receipt is RestoredInput(selected) && physical_equal(selected, value))
+      let (ordinal, _) = decisions.direct_entry(slot).unwrap()
+      complete_installed_pending_source_capture(adopted, captured, 0, ordinal, receipt).unwrap()
+      assert_true(accounted_client_source_capture_input(value) is Some(_))
     }
     assert_true(
       retire_installed_whole_source_ports(adopted, materials.prepared, request),

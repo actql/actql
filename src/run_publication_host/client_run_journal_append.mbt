@@ -1136,6 +1136,7 @@ pub fn prepare_client_run_journal_initial_append(
     publication_policy_originals,
     effect_material_originals,
     task_materials_cid,
+    source_progress: None,
     checkpoint: None,
     debug_park: None,
   }

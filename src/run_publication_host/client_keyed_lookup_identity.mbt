@@ -10,7 +10,7 @@ fn client_keyed_lookup_request_metadata_current(
     return client_composed_keyed_retained_observation_sources_match(
       lookup,
       plan.occurrence,
-      original.sources,
+      slot => client_keyed_source_at(original, original.sources, slot),
     )
   }
   client_keyed_lookup_input_identity(lookup) is Some(_)

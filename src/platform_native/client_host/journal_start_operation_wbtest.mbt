@@ -33,6 +33,7 @@ test "Work original routing retains first-start order and does not replace the p
       journal,
       request,
       () => Err(AuthorizationDenied),
+      NoPendingSourceInventory,
       operations~,
     )
     is Err(AuthorizationDenied),
@@ -45,6 +46,7 @@ test "Work original routing retains first-start order and does not replace the p
       callbacks.val += 1
       Ok(())
     },
+    NoPendingSourceInventory,
     operations~,
   ).unwrap()
   assert_eq(callbacks.val, 3)
@@ -156,6 +158,7 @@ test "First start reads an independent cancellation committed after dispatch res
       }
       Ok(())
     },
+    NoPendingSourceInventory,
     operations~,
   )
   assert_true(first is Err(CancelledBeforeStart))
@@ -426,4 +429,245 @@ test "Debug receipt and release of an unstarted park commit together before one 
   assert_true(journal.claim_physical_start(request, true).unwrap())
   assert_false(journal.claim_physical_start(request, true).unwrap())
   assert_eq(other.read(table, receipt_key).unwrap().body, receipt.body)
+}
+
+///|
+fn journal_test_two_source_decisions(
+  prepared : @host.PreparedClientProgram,
+) -> @strategy_view.BoundSourceDecisions {
+  let direct = @host.select_client_direct_acquisition_occurrences(
+    prepared, 4096,
+  ).unwrap()
+  let graph = @host.prepared_client_graph(prepared)
+  let plans = Array::makei(2, index => {
+    let source = @host.prepare_client_source_acquisition(prepared, 0, index).unwrap()
+    let owner = @strategy_view.graph_task_owner(graph, 0).unwrap()
+    let assessment = @planning.assess_checked_source_pushdown(
+      @sourceviews.WholeInputRoute(source),
+      owner,
+      None,
+      {
+        work: 4096,
+        bindings: 32,
+        name_bytes: 1024,
+        expression: {
+          max_work: 4096,
+          max_nodes: 128,
+          max_depth: 16,
+          max_literal_nodes: 64,
+          max_literal_text_bytes: 1024,
+        },
+      },
+    ).unwrap()
+    @strategy_view.OriginalRead(source, assessment)
+  })
+  let bound = @host.plan_client_source_decisions(direct, plans[:], 4096)
+    .unwrap()
+    .bind()
+    .unwrap()
+  bound.bound_source_decisions().unwrap()
+}
+
+///|
+test "first Source start saves the exact checked occurrence inventory in the Run claim" {
+  let database = epoch_test_database("work-source-inventory")
+  initialize_native_client_run_journal(database).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  let checked = whole_publication_task_fixture(true)
+  let (request, prepared, compiled, definition) = journal_test_prepared_run(
+    checked, "source-inventory-request", "source-inventory-run",
+  )
+  let _ = journal
+    .bind_run(request, prepared, compiled, definition, true)
+    .unwrap()
+  let decisions = journal_test_two_source_decisions(prepared)
+  let scope = @host.client_request_scope_cid(request)
+  assert_true(
+    journal.lookup(request, true).unwrap()
+    is Retained({ source_progress: None, .. }),
+  )
+  let access = journal_test_operation_access(database, [])
+  let (_, _, _, other_definition) = journal_test_run(
+    "foreign-source-request", "foreign-source-run",
+  )
+  assert_true(
+    claim_native_client_retained_work_first_start_with_operations(
+      journal,
+      request,
+      () => Ok(()),
+      FirstStartSourceInventory(request, other_definition, decisions),
+      operations=access,
+    )
+    is Err(Journal(ForeignRun)),
+  )
+  assert_true(
+    journal.lookup(request, true).unwrap()
+    is Retained({ physical_start_claimed: false, source_progress: None, .. }),
+  )
+  let sources = FirstStartSourceInventory(request, definition, decisions)
+  let start = claim_native_client_retained_work_first_start_with_operations(
+    journal,
+    request,
+    () => Ok(()),
+    sources,
+    operations=access,
+  ).unwrap()
+  guard journal.lookup(request, true).unwrap() is Retained(record) &&
+    record.source_progress is Some(progress) else {
+    fail("missing acquired occurrence inventory")
+  }
+  assert_eq(record.revision, start.first_physical_start_revision().unwrap())
+  assert_eq(progress, "[[0,0,null,\"not_started\"],[0,1,null,\"not_started\"]]")
+  let original = database.read("client_runs", scope).unwrap()
+  assert_true(
+    claim_native_client_retained_work_first_start_with_operations(
+      journal,
+      request,
+      () => Ok(()),
+      sources,
+      operations=access,
+    )
+    is Err(NeedsOriginalReconciliation),
+  )
+  let after = database.read("client_runs", scope).unwrap()
+  assert_eq((after.revision, after.body), (original.revision, original.body))
+  let (late_slot, late_decision) = decisions.direct_entry(1).unwrap()
+  let (first_slot, first_decision) = decisions.direct_entry(0).unwrap()
+  let late = late_decision.occurrence_address()
+  let first = first_decision.occurrence_address()
+  assert_true(
+    journal.enter_bound_source_acquisition(
+      FirstValuesStart({ ..start, origin: ObservedModelTerminal, }),
+      decisions,
+      late_slot,
+      NoSourceReadGrant,
+      access,
+      () => Ok(()),
+    )
+    is Err(ForeignRun),
+  )
+  assert_true(
+    journal.enter_bound_source_acquisition(
+      FirstValuesStart({
+        ..start,
+        definition_cid: @publication.publication_contract_identity(
+          other_definition,
+        ),
+      }),
+      decisions,
+      late_slot,
+      NoSourceReadGrant,
+      access,
+      () => Ok(()),
+    )
+    is Err(ForeignRun),
+  )
+  assert_true(
+    journal.enter_bound_source_acquisition(
+      FirstValuesStart(start),
+      decisions,
+      late_slot,
+      NoSourceReadGrant,
+      access,
+      () => Err(AuthorizationDenied),
+    )
+    is Err(AuthorizationDenied),
+  )
+  let unchanged = database.read("client_runs", scope).unwrap()
+  assert_eq(
+    (unchanged.revision, unchanged.body),
+    (original.revision, original.body),
+  )
+  let entry = journal
+    .enter_bound_source_acquisition(
+      FirstValuesStart(start),
+      decisions,
+      late_slot,
+      NoSourceReadGrant,
+      access,
+      () => Ok(()),
+    )
+    .unwrap()
+  assert_eq(entry.revision, original.revision + 1L)
+  assert_eq(entry.address, late)
+  assert_eq(entry.ordinal, late_slot)
+  assert_eq(
+    entry.run_definition_cid,
+    @publication.publication_contract_identity(definition),
+  )
+  let entered = database.read("client_runs", scope).unwrap()
+  assert_true(
+    journal.enter_bound_source_acquisition(
+      FirstValuesStart(start),
+      decisions,
+      first_slot,
+      NoSourceReadGrant,
+      access,
+      () => Ok(()),
+    )
+    is Err(ForeignRun),
+  )
+  start.observed_revision = entry.revision
+  assert_true(
+    journal.enter_bound_source_acquisition(
+      FirstValuesStart(start),
+      decisions,
+      late_slot,
+      NoSourceReadGrant,
+      access,
+      () => Ok(()),
+    )
+    is Err(CustodyLost),
+  )
+  let replayed = database.read("client_runs", scope).unwrap()
+  assert_eq(
+    (replayed.revision, replayed.body),
+    (entered.revision, entered.body),
+  )
+  guard open_native_client_run_journal(database, 8)
+    .unwrap()
+    .lookup(request, true)
+    .unwrap()
+    is Retained(saved) &&
+    saved.source_progress is Some(wire) else {
+    fail("the reopened Run must retain the one started occurrence")
+  }
+  let positions = @host.read_client_run_source_progress(
+    wire,
+    decisions,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    64,
+    (_, _, _) => true,
+  ).unwrap()
+  assert_true(positions.observe(first) is Ok(NotStarted))
+  assert_true(
+    positions.observe(late) == Ok(@host.StartedUnconfirmed(entry.revision)),
+  )
+  let legacy = @utf8.encode(
+    @utf8.decode(replayed.body).replace(
+      old=",\"source_progress\":" + Json::string(wire).stringify(),
+      new="",
+    ),
+  )
+  assert_false(legacy == replayed.body)
+  let legacy_revision = database
+    .compare_exchange("client_runs", scope, replayed.revision, legacy)
+    .unwrap()
+  let reopened_database = epoch_test_database("work-source-inventory")
+  defer reopened_database.close_checked().unwrap()
+  let reopened = open_native_client_run_journal(reopened_database, 8).unwrap()
+  assert_true(reopened.lookup(request, true) is Err(CustodyLost))
+  let operations = journal_test_operation_access(reopened_database, [])
+  assert_true(
+    claim_native_client_retained_work_first_start_with_operations(
+      reopened,
+      request,
+      () => Ok(()),
+      sources,
+      operations~,
+    )
+    is Err(Journal(CustodyLost)),
+  )
+  let unchanged = reopened_database.read("client_runs", scope).unwrap()
+  assert_eq((unchanged.revision, unchanged.body), (legacy_revision, legacy))
 }

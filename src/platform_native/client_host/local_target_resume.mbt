@@ -1,13 +1,30 @@
 ///|
 /// Only a newly acknowledged resume claim can back the acquisition that was
 /// held at preflight. It never fills the first physical start field.
+priv struct NativePendingSourceReadHandoff {
+  store : @publication_store.Store
+  namespace_id : String
+  decisions : @strategy_view.BoundSourceDecisions
+  update : @host.ClientSourceReviewProgressUpdate
+}
+
+///|
+priv enum NativeSourceReadHandoff {
+  WaitingSourceHandoff
+  ReadySourceHandoff(NativePendingSourceReadHandoff)
+  SourceHandoffRecorded
+}
+
+///|
 priv struct NativeLocalTargetReadClaim {
   lease : NativeClientEffectResumeClaim
   review : @host.ClientEffectReadReview
   permit : @host.ClientEffectReadPermit
+  answer_origin : NativeLocalCheckpointAnswerOrigin
   current : () -> Bool
   clock : () -> Int64
   mut entered : Bool
+  mut source_handoff : NativeSourceReadHandoff
   mut ledger_revision : Int64?
   // The predecessor's authenticated locator revision and its acknowledged
   // successor's CID. A staged or ambiguous Write conveys neither.
@@ -124,6 +141,8 @@ fn NativeClientWorkFirstStart::owns_execution(
       owner.claim.matches_run(record)
     FirstPhysicalStart(_, _) | ObservedModelTerminal =>
       record.checkpoint is None && record.revision >= self.observed_revision
+    TargetReadContinuation({ source_handoff: SourceHandoffRecorded, .. }) =>
+      record.checkpoint is None && record.revision >= self.observed_revision
     TargetReadContinuation(claim) if claim.ledger_revision is Some(revision) =>
       record.checkpoint is None &&
       record.revision == revision &&
@@ -139,7 +158,9 @@ fn NativeClientWorkFirstStart::owns_execution(
 ///|
 fn NativeClientWorkFirstStart::direct_dispatch_revision(self : Self) -> Int64? {
   match self.origin {
-    FirstPhysicalStart(revision, _) => Some(revision)
+    FirstPhysicalStart(_, _)
+    | TargetReadContinuation({ source_handoff: SourceHandoffRecorded, .. }) =>
+      Some(self.observed_revision)
     ObservedModelTerminal => None
     TargetReadContinuation(claim) => claim.ledger_revision
     ModelEffectContinuation(owner) => owner.ledger_revision
@@ -275,6 +296,7 @@ fn NativeLocalJournalCapture::wait_after_target_read(
   target : @host.ClientEffectReadWaiting?,
   current : () -> Bool,
   stage : () -> Result[Unit, NativeClientRunJournalIssue],
+  source_update : @host.ClientSourceReviewProgressUpdate?,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   let reads = Some(queries.access())
   host.journal
@@ -317,6 +339,7 @@ fn NativeLocalJournalCapture::wait_after_target_read(
             )
           },
           construction => queries.prepare_run_decode(construction),
+          source_update~,
         ) {
         Ok(value) => value
         Err(ReplacementCapacityExceeded) if construction_unavailable.val =>
@@ -349,6 +372,76 @@ fn NativeLocalJournalCapture::wait_after_target_read(
 }
 
 ///|
+/// Stage the approval handoff inside the original Source or Model entry
+/// Write. The physical entry owner applies the acknowledgement after COMMIT.
+fn NativeLocalJournalCapture::stage_source_read_handoff(
+  self : Self,
+  host : NativeLocalHostConnection,
+  operations : NativeClientJournalOperationAccess,
+  first : NativeClientWorkFirstStart,
+  claim : NativeLocalTargetReadClaim,
+  original : NativePendingSourceReadHandoff,
+  entry : @host.ClientSourceApprovalHandoff,
+  current : () -> Result[Unit, NativeClientRunJournalIssue],
+) -> Result[Int64, NativeClientRunJournalIssue] {
+  guard host.journal.transaction_active && operations.queries is Some(queries) else {
+    return Err(CustodyLost)
+  }
+  if current() is Err(issue) {
+    return Err(issue)
+  }
+  let binding = match
+    run_observation_store_binding(original.store, original.namespace_id) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let (locator, predecessor) = match
+    self.target_resume_in_write(
+      host,
+      queries,
+      original.namespace_id,
+      binding,
+      first,
+      claim,
+      replacing=true,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let now = (claim.clock)()
+  guard @values.epoch_milliseconds_timestamp(now) is Some(at) else {
+    return Err(AuthorizationDenied)
+  }
+  let construction_unavailable = Ref(false)
+  let plan = match
+    predecessor.prepare_source_handoff(locator, original.update, entry, at, (
+      bytes,
+      nodes,
+      depth,
+    ) => {
+      self.fund_checkpoint_replacement(
+        bytes, nodes, depth, construction_unavailable,
+      )
+    }) {
+    Ok(value) => value
+    Err(ReplacementCapacityExceeded) if construction_unavailable.val =>
+      return Err(CustodyLost)
+    Err(ReplacementCapacityExceeded) => return Err(CapacityExceeded)
+    Err(ReplacementLeaseEnded) => return Err(Checkpoint(Expired))
+    Err(_) => return Err(Checkpoint(NeedsOriginalContinuation))
+  }
+  if queries.stage_journal_write_plan(plan)
+    is Err(JournalStageConflict(issue) | JournalStageFailed(issue)) {
+    return Err(issue)
+  }
+  current().bind(_ => {
+    claim
+    .require_current_replacement((claim.clock)())
+    .map(_ => first.observed_revision + 1L)
+  })
+}
+
+///|
 /// Reopen the three retained originals under the same Store read. The CID
 /// supplied by a caller only selects a locator. It cannot supply any body.
 fn NativeLocalJournalCapture::read_preflight_answer(
@@ -357,7 +450,7 @@ fn NativeLocalJournalCapture::read_preflight_answer(
   namespace_id : String,
   request : @host.ClientRequestIdentity,
   checkpoint_id : String,
-  review_for : (@host.ClientCheckpointJournalRecord, String, String) -> @host.ClientEffectReadReview?,
+  review_for : (@host.ClientEffectClosedOriginal, String, String) -> @host.ClientEffectReadReview?,
 ) -> Result[
   (@host.ClientEffectClosedOriginal, @host.ClientEffectReadReview, String)?,
   NativeLocalAdoptionIssue,
@@ -423,7 +516,7 @@ fn NativeLocalJournalCapture::read_preflight_answer(
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
-        guard review_for(record, continuation, text) is Some(review) &&
+        guard review_for(closed, continuation, text) is Some(review) &&
           review.signing_subject(record, reviewer, continuation, text)
           is Ok(ReadAccessSigningSubject(read_scope_cid~, ..)) else {
           return Err(@publication_store.DigestMismatch)
@@ -536,7 +629,7 @@ fn NativeLocalJournalCapture::claim_preflight_start(
   store : @publication_store.Store,
   namespace_id : String,
   review_for : (
-    @host.ClientCheckpointJournalRecord,
+    @host.ClientEffectClosedOriginal,
     String,
     String,
     @authorization.AdmittedAccountConfiguration,
@@ -564,8 +657,8 @@ fn NativeLocalJournalCapture::claim_preflight_start(
       namespace_id,
       request,
       selected.checkpoint_id,
-      (record, continuation, wire) => {
-        review_for(record, continuation, wire, account)
+      (closed, continuation, wire) => {
+        review_for(closed, continuation, wire, account)
       },
     ) {
     Ok(Some(value)) => value
@@ -656,8 +749,10 @@ fn NativeLocalJournalCapture::claim_preflight_start(
           current: verified.current,
           review,
           permit,
+          answer_origin,
           clock,
           entered: false,
+          source_handoff: WaitingSourceHandoff,
           ledger_revision: None,
           replaced_wait: None,
         }),
@@ -761,9 +856,8 @@ fn NativeLocalJournalCapture::enter_approved_read_acquisition(
 }
 
 ///|
-/// A live Model belonging to an Effect may enter the provider only after
-/// the target acquisition itself has acknowledged its generation. This does
-/// not satisfy the separate Model decision or any Model resume claim.
+/// A Model in an Effect starts under the entered target or the exact Source
+/// claim staged for the same Entry Write. Its own Model decision still applies.
 fn NativeClientMockModelWork::owns_initial_model_run(
   self : Self,
   record : NativeClientRunRecord,
@@ -782,7 +876,7 @@ fn NativeClientWorkFirstStart::owns_target_model_run(
   record : NativeClientRunRecord,
 ) -> Bool {
   self.target_claim() is Some(claim) &&
-  claim.entered &&
+  (claim.entered || claim.source_handoff is ReadySourceHandoff(_)) &&
   claim.ledger_revision is None &&
   claim.replaced_wait is None &&
   record.request == self.request &&

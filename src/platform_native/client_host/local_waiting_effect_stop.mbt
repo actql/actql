@@ -42,6 +42,7 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
   reference : NativeClientSubmissionReference,
   start : NativeClientWorkFirstStart,
   waiting : NativeClientRunRecord,
+  store : @publication_store.Store,
   policy : NativeLocalRunPolicyBinding,
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
@@ -74,6 +75,7 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
   self.retain_waiting_checkpoint_stop_after_return(
     reference,
     { ..producer, prior_waiting_revision, },
+    store,
     policy.subjects(),
     policy.configured_https_write().map(pair => pair.1),
     returned_source_credentials,
@@ -87,6 +89,7 @@ fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
   self : Self,
   reference : NativeClientSubmissionReference,
   waiting : NativeWaitingCheckpointProducer,
+  store : @publication_store.Store,
   subjects : (String, String),
   https_write : NativeLocalConfiguredHttpsWrite?,
   returned_source_credentials : Array[
@@ -99,11 +102,12 @@ fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
     self
     .prepare_unpublished_terminal_state_construction(65536, 8192, 64)
     .bind(_ => {
-      self.with_current_adoption_material_in_original_read((
-        host,
-        material,
-        operations,
-      ) => {
+      self.with_original_journal_loan((host, queries, write) => {
+        let material = match
+          self.current_original_adoption_material(host, queries) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
         let (principal, connection) = subjects
         let authority = match https_write {
           Some(write) => {
@@ -132,6 +136,19 @@ fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
               Err(issue) => return Err(Journal(issue))
             }
         }
+        let operations = queries
+          .operation_access()
+          .with_terminal_source_store(
+            {
+              capture: self,
+              host,
+              store,
+              request: waiting.request,
+              definition_cid: waiting.definition_cid,
+              store_binding: waiting.store_binding,
+            },
+            write,
+          )
         host.journal
         .retain_waiting_checkpoint_stop(
           reference,
@@ -355,7 +372,11 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
   let unsent = self.registered_unsent_stop
   let terminal = self.registered_terminal
   guard unsent is Some(_) || terminal is Some(_) else { return Ok(None) }
-  guard self.application is None else {
+  guard self.application is None &&
+    self.terminal_source is Some(owner) &&
+    physical_equal(owner.capture, capture) &&
+    owner.request == selected.request &&
+    owner.definition_cid == selected.run_definition_cid else {
     return Err(OriginalResourceScopePending)
   }
   capture
@@ -391,8 +412,13 @@ pub fn NativeLocalSavedEffectAnswer::observe_returned_registered_effect_stop(
         ) {
         return Err(Journal(AuthorizationDenied))
       }
-      capture.with_original_journal_queries((host, queries) => {
-        let operations = queries.operation_access()
+      capture.with_original_journal_loan((host, queries, write) => {
+        guard physical_equal(host, owner.host) else {
+          return Err(Journal(ForeignRun))
+        }
+        let operations = queries
+          .operation_access()
+          .with_terminal_source_store(owner, write)
         let current = () => {
           authority.current_for(host.journal, selected.request)
         }

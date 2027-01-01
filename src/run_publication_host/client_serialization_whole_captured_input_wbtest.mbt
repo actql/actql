@@ -583,9 +583,16 @@ fn check_effect_content_source_unit(
   let units = prepare_units([observed]).unwrap()
   assert_true(prepare_units([]) is Err(_))
   assert_true(prepare_units([observed, observed]) is Err(_))
+  let selection = select_client_effect_content_sources(run, direct).unwrap()
   let admit = candidate => {
     admit_effect_content_sources(
-      candidate, units, authority, "2026-11-12T00:00:00.000Z", "2026-11-12T00:00:02.000Z",
+      candidate,
+      selection,
+      units,
+      None,
+      authority,
+      "2026-11-12T00:00:00.000Z",
+      "2026-11-12T00:00:02.000Z",
     )
   }
   let original = admit(run).unwrap()

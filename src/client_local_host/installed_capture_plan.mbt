@@ -654,20 +654,6 @@ pub fn installed_source_captures_match_run(
 }
 
 ///|
-/// The Model admission observes the actual state of each receiving task.
-/// Earlier tasks may already have consumed the input. The underlying Source
-/// must still be alive and its receipt must match the exact checked port.
-pub fn installed_source_captures_match_model_run(
-  plan : ClientInstalledManagedCapturePlan,
-  run : @strategy.CapturedDAG,
-  captures : Array[@query.CapturedInputSource],
-) -> Bool {
-  installed_source_captures_match_receipts(plan, run, captures, task => {
-    @strategy.captured_task_completed(run, task)
-  })
-}
-
-///|
 fn installed_source_captures_match_receipts(
   plan : ClientInstalledManagedCapturePlan,
   run : @strategy.CapturedDAG,
@@ -1007,6 +993,7 @@ pub(all) enum ClientInstalledPendingCaptureIssue {
   PendingQueryReceipt(@row_source_host.RowHostIssue)
   PendingWholeCapture(@query.CapturedSourceIssue)
   PendingWholeInput(ClientInstalledCaptureHostIssue)
+  PendingRestoredInput(ClientSourceCaptureIssue)
 }
 
 ///|
@@ -1060,12 +1047,75 @@ priv enum InstalledCheckedSourceReceipt {
     @row_source_host.RowSourceCapture,
   )
   CheckedBorrowedQuery(Int32, @query.CapturedInputSource)
+  CheckedRestoredSource(ClientAccountedSourceCapture, @query.CapturedInputSource)
   CheckedWholeRows(
     ClientInstalledSourceRead,
     @row_source_host.RowSourceCapture,
     @query.CapturedInputSource,
     ArrayView[@environment.SourcePushdownStepDecision]?,
   )
+}
+
+///|
+fn installed_restored_source_matches(
+  run : @strategy.CapturedDAG,
+  plan : ClientInstalledManagedCapturePlan,
+  decision : @graph.SourceDecision,
+  occurrence : Int32,
+  restored : ClientAccountedSourceCapture,
+) -> @query.CapturedInputSource? {
+  guard physical_equal(restored.ledger, @strategy.captured_dag_ledger(run)) &&
+    accounted_client_source_capture_source(restored) is Some(source) else {
+    return None
+  }
+  let matches = match (restored.input_custody, decision.delivery) {
+    (QueryCustody(requirement, _), @graph.Completed(_, _)) =>
+      installed_plan_query_capacity(plan, occurrence) is Some(capacity) &&
+      physical_equal(capacity.requirement, requirement) &&
+      installed_pending_query_original(decision, requirement) is Some(query) &&
+      @query.captured_source_matches_query(source, query)
+    (WholeCustody(acquisition, _), @graph.Supply(_) | @graph.OrderedCandidate(_)) =>
+      prepared_installed_managed_whole_source_capacity(plan, occurrence)
+      is Some(capacity) &&
+      physical_equal(capacity.acquisition, acquisition) &&
+      decision.matches_whole_read(capacity.original) &&
+      @query.captured_source_matches_selected_acquisition(source, capacity.original)
+    _ => false
+  }
+  if matches { Some(source) } else { None }
+}
+
+///|
+/// Retain the restored original on its managed Read before dispatch. The
+/// selected Task will consume this holding through the normal receive path.
+pub fn install_restored_pending_source_capture(
+  owner : ClientInstalledManagedRun,
+  run : @strategy.CapturedDAG,
+  occurrence : Int32,
+  acquisition : Int32,
+  restored : ClientAccountedSourceCapture,
+) -> Result[Unit, ClientInstalledPendingCaptureIssue] {
+  guard owner.captured_preparation is Some(plan) &&
+    owner.source_free_captured is Some(original) &&
+    physical_equal(original, run) &&
+    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
+    plan.graph.bound_source_decisions() is Ok(decisions) &&
+    decisions.at(acquisition) is Some(decision) &&
+    decision.direct_read_index() == Some(occurrence) &&
+    restored.dag is None &&
+    restored.input_dag is None &&
+    installed_restored_source_matches(run, plan, decision, occurrence, restored)
+    is Some(_) else {
+    return Err(PendingCaptureRead)
+  }
+  match begin_installed_managed_run_source_read(owner, occurrence) {
+    Err(_) => Err(PendingCaptureRead)
+    Ok(read) => {
+      read.start = Started
+      read.capture = Some(RestoredInput(restored))
+      Ok(())
+    }
+  }
 }
 
 ///|
@@ -1085,6 +1135,17 @@ fn check_installed_pending_source_receipt(
     return Err(PendingCapturePlan)
   }
   let capture = match receipt {
+    RestoredInput(restored) => {
+      guard owner.reads.get(occurrence) is Some(Some(read)) &&
+        require_installed_source_read_current(read) is Ok(_) &&
+        read.capture is Some(RestoredInput(original)) &&
+        physical_equal(original, restored) &&
+        installed_restored_source_matches(run, plan, decision, occurrence, restored)
+        is Some(source) else {
+        return Err(PendingCaptureRead)
+      }
+      return Ok(CheckedRestoredSource(restored, source))
+    }
     BorrowedInput(requirement, input, holding) => {
       guard decision.delivery is @graph.Completed(port, _) &&
         prepared_installed_catalog_query_capacity(plan, occurrence)
@@ -1207,7 +1268,7 @@ fn InstalledCheckedSourceReceipt::retain_original(self : Self) -> Unit {
     CheckedQueryRows(_, read, capture)
     | CheckedWholeRows(read, capture, _, _) =>
       read.capture = Some(OriginalRows(capture))
-    CheckedBorrowedQuery(_) => ()
+    CheckedBorrowedQuery(_) | CheckedRestoredSource(_) => ()
   }
 }
 
@@ -1231,6 +1292,29 @@ fn complete_installed_pending_source_capture(
               PendingWholeInput(Run(issue))
             },
           )
+        CheckedRestoredSource(original, source) => {
+          let completed = match original.input_custody {
+            QueryCustody(_) =>
+              @strategy.complete_borrowed_captured_acquisition(run, task, source)
+              .map_err(issue => PendingWholeInput(Run(issue)))
+              .bind(_ => retain_accounted_client_source_capture_task(original, run, task)
+                .map_err(issue => PendingRestoredInput(issue)))
+            WholeCustody(_) =>
+              @strategy.complete_planned_captured_source(
+                run, task, acquisition, source, order_residual=None,
+              )
+              .map_err(issue => PendingWholeInput(Run(issue)))
+              .bind(_ => {
+                if original.input_dag is Some(previous) && physical_equal(previous, run) {
+                  Ok(())
+                } else {
+                  retain_accounted_client_source_capture_input(original, run, task)
+                  .map_err(issue => PendingRestoredInput(issue))
+                }
+              })
+          }
+          completed
+        }
         CheckedWholeRows(_, capture, source, order_residual) =>
           @strategy.complete_planned_captured_source(
             run,
@@ -1285,6 +1369,8 @@ fn installed_pending_source_receipt_original(
         ledger, holding,
       ) &&
       @query.captured_source_available(input) => original
+    Some(RestoredInput(restored)) as original if accounted_client_source_capture_source(restored)
+      is Some(_) => original
     _ => None
   }
 }

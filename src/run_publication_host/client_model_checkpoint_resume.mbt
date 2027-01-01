@@ -5,10 +5,27 @@ pub struct ClientClosedModelCheckpointOriginal {
   request : ClientRequestIdentity
   checkpoint : ClientCheckpointJournalRecord
   priv approval : @checkpoint.ResumedApproval?
+  priv waiting_revision : Int64
   priv current : (
     ClientJournalPhysicalRow,
     (ClientRunJournalEncoding, String?, String?),
   )?
+}
+
+///|
+/// Borrow the same authenticated Run that owns the active continuation.
+pub fn ClientClosedModelCheckpointOriginal::source_run(
+  self : Self,
+) -> ClientRunJournalEncoding? {
+  self.current.map(current => current.1.0)
+}
+
+///|
+/// The authenticated locator's waiting revision and the current Run revision.
+pub fn ClientClosedModelCheckpointOriginal::source_run_revisions(
+  self : Self,
+) -> (Int64, Int64)? {
+  self.current.map(current => (self.waiting_revision, current.0.revision))
 }
 
 ///|

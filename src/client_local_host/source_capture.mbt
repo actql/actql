@@ -44,6 +44,20 @@ fn source_capture_values() -> @execution.ValueLimits {
 }
 
 ///|
+// The private row wire already bounds every serialized value node, byte
+// and level. Use that same envelope on both sides of the Query receipt.
+fn saved_query_source_capture_values(
+  wire : @execution.RowWireLimits,
+) -> @execution.ValueLimits {
+  {
+    max_nodes: wire.max_nodes,
+    max_text_bytes: wire.max_bytes,
+    max_depth: wire.max_depth,
+    max_work: @execution.materialized_work_limit(None),
+  }
+}
+
+///|
 fn source_capture_wire() -> @execution.RowWireLimits {
   {
     max_columns: 100,
@@ -320,7 +334,7 @@ pub fn client_saved_query_source_export_limits(
     max_result_order_work: 0,
     max_result_workspace_entries: 0,
     max_rows: row_count,
-    values: source_capture_values(),
+    values: saved_query_source_capture_values(wire),
     payload_wire: wire,
     logical_wire: wire,
     schema: {
@@ -663,14 +677,15 @@ fn restore_client_source_capture_prepared(
     return Err(BindingMismatch)
   }
   let columns = @execution.retained_readmission_schema_columns(facts)
+  let wire = { ..source_capture_wire(), max_columns: columns, }
   let (output, live) = match
     readmit_client_retained_rows(
       preparation,
       descriptor,
       facts,
       supplied_rows.copy(),
-      source_capture_values(),
-      { ..source_capture_wire(), max_columns: columns, },
+      saved_query_source_capture_values(wire),
+      wire,
       source_capture_decode(),
       custody_available,
       reference_issuer?,

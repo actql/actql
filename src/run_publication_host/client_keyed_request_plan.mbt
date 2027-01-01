@@ -500,3 +500,25 @@ pub fn finish_client_keyed_capture_request_plan(
     Err(issue) => keyed_lookup_fail(state.left, issue)
   }
 }
+
+///|
+pub fn prepare_client_keyed_lookup_planned_request(
+  lookup : ClientKeyedLookupInput,
+  row : Int32,
+) -> Result[Unit, ClientKeyedRequestIssue] {
+  let prepared = start_client_keyed_lookup_request(lookup, row)
+  match prepared {
+    Err(issue) => Err(issue)
+    Ok(preparation) => {
+      while true {
+        match advance_client_keyed_lookup_request(lookup, preparation) {
+          ClientKeyedRequestContinue(..) => ()
+          ClientKeyedRequestComplete(request, ..) =>
+            return retain_client_keyed_lookup_planned_request(lookup, request)
+          ClientKeyedRequestFailed(issue, ..) => return Err(issue)
+        }
+      }
+      Err(Assembly("original_lookup_request_unavailable"))
+    }
+  }
+}

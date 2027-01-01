@@ -219,6 +219,7 @@ fn check_metadata_exhaustion(
       Ok(
         Some({
           ..plan,
+          prepare_predecessors: None,
           await_inputs: None,
           start_original: () => {
             let started = (plan.start_original)()

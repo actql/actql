@@ -292,19 +292,24 @@ fn issue_original_model_acquisition(
           client_model_lookup_replayed_at(obs.lookup) is Some(_) &&
           keyed_lookup_responses_current(obs.lookup)
       }) &&
-      !sources.inputs.is_empty() &&
+      !sources.observation_ports.is_empty() &&
       saved.result_inputs.is_empty() &&
       call_scope.original_result_inputs.is_empty() &&
       occurrence.input.provenance.result_import_ordinals().is_empty() &&
-      sources.inputs.all(input => {
-        model_effect_inline_source(program, occurrence.stage, input.original)
+      sources.observation_ports.all(port => {
+        model_effect_inline_source(
+          program,
+          occurrence.stage,
+          sources.inputs[port.0].original,
+        )
       }) &&
       saved_model_imported_scope_matches(compiled, call_scope, saved) else {
       return Err(Invocation(ForeignCapturedInput))
     }
   }
   if call_scope.named_sources.length() !=
-    sources.inputs.length() + (if sources.keyed is Some(_) { 1 } else { 0 }) {
+    sources.observation_ports.length() +
+    (if sources.keyed is Some(_) { 1 } else { 0 }) {
     return Err(Invocation(ForeignSourceObservation))
   }
   let mut keyed_from_scope = false
@@ -400,11 +405,14 @@ fn issue_original_model_acquisition(
     Ok(value) => value
     Err(issue) => return Err(Invocation(issue))
   }
+  // The checked receiving ports carry acquisition ordinals, even when the
+  // Run has not acquired all earlier ordinals or has other acquired inputs.
+  let ports = sources.ports
   let direct = match
     build_model_effect_direct_sources(
       invocation,
       sources,
-      sources.inputs.iter(),
+      ports.iter().map(port => sources.inputs[port.0]),
       retention,
       max_bytes,
       max_nodes,
@@ -428,14 +436,16 @@ fn issue_original_model_acquisition(
     Err(issue) => return Err(issue)
   }
   let mut direct_count = 0
-  for index, source in direct {
-    if model_effect_scope_imported_source(scope_imports, sources.inputs[index]) {
+  // Issuance preserves the order of this same port inventory. A compact
+  // evidence position is never an acquisition ordinal.
+  for pair in ports.iter().zip(direct.iter()) {
+    let ((ordinal, _), source) = pair
+    let input = sources.inputs[ordinal]
+    if model_effect_scope_imported_source(scope_imports, input) {
       continue
     }
     if imports
-      .map(original => {
-        model_effect_imported_source(original.0, sources.inputs[index])
-      })
+      .map(original => model_effect_imported_source(original.0, input))
       .unwrap_or(false) {
       continue
     }

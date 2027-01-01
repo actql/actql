@@ -60,7 +60,6 @@ priv struct NativeModelLookupOccurrence {
   keyed : @host.ClientKeyedAcquisition
   holding : Ref[@host.ClientKeyedLookupInput?]
   mut physical : (String, String)?
-  mut entries : (NativeClientMockModelWork, Int32, Int32)?
   mut dependencies : Array[@publication.CapturedEffectDependencyBody]?
   mut identity : @host.ClientKeyedLookupRequestIdentity?
 }
@@ -121,7 +120,6 @@ fn effect_model_lookup_material(
             keyed,
             holding: Ref(None),
             physical: None,
-            entries: None,
             dependencies: None,
             identity: None,
           })
@@ -143,21 +141,9 @@ fn effect_model_lookup_material(
 }
 
 ///|
-fn effect_model_capture_count_matches(
-  materials : @host.ClientEffectRunMaterials,
-  direct : Int32,
-  actual : Int32,
-) -> Bool {
-  match effect_model_lookup_material(materials) {
-    Ok(extra) => actual >= direct && actual - direct == extra.length()
-    Err(_) => false
-  }
-}
-
-///|
 priv enum NativeEffectModelResumeOriginal {
   ApprovedEffectModel(NativeClaimedModelResume, NativeLocalModelApproval)
-  SettledEffectModel(NativeSettledModelCompletion, Array[Bytes])
+  SettledEffectModel(NativeSettledModelCompletion, NativeModelSourceInventory)
 }
 
 ///|
@@ -170,10 +156,12 @@ pub struct NativeEffectModelResume {
 }
 
 ///|
-fn NativeEffectModelResume::source_captures(self : Self) -> ArrayView[Bytes] {
+fn NativeEffectModelResume::source_captures(
+  self : Self,
+) -> NativeModelSourceInventory {
   match self.original {
-    ApprovedEffectModel(claim, _) => claim.source_captures()
-    SettledEffectModel(_, captures) => captures[:]
+    ApprovedEffectModel(claim, _) => claim.original.source_captures
+    SettledEffectModel(_, captures) => captures
   }
 }
 
@@ -473,8 +461,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       request,
       recovery.plan,
       recovery.original,
-      CheckpointOwner(claim),
-      Some((selected, claim, recovery)),
+      CompleteCheckpointModel(selected, claim, recovery),
       provider,
       retain_reads,
       retain_managed,
@@ -490,7 +477,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
 
 ///|
 /// Restore the same scheduled Effect Work from the authenticated Model owner.
-/// The recorded owner holds no permission to enter another Model call.
+/// Any new Model Entry still needs the original Run and its own current Allow.
 fn[Input, Issue] NativeLocalJournalCapture::prepare_original_effect_model_completion(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
@@ -535,18 +522,32 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_effect_model_comple
 }
 
 ///|
+priv enum NativeModelCompletionSources {
+  NoCompletionSources
+  RecordedCompletionSources(NativeModelSourceInventory)
+}
+
+///|
+priv enum NativeOriginalModelCompletionInputs {
+  CompleteCheckpointModel(
+    NativeLocalCheckpointSelection,
+    NativeClaimedModelResume,
+    NativeOriginalModelHttpRecovery,
+  )
+  CompleteSettledModel(
+    NativeSettledModelCompletion,
+    NativeModelCompletionSources,
+  )
+}
+
+///|
 fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_work(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
   request : NativeOriginalModelResumeRequest[Input],
   plan : NativeOriginalModelHttpRecoveryPlan,
   saved : @host.ClientModelResumePreparationOriginal,
-  owner : NativeModelCompletionOwner,
-  checkpoint : (
-    NativeLocalCheckpointSelection,
-    NativeClaimedModelResume,
-    NativeOriginalModelHttpRecovery,
-  )?,
+  original : NativeOriginalModelCompletionInputs,
   provider : (
     NativeOriginalModelHttpRecoveryPlan,
     Int32,
@@ -572,9 +573,15 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
   let definition = saved.definition
   // Restoration bound the managed Request to the selected checkpoint's
   // identity. The claim keeps its separately read identity for Journal work.
-  let restored_request = match checkpoint {
-    Some((selected, _, _)) => selected.request()
-    None => owner.request()
+  let (owner, restored_request, sources) = match original {
+    CompleteCheckpointModel(selected, claim, _) =>
+      (
+        CheckpointOwner(claim),
+        selected.request(),
+        RecordedCompletionSources(claim.original.source_captures),
+      )
+    CompleteSettledModel(settled, sources) =>
+      (SettledOwner(settled), settled.request, sources)
   }
   let operation = request.operation
   let store = request.store
@@ -588,7 +595,8 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
   let admitted = if @host.prepared_client_has_checked_sources(
       plan.compiled.owner,
     ) {
-    guard file_admission is Some(admit) else {
+    guard file_admission is Some(admit) &&
+      sources is RecordedCompletionSources(captures) else {
       return Err(issue(ResumeFileUnavailable))
     }
     let recovery = {
@@ -596,6 +604,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
       definition,
       plan,
       owner,
+      captures,
       project_source_selection: saved.project_source_selection,
     }
     admit(request, recovery, keep_reads, managed => {
@@ -729,7 +738,7 @@ fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_completion_wo
         reads.scheduled_driver(index => drivers.get(index))
       } else {
         guard read_owner.val is Some(reads) &&
-          checkpoint is Some((selected, claim, recovery)) else {
+          original is CompleteCheckpointModel(selected, claim, recovery) else {
           return Err(issue(ResumeFileUnavailable))
         }
         match
@@ -812,7 +821,13 @@ async fn NativeOriginalModelResumeExecution::open_values_work(
     content=self.reads.bind(reads => {
       self.terminal.val.bind(terminal => {
         retain_publication.map(retain => {
-          ModelContentRun(reads, self.works, terminal.publisher, retain)
+          ModelContentRun(
+            reads,
+            self.works,
+            terminal.publisher,
+            terminal.run.retention,
+            retain,
+          )
         })
       })
     }),

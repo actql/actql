@@ -5,6 +5,7 @@ import type {EventEmitter} from 'node:events';
 import type {Socket} from 'node:net';
 import {mock} from 'node:test';
 import {createHash} from 'node:crypto';
+import {realpathSync} from 'node:fs';
 import type {IncomingMessage} from 'node:http';
 import {setImmediate as nextIoTurn, setTimeout as delay} from 'node:timers/promises';
 import {DatabaseSync} from 'node:sqlite';
@@ -23,6 +24,31 @@ export async function holdModelCancellation(request: IncomingMessage,
   assert.equal(request.readableLength, length);
   queuedCancel.received.resolve();
   await queuedCancel.release.promise;
+}
+
+export function readRunSourceCustody(database: DatabaseSync, runDefinitionCid: string) {
+  const row = database.prepare(`SELECT
+      json_extract(CAST(body AS TEXT), '$.publication_binding') AS binding,
+      json_extract(CAST(body AS TEXT), '$.source_progress') AS progress
+    FROM actql_records WHERE namespace = 'client_runs'
+      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+    .get(runDefinitionCid);
+  assert(typeof row?.binding === 'string' && typeof row.progress === 'string');
+  const [, authority] = JSON.parse(row.binding);
+  assert.match(authority, /^sha256:[0-9a-f]{64}$/u);
+  const positions: unknown[] = JSON.parse(row.progress);
+  assert(Array.isArray(positions));
+  const body = database.prepare(`SELECT length(body) AS bytes, revision FROM actql_records
+    WHERE namespace = 'model_evidence_custody' AND record_key = ?`);
+  const reservation = database.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects FROM actql_capacity
+    WHERE namespace = 'publication_payload' AND reservation_key = ?`);
+  return positions.map((_, slot) => {
+    const preimage = JSON.stringify({role: 'source_evidence', run_definition_cid: runDefinitionCid, slot,
+      store_authority_cid: authority, version: 'actql-model-private-holding/0.1'});
+    const key = 'sha256:' + createHash('sha256').update(preimage).digest('hex');
+    const reservationKey = 'model-source:' + key;
+    return {slot, key, reservationKey, holding: body.get(key), capacity: reservation.get(reservationKey)};
+  });
 }
 
 export function readCommittedModelRunState(path: string, runDefinitionCid: string): RunState {
@@ -75,6 +101,79 @@ export function stopAfterCommittedModelSettlement({
     }
     return outcome;
   };
+}
+
+// Use the same synchronous COMMIT boundary as the installed Model settlement
+// fixture. Remember the entry only after its COMMIT, never from a failed write.
+export function stopAfterCommittedSourceReceipt({
+  journal,
+  scope,
+  runDefinitionCid,
+  address,
+  stop,
+  execute = DatabaseSync.prototype.exec,
+}: Readonly<{
+  journal: string;
+  scope: string;
+  runDefinitionCid: string;
+  address: readonly [number, number, number | null];
+  stop(detail: {
+    runId: string;
+    runDefinitionCid: string;
+    address: readonly [number, number, number | null];
+    started: string;
+    received: string;
+    bodyCid: string;
+  }): void;
+  execute?: DatabaseSync['exec'];
+}>) {
+  const original = DatabaseSync.prototype.exec;
+  const originalJournal = realpathSync(journal);
+  let started: string | undefined;
+  let stopped = false;
+  DatabaseSync.prototype.exec = function (statement) {
+    if (statement !== 'COMMIT' || stopped || this.location('main') !== originalJournal ||
+      !this.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'actql_records'").get()) {
+      return execute.call(this, statement);
+    }
+    const record = this.prepare(
+      "SELECT CAST(revision AS TEXT) AS revision, CAST(body AS TEXT) AS body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?",
+    ).get(scope);
+    if (!record) return execute.call(this, statement);
+    assert(typeof record.body === 'string' && typeof record.revision === 'string');
+    const run = JSON.parse(record.body);
+    const definition = JSON.parse(run.run_definition);
+    if (definition.run_definition_cid !== runDefinitionCid || typeof run.source_progress !== 'string') {
+      return execute.call(this, statement);
+    }
+    const matching = JSON.parse(run.source_progress).filter((position: unknown[]) =>
+      address.every((value, index) => position[index] === value));
+    assert.equal(matching.length, 1, 'The original Run has one selected Source occurrence');
+    const [position] = matching;
+    let result;
+    try {
+      result = execute.call(this, statement);
+    } catch (issue) {
+      // A return failure after SQLite has already left the transaction cannot
+      // become this producer's receipt acknowledgement on a later COMMIT.
+      if (!this.isTransaction) stopped = true;
+      throw issue;
+    }
+    const [, , , state] = position;
+    if (state === 'started_unconfirmed' && position[4] === record.revision) {
+      started = record.revision;
+    }
+    if (started !== undefined && state === 'received' && position.at(-1) === record.revision) {
+      assert.equal(position.length, 6, 'The resumed Model Work must retain the replay body');
+      assert(typeof position[4] === 'string');
+      assert.match(position[4], /^sha256:[0-9a-f]{64}$/u);
+      assert(BigInt(record.revision) > BigInt(started));
+      stopped = true;
+      stop({runId: definition.run_id, runDefinitionCid, address, started, received: record.revision, bodyCid: position[4]});
+    }
+    return result;
+  };
+  return () => { DatabaseSync.prototype.exec = original; };
 }
 
 export function readModelResponseCommits(path: string, runDefinitionCid: string) {
@@ -376,4 +475,27 @@ export function observeModelProvider(port: number) {
     get closed() { return providerSocket?.closed; },
     dispose() { modelConnections.unsubscribe(observeProviderSocket); },
   };
+}
+
+export function assertProjectCsvSourcesHaveNoBodies(database: DatabaseSync, runDefinitionCid: string) {
+  const source = database.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.source_progress') AS progress
+    FROM actql_records WHERE namespace = 'client_runs'
+    AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+    .get(runDefinitionCid);
+  assert(typeof source?.progress === 'string');
+  const positions: unknown[][] = JSON.parse(source.progress);
+  assert(positions.length > 0);
+  for (const position of positions) {
+    if (position[3] === 'received') {
+      assert.equal(position.length, 5, 'The receipt records only the acknowledged revision');
+      assert.match(String(position[4]), /^[1-9][0-9]*$/u);
+    }
+  }
+  const custody = readRunSourceCustody(database, runDefinitionCid);
+  assert.equal(custody.length, positions.length);
+  for (const {holding, capacity} of custody) {
+    assert.equal(holding, undefined, 'Source body must not be stored');
+    assert.equal(capacity, undefined, 'Source bytes and object reservation must be returned');
+  }
+  return positions;
 }

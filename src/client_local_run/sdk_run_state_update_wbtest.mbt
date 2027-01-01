@@ -23,6 +23,7 @@ fn sdk_state_snapshot(
       publication_policy_originals: None,
       effect_material_originals: None,
       task_materials_cid: None,
+      source_progress: None,
       checkpoint: None,
       debug_park: None,
     }).unwrap(),

@@ -79,6 +79,7 @@ test "installed Effect start and Source read check independent grants in the ori
           connection,
           () => true,
           _ => retained.val += 1,
+          NoPendingSourceInventory,
         )
       })
       .unwrap()

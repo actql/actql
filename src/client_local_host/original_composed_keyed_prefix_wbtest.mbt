@@ -1250,17 +1250,21 @@ async fn original_composed_keyed_consumer(
       )
     }
     assert_true(
-      borrow_left([], original_plan.sequences[task])
+      borrow_left(_ => None, original_plan.sequences[task])
       is Err(LeftRunInputs(ForeignRun)),
     )
     assert_true(
-      borrow_left(closed_inputs, source_sequence) is Err(LeftProducer),
+      borrow_left(index => closed_inputs.get(index), source_sequence)
+      is Err(LeftProducer),
     )
     assert_eq(@resources.ledger_usage(ledger), before)
     assert_false(
       @strategy.captured_next_task_has_prepared_input(captured_run, left_slot),
     )
-    let left = borrow_left(closed_inputs, original_plan.sequences[task]).unwrap()
+    let left = borrow_left(
+      index => closed_inputs.get(index),
+      original_plan.sequences[task],
+    ).unwrap()
     assert_true(
       @strategy.captured_next_task_has_prepared_input(captured_run, left_slot),
     )
@@ -1522,15 +1526,13 @@ async fn original_composed_keyed_consumer(
       7,
       100000,
       () => true,
-      acquire_input=(index, _) => {
-        if index != task {
-          return None
+      receive_input=fn(index, acquisition, _, _) {
+        guard index == task && acquisition == lookup_index else {
+          return Err(UnsupportedGraph)
         }
-        Some(fn() noraise {
-          @strategy.complete_captured_supplied_input(
-            captured_run, lookup_index, right,
-          ).map_err(_ => UnsupportedGraph)
-        })
+        @strategy.complete_captured_supplied_input(
+          captured_run, acquisition, right,
+        ).map_err(_ => UnsupportedGraph)
       },
     ).unwrap()
     let slots = @strategy.host_task_steps(task_scope.first, task_scope.count)
@@ -1861,15 +1863,21 @@ async fn original_composed_keyed_consumer(
     )
   }
   let selected_inputs = if whole {
-    @publication_host.borrow_client_original_composed_keyed_input_captures(
+    let sources = closed_inputs.filter_map(
+      @row_source_host.row_captured_input_source,
+    )
+    let captured = @row_source_host.borrow_row_captured_input_originals(
+      closed_inputs, ledger, 100000,
+    ).unwrap()
+    @publication_host.borrow_client_original_composed_keyed_ledger(
       scope,
       model.compiled,
       model.definition,
       model.graph,
       keyed,
-      closed_inputs,
-      installed=true,
-    )
+      sources,
+      captured,
+    ).map(ledger => (ledger, captured, sources))
   } else if shared {
     @publication_host.borrow_client_original_composed_keyed_captures(
       scope,
@@ -2023,12 +2031,14 @@ async fn original_composed_keyed_consumer(
     )
   }
   let before_foreign = @resources.ledger_usage(ledger)
-  for invalid in [[sources[1], sources[0]], [sources[0]]] {
+  // A missing occurrence is an unopened slot. Repeating a receipt cannot
+  // fill a second occurrence, even when both inputs belong to this Run.
+  for duplicate in [[sources[0], sources[0]], [sources[1], sources[1]]] {
     assert_true(
       @strategy.open_source_inputs_effect_run_dag(
         checked,
         selected,
-        invalid,
+        duplicate,
         ledger,
         source_results~,
       )
@@ -2175,30 +2185,28 @@ async fn original_composed_keyed_consumer(
       })
       .unwrap_or(true)
     },
-    acquire_input=(task, _) => {
-      if task == lookup_task {
-        Some(fn() noraise {
-          guard held_lookup.val is Some(lookup) else { return Err(Fenced) }
-          match managed {
-            Some((owner, _)) =>
-              bind_installed_effect_managed_keyed_host(
-                owner,
-                host,
-                lookup,
-                model.graph,
-              ).map_err(_ => UnsupportedGraph)
-            None =>
-              @publication_host.finish_client_keyed_lookup_input(lookup)
-              .map_err(_ => UnsupportedGraph)
-              .bind(read => {
-                @strategy.complete_captured_supplied_input(
-                  dag, lookup_index, read,
-                ).map_err(_ => UnsupportedGraph)
-              })
-          }
-        })
-      } else {
-        None
+    receive_input=fn(task, acquisition, _, _) {
+      guard task == lookup_task && acquisition == lookup_index else {
+        return Err(UnsupportedGraph)
+      }
+      guard held_lookup.val is Some(lookup) else { return Err(Fenced) }
+      match managed {
+        Some((owner, _)) =>
+          bind_installed_effect_managed_keyed_host(
+            owner,
+            host,
+            lookup,
+            model.graph,
+          ).map_err(_ => UnsupportedGraph)
+        None =>
+          @publication_host.finish_client_keyed_lookup_input(lookup)
+          .map_err(_ => UnsupportedGraph)
+          .bind(read => {
+            @strategy.complete_captured_supplied_input(dag, lookup_index, read).map_err(_ => {
+                UnsupportedGraph
+              },
+            )
+          })
       }
     },
   ).unwrap()
@@ -2227,7 +2235,7 @@ async fn original_composed_keyed_consumer(
         model.definition,
         model.graph,
         keyed,
-        rows,
+        index => rows.get(index),
         host,
         10000,
         4096,
@@ -2240,7 +2248,7 @@ async fn original_composed_keyed_consumer(
         model.definition,
         model.graph,
         keyed,
-        rows,
+        index => rows.get(index),
         host,
         sequences[lookup_task],
         10000,
@@ -3926,20 +3934,26 @@ async fn original_composed_keyed_consumer(
   if following {
     assert_eq(graphs.length(), 2)
     let second = graphs[1].occurrence
-    let bound = @publication_host.bind_client_infer_effect_sibling(
-      source_closure,
-      second,
-      sources,
-      identities,
-      logicals,
-      observations,
-      authority,
-      started,
-      completed,
-      None,
+    let receipts : Map[Int32, @publication_host.ClientInferSourceReceipt] = Map([],
     )
+    for index, source in sources {
+      let original : @publication_host.ClientInferSourceOriginal = if whole {
+        Whole(whole_capacities[index].original)
+      } else {
+        Query(requirements[index])
+      }
+      receipts[index] = {
+        source,
+        identity: identities[index],
+        original,
+        logical: logicals[index],
+        evidence: observations[index],
+      }
+    }
     if parallel {
-      let independent = bound.unwrap()
+      let independent = @publication_host.admit_client_infer_source_receipts(
+        second, receipts, authority, started, completed,
+      ).unwrap()
       assert_true(
         @publication_host.client_infer_composed_sources_matches(
           independent, second,
@@ -3959,17 +3973,13 @@ async fn original_composed_keyed_consumer(
       assert_true(physical_equal(logical, logicals[1]))
       assert_true(independent.keyed is None)
       assert_true(
-        @publication_host.bind_client_infer_effect_sibling(
-          source_closure,
+        @publication_host.admit_client_infer_source_receipts(
           second,
-          sources,
-          identities,
-          logicals,
-          observations,
+          receipts,
           authority,
           started,
           completed,
-          Some(keyed_observation),
+          keyed=Some(keyed_observation),
         )
         is Err(@publication_host.ForeignInput),
       )
@@ -4002,7 +4012,9 @@ async fn original_composed_keyed_consumer(
         is Err(@publication_host.UnsupportedBindings),
       )
     } else {
-      let selected = bound.unwrap()
+      let selected = @publication_host.borrow_client_infer_inherited_source_scope(
+        source_closure, second, receipts,
+      ).unwrap()
       assert_true(physical_equal(selected, source_closure))
       assert_true(
         @publication_host.client_infer_composed_sources_matches(
@@ -4822,6 +4834,7 @@ fn advance_original_keyed_fixture(
         return turn
       }
       Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
+      Ok(AfterTaskCommit(_)) => continue NextTask
       Err(failure) =>
         fail(
           "original keyed task boundary " +

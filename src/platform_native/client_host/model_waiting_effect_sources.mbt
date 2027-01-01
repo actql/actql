@@ -1,115 +1,4 @@
 ///|
-/// Retain the same installed acquisitions on the Model checkpoint's
-/// existing Source holdings. This read never enters a provider or reads a new
-/// Result. Source and logical evidence remain bound to the checked occurrence.
-fn NativeLocalFileEffectWork::capture_waiting_effect_query_sources(
-  self : Self,
-  work : NativeClientMockModelWork,
-  run : @local.ClientInstalledManagedRun,
-  direct : @host.ClientDirectAcquisitionOccurrences,
-  started : String,
-  completed : String,
-) -> Result[
-  Array[@publication_store.NativeModelWaitingSourceCapture],
-  NativeClientMockModelIssue,
-] {
-  let journal = work.capture
-  let prepared = self._retained_prepared
-  let request = self.first.request
-  let originals = self.acquisition.input_originals
-  let rows = self.acquisition.captured_inputs
-  let count = rows.length()
-  let plan = self._retained_plan
-  guard self.model_read is Some(held) &&
-    originals.length() == count &&
-    count == held.captures.length() &&
-    count == held.identities.length() &&
-    count == held.observations.length() &&
-    count == held.logicals.length() &&
-    @host.client_direct_acquisition_occurrence_count(direct) == count &&
-    self.read_lifetime.is_live() &&
-    @local.installed_effect_source_acquisition_ledger(run, prepared, request)
-    is Ok(ledger) else {
-    return Err(ForeignOriginal)
-  }
-  let total = count + self.model_lookups.length()
-  guard @execution.preparation_array_representation(1L, total.to_int64(), true)
-    is Some(array) &&
-    @execution.preparation_representation_cost(array) is Some(controls) &&
-    journal.fund_saved_result_read_metadata(controls, controls) else {
-    return Err(Start(FileWorkControlQuote))
-  }
-  let captures = Array(capacity=total)
-  let domain = @publication.publication_contract_identity(self.first.definition)
-  for index, source in held.captures {
-    guard @host.client_direct_acquisition_occurrence_at(direct, index)
-      is Some((_, _, task)) &&
-      @rows.row_captured_input_source(rows[index]) is Some(physical) &&
-      physical_equal(physical, source) &&
-      @execution_query.captured_source_relation_identity_matches_source(
-        held.identities[index],
-        source,
-      ) else {
-      return Err(ForeignOriginal)
-    }
-    match
-      prepare_effect_waiting_source_capture(
-        journal,
-        run,
-        prepared,
-        request,
-        plan,
-        ledger,
-        index,
-        task,
-        rows[index],
-        originals[index],
-        source,
-        domain + "/" + index.to_string(),
-        held.observations[index],
-        held.logicals[index],
-        started,
-        completed,
-      ) {
-      Ok(capture) => captures.push(capture)
-      Err(issue) => return Err(issue)
-    }
-  }
-  let mut previous = 0
-  for offset, item in self.model_lookups {
-    guard item.holding.val is Some(lookup) &&
-      item.entries is Some((owner, start, end)) &&
-      physical_equal(owner.capture, work.capture) &&
-      physical_equal(owner.definition, work.definition) &&
-      owner.request == work.request &&
-      owner.first_start is Some(_) &&
-      owner.lookup_entries is Some(entries) &&
-      (offset + 1 < self.model_lookups.length() || end == entries.length()) &&
-      start == previous &&
-      end >= start else {
-      return Err(ForeignOriginal)
-    }
-    match
-      owner.prepare_waiting_lookup_capture(
-        lookup,
-        start,
-        end,
-        domain + "/" + (count + offset).to_string(),
-        completed,
-        held.completed_at,
-        (retained, execution) => {
-          journal.fund_saved_result_read_metadata(retained, execution)
-        },
-      ) {
-      Ok(capture) => captures.push(capture)
-      Err(issue) => return Err(issue)
-    }
-    previous = end
-  }
-  Ok(captures)
-}
-
-///|
 /// Persist the actual acquired Source before waiting. Model approval and
 /// Source approval use the same original receipt and capacity-backed codec.
 fn prepare_effect_waiting_source_capture(
@@ -195,6 +84,92 @@ fn prepare_effect_waiting_source_capture(
       journal.fund_saved_result_read_metadata(retained, working)
     },
   )
+}
+
+///|
+/// Seal the one physical response at its original checked occurrence. The
+/// codec and evidence issuer are also used by the retained Effect handoff.
+fn[ScopeIssue] NativeLocalFileEffectWork::seal_received_effect_source(
+  self : Self,
+  journal : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  ledger : @resources.Ledger,
+  occurrence : NativeEffectSourceOccurrence,
+  input : @rows.RowCapturedInput,
+  source_original : NativeLocalFileEffectSourceOriginal,
+  started : String,
+  completed : String,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+) -> @publication_store.NativeModelWaitingSourceCapture raise Error {
+  let prepared = self._retained_prepared
+  let plan = self._retained_plan
+  let request = self.first.request
+  let slot = occurrence.slot
+  guard @local.installed_effect_managed_source_occurrence(
+      run, prepared, request, slot,
+    )
+    is Ok((_, _, task)) &&
+    file_effect_source_evidence_bytes(1) is Some(metadata) else {
+    raise NativeLocalDirectFileEffectIssue::Host(ForeignOriginal)
+  }
+  let graph = @strategy.checked_effect_computation_graph(
+    @host.prepared_client_effect_computation_graph(prepared),
+  )
+  let domain = @publication.publication_contract_identity(self.first.definition)
+  let scope = @host.client_request_authority_scope_cid(request)
+  let held = ports.with_request(journal, () => {
+    try {
+      let original_ledger = direct_source_original(
+        @local.installed_effect_received_source_ledger(
+          run, prepared, request, slot,
+        ).map_err(issue => Installed(issue)),
+      )
+      guard physical_equal(original_ledger, ledger) else {
+        raise LocalDirectSourceEvidenceStop(Coverage)
+      }
+      let held = reserve_file_effect_evidence_on_ledger(ledger, metadata, _ => {
+        ()
+      })
+      self.acquisition.site_returns.push(() => held.close() is Ok(_))
+      held.retain_live_effect_source_evidence(
+        plan, graph, slot, task, input, source_original, scope, completed,
+      )
+      held.retain_source_metadata(0L)
+      held
+    } catch {
+      LocalDirectSourceEvidenceStop(issue) =>
+        raise NativeLocalDirectFileEffectIssue::Evidence(issue)
+    }
+  })
+  let original = prepare_effect_waiting_source_capture(
+    journal,
+    run,
+    prepared,
+    request,
+    plan,
+    ledger,
+    slot,
+    task,
+    input,
+    source_original,
+    held.captures[0],
+    domain + "/" + slot.to_string(),
+    held.observations[0],
+    held.logicals[0],
+    started,
+    completed,
+  )
+  ports.with_request(journal, () => {
+    match held.close() {
+      Ok(_) => self.acquisition.site_returns.pop() |> ignore
+      Err(issue) => raise NativeLocalDirectFileEffectIssue::Evidence(issue)
+    }
+  })
+  match original {
+    Ok(value) => value
+    Err(issue) =>
+      raise NativeLocalDirectFileEffectIssue::Review(Persistence(issue))
+  }
 }
 
 ///|
@@ -385,20 +360,17 @@ fn NativeLocalFileEffectWork::checked_model_effect_acquisitions(
 ///|
 fn NativeLocalFileEffectWork::save_effect_model_waiting(
   self : Self,
-  run : @local.ClientInstalledManagedRun,
   work : NativeClientMockModelWork,
   operation : NativeLocalStoreOperation,
   store : @publication_store.Store,
   accepted : NativeClientSubmittedIntentRecord,
   policy : NativeLocalRunPolicyBinding,
   approval : NativeLocalModelApproval,
-  started : String,
-  completed : String,
   report : (Error) -> Unit,
-  occurrences : @host.ClientDirectAcquisitionOccurrences?,
   previous~ : NativeClaimedModelResume? = None,
 ) -> Result[@local.LocalScheduledModelStep, @local.LocalValuesExecutionIssue] {
-  guard work.awaiting_model_approval() &&
+  guard self.read_lifetime.is_live() &&
+    work.awaiting_model_approval() &&
     self.first._retained_models.any(selected => {
       physical_equal(selected.graph, work.graph)
     }) &&
@@ -448,49 +420,6 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
     accepted,
     connection,
     approval,
-    () => {
-      guard self.read_lifetime.is_live() else {
-        return Err(model_issue(ForeignOriginal))
-      }
-      if previous is Some(claim) {
-        let count = match occurrences {
-          None => 0
-          Some(direct) =>
-            @host.client_direct_acquisition_occurrence_count(direct)
-        }
-        let total = claim.source_captures().length()
-        guard self.acquisition.restored_queries.length() == count &&
-          effect_model_capture_count_matches(self.first.materials, count, total) else {
-          return Err(model_issue(ForeignOriginal))
-        }
-        if total == 0 {
-          return Ok([])
-        }
-        guard @execution.preparation_array_representation(
-            1L,
-            total.to_int64(),
-            true,
-          )
-          is Some(array) &&
-          @execution.preparation_representation_cost(array) is Some(controls) &&
-          journal.fund_saved_result_read_metadata(controls, controls) else {
-          return Err(model_issue(Start(FileWorkControlQuote)))
-        }
-        return prepare_restored_model_waiting_source_captures(
-          claim.source_captures(),
-          total,
-        ).map_err(model_issue)
-      }
-      match occurrences {
-        None => Ok([])
-        Some(direct) =>
-          self
-          .capture_waiting_effect_query_sources(
-            work, run, direct, started, completed,
-          )
-          .map_err(model_issue)
-      }
-    },
     model_issue,
     issue => {
       report(NativeLocalDirectFileEffectIssue::Store(issue))
@@ -516,6 +445,7 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
           kind: @checkpoint.ModelInvocation,
           prior_waiting_revision: waiting.prior_waiting_revision,
         },
+        store,
         policy.subjects(),
         policy.configured_https_write().map(pair => pair.1),
         self.acquisition.returned_source_credentials,
@@ -527,40 +457,40 @@ fn NativeLocalFileEffectWork::save_effect_model_waiting(
 }
 
 ///|
-/// The last holding of a keyed prefix is signed with the Direct holdings.
-/// Journal acknowledgements authorize no I/O. Require the actual original
-/// slot for every receipt row, including the empty table.
-fn NativeClientMockModelWork::prepare_waiting_lookup_capture(
+/// Seal this Lookup's original receipt and acknowledged pages for the
+/// Run Source Write. An empty Lookup must also have an acknowledged entry.
+fn NativeBoundSourceStart::seal_lookup(
   self : Self,
   lookup : @host.ClientKeyedLookupInput,
-  start : Int32,
-  end : Int32,
-  binding : String,
+  request : @host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  entries : ArrayView[NativeMockLookupJournalEntry],
+  first : Int32,
   direct_completed : String,
-  model_completed : String,
+  completed : String,
   fund : (Int64, Int64) -> Bool,
 ) -> Result[
   @publication_store.NativeModelWaitingSourceCapture,
   NativeClientMockModelIssue,
 ] {
-  let entries = self.lookup_entries.map(entries => entries[:]).unwrap_or([])
-  guard start >= 0 &&
-    start <= end &&
-    end <= entries.length() &&
+  guard first >= 0 && first <= entries.length() else {
+    return Err(ForeignOriginal)
+  }
+  let count = entries.length() - first
+  guard self.matches_lookup(lookup, definition) &&
     @host.client_keyed_lookup_native_completion(lookup) is Some(done) &&
     done.authority_scope_cid ==
-    @host.client_request_authority_scope_cid(self.request) &&
+    @host.client_request_authority_scope_cid(request) &&
     @publication.model_lookup_receipt_interval(done.receipt)
     is Some((started, recorded)) &&
     @publication.trusted_clock_not_before(Some(direct_completed), started) &&
-    @publication.trusted_clock_not_before(Some(recorded), model_completed) &&
-    @publication.model_lookup_attempt_original(done.receipt, end - start)
-    is None else {
+    @publication.trusted_clock_not_before(Some(recorded), completed) &&
+    @publication.model_lookup_attempt_original(done.receipt, count) is None else {
     return Err(ForeignOriginal)
   }
-  for index in 0..<(end - start) {
-    guard entries.get(start + index) is Some(entry) &&
-      entry.activation is Recorded(_) &&
+  for index in 0..<count {
+    guard entries.get(first + index) is Some(entry) &&
+      entry.recorded_for(self, index) &&
       entry.page_recorded &&
       entry.activation_revision is Some(_) &&
       @publication.model_lookup_attempt_original(done.receipt, index)
@@ -569,24 +499,51 @@ fn NativeClientMockModelWork::prepare_waiting_lookup_capture(
       return Err(ForeignOriginal)
     }
   }
+  let binding = native_lookup_source_receipt_binding(definition, self.ordinal)
+  seal_lookup_source_body(
+    writer => {
+      @host.emit_client_model_lookup_capture(lookup, binding, completed, writer)
+    },
+    fund,
+  )
+}
+
+///|
+fn NativeBoundSourceStart::matches_lookup(
+  self : Self,
+  lookup : @host.ClientKeyedLookupInput,
+  definition : @publication.PublicationContract,
+) -> Bool {
+  self.ordinal >= 0 &&
+  self.revision > 0L &&
+  self.run_definition_cid ==
+  @publication.publication_contract_identity(definition) &&
+  @strategy_view.checked_source_occurrence_address(
+    @host.client_keyed_acquisition_check(
+      @host.client_keyed_lookup_acquisition(lookup),
+    ),
+  ) ==
+  Some(self.address)
+}
+
+///|
+fn seal_lookup_source_body(
+  emit : (@encode.Writer) -> Bool raise Error,
+  fund : (Int64, Int64) -> Bool,
+) -> Result[
+  @publication_store.NativeModelWaitingSourceCapture,
+  NativeClientMockModelIssue,
+] {
   let limit = @publication.SourceCapture.limit()
   try {
     let meter = @encode.measuring_writer(limit, limit, 3)
-    guard @host.emit_client_model_lookup_capture(
-      lookup, binding, model_completed, meter,
-    ) else {
-      return Err(ForeignOriginal)
-    }
+    guard emit(meter) else { return Err(ForeignOriginal) }
     let bytes = @encode.finish_measurement(meter)
     guard fund(bytes.to_int64(), 6L * bytes.to_int64()) else {
       return Err(Start(FileWorkControlQuote))
     }
     let writer = @encode.writer(limit, limit, 3)
-    guard @host.emit_client_model_lookup_capture(
-      lookup, binding, model_completed, writer,
-    ) else {
-      return Err(ForeignOriginal)
-    }
+    guard emit(writer) else { return Err(ForeignOriginal) }
     let body = @utf8.encode(@encode.finish(writer))
     guard body.length() == bytes else { return Err(ForeignOriginal) }
     @publication_store.prepare_native_model_waiting_source_capture(body).map_err(issue => {

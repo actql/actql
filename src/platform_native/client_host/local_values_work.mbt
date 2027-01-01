@@ -11,6 +11,7 @@ struct NativeClientValuesWork {
   run : @strategy.CapturedDAG
   mut execution : @local.LocalValuesExecution?
   result_inputs : NativeTaskResultInputs?
+  mut model_result_stage : NativeWholeModelResultStage?
   mut requirements : @local.ClientLocalRequirements?
   current : () -> Bool
   original_access : NativeLocalValuesOriginalAccess?
@@ -186,6 +187,7 @@ fn stop_unstarted_values_setup(run : @strategy.CapturedDAG) -> Unit {
 priv struct NativeLocalPreparedValuesTasks {
   work : NativeClientValuesWork
   tasks : @local.LocalValuesTaskExecutionScope[@local.LocalValuesExecution]
+  model_dependency_issue : Ref[(Int32, NativeClientMockModelIssue)?]
 }
 
 ///|
@@ -290,7 +292,7 @@ fn prepare_native_client_local_values_work(
   }
   let terminal_content = match content {
     Some(SourceFreeContent(original, _, _)) => Some(original)
-    Some(ModelContentRun(reads, _, _, _)) => reads.terminal_content
+    Some(ModelContentRun(reads, _, _, _, _)) => reads.terminal_content
     None => None
   }
   let source_free_terminal = content is Some(SourceFreeContent(_, _, _))
@@ -482,11 +484,13 @@ fn prepare_native_client_local_values_work(
     match (resumed, original_access) {
       (Some(start), Some(access)) =>
         access
-        .require_resumed_values_current(start)
+        .with_resumed_values_current(start, () => ())
         .map(_ => ResumedModelValuesStart(start))
       (Some(_), None) => Err(Configuration)
       (None, Some(access)) =>
-        access.claim().map(start => FirstValuesStart(start))
+        access
+        .claim(NoPendingSourceInventory)
+        .map(start => FirstValuesStart(start))
       (None, None) =>
         claim_native_client_retained_work_first_start(journal, request, current)
         .map_err(issue => NativeClientValuesWorkIssue::Start(issue))
@@ -546,6 +550,7 @@ fn prepare_native_client_local_values_work(
     run,
     execution: None,
     result_inputs,
+    model_result_stage: None,
     requirements: Some(requirements),
     current,
     original_access,
@@ -554,10 +559,42 @@ fn prepare_native_client_local_values_work(
     publication_invocation: invocation,
     publication: None,
   }
+  let model_dependency_issue = Ref(None)
+  if (managed, original_access, content)
+    is (
+      Some(owner),
+      Some(access),
+      Some(ModelContentRun(reads, works, _, retention, _)),
+    ) {
+    let results = native_whole_model_results(
+      access.operation,
+      reads,
+      works,
+      retention,
+      decision_store,
+      (task, issue) => model_dependency_issue.val = Some((task, issue)),
+    )
+    match work.prepare_model_result_stage(owner, reads.graphs, results) {
+      Ok(stage) => {
+        work.model_result_stage = stage
+        if result_inputs is Some(inputs) {
+          inputs.model_producers = stage.map(original => original.producers)
+        }
+      }
+      Err(issue) =>
+        return Err(
+          values_unstarted_failure(
+            run,
+            original_access,
+            issue.values_start_issue(),
+          ),
+        )
+    }
+  }
   let scheduled_model = match (terminal_content, content, scheduled_model) {
     (
       Some(content),
-      Some(ModelContentRun(reads, works, publisher, retain)),
+      Some(ModelContentRun(reads, works, publisher, _, retain)),
       Some(driver),
     ) =>
       Some(
@@ -601,13 +638,15 @@ fn prepare_native_client_local_values_work(
     relation_commit=samples.map(driver => index => driver.sample_hook(index)),
     carrier_storage=snapshots.map(ports => ports.0),
     prepare_task=managed.bind(owner => {
-      work.result_inputs.map(inputs => {
-        (task, selected) => {
+      if work.model_result_stage is Some(_) || work.result_inputs is Some(_) {
+        Some((task, selected) => {
           work.stage_result_inputs(
-            owner, task, selected, inputs, finalization_quantum, max_finalization_rounds,
+            owner, task, selected, finalization_quantum, max_finalization_rounds,
           )
-        }
-      })
+        })
+      } else {
+        None
+      }
     }),
     cleanup_ready=original_access.map(access => {
       () => {
@@ -623,7 +662,7 @@ fn prepare_native_client_local_values_work(
     }),
   )
   match tasks {
-    Ok(tasks) => Ok({ work, tasks, })
+    Ok(tasks) => Ok({ work, tasks, model_dependency_issue, })
     Err(failure) => Err(work.execution_failure(failure))
   }
 }
@@ -833,6 +872,15 @@ pub fn NativeClientValuesWork::close(self : NativeClientValuesWork) -> Bool {
 
 ///|
 fn NativeClientValuesWork::return_result_inputs(self : Self) -> Bool {
+  if self.model_result_stage is Some(stage) {
+    if !retire_native_whole_model_producers(stage.producers) {
+      return false
+    }
+    self.model_result_stage = None
+    if self.result_inputs is Some(inputs) {
+      inputs.model_producers = None
+    }
+  }
   self.result_inputs.map(NativeTaskResultInputs::close).unwrap_or(true)
 }
 

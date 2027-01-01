@@ -680,7 +680,6 @@ pub fn issue_original_whole_model_unit_invocation(
   @publication_host.ClientEffectLocalInvocationIssue,
 ] {
   guard held.owner.call_scope is Some(call) &&
-    held.owner.composed_sources is Some(sources) &&
     held.owner.original_preparation is Some({ read: Claimed(consumer), .. }) &&
     @publication_host.client_model_read_scope_handed_off_from(
       scope,
@@ -741,8 +740,21 @@ pub fn issue_original_whole_model_unit_invocation(
     return Err(ForeignCapturedInput)
   }
   @publication_host.issue_client_whole_model_unit_invocation(
-    scope, definition, request, run, results, sources, call, model, outcomes, max_bytes,
-    max_nodes, max_depth, current, fund_controls, fund_body,
+    scope,
+    definition,
+    request,
+    run,
+    results,
+    held.owner.composed_sources,
+    call,
+    model,
+    outcomes,
+    max_bytes,
+    max_nodes,
+    max_depth,
+    current,
+    fund_controls,
+    fund_body,
   )
 }
 

@@ -741,7 +741,7 @@ pub fn NativeLocalJournalCapture::record_rejected_local_submission_in_original_r
   name~ : String? = None,
   restart~ : (NativeClientSubmissionReference, String)? = None,
 ) -> Result[(NativeClientSubmittedIntentRecord, Bool), NativeLocalAdoptionIssue] {
-  guard policy.sdk_publication_store() is Some(installation) else {
+  guard policy.submission_namespace() is Some(namespace_id) else {
     return Err(InvalidInput)
   }
   let (principal, connection) = policy.subjects()
@@ -772,11 +772,7 @@ pub fn NativeLocalJournalCapture::record_rejected_local_submission_in_original_r
         now,
         https_write=policy.https_write,
         restart~,
-        initial_problem=Some({
-          namespace_id: installation.namespace_id,
-          attempt_id: attempt,
-          problem,
-        }),
+        initial_problem=Some({ namespace_id, attempt_id: attempt, problem, }),
       )
   }
   record.bind(original => {

@@ -164,8 +164,10 @@ async fn LocalCommandPreparationOriginal::resume_original_model(
       }
     },
     (_, reply) => {
-      if !observe_after_return && reply is Ok(Some(value)) &&
-        @local_host.native_model_resume_observation(Some(value), None) is Some((wire, _)) {
+      if !observe_after_return &&
+        reply is Ok(Some(value)) &&
+        @local_host.native_model_resume_observation(Some(value), None)
+        is Some((wire, _)) {
         return (wire, false)
       }
       let store_failure = self.business.bind(business => business.store_failure)
@@ -784,6 +786,7 @@ fn LocalCommandPreparationOriginal::prepare_original_model_effect_resume(
       original_installation,
       saved,
       model,
+      Some(@local_host.AdoptedLocalCheckpointAnswer),
       ports,
       writers,
       reference,

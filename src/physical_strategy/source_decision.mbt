@@ -157,28 +157,35 @@ pub fn BoundSourceDecisions::receiving(
 }
 
 ///|
-/// Enumerate the admitted Direct receipts in their original inventory order.
-pub fn BoundSourceDecisions::direct_acquisitions(self : Self) -> Iter[Int32] {
-  self.by_direct.iter()
+/// Open the binding of an existing Direct read slot in its admitted inventory
+/// order. The slot identifies the same entry used by the receiving Tasks.
+pub fn BoundSourceDecisions::direct(
+  self : Self,
+  occurrence : Int32,
+) -> Result[SourceDecision, SourceDecisionIssue] {
+  self.direct_entry(occurrence).map(entry => entry.1)
 }
 
 ///|
-/// Open the binding of an existing Direct read slot in its admitted inventory
-/// order. The slot identifies the same entry used by the receiving Tasks.
+/// Retain the original acquisition ordinal with this Direct read. Lookup and
+/// independent future captures do not change the ordinal of a saved receipt.
+pub fn BoundSourceDecisions::direct_entry(
+  self : Self,
+  occurrence : Int32,
+) -> Result[(Int32, SourceDecision), SourceDecisionIssue] {
+  guard self.by_direct.get(occurrence) is Some(ordinal) &&
+    self.entries.get(ordinal) is Some(original) else {
+    return Err(ForeignDirectSourceReads)
+  }
+  Ok((ordinal, original))
+}
+
+///|
 pub fn CheckedDAG::direct_source_decision(
   self : Self,
   occurrence : Int32,
 ) -> Result[SourceDecision, SourceDecisionIssue] {
-  self
-  .bound_source_decisions()
-  .bind(decisions => {
-    guard occurrence >= 0 &&
-      occurrence < decisions.by_direct.length() &&
-      decisions.entries.get(decisions.by_direct[occurrence]) is Some(original) else {
-      return Err(ForeignDirectSourceReads)
-    }
-    Ok(original)
-  })
+  self.bound_source_decisions().bind(decisions => decisions.direct(occurrence))
 }
 
 ///|
@@ -629,13 +636,7 @@ fn index_source_receiver(
 
 ///|
 fn is_source_decision_original(check : @checked.SourceExecution) -> Bool {
-  match @checked.source_execution_kind(check) {
-    @checked.CarrierResponse =>
-      @checked.source_execution_subject(check).request
-      is @acquisition.Direct(_, _)
-    @checked.KeyedRequest(_) => true
-    _ => false
-  }
+  checked_source_occurrence_address(check) is Some(_)
 }
 
 ///|

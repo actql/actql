@@ -1243,9 +1243,18 @@ fn run_local_managed_group_case(
     )
   }
   assert_eq(local_managed_test_rows(first_ops), group_rows)
+  let return_first_consumer = () => {
+    assert_true(@execution.managed_completed_output_available(first))
+    first_live.val = false
+    @strategy.close_captured_task_output(run, first_task)
+    (first_ops.close)()
+    (first_ops.cleanup_refresh)() |> ignore
+    assert_false(@execution.managed_completed_output_available(first))
+    assert_true(@execution.managed_completed_output_available(groups))
+  }
 
   if retained
-    is Some((_, _, _, handoff, edge, original, _, first_edge, first_read)) {
+    is Some((unit, _, _, handoff, edge, original, _, first_edge, first_read)) {
     assert_true(
       @strategy.captured_completed_unit_result_input_retained(
         handoff, first_edge, first_read,
@@ -1259,6 +1268,15 @@ fn run_local_managed_group_case(
       @strategy.captured_completed_unit_result_input_retained(
         handoff, first_edge, rebound,
       ),
+    )
+    // Return the first physical consumer before the other receiving Task
+    // starts. The shared Result export and its single producer pin still live.
+    assert_false(@strategy.captured_task_completed(run, second_task))
+    return_first_consumer()
+    assert_eq(@strategy.captured_completed_unit_result_count(unit), 1)
+    assert_true(
+      @strategy.pin_captured_completed_unit_results(run, group_stage, 1, 2)
+      is Err(Physical(HoldingLimit)),
     )
     let (input, read) = @strategy.retain_captured_completed_unit_result_input(
       handoff, edge, 16, 1024,
@@ -1318,13 +1336,10 @@ fn run_local_managed_group_case(
     )
   }
   assert_eq(local_managed_test_rows(second_ops), second_expected)
-  assert_true(@execution.managed_completed_output_available(first))
   assert_true(@execution.managed_completed_output_available(second))
-
-  first_live.val = false
-  @strategy.close_captured_task_output(run, first_task)
-  (first_ops.close)()
-  (first_ops.cleanup_refresh)() |> ignore
+  if retained is None {
+    return_first_consumer()
+  }
   assert_false(@execution.managed_completed_output_available(first))
   assert_true(@execution.managed_completed_output_available(second))
   assert_true(@execution.managed_completed_output_available(groups))
@@ -1349,6 +1364,7 @@ fn run_local_managed_group_case(
     ) {
     let output = @execution.completed_relation_export_original_source(receipt).unwrap()
     assert_true(@strategy.release_captured_completed_unit_results(unit))
+    assert_false(@strategy.release_captured_completed_unit_results(unit))
     assert_false(
       @strategy.captured_completed_unit_result_input_retained(
         handoff, first_edge, first_read,

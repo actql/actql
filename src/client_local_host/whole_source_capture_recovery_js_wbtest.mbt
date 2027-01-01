@@ -29,10 +29,17 @@ test "Whole Source snapshots restore exact original Inputs and execute the same 
     plan.request,
     plan,
   ).unwrap()
-  assert_true(
-    installed_effect_managed_sources_ledger(owner, plan.prepared, plan.request)
-    is Err(ForeignOriginal),
-  )
+  for occurrence in 0..<plan.whole_sources.length() {
+    assert_true(
+      installed_effect_received_source_ledger(
+        owner,
+        plan.prepared,
+        plan.request,
+        occurrence,
+      )
+      is Err(ForeignOriginal),
+    )
+  }
   let snapshots = []
   for occurrence in 0..<2 {
     let (declaration, source) = plan.whole_sources[occurrence].unwrap()
@@ -369,10 +376,17 @@ test "Whole Source snapshots restore exact original Inputs and execute the same 
     assert_false(accounted_client_source_capture_cleanup_pending(value))
   }
   custody.val = false
-  assert_true(
-    installed_effect_managed_sources_ledger(owner, plan.prepared, plan.request)
-    is Err(ForeignOriginal),
-  )
+  for occurrence in 0..<plan.whole_sources.length() {
+    assert_true(
+      installed_effect_received_source_ledger(
+        owner,
+        plan.prepared,
+        plan.request,
+        occurrence,
+      )
+      is Err(ForeignOriginal),
+    )
+  }
   @resources.settle_capacity(ledger, sibling).unwrap()
   retire_installed_managed_run(owner).unwrap()
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)

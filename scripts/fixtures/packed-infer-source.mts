@@ -140,6 +140,7 @@ try {
   await withPackedAdoptedHost({...ingress, directory: root,
     realization: declaredFile ? 'https-source-query' : 'source-free-values'}, async options => {
     const client = await connect(options);
+    let primary: {error: unknown} | undefined;
     try {
       if (terminalFailure) {
         const stage = originalModelProgram.stages[0];
@@ -321,8 +322,19 @@ try {
         console.log(JSON.stringify({transport, phase, caseName, status: terminal.status,
           calls, ref: run.ref, columns: description.columns, rows: fixture.rows}));
       }
+    } catch (error) {
+      primary = {error};
+      throw error;
     } finally {
-      await client.close();
+      try {
+        await client.close();
+      } catch (cleanup) {
+        if (primary !== undefined) {
+          throw new AggregateError([primary.error, cleanup], 'Model acceptance and Client close failed',
+            {cause: primary.error});
+        }
+        throw cleanup;
+      }
     }
   });
 } finally {

@@ -216,7 +216,7 @@ async test "Project Model start and recovery keep File and HTTP originals beside
     fail("a different CSV View CID must not borrow the selected reader")
   }
 
-  let ((binding, readers), directory) = journal
+  let (binding, directory) = journal
     .with_original_read(_ => {
       restored
       .restore_model_project_in_original_read(
@@ -241,6 +241,7 @@ async test "Project Model start and recovery keep File and HTTP originals beside
       )
     })
     .unwrap()
+  let readers = fixture_received_model_readers(binding, http_owner)
   let subject = source_policy_subject(http_owner)
   let facts = @planning.selected_source_evidence_facts(subject.source).unwrap()
   assert_true(

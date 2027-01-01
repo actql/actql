@@ -20,6 +20,7 @@ import {explainEffectUncertainty, formatEffectUncertainty, getSubmissionOutcome,
   signCheckpointAnswer, type RunState, type SignedCheckpointAnswer,
   type SubmissionReference} from '@actql/sdk';
 import {committedEffectApprovalExit, damageRetainedEffectResult, readCommittedEffectReceipts,
+  readModelApprovalSourceReservations,
   stopAfterCommittedEffectApproval}
   from '../../../../scripts/fixtures/committed-effect-approval.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from '../../../../scripts/fixtures/native-local-adoption.mjs';
@@ -27,6 +28,9 @@ import {readCommittedRunSourceEvidence} from '../../../../scripts/fixtures/two-s
 import {failFirstCombinedJournalClose} from '../../../site-node/combined-journal-close.fixture.mjs';
 import {assertNoLegacyModelDatabases}
   from '../../../../scripts/fixtures/model-resource-cut.fixture.mjs';
+import {assertProjectCsvSourcesHaveNoBodies}
+  from '../../../../scripts/fixtures/committed-model-settlement.fixture.mjs';
+import {generatedProjectCsvRows} from '../../../../scripts/fixtures/project-csv-binding-data.mjs';
 import {canonicalJson} from '../../../../scripts/fixtures/configuration-wire.mjs';
 import {withoutObservationClock} from '../../../../scripts/fixtures/run-revision-assertions.mjs';
 import {submittedReferenceId} from '../../../host-node/fixtures/submitted-request-id.mjs';
@@ -705,20 +709,26 @@ async function submitSalesforceQueryEffectThroughCli(
 }
 
 function registerSalesforceSourceEffectTest(
-  input: 'query' | 'query-model' | 'file' | 'file-site',
+  input: 'query' | 'query-model' | 'file' | 'file-site' | 'project-csv',
   entry?: 'sdk' | 'native',
+  outcome: 'approved-write' | 'immediate-write-refusal' = 'approved-write',
 ) {
+  const immediateRefusal = outcome === 'immediate-write-refusal';
   const inferQuery = input === 'query-model';
   const mixed = input === 'file-site';
-  const fromFile = mixed || input === 'file';
-  const name = mixed ? 'adopted File and Site supply one signed Salesforce UPDATE and its cold Result' :
+  const projectCsv = input === 'project-csv';
+  const fromFile = mixed || input === 'file' || projectCsv;
+  const name = immediateRefusal ? 'Model Source custody returns on a refused immediate Salesforce UPDATE' :
+    projectCsv ? 'large Project CSV supplies one signed Salesforce UPDATE without a retained Source body' :
+    mixed ? 'adopted File and Site supply one signed Salesforce UPDATE and its cold Result' :
     fromFile ? 'adopted File supplies one signed Salesforce UPDATE and its cold Result' :
     inferQuery ? 'adopted DuckDB Query and Model supply one signed Salesforce UPDATE and its cold Result' :
     'adopted DuckDB Query supplies one signed Salesforce UPDATE and its cold Result';
   test(entry === 'native' ? `${name} from the Native CLI` : name, async t => {
     const staging = await mkdtemp(join(tmpdir(), 'actql-effect-query-'));
     t.after(() => rm(staging, {recursive: true, force: true}));
-    const fileConnection = 'files/salesforce-fixture';
+    const fileConnection = projectCsv ? 'local' : 'files/salesforce-fixture';
+    const fileResource = projectCsv ? 'orders' : 'records';
     const fileValue = 'from-adopted-file';
     const id = 'a00000000000001';
     const catalogDatabase = fromFile ? undefined : join(staging, 'records.duckdb');
@@ -742,8 +752,13 @@ function registerSalesforceSourceEffectTest(
       }
     }
 
+    const csv = projectCsv ? generatedProjectCsvRows(6000, 520).body : undefined;
+    if (csv !== undefined) assert.equal(Buffer.byteLength(csv), 3_166_905);
+    let observeBeforeDirectWrite: (() => void) | undefined;
     const {directory, hostInput: host, mapping, org, model} =
-      await installAdoptedSalesforceUpdate(t, fromFile ? {declaredFile: {connection: fileConnection,
+      await installAdoptedSalesforceUpdate(t, csv !== undefined ? {
+        declaredFile: {csv}, requestMemory: {retainedBytes: 512 * 1024 ** 2, executionBytes: 512 * 1024 ** 2},
+      } : fromFile ? {declaredFile: {connection: fileConnection,
         sources: [{resource: 'records', alias: 'files.records',
           rows: [{key: 'original-row', id: 1, proposed_name: fileValue,
             ...(mixed ? {record_key: id} : {})}],
@@ -751,13 +766,19 @@ function registerSalesforceSourceEffectTest(
             proposed_name: {nullable: false, type: 'string'},
             ...(mixed ? {record_key: {nullable: false, type: 'string'}} : {})},
           facts: {relation_keys: {candidate_keys: [['id'], ['key']]}}}],
-      }, withSource: mixed, sourceResultName: 'answer'} : {catalogDatabase, inferQuery});
+      }, withSource: mixed, sourceResultName: 'answer'} : {
+        catalogDatabase, inferQuery, ...(immediateRefusal ? {
+          commitOutcome: 'allow',
+          sourceProvider: {rejectWrites: [1], onTargetRead: () => observeBeforeDirectWrite?.()},
+        } : {}),
+      });
     const source = JSON.parse(await readFile(new URL(
       '../../../../scripts/fixtures/native-local-cli/source-program.json', import.meta.url), 'utf8'));
     const acquisition = source.stages[0];
     if (fromFile) {
-      acquisition.inputs.records = {connector: fileConnection, resource: 'records', view: 'records'};
-      const fields = mixed ? ['proposed_name', 'record_key'] : ['proposed_name'];
+      acquisition.inputs.records = {connector: fileConnection, resource: fileResource, view: 'records'};
+      if (projectCsv) acquisition.steps[0].filter = 'id >= 0';
+      const fields = projectCsv ? ['payload'] : mixed ? ['proposed_name', 'record_key'] : ['proposed_name'];
       acquisition.steps[1].select.push(...fields);
       acquisition.results.rows.fields.push(...fields);
     }
@@ -773,22 +794,26 @@ function registerSalesforceSourceEffectTest(
       on: [{left: 'record_key', right: 'Id'}],
       select: {id: 'left.id', proposed_name: 'left.proposed_name', source_key: 'right.External_Key__c'}}};
     const nextName = model ? {property: {value: {field: 'value'}, name: 'risk'}} :
+      projectCsv ? 'SUBSTR(payload, 1, 20)' :
       mixed ? "concat(proposed_name, '-', source_key)" :
       fromFile ? {field: 'proposed_name'} : "CASE WHEN id = 1 THEN 'from-duckdb' ELSE 'unexpected' END";
     const document = JSON.stringify({
       ...source, id: mixed ? 'file-site-signed-effect' :
-        fromFile ? 'file-signed-effect' : model ? 'duckdb-model-signed-effect' : 'duckdb-signed-effect',
+        projectCsv ? 'project-csv-signed-effect' : fromFile ? 'file-signed-effect' :
+        model ? 'duckdb-model-signed-effect' : 'duckdb-signed-effect',
       stages: [acquisition, ...(mixed ? [site] : []), {
         id: 'compute',
         inputs: {rows: {result: {stage: 'acquire', result: 'rows'}},
           ...(mixed ? {site: {result: {stage: 'site', result: 'rows'}}} : {})},
-        steps: [...(mixed ? [siteJoin] : []), ...(model ? [
+        steps: [...(mixed ? [siteJoin] : []), ...(projectCsv ? [
+          {from: 'rows', group: {by: ['payload'], aggregates: {id: {fn: 'count'}}}},
+        ] : []), ...(model ? [
           {from: 'rows', assert_rows: {unique_by: ['id']}},
           {infer: {contract: model.configured.task.task_id, key: 'id', on_non_success: 'fail',
             input: {text: {field: 'amount'}}}, as: 'classified'},
           {filter: "outcome = 'ok'"},
         ] : []), {derive: {
-          record_id: "CASE WHEN id = 1 THEN '" + id + "' ELSE 'unexpected' END",
+          record_id: `CASE WHEN id = ${projectCsv ? 6000 : 1} THEN '${id}' ELSE 'unexpected' END`,
           next_name: nextName,
         }, as: 'selected'}],
         results: {rows: {from: 'selected', fields: ['id', 'record_id', 'next_name']}},
@@ -833,9 +858,57 @@ function registerSalesforceSourceEffectTest(
     const writes = () => org.seen.filter(item => item.method === 'PATCH' || item.method === 'POST');
     const siteQueries = () => org.seen.filter(item => item.path?.startsWith('/services/data/v62.0/query?'));
     const initialGets = org.seen.filter(item => item.method === 'GET').length;
-    const original = await (nativeEntry
-      ? stageSalesforceLocalCli(directory, [org.profilePath], staging).then(cli =>
-        submitSalesforceQueryEffectThroughCli(host, staging, document, cli, {siteAcquisition: mixed}))
+    if (immediateRefusal) {
+      assert(model && !nativeEntry);
+      const prior: {runDefinitionCid: string; held: ReturnType<typeof readModelApprovalSourceReservations>}[] = [];
+      observeBeforeDirectWrite = () => {
+        assert.deepEqual(writes(), []);
+        const database = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+        try {
+          const run = database.prepare(`SELECT json_extract(json_extract(CAST(body AS TEXT),
+            '$.run_definition'), '$.run_definition_cid') AS cid
+            FROM actql_records WHERE namespace = 'client_runs'`).all();
+          assert.equal(run.length, 1);
+          const runDefinitionCid = run[0].cid;
+          assert(typeof runDefinitionCid === 'string');
+          prior.push({runDefinitionCid, held: readModelApprovalSourceReservations(directory, runDefinitionCid)});
+        } finally {database.close();}
+      };
+      const installed = await openUpdateClient(host, 'local');
+      const run = await installed.client.run(document, {format: 'json',
+        submissionRef: installed.client.newSubmission({nonce: 'source-held-direct-write-refusal'})});
+      const state = await run.wait({signal: AbortSignal.timeout(12_000)});
+      observeBeforeDirectWrite = undefined;
+      assert.equal(state.status, 'failed');
+      assert.equal(state.terminal_error?.code, 'ACTQL_E_UNPUBLISHED_RUN');
+      assert.equal(state.result_available, false);
+      assert.equal(state.control?.physical_stop, 'confirmed');
+      assert.equal(state.checkpoint, undefined);
+      assert.deepEqual((await installed.client.checkpoints()).items, []);
+      assert.deepEqual(model.inputs, ['urgent']);
+      model.assertHealthy();
+      assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
+        ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: 'high'})],
+      ]);
+      assert(prior.some(({runDefinitionCid, held}) => runDefinitionCid === run.ref.runDefinitionCid &&
+        held.length === 1 && held.every(({heldBytes, reservedBytes, reservedObjects}) =>
+          typeof heldBytes === 'number' && heldBytes > 0 && heldBytes === reservedBytes && reservedObjects === 1)));
+      const readCustody = () => readModelApprovalSourceReservations(directory, run.ref.runDefinitionCid);
+      assert.deepEqual(readCustody(), []);
+      const traffic = org.seen.length;
+      await installed.close();
+      const pid = await verifyColdUpdate({host, ref: run.ref, expectedRunId: state.run_id,
+        transport: 'local', status: 'failed', result: 'answer',
+        code: state.terminal_error?.code, physicalStop: 'confirmed'});
+      assert.notEqual(pid, process.pid);
+      assert.deepEqual(readCustody(), []);
+      assert.equal(org.seen.length, traffic);
+      assert.deepEqual(model.inputs, ['urgent']);
+      return;
+    }
+    const staged = nativeEntry ? await stageSalesforceLocalCli(directory, [org.profilePath], staging) : undefined;
+    const original = await (staged
+      ? submitSalesforceQueryEffectThroughCli(host, staging, document, staged, {siteAcquisition: mixed})
       : runLocalUpdateStep({host, kind: 'submit', document, reportTerminal: mixed})).catch(error => {
       if (mixed) t.diagnostic(JSON.stringify({
         siteGets: org.seen.filter(item => item.method === 'GET').length - initialGets,
@@ -847,6 +920,17 @@ function registerSalesforceSourceEffectTest(
     });
     assert.equal(original.kind, 'submit');
     assert.deepEqual(writes(), []);
+    const checkCsvCustody = () => {
+      const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+      try {
+        const positions = assertProjectCsvSourcesHaveNoBodies(db, original.ref.runDefinitionCid);
+        assert.equal(positions.length, 1);
+        assert.equal(positions[0]?.[3], 'received');
+        return positions;
+      } finally { db.close(); }
+    };
+    const csvCustody = projectCsv ? checkCsvCustody() : undefined;
+    if (projectCsv) assert.equal(original.held.checkpoint?.kind, 'effect_set');
     if (mixed) assert.equal(siteQueries().length, 1);
     if (model) {
       assert.equal(original.held.checkpoint?.kind, 'effect_set');
@@ -857,9 +941,11 @@ function registerSalesforceSourceEffectTest(
     const approved = await runLocalUpdateStep({host, kind: 'approve', original});
     assert.equal(approved.kind, 'approve');
     assert.deepEqual(writes(), []);
+    const csvPath = join(directory, 'project-data', 'orders.csv');
+    if (projectCsv) await rename(csvPath, csvPath + '.withheld');
 
     const resume = () => runLocalUpdateStep({host, kind: 'resume', original, answer: approved.answer});
-    const completed = await resume().catch(error => {
+    const completed = projectCsv && staged ? undefined : await resume().catch(error => {
       if (nativeEntry && model) {
         t.diagnostic(JSON.stringify({stage: 'after-original-approval',
           sourceGets: org.seen.filter(item => item.method === 'GET').length,
@@ -869,23 +955,32 @@ function registerSalesforceSourceEffectTest(
       }
       throw error;
     });
-    assert.equal(completed.kind, 'resume');
-    assert.equal(completed.state.run_id, original.held.run_id);
-    assert.equal(completed.state.control?.physical_stop, 'confirmed');
-    const expectedName = model ? 'high' : mixed ? fileValue + '-key-1' : fromFile ? fileValue : 'from-duckdb';
-    assert.deepEqual(completed.rows, [{id: 1, record_id: id, next_name: expectedName}]);
+    let state: RunState;
+    if (projectCsv && staged) {
+      state = JSON.parse((await staged.run('reconcile', original.held.run_id, '--json')).stdout);
+    } else {
+      assert.equal(completed?.kind, 'resume');
+      state = completed.state;
+    }
+    assert.equal(state.status, 'succeeded');
+    assert.equal(state.run_id, original.held.run_id);
+    assert.equal(state.control?.physical_stop, 'confirmed');
+    const expectedName = projectCsv ? 'x'.repeat(20) :
+      model ? 'high' : mixed ? fileValue + '-key-1' : fromFile ? fileValue : 'from-duckdb';
+    const expectedRows = [{id: projectCsv ? 6000 : 1, record_id: id, next_name: expectedName}];
+    if (completed?.kind === 'resume') assert.deepEqual(completed.rows, expectedRows);
     assert.deepEqual(writes().map(({method, path, body}) => [method, path, body]), [
       ['PATCH', `/services/data/v62.0/sobjects/${resource}/${id}`, JSON.stringify({Name: expectedName})],
     ]);
     if (mixed) assert.equal(siteQueries().length, 1);
     const traffic = org.seen.length;
-    if (!model) assertReobservedLocalUpdate(completed, await resume());
+    if (!model && completed?.kind === 'resume') assertReobservedLocalUpdate(completed, await resume());
     const readEvidence = () => readCommittedRunSourceEvidence(directory, original.ref.runDefinitionCid,
-      catalogDatabase === undefined ? [join(directory, 'query-source.json')] :
+      projectCsv ? [csvPath] : catalogDatabase === undefined ? [join(directory, 'query-source.json')] :
         [catalogDatabase, join(directory, 'records.duckdb')]);
     const evidence = model || fromFile ? readEvidence() : [];
     if (model || fromFile) {
-      const sourceRef = fromFile ? `connector://${fileConnection}/records#records` : 'connector://crm/main/r#v';
+      const sourceRef = fromFile ? `connector://${fileConnection}/${fileResource}#records` : 'connector://crm/main/r#v';
       const sourceRefs = mixed ? [sourceRef, `connector://crm-main/${resource}#records`] : [sourceRef];
       assert.deepEqual(evidence.map(entry => entry.source_ref).sort(), sourceRefs.sort());
       for (const entry of evidence) assert.match(entry.source_evidence_cid, /^sha256:[a-f0-9]{64}$/u);
@@ -902,23 +997,27 @@ function registerSalesforceSourceEffectTest(
       '--result-name', 'answer', '--attempt-id', fromFile ? 'file-effect-cold' : 'duckdb-effect-cold', '--purpose', 'inspection',
       '--format', 'jsonl', '--max-output-bytes', '65536'], {encoding: 'utf8', timeout: 30_000,
       env: {...process.env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}});
-    assert.deepEqual(reopened.trimEnd().split('\n').map(row => JSON.parse(row)), completed.rows);
+    assert.deepEqual(reopened.trimEnd().split('\n').map(row => JSON.parse(row)), expectedRows);
     assert.equal(org.seen.length, traffic);
     if (model) {
       model.assertHealthy();
       assert.deepEqual(model.inputs, ['urgent']);
     }
     if (model || fromFile) assert.deepEqual(readEvidence(), evidence);
+    if (csvCustody !== undefined) assert.deepEqual(checkCsvCustody(), csvCustody);
   });
 }
 
 export function registerSalesforceQueryModelEffectTest() {
   registerSalesforceSourceEffectTest('query-model');
+  registerSalesforceSourceEffectTest('query-model', 'sdk', 'immediate-write-refusal');
 }
 
 export function registerSalesforceFileEffectTest() {
   registerSalesforceSourceEffectTest('file', 'sdk');
   registerSalesforceSourceEffectTest('file', 'native');
+  registerSalesforceSourceEffectTest('project-csv', 'sdk');
+  registerSalesforceSourceEffectTest('project-csv', 'native');
 }
 
 export function registerSalesforceFileSiteEffectTest() {

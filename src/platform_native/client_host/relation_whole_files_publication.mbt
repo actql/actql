@@ -26,10 +26,7 @@ fn native_whole_source_publication_task(
 // The exact objects produced from the still-held physical captures, before
 // choosing whether Source-only or Model observation owns the invocation.
 priv struct NativeRelationFileWholeEvidence {
-  originals : Array[@host.ClientInferSourceOriginal]
-  identities : Array[@execution_query.CapturedSourceRelationIdentity]
-  evidences : Array[@publication.RunEvidenceValue]
-  logicals : Array[@publication.RunEvidenceValue]
+  receipts : Map[Int32, @host.ClientInferSourceReceipt]
   scope : String
   policy : String
   started : String
@@ -94,24 +91,42 @@ fn NativeClientRelationFileWork::whole_input_identity(
 }
 
 ///|
+fn issue_live_whole_file_source_evidence(
+  acquisition : @rows.RowInputAcquisition,
+  captured : @rows.RowSourceCapture,
+  identity : @execution_query.CapturedSourceRelationIdentity,
+  logical : @publication.RunEvidenceValue,
+  scope : String,
+  completed : String,
+) -> Result[@publication.RunEvidenceValue, NativeClientSourceWorkIssue] {
+  let facts = @rows.row_input_acquisition_facts(acquisition)
+  @rows.issue_row_input_source_evidence(
+    acquisition,
+    captured,
+    identity,
+    logical,
+    scope,
+    facts.source_data_policy_cid,
+    completed,
+  ).map_err(issue => SourceEvidence(issue))
+}
+
+///|
 // Exact complete-input originals for EVERY capture, never Query substitutes.
 // One synchronous identity scan is retained before each fallible advance;
 // already-completed evidence coexists in the same quoted metadata frontier.
 fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
   self : NativeClientRelationFileWork,
   owner : @local.ClientInstalledManagedRun,
-  source_count : Int32,
+  slots : Array[Int32],
   max_wire_bytes : Int32,
   max_nodes : Int32,
   result_controls : Int64,
   model_source_bindings~ : Int32,
 ) -> Result[NativeRelationFileWholeEvidence, NativeClientSourceWorkIssue] {
-  let count = match self.source {
-    Managed(captured_count, _, _) => captured_count()
-    RestoredWhole(captures, _) => captures.length()
-  }
-  guard count > 0 &&
-    count == source_count &&
+  let count = slots.length()
+  guard self.run is Some(run) &&
+    slots.get(0) is Some(first_slot) &&
     count <= 1073741822 &&
     model_source_bindings >= 0 &&
     self.capture_times is Some((started, completed)) &&
@@ -190,9 +205,12 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
   } else {
     binding
   }
-  guard @execution.compose_preparation_representation([
+  guard @host.client_source_receipt_inventory_controls(source_count)
+    is Some(receipts) &&
+    @execution.compose_preparation_representation([
       binding,
       members,
+      receipts,
       {
         // Per Source, same-original Stage requests Some H1/R1/W1 plus
         // graph_stage_operation_task H8/R4/W10: unit get/map Some+closure,
@@ -229,13 +247,10 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
   }
   // No new arrays/identity serialization before the selected original body
   // grows through its actual native backing/current boundary.
-  let first = match self.source {
-    Managed(_, capture, _) if self.run is Some(run) =>
-      capture(0).bind(original => {
-        original.original_input(@strategy.captured_dag_ledger(run))
-      })
-    _ => self.whole_file_evidence_input(0).map(value => value.0)
-  }
+  let ledger = @strategy.captured_dag_ledger(run)
+  let first = (self.source.capture)(first_slot).bind(original => {
+    original.original_input(ledger)
+  })
   let first_input = match first {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -245,8 +260,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  let identities = []
-  let evidences = []
+  let receipts : Map[Int32, @host.ClientInferSourceReceipt] = Map([])
   let mut restored_metadata = 0L
   let restore_evidence = (wire : String) => {
     let mut refusal = FileWorkSourceBinding
@@ -279,17 +293,38 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
       None => Err(refusal)
     }
   }
-  let logicals = []
-  let originals = []
-  for index in 0..<count {
+  for index in slots {
+    if receipts.contains(index) {
+      return Err(FileWorkSourceBinding)
+    }
     match self.require_current() {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
+    let opened = match (self.source.capture)(index) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let input = match opened.original_input(ledger) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    if self.source_receipts.get(index) is Some(proof) {
+      guard physical_equal(input, proof.source) else {
+        return Err(FileWorkSourceBinding)
+      }
+      receipts[index] = proof
+      continue
+    }
+    // A fresh capture obtains its proof only through the Source receipt ACK.
+    // Cold reopening may reconstruct the proof from its authenticated body.
+    guard opened is RestoredCapture(_, snapshot) else {
+      return Err(FileWorkSourceBinding)
+    }
     guard @local.prepared_installed_managed_whole_source_capacity(plan, index)
       is Some(capacity) else {
       guard model_source_binding &&
-        self.run is Some(run) &&
+        snapshot is QueryModelFileSnapshot(saved, requirement, capacity, _) &&
         @local.installed_managed_source_occurrence(
           owner,
           self.prepared,
@@ -297,119 +332,80 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
           index,
         )
         is Ok((_, _, task)) &&
-        @local.installed_managed_publication_limits(
-          owner,
-          self.prepared,
-          max_wire_bytes,
-        )
-        is Some(limits) else {
+        self.access.source is ManagedRelationFiles(_, sources, _) &&
+        sources.get(index) is Some(port) else {
         return Err(FileWorkSourceBinding)
       }
-      let observed = match self.source {
-        Managed(_, capture_at, _) =>
-          capture_at(index).bind(capture => {
-            capture
-            .original_input(@strategy.captured_dag_ledger(run))
-            .bind(input => {
-              self.query_file_source_evidence(
-                plan,
-                run,
-                index,
-                task,
-                capture,
-                input,
-                metadata,
-                scope,
-                completed,
-                limits,
-                model_source_bindings~,
-              )
-            })
-          })
-        RestoredWhole(restored, snapshots) => {
-          guard restored
-            .get(index)
-            .bind(@local.accounted_client_source_capture_source)
-            is Some(input) &&
-            snapshots.get(index)
-            is Some(QueryModelFileSnapshot(snapshot, requirement, capacity, _)) &&
-            self.access.source is ManagedRelationFiles(_, sources, _) &&
-            sources.get(index) is Some(port) else {
+      let bounds = match port.input {
+        ReadRows(row) => {
+          guard @local.prepared_installed_managed_capture_acquisition(
+              plan, index,
+            )
+            is Some(acquisition) &&
+            physical_equal(acquisition, row.acquisition) &&
+            physical_equal(
+              requirement,
+              @rows.row_acquisition_requirement(acquisition),
+            ) else {
             return Err(FileWorkSourceBinding)
           }
-          let bounds = match port.input {
-            ReadRows(row) => {
-              guard @local.prepared_installed_managed_capture_acquisition(
-                  plan, index,
-                )
-                is Some(acquisition) &&
-                physical_equal(acquisition, row.acquisition) &&
-                physical_equal(
-                  requirement,
-                  @rows.row_acquisition_requirement(acquisition),
-                ) else {
-                return Err(FileWorkSourceBinding)
-              }
-              query_file_row_evidence_limits(input, acquisition)
-            }
-            RestoredQuery(original) => {
-              guard physical_equal(original, capacity) &&
-                @local.prepared_installed_restored_query_matches(
-                  plan, index, original,
-                ) else {
-                return Err(FileWorkSourceBinding)
-              }
-              @local.client_saved_query_source_export_limits(input, requirement)
-            }
-            BorrowInput(_) | SupplyRows(_) => return Err(FileWorkSourceBinding)
+          query_file_row_evidence_limits(input, acquisition)
+        }
+        RestoredQuery(original) => {
+          guard physical_equal(original, capacity) &&
+            @local.prepared_installed_restored_query_matches(
+              plan, index, original,
+            ) else {
+            return Err(FileWorkSourceBinding)
           }
-          guard bounds is Ok(bounds) else { return Err(FileWorkSourceBinding) }
-          self
-          .scan_file_identity(
-            input,
-            metadata,
-            bounds.max_rows,
-            bounds.values,
-            bounds.payload_wire,
-            bounds.logical_wire,
-            bounds.schema,
-            bounds.max_batch_bytes,
-            model_source_bindings~,
-          )
-          .bind(identity => {
-            let original = @host.issue_captured_source_input_logical(
-              @strategy.captured_dag_graph(run),
-              input,
-              identity,
-              requirement,
-              task~,
-            )
-            guard original is Ok(logical) &&
-              @publication.run_evidence_value_json(logical) == snapshot.logical else {
-              return Err(FileWorkSourceBinding)
-            }
-            let evidence = match restore_evidence(snapshot.evidence) {
-              Ok(value) => value
-              Err(issue) => return Err(issue)
-            }
-            Ok((identity, requirement, logical, evidence))
-          })
+          @local.client_saved_query_source_export_limits(input, requirement)
         }
+        BorrowInput(_) | SupplyRows(_) => return Err(FileWorkSourceBinding)
       }
-      match observed {
+      guard bounds is Ok(bounds) else { return Err(FileWorkSourceBinding) }
+      let identity = match
+        self.scan_file_identity(
+          input,
+          metadata,
+          bounds.max_rows,
+          bounds.values,
+          bounds.payload_wire,
+          bounds.logical_wire,
+          bounds.schema,
+          bounds.max_batch_bytes,
+          model_source_bindings~,
+        ) {
+        Ok(value) => value
         Err(issue) => return Err(issue)
-        Ok((identity, requirement, logical, evidence)) => {
-          identities.push(identity)
-          logicals.push(logical)
-          evidences.push(evidence)
-          originals.push(@host.Query(requirement))
-        }
       }
+      guard @host.issue_captured_source_input_logical(
+          @strategy.captured_dag_graph(run),
+          input,
+          identity,
+          requirement,
+          task~,
+        )
+        is Ok(logical) &&
+        @publication.run_evidence_value_json(logical) == saved.logical else {
+        return Err(FileWorkSourceBinding)
+      }
+      let evidence = match restore_evidence(saved.evidence) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let proof : @host.ClientInferSourceReceipt = {
+        source: input, identity, original: @host.Query(requirement), logical, evidence,
+      }
+      match self.retain_file_source_receipt_geometry(proof) {
+        Ok(_) => self.source_receipts[index] = proof
+        Err(issue) => return Err(issue)
+      }
+      receipts[index] = proof
       continue
     }
-    let (input, captured) = match self.whole_file_evidence_input(index) {
-      Err(issue) => return Err(issue)
-      Ok(value) => value
+    guard snapshot is WholeModelFileSnapshot(_, selected, _) &&
+      physical_equal(selected, capacity) else {
+      return Err(FileWorkSourceBinding)
     }
     let acquisition = @local.installed_whole_source_acquisition(capacity)
     let original = @local.installed_whole_source_original(capacity)
@@ -431,152 +427,179 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let evidence = match (captured, self.source) {
-      (Some(captured), _) => {
-        let facts = @rows.row_input_acquisition_facts(acquisition)
-        let original = match
-          @rows.issue_row_input_source_evidence(
-            acquisition,
-            captured,
-            identity,
-            logical,
-            scope,
-            facts.source_data_policy_cid,
-            completed,
-          ) {
-          Err(issue) => return Err(SourceEvidence(issue))
-          Ok(value) => value
-        }
-        original
-      }
-      (None, RestoredWhole(_, snapshots)) => {
-        let (source_evidence, input_logical, _, _) = snapshots[index].wires()
-        // The approved original already attests this physical receipt. A
-        // recomputed logical binds the restored rows to that same receipt.
-        guard @publication.run_evidence_value_json(logical) == input_logical else {
-          return Err(FileWorkSourceBinding)
-        }
-        match restore_evidence(source_evidence) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-      }
-      _ => return Err(FileWorkSourceBinding)
+    let (source_evidence, input_logical, _, _) = snapshot.wires()
+    // A recomputed logical binds the restored rows to the acknowledged proof.
+    guard @publication.run_evidence_value_json(logical) == input_logical else {
+      return Err(FileWorkSourceBinding)
     }
-    if model_source_binding {
-      originals.push(@host.Whole(original))
+    let evidence = match restore_evidence(source_evidence) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
-    identities.push(identity)
-    evidences.push(evidence)
-    logicals.push(logical)
+    let proof : @host.ClientInferSourceReceipt = {
+      source: input, identity, original: @host.Whole(original), logical, evidence,
+    }
+    match self.retain_file_source_receipt_geometry(proof) {
+      Ok(_) => self.source_receipts[index] = proof
+      Err(issue) => return Err(issue)
+    }
+    receipts[index] = proof
   }
-  Ok({
-    originals,
-    identities,
-    evidences,
-    logicals,
-    scope,
-    policy,
-    started,
-    completed,
+  Ok({ receipts, scope, policy, started, completed, })
+}
+
+///|
+// The scheduler has supplied this Task's inputs. Admit only its own checked
+// Source closure, against the same durable receipt proof as settlement.
+fn NativeClientRelationFileWork::bind_file_model_source_receipts(
+  self : Self,
+  managed : @local.ClientInstalledManagedRun,
+  reads : NativeLocalModelReadOwnership,
+  work : NativeClientMockModelWork,
+  index : Int32,
+  result_count : Int32,
+) -> Result[Unit, NativeClientSourceWorkIssue] {
+  guard reads.graphs.get(index) is Some(graph) &&
+    physical_equal(graph, work.graph) &&
+    physical_equal(work.compiled, self.compiled) &&
+    physical_equal(work.definition, self.definition) &&
+    @host.client_infer_occurrence_source_receipts(graph.occurrence) is Ok(required) &&
+    @host.client_infer_required_direct_source_slots(graph.occurrence) is Ok(slots)
+    else {
+    return Err(FileWorkSourceBinding)
+  }
+  let record = match self.access.lookup() {
+    Ok(Retained(record)) => record
+    Ok(_) => return Err(NeedsOriginalReconciliation)
+    Err(issue) => return Err(OriginalOperation(issue))
+  }
+  match work.verify_original_model_source_receipts(record) {
+    Ok(_) => ()
+    Err(issue) => return Err(Journal(issue))
+  }
+  if required.is_empty() {
+    return if reads.retain_file_model_sources(index, None) {
+      Ok(())
+    } else {
+      Err(FileWorkSourceBinding)
+    }
+  }
+  guard !slots.is_empty() &&
+    relation_file_result_publication_control_bytes(result_count)
+    is Some(result_controls) else {
+    return Err(FileWorkSourceBinding)
+  }
+  let evidence = match self.prepare_managed_whole_source_evidence(
+    managed, slots, 65536, 8192, result_controls,
+    model_source_bindings=reads.graphs.length(),
+  ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let (keyed, completed_at) = match self.keyed_lookup {
+    Some(lookup) =>
+      match self.access.source.managed_keyed_source() {
+        Some(plan) if @host.client_infer_occurrence_matches_keyed_source(
+            graph.occurrence, plan.acquisition,
+          ) => {
+          guard @host.client_keyed_lookup_native_completion(lookup)
+            is Some(completion) &&
+            @publication.model_lookup_receipt_interval(completion.receipt)
+            is Some((_, completed)) &&
+            @host.issue_client_keyed_lookup_observation(lookup, evidence.scope, completed)
+            is Ok(observed) else {
+            return Err(FileWorkSourceBinding)
+          }
+          (Some(observed), if completed >= evidence.completed { completed } else { evidence.completed })
+        }
+        _ => (None, evidence.completed)
+      }
+    None => (None, evidence.completed)
+  }
+  if keyed is None && reads.whole_inputs is Some(held) {
+    for earlier in 0..<index {
+      guard held.sources.get(earlier) is Some(PreparedFileModelSources(Some(previous))) &&
+        @host.borrow_client_infer_inherited_source_scope(
+          previous, graph.occurrence, evidence.receipts,
+        ) is Some(scope) else {
+        continue
+      }
+      return self.require_current().bind(_ => {
+        if reads.retain_file_model_sources(index, Some(scope)) {
+          Ok(())
+        } else {
+          Err(FileWorkSourceBinding)
+        }
+      })
+    }
+  }
+  guard @host.admit_client_infer_source_receipts(
+    graph.occurrence, evidence.receipts, evidence.scope, evidence.started, completed_at, keyed~,
+  ) is Ok(original) else {
+    return Err(FileWorkSourceBinding)
+  }
+  self.require_current().bind(_ => {
+    if reads.retain_file_model_sources(index, Some(original)) {
+      Ok(())
+    } else {
+      Err(FileWorkSourceBinding)
+    }
   })
 }
 
 ///|
-// Borrow the same ordered captures that entered the configured DAG. Common
-// binds them to the original Model occurrence and rejects equal foreign data.
-fn NativeClientRelationFileWork::admit_managed_whole_model_sources(
+// Terminal Source evidence is the Run's complete acknowledged inventory.
+// A Model need not have read every Source that the executed Result uses.
+fn NativeClientRelationFileWork::completed_model_observation_sources(
   self : Self,
-  graphs : Array[@host.ClientInferPlanGraph],
-  captures : Array[@execution_query.CapturedInputSource],
-  evidence : NativeRelationFileWholeEvidence,
-) -> Result[
-  Array[@host.ClientInferComposedSources],
-  NativeClientSourceWorkIssue,
-] {
-  guard graphs.get(0) is Some(first) &&
-    self.whole_evidence is Some(original) &&
-    physical_equal(original, evidence) &&
-    self.execution is None else {
+  leader : NativeClientMockModelWork,
+) -> Result[Array[@publication.ModelSourceObservation], NativeClientSourceWorkIssue] {
+  guard self.execution is Some(_) &&
+    self.run is Some(run) &&
+    self.whole_evidence is Some(evidence) &&
+    physical_equal(self.compiled, leader.compiled) &&
+    physical_equal(self.definition, leader.definition) else {
     return Err(FileWorkSourceBinding)
   }
-  let (keyed, completed_at) = match self.keyed_lookup {
-    None => (None, evidence.completed)
-    Some(lookup) => {
-      guard @host.client_keyed_lookup_native_completion(lookup)
-        is Some(completion) &&
-        @publication.model_lookup_receipt_interval(completion.receipt)
-        is Some((_, completed)) &&
-        @host.issue_client_keyed_lookup_observation(
-          lookup,
-          evidence.scope,
-          completed,
-        )
-        is Ok(observed) else {
-        return Err(FileWorkSourceBinding)
-      }
-      (Some(observed), completed)
+  let record = match self.access.lookup() {
+    Ok(Retained(record)) => record
+    Ok(_) => return Err(NeedsOriginalReconciliation)
+    Err(issue) => return Err(OriginalOperation(issue))
+  }
+  let graph = @strategy.captured_dag_graph(run)
+  let required = @set.Set(graph.source_occurrence_addresses().collect())
+  match leader.verify_original_source_receipts(record, required) {
+    Ok(_) => ()
+    Err(issue) => return Err(Journal(issue))
+  }
+  let sources : Array[@publication.ModelSourceObservation] = Array(capacity=required.length())
+  for slot in 0..<evidence.receipts.length() {
+    guard evidence.receipts.get(slot) is Some(receipt) &&
+      @host.admit_client_run_source_receipt_observation(
+        receipt, evidence.scope, evidence.started, evidence.completed,
+      ) is Ok(original) else {
+      return Err(FileWorkSourceBinding)
     }
+    sources.push(original)
   }
-  let original = match
-    @host.admit_client_infer_composed_sources_owned(
-      first.occurrence,
-      captures,
-      evidence.identities,
-      evidence.originals,
-      evidence.logicals,
-      evidence.evidences,
-      evidence.scope,
-      evidence.started,
-      completed_at,
-      keyed~,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(FileWorkSourceBinding)
+  if self.keyed_lookup is Some(lookup) {
+    guard @host.client_keyed_lookup_native_completion(lookup)
+      is Some(completion) &&
+      @publication.model_lookup_receipt_interval(completion.receipt)
+      is Some((_, completed)) &&
+      @host.issue_client_keyed_lookup_observation(lookup, evidence.scope, completed)
+      is Ok(observed) &&
+      @host.admit_client_keyed_source_observation(
+        observed, evidence.scope, evidence.started, completed,
+      ) is Ok(original) else {
+      return Err(FileWorkSourceBinding)
+    }
+    sources.push(original)
   }
-  guard self.run is Some(run) &&
-    self.access.source.managed_file_owner() is Some(owner) &&
-    @local.installed_managed_capture_plan(
-      owner,
-      self.prepared,
-      self.start.request(),
-    )
-    is Ok(plan) else {
+  if sources.length() != required.length() {
     return Err(FileWorkSourceBinding)
   }
-  match self.source {
-    Managed(_, capture_at, _) => {
-      // A later Task can still owe its input port. The Model uses the
-      // original retained receipt only as Source evidence, not as a port.
-      let ledger = @strategy.captured_dag_ledger(run)
-      for index, source in captures {
-        guard capture_at(index).bind(value => value.original_input(ledger))
-          is Ok(original) &&
-          physical_equal(original, source) else {
-          return Err(FileWorkSourceBinding)
-        }
-      }
-    }
-    RestoredWhole(_) =>
-      if !@local.installed_source_captures_match_model_run(plan, run, captures) {
-        return Err(FileWorkSourceBinding)
-      }
-  }
-  let bindings : Array[@host.ClientInferComposedSources] = Array(
-    capacity=graphs.length(),
-  )
-  bindings.push(original)
-  for index in 1..<graphs.length() {
-    match
-      @host.bind_client_infer_composed_sibling(
-        original,
-        graphs[index].occurrence,
-      ) {
-      Ok(value) => bindings.push(value)
-      Err(_) => return Err(FileWorkSourceBinding)
-    }
-  }
-  self.require_current().map(_ => bindings)
+  self.require_current().map(_ => sources)
 }
 
 ///|
@@ -602,35 +625,47 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     Err(issue) => return Err(Work(issue))
     Ok(_) => ()
   }
-  let originals = original.evidences
-  let (expected_sources, expected_logicals, completed_at) = match
-    self.keyed_lookup {
-    None => (originals, original.logicals, original.completed)
-    Some(lookup) => {
-      guard @host.client_keyed_lookup_native_completion(lookup) is Some(done) &&
-        @publication.model_lookup_receipt_interval(done.receipt)
-        is Some((_, completed)) else {
-        return Err(SourceBindingMismatch)
-      }
-      let sources = originals.copy()
-      sources.push(done.source)
-      let logicals = original.logicals.copy()
-      logicals.push(done.input)
-      (sources, logicals, completed)
+  let captures = Array(capacity=original.receipts.length())
+  let originals = Array(capacity=original.receipts.length())
+  let logicals = Array(capacity=original.receipts.length())
+  guard self.run is Some(run) &&
+    original.receipts.length() == (self.source.count)() else {
+    return Err(SourceBindingMismatch)
+  }
+  let ledger = @strategy.captured_dag_ledger(run)
+  for index in 0..<original.receipts.length() {
+    guard original.receipts.get(index) is Some(receipt) &&
+      (self.source.capture)(index).bind(capture => {
+        capture.original_input(ledger)
+      })
+      is Ok(input) &&
+      physical_equal(input, receipt.source) else {
+      return Err(SourceBindingMismatch)
     }
+    captures.push(input)
+    originals.push(receipt.evidence)
+    logicals.push(receipt.logical)
+  }
+  if self.keyed_lookup is Some(lookup) {
+    guard @host.client_keyed_lookup_native_completion(lookup) is Some(done) else {
+      return Err(SourceBindingMismatch)
+    }
+    originals.push(done.source)
+    logicals.push(done.input)
   }
   guard leader.observation_original() is Some((observation, invocation)) &&
     leader.bindable_publication_inputs(issued) is Some((inputs, _) as material) &&
     @infer.observation_issuance_source_originals(issued) is Some(sources) &&
-    sources.length() == expected_sources.length() else {
+    @infer.observation_issuance_source_interval(issued) is Some((started_at, completed_at)) &&
+    started_at == original.started &&
+    sources.length() == originals.length() else {
     return Err(SourceBindingMismatch)
   }
-  let restored = self.source is RestoredWhole(_)
   for index, source in sources {
-    let expected = expected_sources[index]
+    let expected = originals[index]
     // The saved Model scope and File snapshot independently restore the
     // same authenticated evidence. Their object identities are process-local.
-    let matches = if restored {
+    let matches = if (self.source.capture)(index) is Ok(RestoredCapture(_)) {
       @publication.run_evidence_value_identity(source) ==
       @publication.run_evidence_value_identity(expected)
     } else {
@@ -639,22 +674,6 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     if !matches {
       return Err(SourceBindingMismatch)
     }
-  }
-  guard self.run is Some(run) else { return Err(SourceBindingMismatch) }
-  let captures = Array(capacity=original.evidences.length())
-  for index in 0..<original.evidences.length() {
-    let captured = match self.source {
-      RestoredWhole(restored, _) =>
-        restored.get(index).bind(@local.accounted_client_source_capture_source)
-      Managed(_, capture_at, _) =>
-        capture_at(index)
-        .to_option()
-        .bind(capture => {
-          capture.original_input(@strategy.captured_dag_ledger(run)).to_option()
-        })
-    }
-    guard captured is Some(input) else { return Err(SourceBindingMismatch) }
-    captures.push(input)
   }
   @local.bind_program_model_publication_invocation(
     owner,
@@ -670,7 +689,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
       captures,
       evidence: sources,
       lookup: self.keyed_lookup,
-      started_at: original.started,
+      started_at,
       completed_at,
     }),
     terminal_content=self.model_content.bind(value => value.generation),
@@ -683,7 +702,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     self.publication_original = Some(
       (
         sources,
-        expected_logicals,
+        logicals,
         observation,
         invocation,
         inputs,

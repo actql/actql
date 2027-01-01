@@ -135,12 +135,10 @@ fn NativeLocalJournalCapture::retain_run_state_on_capture(
 priv struct NativePublishedModelStop {
   reference : NativeClientSubmissionReference
   observed : NativeLocalObservedRunState
-  source_checkpoint : String?
 }
 
 ///|
-/// Record the physical stop after Work returns, then reclaim transient Model
-/// inputs before returning the original Store.
+/// Record the physical stop after Work returns to its original Store.
 fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
   self : Self,
   observe : ((NativeStoppedRun) -> Unit)?,
@@ -155,18 +153,7 @@ fn NativeLocalStoreOperation::finish_model_values_stop_after_return(
       if observe is Some(present) {
         present(stopped)
       }
-      guard stop.source_checkpoint is Some(checkpoint) else { return Ok(()) }
-      // A refused reclamation keeps the saved stop and the original durable
-      // holdings available to the existing maintenance Read.
-      capture
-      .with_original_read(_ => {
-        capture.retire_published_model_sources_in_original_read(
-          stop.reference,
-          stop.observed,
-          checkpoint,
-        )
-      })
-      .bind(result => result)
+      Ok(())
     })
   }
   let retained = self.with_returned_business_stop_read(retain)
@@ -236,23 +223,25 @@ fn NativeLocalJournalCapture::retain_published_run_stop_in_original_read(
 ) -> Result[NativeStoppedRun, NativeLocalAdoptionIssue] {
   self
   .with_original_read(_ => {
-    self.with_current_adoption_material_in_original_read((
-      host,
-      material,
-      operations,
-    ) => {
+    self.with_original_journal_loan((host, queries, write) => {
       guard physical_equal(host, observed.host) else {
         return Err(Journal(ForeignRun))
       }
-      let journal = host.journal
-      let current = () => {
-        observed.publication_current_after_return(host, material)
-      }
-      journal
-      .retain_published_run_stop(
-        reference, observed, current, operations, returned_source_credentials,
-      )
-      .map_err(issue => Journal(issue))
+      self
+      .current_original_adoption_material(host, queries)
+      .bind(material => {
+        let operations = queries
+          .operation_access()
+          .with_terminal_source_owner(self, observed.publisher, write)
+        let current = () => {
+          observed.publication_current_after_return(host, material)
+        }
+        host.journal
+        .retain_published_run_stop(
+          reference, observed, current, operations, returned_source_credentials,
+        )
+        .map_err(issue => Journal(issue))
+      })
     })
   })
   .bind(value => value)

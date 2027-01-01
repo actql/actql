@@ -383,6 +383,7 @@ test "Native Effect waiting uses one original operation for its transaction read
       "2026-10-10T00:00:30.000Z",
       () => !journal.transaction_active,
       operations=access,
+      source_update=None,
     )
     is Err(AuthorizationDenied),
   )
@@ -407,6 +408,7 @@ test "Native Effect waiting uses one original operation for its transaction read
       "2026-10-10T00:00:30.000Z",
       () => true,
       operations=access,
+      source_update=None,
     )
     .unwrap()
   assert_eq(waiting.revision, before.revision + 1L)
@@ -430,6 +432,7 @@ test "Native Effect waiting uses one original operation for its transaction read
     "2026-10-10T00:00:31.000Z",
     () => false,
     operations=access,
+    source_update=None,
   )
   assert_true(refused is Err(AuthorizationDenied))
   assert_eq(calls.length(), 0)

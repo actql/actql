@@ -348,10 +348,9 @@ export async function observePackedCliModelApproval({root, adoption, environment
   const sourceCount = scenario?.sourceCount ?? (siteInput ? 1 : undefined);
   const terminalContent = results.some(result => 'content' in result);
   if (sourceCount !== undefined) {
-    const holdings = readModelApprovalSourceReservations(directory, model!.checkpoint_cid);
+    const holdings = readModelApprovalSourceReservations(directory, journal().definition.run_definition_cid);
     const sources = terminalContent ? holdings : holdings.filter(row => row.heldBytes !== null);
-    assert.deepEqual(sources.map(row => row.key),
-      Array.from({length: sourceCount}, (_, index) => model!.checkpoint_cid + '/source/' + index));
+    assert.deepEqual(sources.map(row => row.slot), Array.from({length: sourceCount}, (_, index) => index));
     if (terminalContent) {
       for (const {heldBytes, reservedBytes, reservedObjects} of sources) {
         assert(typeof heldBytes === 'number' && heldBytes > 0);
@@ -496,7 +495,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   assert.equal(state.control?.physical_stop, 'confirmed');
   assert.equal(state.result_available, true);
   if (terminalContent) {
-    assert.deepEqual(readModelApprovalSourceReservations(directory, model!.checkpoint_cid), [],
+    assert.deepEqual(readModelApprovalSourceReservations(directory, original.ref.runDefinitionCid), [],
       'The original Model Source bodies and reservations were returned before cold status');
   }
   for (const {name} of results) {
@@ -631,7 +630,7 @@ export async function observePackedCliModelApproval({root, adoption, environment
   }
   assert.equal(new Set(processes).size, processes.length);
   if (terminalContent) {
-    assert.deepEqual(readModelApprovalSourceReservations(directory, model!.checkpoint_cid), [],
+    assert.deepEqual(readModelApprovalSourceReservations(directory, original.ref.runDefinitionCid), [],
       'Reading the same committed Content did not restore temporary Model Source holdings');
   }
 }

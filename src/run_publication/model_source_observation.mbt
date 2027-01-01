@@ -35,6 +35,31 @@ pub fn admit_model_source_observation(
 }
 
 ///|
+/// Give the same committed Source its own clock when several Models read it
+/// alongside other Sources with later capture times.
+pub fn admit_recorded_model_source_observation(
+  source : RunEvidenceValue,
+  input : RunEvidenceValue,
+  source_ref : String,
+  source_contract_cid : String,
+  authority_scope_cid : String,
+  data_policy_cid : String,
+  started_at : String,
+  latest : String,
+) -> Result[ModelSourceObservation, RunEvidenceValueIssue] {
+  guard contract_string_from_value(source.value, "observed_at")
+    is Some(observed) &&
+    valid_timestamp(latest) &&
+    observed <= latest else {
+    return Err(RunEvidenceReferenceMismatch("source.capture_interval"))
+  }
+  admit_model_source_observation(
+    source, input, source_ref, source_contract_cid, authority_scope_cid, data_policy_cid,
+    started_at, observed,
+  )
+}
+
+///|
 pub fn model_source_observation_fields(
   value : ModelSourceObservation,
 ) -> (String, String, String) {

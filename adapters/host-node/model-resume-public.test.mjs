@@ -13,7 +13,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {setTimeout as pause} from 'node:timers/promises';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import test, {describe} from 'node:test';
-import {readOriginalModelCalls} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
+import {readOriginalModelCalls, readRunSourceCustody} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 const packedInputs = process.env.ACTQL_MODEL_ACCEPTANCE_INPUTS;
 const acceptance = packedInputs === undefined ? {
   runtime: {
@@ -83,7 +83,7 @@ async function fixture(t, settings = {}) {
         // The physical call can commit before start() returns its public handle.
         return {...report, ref: committedModelReference(root, read('submission-ref.json'))};
       }
-      return options.secondModelScope ? {...report, pid: result.pid} : report;
+      return options.secondModelScope || options.acquired ? {...report, pid: result.pid} : report;
     },
   };
 }
@@ -121,7 +121,7 @@ test('public Source and Model https: an adopted metadata peer cannot look up a f
   assert.equal(original.source.sourceReadSessions, 1);
   assertSends(f, []);
   const saved = combinedWaitingClosure(f, original.ref);
-  const retainedSource = () => waitingModelSourceCustody(f, original.summary.checkpointCid);
+  const retainedSource = () => waitingModelSourceCustody(f, original.ref.runDefinitionCid);
   const retained = retainedSource();
   assert.ok(retained.holding && retained.holding.bytes > 0);
   assert.deepEqual({...retained.capacity}, {bytes: retained.holding.bytes, objects: 1});
@@ -321,16 +321,14 @@ function combinedWaitingClosure(f, ref) {
   } finally {database.close();}
 }
 
-function waitingModelSourceCustody(f, checkpointCid) {
+function waitingModelSourceCustody(f, runDefinitionCid) {
   const database = new DatabaseSync(join(f.root, 'host', 'state', 'client.sqlite3'), {readOnly: true});
   try {
-    const key = checkpointCid + '/source/0';
-    const holding = database.prepare(`SELECT length(body) AS bytes, revision FROM actql_records
-      WHERE namespace = 'model_evidence_custody' AND record_key = ?`).get(key);
-    const capacity = database.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects FROM actql_capacity
-      WHERE namespace = 'publication_payload' AND reservation_key = ?`).get('model-checkpoint:' + key);
+    const custody = readRunSourceCustody(database, runDefinitionCid);
+    assert.equal(custody.length, 1);
+    const [{holding, capacity}] = custody;
     return {holding, capacity};
-  } finally { database.close(); }
+  } finally {database.close();}
 }
 
 function waitingModelReviewCustody(f, checkpointCid) {
@@ -1707,8 +1705,7 @@ for (const transport of ['local', 'https']) {
     assertSends(f, []);
     assert.deepEqual(waiting.databases, combined);
     assert.deepEqual(waiting.journal, once);
-    const checkpoint = waiting.summary.checkpointCid;
-    const retained = waitingModelSourceCustody(f, checkpoint);
+    const retained = waitingModelSourceCustody(f, waiting.ref.runDefinitionCid);
     assert.ok(retained.holding?.bytes > 0);
     assert.deepEqual({...retained.capacity}, {bytes: retained.holding.bytes, objects: 1});
     const readers = ['foreign-scope', ...(transport === 'https' ? ['foreign-principal'] : [])];
@@ -1716,7 +1713,7 @@ for (const transport of ['local', 'https']) {
       const refusal = f.phase('probe-waiting', {sourceCaptureReadAs});
       assert.equal(refusal.calls, 0);
       assert.equal(refusal.source.sourceReadSessions, 0);
-      assert.deepEqual(waitingModelSourceCustody(f, checkpoint), retained);
+      assert.deepEqual(waitingModelSourceCustody(f, waiting.ref.runDefinitionCid), retained);
     }
     const approved = f.phase('approve', {changeSource: true});
     assertSameRun(waiting, approved);
@@ -1727,14 +1724,17 @@ for (const transport of ['local', 'https']) {
     assert.deepEqual(approved.databases, combined);
     assert.deepEqual(approved.journal, once);
     const cold = f.phase('resume');
+    assert.notEqual(cold.pid, waiting.pid);
     assertSameRun(waiting, cold);
     assert.equal(cold.status, 'succeeded');
+    assert.equal(cold.control.physical_stop, 'confirmed');
     assert.deepEqual(cold.rows, expectedRows(1, true));
     assert.equal(cold.source.sourceReadSessions, 0);
     assertSends(f, ['alpha']);
     assert.deepEqual(cold.databases, combined);
     assert.deepEqual(cold.journal, once);
-    assert.deepEqual(waitingModelSourceCustody(f, checkpoint), {holding: undefined, capacity: undefined});
+    const released = waitingModelSourceCustody(f, waiting.ref.runDefinitionCid);
+    assert.deepEqual(released, {holding: undefined, capacity: undefined});
     for (const sourceCaptureReadAs of readers) {
       const refusal = f.phase('probe-result', {sourceCaptureReadAs});
       assert.equal(refusal.calls, 1);
@@ -1743,7 +1743,8 @@ for (const transport of ['local', 'https']) {
 
     t.diagnostic(JSON.stringify({transport, sourceAcquisitions: [1, 0, 0],
       modelSends: [waiting.calls, approved.calls, cold.calls], retainedRuns: cold.journal.runs,
-      databases: [waiting.databases, approved.databases, cold.databases]}));
+      databases: [waiting.databases, approved.databases, cold.databases],
+      terminal: cold.status, physicalStop: cold.control.physical_stop, sourceBodyCounts: [retained, released].map(({holding}) => Number(holding !== undefined))}));
   });
 
   test(`public Source and Model ${transport}: denied Source refuses preparation before any Run or I/O`, async t => {
@@ -1763,8 +1764,7 @@ for (const transport of ['local', 'https']) {
     const revoked = await fixture(t, options);
     const waiting = revoked.phase('wait');
     assert.equal(waiting.status, 'waiting_checkpoint');
-    const checkpoint = waiting.summary.checkpointCid;
-    const holding = waitingModelSourceCustody(revoked, checkpoint);
+    const holding = waitingModelSourceCustody(revoked, waiting.ref.runDefinitionCid);
     assert.ok(holding.holding?.bytes > 0);
     assert.deepEqual({...holding.capacity}, {bytes: holding.holding.bytes, objects: 1});
     if (transport === 'local') {
@@ -1805,7 +1805,7 @@ for (const transport of ['local', 'https']) {
       assert.ok(!restored.observations.some(event => event.name === 'physical_start_reserved'));
       assert.deepEqual(restored.databases, {combined: 1, legacy: []});
       assert.deepEqual(combinedWaitingClosure(revoked, waiting.ref), pending);
-      assert.deepEqual(waitingModelSourceCustody(revoked, checkpoint), holding);
+      assert.deepEqual(waitingModelSourceCustody(revoked, waiting.ref.runDefinitionCid), holding);
       assert.deepEqual(savedModelOriginalRows(revoked), saved);
       assertSends(revoked, []);
       return;
@@ -1827,7 +1827,7 @@ for (const transport of ['local', 'https']) {
     assert.equal(cold.control.physical_stop, 'confirmed');
     assert.equal(cold.resultAvailable, false);
     assert.equal(cold.source.sourceReadSessions, 0);
-    assert.deepEqual(waitingModelSourceCustody(revoked, checkpoint), {holding: undefined, capacity: undefined});
+    assert.deepEqual(waitingModelSourceCustody(revoked, waiting.ref.runDefinitionCid), {holding: undefined, capacity: undefined});
     assert.deepEqual(combinedWaitingClosure(revoked, waiting.ref), closed);
     assertSends(revoked, []);
   });
@@ -1909,8 +1909,7 @@ test('public Source and Model local: cold expiry retires the original waiting So
   const waiting = f.phase('wait');
   assert.equal(waiting.status, 'waiting_checkpoint');
   assert.equal(waiting.source.sourceReadSessions, 1);
-  const checkpoint = waiting.summary.checkpointCid;
-  const retained = waitingModelSourceCustody(f, checkpoint);
+  const retained = waitingModelSourceCustody(f, waiting.ref.runDefinitionCid);
   assert.ok(retained.holding?.bytes > 0);
   assert.deepEqual({...retained.capacity}, {bytes: retained.holding.bytes, objects: 1});
   assertSends(f, []);
@@ -1918,13 +1917,16 @@ test('public Source and Model local: cold expiry retires the original waiting So
   const afterExpiry = {checkpointNowMs: Date.parse(waiting.summary.expiresAt) + 1};
   for (const phase of ['probe-expired-review', 'host-close-cold']) {
     const expired = f.phase(phase, {...afterExpiry, attachOriginal: true});
+    assert.notEqual(expired.pid, waiting.pid);
     assertSameRun(waiting, expired);
     assert.equal(expired.status, 'cancelled');
     assert.equal(expired.control.physical_stop, 'confirmed');
     assert.equal(expired.resultAvailable, false);
     assert.equal(expired.source.sourceReadSessions, 0);
-    assert.deepEqual(waitingModelSourceCustody(f, checkpoint), {holding: undefined, capacity: undefined});
+    const released = waitingModelSourceCustody(f, waiting.ref.runDefinitionCid);
+    assert.deepEqual(released, {holding: undefined, capacity: undefined});
     assertSends(f, []);
+    t.diagnostic(JSON.stringify({terminal: expired.status, physicalStop: expired.control.physical_stop, sourceBodyCounts: [retained, released].map(({holding}) => Number(holding !== undefined))}));
   }
 });
 
@@ -1935,7 +1937,7 @@ test('public Source and Model local: a committed cancellation releases waiting S
   assert.equal(waiting.status, 'waiting_checkpoint');
   assert.equal(waiting.source.sourceReadSessions, 1);
   const checkpoint = waiting.summary.checkpointCid;
-  const retained = waitingModelSourceCustody(f, checkpoint);
+  const retained = waitingModelSourceCustody(f, waiting.ref.runDefinitionCid);
   const review = waitingModelReviewCustody(f, checkpoint);
   assert.ok(review.ciphertext?.bytes > 0);
   assert.deepEqual({...review.capacity}, {bytes: review.ciphertext.bytes, objects: 1});
@@ -1950,7 +1952,7 @@ test('public Source and Model local: a committed cancellation releases waiting S
   assert.equal(lost.source.sourceReadSessions, 0);
   const cancelRef = f.read('cancel-ref.json');
   assert.deepEqual(lost.detail.cancelRef, cancelRef);
-  assert.deepEqual(waitingModelSourceCustody(f, checkpoint), retained);
+  assert.deepEqual(waitingModelSourceCustody(f, waiting.ref.runDefinitionCid), retained);
   const cancelled = combinedWaitingClosure(f, waiting.ref);
   assert.equal(cancelled.status, 'cancelled');
   assert.equal(cancelled.acceptedCancellations, 1);
@@ -1971,7 +1973,10 @@ test('public Source and Model local: a committed cancellation releases waiting S
   assert.equal(cold.control.physical_stop, 'confirmed');
   assert.equal(cold.resultAvailable, false);
   assert.equal(cold.source.sourceReadSessions, 0);
-  assert.deepEqual(waitingModelSourceCustody(f, checkpoint), {holding: undefined, capacity: undefined});
+  const released = waitingModelSourceCustody(f, waiting.ref.runDefinitionCid);
+  assert.deepEqual(released, {holding: undefined, capacity: undefined});
+  t.diagnostic(JSON.stringify({terminal: cold.status, physicalStop: cold.control.physical_stop,
+    sourceBodyCounts: [retained, released].map(({holding}) => Number(holding !== undefined))}));
   assert.deepEqual(combinedWaitingClosure(f, waiting.ref), cancelled);
   assert.deepEqual(waitingModelReviewCustody(f, checkpoint), review);
   const afterExpiry = {checkpointNowMs: Date.parse(waiting.summary.expiresAt) + 1};

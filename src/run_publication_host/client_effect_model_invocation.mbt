@@ -481,7 +481,10 @@ fn issue_model_effect_local_invocation(
   }
   for source in client_infer_call_scope_source_observations(scope) {
     if scope_sources is Some(sources) &&
-      sources.inputs.any(input => {
+      sources.inputs
+      .iter()
+      .any(entry => {
+        let input = entry.1
         physical_equal(input.observation, source) &&
         model_effect_scope_imported_source(scope_imports, input)
       }) {
@@ -495,7 +498,10 @@ fn issue_model_effect_local_invocation(
       continue
     }
     if imports is Some((original, Some(sources), _)) &&
-      sources.inputs.any(input => {
+      sources.inputs
+      .iter()
+      .any(entry => {
+        let input = entry.1
         physical_equal(input.observation, source) &&
         model_effect_imported_source(original, input)
       }) {

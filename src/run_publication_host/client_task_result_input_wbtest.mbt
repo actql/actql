@@ -231,12 +231,16 @@ test "checked Result dependency distinguishes two names on the same producer ste
   for index in 0..<@strategy.graph_data_count(graph) {
     if @strategy_view.graph_result_input_port(graph, index) is Ok(Some(port)) {
       let edge = @strategy.graph_data_at(graph, index).unwrap()
+      let consumer = @strategy.data_edge_consumer(edge)
+      assert_eq(
+        client_graph_unit_result_import_edge(graph, consumer, 0),
+        Some(index),
+      )
+      assert_true(
+        client_graph_unit_result_import_edge(graph, consumer, 1) is None,
+      )
       let name = @results.name(@results.port_result(port))
-      let direction = match
-        @strategy.graph_task_unit_index(
-          graph,
-          @strategy.data_edge_consumer(edge),
-        ) {
+      let direction = match @strategy.graph_task_unit_index(graph, consumer) {
         Some(1) => {
           assert_eq(name, "ascending")
           "asc"

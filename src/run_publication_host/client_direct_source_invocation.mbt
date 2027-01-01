@@ -259,26 +259,32 @@ pub fn prepare_client_effect_direct_sources_publication(
   if compilation.compiled.serialization is Some(_) {
     return Err(@publication.RunEvidenceReferenceMismatch("content_generation"))
   }
-  if keyed is Some((parent, lookup)) {
+  let observed_lookup = if keyed is Some((parent, lookup)) {
     guard physical_equal(parent.prepared, prepared) &&
       physical_equal(parent.compilation, compilation) &&
       physical_equal(parent.definition, definition) &&
       captures.length() > 1 &&
       client_effect_keyed_lookup_sources_match(lookup, parent, captures) &&
       parent.generic is Some(state) &&
-      state.sources.length() == sources.length() &&
-      state.sources.length() == identities.length() &&
-      state.sources.length() == inputs.length() else {
+      state.completed is Some(completed) &&
+      client_effect_keyed_generic_completed(parent, lookup, state) &&
+      prepared_client_effect_publication_data_policy_cid(prepared) ==
+      Some(data_policy_cid) &&
+      captures.length() == sources.length() &&
+      captures.length() == identities.length() &&
+      captures.length() == inputs.length() else {
       return Err(
         @publication.RunEvidenceReferenceMismatch(
           "keyed_effect_source_coverage",
         ),
       )
     }
-    for index, source in state.sources {
-      if !physical_equal(source.identity, identities[index]) ||
-        !physical_equal(source.logical, inputs[index]) ||
-        !physical_equal(source.observation, sources[index]) {
+    for rank, source in state.sources {
+      guard client_keyed_native_source_index(lookup, rank) is Some(slot) &&
+        slot < captures.length() &&
+        physical_equal(source.identity, identities[slot]) &&
+        physical_equal(source.logical, inputs[slot]) &&
+        physical_equal(source.observation, sources[slot]) else {
         return Err(
           @publication.RunEvidenceReferenceMismatch(
             "keyed_effect_source_original",
@@ -286,35 +292,9 @@ pub fn prepare_client_effect_direct_sources_publication(
         )
       }
     }
-    let original = match
-      prepare_client_direct_source_inputs(
-        client_effect_program_view(prepared),
-        occurrences,
-        captures,
-        identities,
-        originals,
-        sources,
-        inputs,
-        authority_scope_cid,
-        data_policy_cid,
-        max_wire_bytes,
-        max_nodes,
-        max_depth,
-        preconsumer=true,
-        retained_source_metadata~,
-      ) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    return issue_client_effect_keyed_captured_invocation(
-      parent, lookup, admission, definition, capture_started_at, capture_completed_at,
-      max_wire_bytes, max_nodes, max_depth,
-    ).map(pair => {
-      owner: prepared,
-      content: None,
-      source: { original, observation: pair.0, invocation: pair.1, },
-      run_definition_cid: @publication.publication_contract_identity(definition),
-    })
+    Some(completed.observation)
+  } else {
+    None
   }
   prepare_client_direct_source_observation(
     client_effect_program_view(prepared),
@@ -333,7 +313,7 @@ pub fn prepare_client_effect_direct_sources_publication(
     max_nodes,
     max_depth,
     retained_source_metadata~,
-    keyed=None,
+    keyed=observed_lookup,
   ).map(value => {
     owner: prepared,
     content: None,
@@ -404,20 +384,75 @@ fn prepare_client_direct_source_inputs(
   if client_direct_acquisition_occurrence_count(occurrences) != count {
     return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
   }
+  prepare_checked_client_direct_source_receipts(
+    prepared,
+    occurrences,
+    Array::makei(count, slot => slot)[:],
+    slot => {
+      let original : ClientInferSourceOriginal = match originals[slot] {
+        QuerySourceOriginal(requirement) => Query(requirement)
+        WholeSourceOriginal(acquisition) => Whole(acquisition)
+      }
+      Some({
+        source: captures[slot],
+        identity: identities[slot],
+        original,
+        evidence: sources[slot],
+        logical: inputs[slot],
+      })
+    },
+    authority_scope_cid,
+    data_policy_cid,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata,
+  )
+}
+
+///|
+// The caller supplies checked slot coverage; this admits the very same
+// receipt originals for complete Run publication and for one completed Unit.
+fn prepare_checked_client_direct_source_receipts(
+  prepared : PreparedClientProgram,
+  occurrences : ClientDirectAcquisitionOccurrences,
+  slots : ArrayView[Int32],
+  receipt_at : (Int32) -> ClientInferSourceReceipt?,
+  authority_scope_cid : String,
+  data_policy_cid : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retained_source_metadata : Int64,
+) -> Result[ClientDirectSourceInputs, @publication.RunEvidenceValueIssue] {
+  let sources = []
+  let inputs = []
+  let originals : Map[Int32, ClientInferSourceReceipt] = Map([])
+  for index in slots {
+    guard receipt_at(index) is Some(receipt) else {
+      return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
+    }
+    sources.push(receipt.evidence)
+    inputs.push(receipt.logical)
+    originals[index] = receipt
+  }
   guard client_invocation_source_metadata_fits(
     sources, inputs, max_wire_bytes, max_nodes, max_depth, retained_source_metadata,
   ) else {
     return Err(@publication.RunEvidenceInvalidWire)
   }
   let publication_policy = prepared_client_publication_data_policy_cid(prepared)
-  for index, capture in captures {
-    let identity = identities[index]
-    let original = originals[index]
-    let source = sources[index]
-    let input = inputs[index]
+  for index, receipt in originals {
+    let {
+      source: capture,
+      identity,
+      original,
+      evidence: source,
+      logical: input,
+    } = receipt
     guard client_direct_acquisition_occurrence_at(occurrences, index)
       is Some((stage, ordinal, task)) &&
-      (if original is WholeSourceOriginal(_) {
+      (if original is Whole(_) {
         client_task_source_owner_matches(prepared, capture, task)
       } else {
         prepared_client_captured_task_source_matches(prepared, capture, task)
@@ -426,7 +461,7 @@ fn prepare_client_direct_source_inputs(
       return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
     }
     let facts = match original {
-      QuerySourceOriginal(requirement) => {
+      Query(requirement) => {
         if !client_captured_task_tuple_matches(
             prepared, capture, identity, requirement, task,
           ) ||
@@ -446,7 +481,7 @@ fn prepare_client_direct_source_inputs(
             )
         }
       }
-      WholeSourceOriginal(acquisition) => {
+      Whole(acquisition) => {
         if !client_source_acquisition_matches_program(
             prepared, stage, ordinal, acquisition,
           ) ||
@@ -496,18 +531,12 @@ fn prepare_client_direct_source_inputs(
     }
   }
   // An earlier Source may be retired by a later original liveness callback.
-  if !captures.all(@query.captured_source_available) {
+  if !originals
+    .iter()
+    .all(entry => @query.captured_source_available(entry.1.source)) {
     return Err(@publication.RunEvidenceReferenceMismatch("source_task"))
   }
-  Ok({
-    occurrences,
-    captures: captures.copy(),
-    identities: identities.copy(),
-    originals: originals.copy(),
-    sources: sources.copy(),
-    inputs: inputs.copy(),
-    data_policy_cid,
-  })
+  Ok({ occurrences, receipts: originals, data_policy_cid, })
 }
 
 ///|
@@ -558,4 +587,123 @@ pub fn prepare_client_effect_source_unit_inputs(
     source,
     run_definition_cid: @publication.publication_contract_identity(definition),
   })
+}
+
+///|
+/// A completed Source Unit only lends the receipts of its own checked
+/// occurrences. The Run can still hold unopened inputs for later Units.
+pub fn prepare_client_effect_source_unit_receipts(
+  prepared : PreparedClientEffectComputation,
+  compilation : ClientEffectCompilation,
+  admission : @publication.RunPublicationAdmission,
+  definition : @publication.PublicationContract,
+  occurrences : ClientDirectAcquisitionOccurrences,
+  unit : Int32,
+  receipts : Map[Int32, ClientInferSourceReceipt],
+  authority_scope_cid : String,
+  data_policy_cid : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retained_source_metadata~ : Int64,
+) -> Result[ClientEffectSourceUnitInputs, @publication.RunEvidenceValueIssue] {
+  if max_wire_bytes < 1 || max_nodes < 1 || max_depth < 1 {
+    return Err(@publication.RunEvidenceInvalidLimits)
+  }
+  guard physical_equal(compilation.owner, prepared) &&
+    client_direct_acquisition_occurrences_match_effect_program(
+      occurrences, prepared,
+    ) &&
+    bind_prepared_client_effect_run(prepared, admission, definition) is Ok(_) else {
+    return Err(@publication.RunEvidenceReferenceMismatch("effect_run"))
+  }
+  let slots = client_source_unit_slots(occurrences, unit)
+  guard !slots.is_empty() &&
+    slots.length() <= max_nodes &&
+    slots.all(slot => receipts.contains(slot)) else {
+    return Err(@publication.RunEvidenceReferenceMismatch("source_coverage"))
+  }
+  prepare_client_effect_selected_source_receipts(
+    prepared,
+    occurrences,
+    definition,
+    slots[:],
+    slot => receipts.get(slot),
+    authority_scope_cid,
+    data_policy_cid,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata,
+  )
+}
+
+///|
+/// Admit already selected Direct receipts with the shared original checks.
+fn prepare_client_effect_selected_source_receipts(
+  prepared : PreparedClientEffectComputation,
+  occurrences : ClientDirectAcquisitionOccurrences,
+  definition : @publication.PublicationContract,
+  slots : ArrayView[Int32],
+  receipt_at : (Int32) -> ClientInferSourceReceipt?,
+  authority_scope_cid : String,
+  data_policy_cid : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retained_source_metadata : Int64,
+) -> Result[ClientEffectSourceUnitInputs, @publication.RunEvidenceValueIssue] {
+  prepare_checked_client_direct_source_receipts(
+    client_effect_program_view(prepared),
+    occurrences,
+    slots,
+    receipt_at,
+    authority_scope_cid,
+    data_policy_cid,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata,
+  ).map(source => {
+    owner: prepared,
+    source,
+    run_definition_cid: @publication.publication_contract_identity(definition),
+  })
+}
+
+///|
+/// Admit the original receipts of a checked Content operand before its Run
+/// has acquired the remaining inputs. The caller lends existing captures.
+pub fn prepare_client_effect_content_source_receipts(
+  selected : ClientEffectContentSourceSelection,
+  definition : @publication.PublicationContract,
+  receipt_at : (Int32) -> ClientInferSourceReceipt?,
+  authority_scope_cid : String,
+  data_policy_cid : String,
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+  retained_source_metadata~ : Int64,
+) -> Result[ClientEffectSourceUnitInputs, @publication.RunEvidenceValueIssue] {
+  guard selected.run.compilation is Effects(allowed) &&
+    check_client_compiled_run_definition(selected.run, definition) is Ok(_) &&
+    !selected.direct.is_empty() &&
+    selected.direct.length() <= max_nodes else {
+    return Err(
+      @publication.RunEvidenceReferenceMismatch("content_source_coverage"),
+    )
+  }
+  prepare_client_effect_selected_source_receipts(
+    allowed.compilation.owner,
+    selected.occurrences,
+    definition,
+    selected.direct[:],
+    receipt_at,
+    authority_scope_cid,
+    data_policy_cid,
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+    retained_source_metadata,
+  )
 }

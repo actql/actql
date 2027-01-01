@@ -557,25 +557,36 @@ test "Project contents lends the admitted listing and response profile only to i
       cid: content.view_cid,
     }),
   )
-  let select = (inputs : Array[Result[NativeRecoveredSourceView?, Unit]]) => {
+  let select = (
+    inputs : Array[Result[NativeRecoveredSourceView?, Unit]],
+    slots : Array[Int32?],
+  ) => {
     origins.select_lookup_listing(
       origin,
-      inputs.length(),
+      slots.iter(),
       index => inputs[index],
       request,
       () => true,
     )
   }
   assert_true(
-    select([Ok(None), unrelated, selected_listing]) is Some((2, _, _)),
+    select([Ok(None), unrelated, selected_listing], [Some(0), Some(1), Some(2)])
+    is Some((2, _, _)),
   )
-  assert_true(select([Ok(None), unrelated]) is None)
-  assert_true(select([Err(()), selected_listing]) is None)
-  assert_true(select([selected_listing, selected_listing]) is None)
+  // The later Source remains unopened and is outside this Lookup's left.
+  // Its slot is never passed to the saved-view loader.
+  assert_true(select([selected_listing, Err(())], [Some(0)]) is Some((0, _, _)))
+  assert_true(select([selected_listing, Err(())], [Some(0), Some(1)]) is None)
+  assert_true(select([selected_listing], [None]) is None)
+  assert_true(select([Ok(None), unrelated], [Some(0), Some(1)]) is None)
   assert_true(
-    select([
-      Ok(Some({ ..original_listing, declaration: Some(other.declaration), })),
-    ])
+    select([selected_listing, selected_listing], [Some(0), Some(1)]) is None,
+  )
+  assert_true(
+    select(
+      [Ok(Some({ ..original_listing, declaration: Some(other.declaration), }))],
+      [Some(0)],
+    )
     is None,
   )
   let ambiguous : NativeLocalListingOrigins = {
@@ -664,8 +675,21 @@ test "declared listing lends its rebound Model profile and physical evidence wit
 
 ///|
 test "Lookup page adoption follows the committed slot and its own batch after original retirement" {
-  let entry = (slot, index) => NativeMockLookupJournalEntry::{
+  let source : NativeBoundSourceStart = {
+    run_definition_cid: "sha256:" + "7".repeat(64),
+    ordinal: 0,
+    address: @strategy_view.LookupInput(stage=0, input=0, step=0),
+    revision: 1L,
+  }
+  let later : NativeBoundSourceStart = {
+    ..source,
+    ordinal: 1,
+    address: @strategy_view.LookupInput(stage=0, input=1, step=1),
+    revision: 2L,
+  }
+  let entry = (slot, index, source) => NativeMockLookupJournalEntry::{
     slot_cid: slot,
+    source,
     activation: Recorded(index),
     attempted: true,
     activation_body: Some(@utf8.encode(slot)),
@@ -674,30 +698,33 @@ test "Lookup page adoption follows the committed slot and its own batch after or
     page_attempted: false,
     page_recorded: false,
   }
-  let first = entry("first", 0)
-  let second = entry("second", 1)
-  let next = entry("next", 0)
+  let first = entry("first", 0, source)
+  let second = entry("second", 1, source)
+  let next = entry("next", 0, later)
   let entries = [first, second, next]
   for original in [first, second, next] {
     let index = if physical_equal(original, second) { 1 } else { 0 }
     assert_true(
       physical_equal(
-        recorded_lookup_page_entry(entries, original.slot_cid, index).unwrap(),
+        recorded_lookup_page_entry(entries, original.slot_cid, original.source, index).unwrap(),
         original,
       ),
     )
     assert_true(
-      recorded_lookup_page_entry(entries, original.slot_cid, index + 1) is None,
+      recorded_lookup_page_entry(entries, original.slot_cid, original.source, index + 1) is None,
     )
   }
-  assert_true(recorded_lookup_page_entry(entries, "foreign", 0) is None)
+  assert_true(recorded_lookup_page_entry(entries, "foreign", source, 0) is None)
+  assert_true(recorded_lookup_page_entry(entries, "first", later, 0) is None)
+  assert_true(recorded_lookup_page_entry(entries, "next", source, 0) is None)
+  assert_false(first.recorded_for(later, 0))
   first.page_attempted = true
-  assert_true(recorded_lookup_page_entry(entries, "first", 0) is None)
+  assert_true(recorded_lookup_page_entry(entries, "first", source, 0) is None)
   first.page_recorded = true
-  assert_true(recorded_lookup_page_entry(entries, "first", 0) is None)
+  assert_true(recorded_lookup_page_entry(entries, "first", source, 0) is None)
   assert_true(
     physical_equal(
-      recorded_lookup_page_entry(entries, "next", 0).unwrap(),
+      recorded_lookup_page_entry(entries, "next", later, 0).unwrap(),
       next,
     ),
   )

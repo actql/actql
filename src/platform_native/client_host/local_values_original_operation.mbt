@@ -40,6 +40,7 @@ priv enum NativeLocalSourceReadGrant {
     @host.ClientSourceDelegationOriginal,
   )
   SignedSourceReadGrant(NativeLocalSignedSourceReadGrant)
+  ParkedSourceReadGrant(NativeLocalParkedSourceReadGrant)
 }
 
 ///|
@@ -50,12 +51,66 @@ priv struct NativeLocalSignedSourceReadGrant {
 }
 
 ///|
+priv enum NativeSourceApprovalProof {
+  ArchivedSourceApproval(NativeLocalPreflightVerification)
+  ActiveSourceApproval(
+    NativeLocalTargetReadClaim,
+    @host.ClientEffectSourceReadOccurrence,
+  )
+}
+
+///|
+priv struct NativeLocalParkedSourceReadGrant {
+  approval : @host.ClientRunSourceReadApproval
+  permit : @host.ClientEffectReadPermit
+  proof : NativeSourceApprovalProof
+  tuple : @authorization.AccessTuple
+  clock : () -> String
+}
+
+///|
+/// A parked answer keeps the original review fences and authorizes this
+/// tuple only while the actual Source opens under its current Run claim.
+fn NativeLocalParkedSourceReadGrant::current(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+) -> Bool {
+  let at = (self.clock)()
+  match self.proof {
+    ArchivedSourceApproval(verification) =>
+      (verification.current)() &&
+      self.permit.current_for_parked_source(account, tuple, at)
+    ActiveSourceApproval(claim, occurrence) => {
+      let current = match claim.source_handoff {
+        SourceHandoffRecorded => (claim.current)()
+        ReadySourceHandoff(_) => claim.current_before_commit()
+        WaitingSourceHandoff => false
+      }
+      current && self.permit.current_for_source(occurrence, account, tuple, at)
+    }
+  }
+}
+
+///|
+fn NativeLocalSignedSourceReadGrant::answer_current(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+) -> Bool {
+  self.owner.current_before_commit() &&
+  @values.epoch_milliseconds_timestamp((self.owner.clock)()) is Some(at) &&
+  self.permit.current_for_source(self.occurrence, account, tuple, at)
+}
+
+///|
 fn NativeLocalSourceReadGrant::immediate_account_current(
   self : Self,
   account : @authorization.AdmittedAccountConfiguration,
 ) -> Bool {
   match self {
     ImmediateSourceReadGrant(_, original) => original.current_account(account)
+    ParkedSourceReadGrant(grant) => grant.current(account, grant.tuple)
     NoSourceReadGrant | SignedSourceReadGrant(_) => true
   }
 }
@@ -479,6 +534,7 @@ fn NativeClientRunJournalIssue::values_authorization_issue(
 ///|
 fn NativeLocalValuesOriginalAccess::claim(
   self : NativeLocalValuesOriginalAccess,
+  sources : NativeFirstStartSources,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
 ) -> Result[NativeClientWorkFirstStart, NativeClientValuesWorkIssue] {
   self.in_original_read(
@@ -487,6 +543,7 @@ fn NativeLocalValuesOriginalAccess::claim(
         self.host.journal,
         self.request,
         () => current().map_err(issue => OriginalOperation(issue)),
+        sources,
         operations~,
       ).map_err(issue => issue.values_start_issue())
     },
@@ -601,11 +658,12 @@ fn NativeLocalValuesOriginalAccess::admit_resumed_model_values_start(
 }
 
 ///|
-fn NativeLocalValuesOriginalAccess::require_resumed_values_current(
+fn[T] NativeLocalValuesOriginalAccess::with_resumed_values_current(
   self : Self,
   start : NativeResumedValuesStart,
   source~ : NativeLocalWorkSourceOriginal = SourceFree,
-) -> Result[Unit, NativeClientValuesWorkIssue] {
+  use_read : () -> T,
+) -> Result[T, NativeClientValuesWorkIssue] {
   self.in_original_read(
     (operations, current) => {
       let at = (start.clock)()
@@ -620,6 +678,7 @@ fn NativeLocalValuesOriginalAccess::require_resumed_values_current(
         at,
       )
       .map_err(issue => issue.values_authorization_issue())
+      .map(_ => use_read())
     },
     source~,
   )
@@ -637,7 +696,7 @@ fn NativeLocalValuesOriginalAccess::require_work_current(
       self.require_start_current(start, source~, observe_fresh_run~)
     ResumedTargetReadValuesStart(_) => Err(Configuration)
     ResumedModelValuesStart(start) =>
-      self.require_resumed_values_current(start, source~)
+      self.with_resumed_values_current(start, source~, () => ())
   }
 }
 
@@ -671,6 +730,7 @@ pub(all) enum NativeLocalValuesContentRun {
     NativeLocalModelReadOwnership,
     Array[NativeClientMockModelWork],
     NativeLocalPublisherBinding,
+    @publication.PublicationContract,
     (NativeLocalValuesPublicationStage) -> Unit,
   )
 }
@@ -848,37 +908,10 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
     Ok(original_tasks) => {
       let progress : Result[
         (@local.LocalValuesExecution, Array[(Int32, Double)]),
-        (@local.LocalValuesExecutionFailure, NativeClientMockModelIssue?),
+        (@local.LocalValuesExecutionFailure, Unit?),
       ] = @local.drive_scheduled_local_tasks(
         original_tasks.tasks,
-        task => {
-          guard content is Some(ModelContentRun(reads, works, _, _)) else {
-            return Ok(())
-          }
-          guard reads.model_work_for_task(works, task) is Ok(selected) else {
-            return Err(ForeignOriginal)
-          }
-          guard selected is Some(work) else { return Ok(()) }
-          if !work.requires_model_output_dependencies() {
-            return Ok(())
-          }
-          let original = original_tasks.work
-          let dag = original.run
-          original
-          .dependency_funding()
-          .map_err(issue => NativeClientMockModelIssue::Start(issue))
-          .bind(funding => {
-            work.stage_model_output_dependencies(
-              operation,
-              works,
-              _ => None,
-              dag,
-              original_tasks.tasks.borrow_original_predecessors(dag),
-              decision_store,
-              funding,
-            )
-          })
-        },
+        _ => Ok(()),
         after_commit=debug_start.map(driver => {
           async fn(_) noraise { driver.after_commit() }
         }),
@@ -890,10 +923,10 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
         progress.map(value => value.0).map_err(issue => issue.0),
       )
       if opened is Err(failure) &&
-        progress is Err((_, Some(Egress(reason)))) &&
+        original_tasks.model_dependency_issue.val
+        is Some((task, Egress(reason))) &&
         native_model_egress_refusal(reason) is Some(refusal) &&
-        failure.task is Some(task) &&
-        content is Some(ModelContentRun(reads, _, _, _)) &&
+        content is Some(ModelContentRun(reads, _, _, _, _)) &&
         reads.model_index_for_task(task) is Ok(Some(index)) &&
         reads.graphs().get(index) is Some(graph) {
         let (_, stage, step) = @host.client_infer_occurrence_coordinates(
@@ -901,6 +934,7 @@ async fn NativeLocalHostConnection::open_original_values_work_with_rounds(
         )
         return Err({
           ..failure,
+          task: Some(task),
           issue: Execution(
             ModelDispatchRefused(InputEgressRejected(refusal, stage~, step~)),
           ),
@@ -1115,13 +1149,9 @@ fn NativeLocalJournalCapture::work_source_read_authorization(
               source_ref,
             )
           })
-        SignedSourceReadGrant(grant) => {
-          let owner = grant.owner
-          owner.entered &&
-          owner.current_before_commit() &&
-          @values.epoch_milliseconds_timestamp((owner.clock)()) is Some(at) &&
-          grant.permit.current_for_source(grant.occurrence, account, tuple, at)
-        }
+        SignedSourceReadGrant(grant) =>
+          grant.owner.entered && grant.answer_current(account, tuple)
+        ParkedSourceReadGrant(grant) => grant.current(account, tuple)
       }
       if allowed {
         Ok(())

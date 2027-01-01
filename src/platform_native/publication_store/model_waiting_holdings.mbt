@@ -36,18 +36,14 @@ fn checkpoint_review_holding_original(
 }
 
 ///|
-fn Store::model_source_capture_work(
+fn Store::model_source_capture_extent(
   self : Self,
-  sources : ArrayView[NativeModelWaitingSourceCapture],
+  source : NativeModelWaitingSourceCapture,
 ) -> Int64? {
-  let mut work = 0L
-  for source in sources {
-    guard source.extent <= self.max_record_bytes else { return None }
-    work += 4L * source.body.length().to_int64() +
-      3L * source.extent.to_int64() +
-      512L
-  }
-  Some(work)
+  guard source.extent <= self.max_record_bytes else { return None }
+  Some(
+    4L * source.body.length().to_int64() + 3L * source.extent.to_int64() + 512L,
+  )
 }
 
 ///|
@@ -72,8 +68,6 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
-  sources~ : ArrayView[NativeModelWaitingSourceCapture] = [],
-  previous~ : (@checkpoint.SealedCheckpoint, ArrayView[String])?,
 ) -> Result[
   Array[@run_host.ClientJournalPhysicalMutation],
   NativePublicationStoreIssue,
@@ -82,34 +76,10 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  guard self.model_source_capture_work(sources) is Some(source_work) else {
-    return Err(InvalidConfiguration)
-  }
-  if previous is Some((prior, captures)) {
-    guard prior.checkpoint.kind == @checkpoint.ModelInvocation &&
-      artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
-      prior.checkpoint.run_id() is Some(run_id) &&
-      artifact.checkpoint.run_id() == Some(run_id) &&
-      prior.checkpoint.run_definition_cid() is Some(definition) &&
-      artifact.checkpoint.run_definition_cid() == Some(definition) &&
-      prior.checkpoint_cid != artifact.checkpoint_cid &&
-      captures.length() == sources.length() else {
-      return Err(StateCollision)
-    }
-    for index, source in sources {
-      if captures[index] != source.cid {
-        return Err(DigestMismatch)
-      }
-    }
-  }
   let maximum = @publication.private_evidence_plaintext_limit(
     self.max_record_bytes,
   )
   guard invocation_holding_kind(artifact) &&
-    (
-      sources.is_empty() ||
-      artifact.checkpoint.kind == @checkpoint.ModelInvocation
-    ) &&
     @publication.run_evidence_value_identity(review) ==
     artifact.checkpoint.review_projection_cid &&
     continuation.length() <= maximum &&
@@ -123,8 +93,7 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
       fund(
         4L * (continuation.length().to_int64() + bytes.to_int64()) +
         3L * (continuation_extent.to_int64() + review_extent.to_int64()) +
-        512L +
-        source_work,
+        512L,
       )
     })
     is Ok(review_body) else {
@@ -159,71 +128,6 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
       Err(issue) => return Err(issue)
     }
   }
-  let staged = match previous {
-    Some((prior, captures)) => {
-      let mut live = continuation.length().to_int64() +
-        review_body.length().to_int64()
-      for mutation in mutations {
-        live += mutation.body.length().to_int64()
-      }
-      self.remove_checkpoint_source_captures(
-        write,
-        prior,
-        captures,
-        crypto,
-        key,
-        bytes => fund(live + bytes),
-        false,
-        Some(artifact),
-      )
-    }
-    None =>
-      self.stage_checkpoint_source_captures(
-        write, artifact, 0, sources, crypto, key,
-      )
-  }
-  staged.map(captures => {
-    for capture in captures {
-      mutations.push(capture)
-    }
-    mutations
-  })
-}
-
-///|
-fn Store::stage_checkpoint_source_captures(
-  self : Self,
-  write : @sqlite.NativeStoreWrite,
-  artifact : @checkpoint.SealedCheckpoint,
-  start : Int32,
-  sources : ArrayView[NativeModelWaitingSourceCapture],
-  crypto : @signature.Library,
-  key : Bytes,
-) -> Result[
-  Array[@run_host.ClientJournalPhysicalMutation],
-  NativePublicationStoreIssue,
-] {
-  let mutations = Array(capacity=sources.length())
-  for index, source in sources {
-    let (target, reservation) = model_waiting_source_target(
-      artifact.checkpoint_cid,
-      start + index,
-    )
-    match
-      self.stage_model_waiting_envelope(
-        write,
-        target,
-        reservation,
-        crypto,
-        key,
-        source.aad,
-        source.body,
-        @publication.SourceCapture,
-      ) {
-      Ok(mutation) => mutations.push(mutation)
-      Err(issue) => return Err(issue)
-    }
-  }
   Ok(mutations)
 }
 
@@ -237,50 +141,15 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
-  sources : ArrayView[NativeModelWaitingSourceCapture],
-  previous : (@checkpoint.SealedCheckpoint, @run_host.ClientEffectReadReview)?,
-) -> Result[
-  Array[@run_host.ClientJournalPhysicalMutation],
-  NativePublicationStoreIssue,
-] {
+) -> Result[Unit, NativePublicationStoreIssue] {
   match self.require_borrowed_journal_write(write) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let source_prefix = match review {
-    ReadAccess(waiting) if waiting.review.source_reference() is Some(_) => {
-      guard checked_effect_waiting_source_prefix(artifact, waiting.review)
-        is Some(prefix) else {
-        return Err(InvalidConfiguration)
-      }
-      Some(prefix)
-    }
-    _ => None
-  }
-  let inherited = match previous {
-    Some((original, last_review)) => {
-      guard checked_effect_waiting_source_prefix(original, last_review)
-        is Some(prefix) else {
-        return Err(StateCollision)
-      }
-      prefix.captures()
-    }
-    None => []
-  }
-  let captures : ArrayView[String] = match source_prefix {
-    Some(prefix) => prefix.captures()
-    None => []
-  }
-  let reused = if source_prefix is Some(_) { inherited.length() } else { 0 }
-  guard captures.length() == reused + sources.length() &&
-    captures[:reused] == inherited[:reused] &&
-    self.model_source_capture_work(sources) is Some(source_work) else {
+  if review is ReadAccess(waiting) &&
+    waiting.review.source_reference() is Some(_) &&
+    checked_effect_waiting_source_continuation(artifact, waiting.review) is None {
     return Err(InvalidConfiguration)
-  }
-  for index, capture in sources {
-    if capture.cid != captures[reused + index] {
-      return Err(DigestMismatch)
-    }
   }
   let (target, reservation, role, cid) = checkpoint_review_holding_original(
     artifact.checkpoint_cid,
@@ -293,7 +162,7 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   }
   let reserve = bytes => {
     @publication.private_evidence_record_bytes(bytes) is Some(extent) &&
-    fund(4L * bytes.to_int64() + 3L * extent.to_int64() + 512L + source_work)
+    fund(4L * bytes.to_int64() + 3L * extent.to_int64() + 512L)
   }
   let staged = match review {
     Preview(value) if artifact.checkpoint.kind == @checkpoint.EffectSet &&
@@ -314,58 +183,18 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
     Ok(value) => value
     Err(_) => return Err(InvalidConfiguration)
   }
-  let review = match
-    self.stage_model_waiting_envelope(
-      write,
-      target,
-      reservation,
-      crypto,
-      key,
-      aad,
-      body,
-      @publication.EvidenceLeaf,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let live = body.length().to_int64() + review.body.length().to_int64()
-  let transferred = match previous {
-    Some((original, _)) =>
-      match
-        self.remove_checkpoint_source_captures(
-          write,
-          original,
-          inherited,
-          crypto,
-          key,
-          added => fund(live + added),
-          false,
-          source_prefix.map(_ => artifact),
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-    None => []
-  }
-  let mut retained = review.body.length().to_int64()
-  let mutations = [review]
-  for capture in transferred {
-    retained += capture.body.length().to_int64()
-    mutations.push(capture)
-  }
-  if !fund(retained + source_work) {
-    return Err(InvalidConfiguration)
-  }
   self
-  .stage_checkpoint_source_captures(
-    write, artifact, reused, sources, crypto, key,
+  .stage_model_waiting_envelope(
+    write,
+    target,
+    reservation,
+    crypto,
+    key,
+    aad,
+    body,
+    @publication.EvidenceLeaf,
   )
-  .map(fresh => {
-    for capture in fresh {
-      mutations.push(capture)
-    }
-    mutations
-  })
+  .map(_ => ())
 }
 
 ///|
@@ -430,42 +259,6 @@ fn Store::stage_checkpoint_holding_envelope(
 }
 
 ///|
-/// Check the exact checkpoint's Source extent before restoring its Run or
-/// opening encrypted holdings. A reservation without its row is a mismatch.
-pub fn model_waiting_source_holdings_present(
-  rows : @sqlite.NativeStoreRead,
-  checkpoint_cid : String,
-) -> Result[Bool, NativePublicationStoreIssue] {
-  let prefix = checkpoint_cid + "/source/"
-  let (target, _) = model_waiting_source_target(checkpoint_cid, 0)
-  match rows.observe_scan_body_extent(target.namespace_name, prefix) {
-    Ok((key, _)) if key.has_prefix(prefix) => return Ok(true)
-    Ok(_) | Err(@sqlite.NotFound) => ()
-    Err(issue) => return Err(Database(issue))
-  }
-  rows
-  .has_reservation_in_range(
-    "publication_payload",
-    "model-checkpoint:" + prefix,
-    "model-checkpoint:" + checkpoint_cid + "/source0",
-  )
-  .map_err(issue => Database(issue))
-  .bind(found => if found { Err(StateCollision) } else { Ok(false) })
-}
-
-///|
-fn model_waiting_source_target(
-  checkpoint_cid : String,
-  occurrence : Int32,
-) -> (@run_host.ClientJournalPhysicalKey, String) {
-  let address = checkpoint_cid + "/source/" + occurrence.to_string()
-  (
-    { namespace_name: "model_evidence_custody", key: address, },
-    "model-checkpoint:" + address,
-  )
-}
-
-///|
 fn Store::captured_model_source_target(
   self : Self,
   definition : @publication.PublicationContract,
@@ -491,45 +284,269 @@ fn Store::captured_model_source_target(
 }
 
 ///|
-/// Stage the same authenticated Whole Source snapshot envelope on the
-/// direct Model's original Store and settled Run Write.
-pub fn Store::stage_captured_model_sources_in_journal_write(
+/// Stage the authenticated body at the original occurrence in the enclosing
+/// Run's Write. The returned receipt is usable only after that Write commits.
+pub fn Store::stage_captured_model_source_in_journal_write(
   self : Self,
   write : @sqlite.NativeStoreWrite,
   definition : @publication.PublicationContract,
-  sources : ArrayView[NativeModelWaitingSourceCapture],
+  occurrence : Int32,
+  source : NativeModelWaitingSourceCapture,
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
+) -> Result[String, NativePublicationStoreIssue] {
+  self
+  .require_borrowed_journal_write(write)
+  .bind(_ => {
+    guard self.model_source_capture_extent(source) is Some(work) else {
+      return Err(InvalidConfiguration)
+    }
+    guard fund(work) else { return Err(Database(@sqlite.CapacityExceeded)) }
+    self
+    .stage_captured_model_source(
+      write, definition, occurrence, source, crypto, key,
+    )
+    .map(_ => source.cid)
+  })
+}
+
+///|
+fn Store::stage_captured_model_source(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  definition : @publication.PublicationContract,
+  occurrence : Int32,
+  source : NativeModelWaitingSourceCapture,
+  crypto : @signature.Library,
+  key : Bytes,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  match self.require_borrowed_journal_write(write) {
-    Ok(_) => ()
-    Err(issue) => return Err(issue)
-  }
-  guard self.model_source_capture_work(sources) is Some(work) else {
+  guard self.captured_model_source_target(definition, occurrence)
+    is Some((target, reservation, aad)) else {
     return Err(InvalidConfiguration)
   }
-  guard fund(work) else { return Err(Database(@sqlite.CapacityExceeded)) }
-  for index, source in sources {
-    guard self.captured_model_source_target(definition, index)
+  self
+  .stage_model_waiting_envelope(
+    write,
+    target,
+    reservation,
+    crypto,
+    key,
+    aad,
+    source.body,
+    @publication.SourceCapture,
+  )
+  .map(_ => ())
+}
+
+///|
+/// An unopened occurrence owns neither an encrypted body nor a reservation.
+pub fn NativePublicationRead::require_unopened_source_slot(
+  self : Self,
+  definition : @publication.PublicationContract,
+  occurrence : Int32,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard self.live &&
+    self.store.captured_model_source_target(definition, occurrence)
+    is Some((target, reservation, _)) else {
+    return Err(InvalidConfiguration)
+  }
+  require_empty_run_source_slot(self.rows, target, reservation)
+}
+
+///|
+/// A received occurrence without a saved body must not acquire a Store slot.
+pub fn Store::require_empty_run_source_slot_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  definition : @publication.PublicationContract,
+  occurrence : Int32,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self
+  .require_borrowed_journal_write(write)
+  .bind(_ => {
+    guard self.captured_model_source_target(definition, occurrence)
+      is Some((target, reservation, _)) else {
+      return Err(InvalidConfiguration)
+    }
+    require_empty_run_source_slot(write.read_access(), target, reservation)
+  })
+}
+
+///|
+fn require_empty_run_source_slot(
+  rows : @sqlite.NativeStoreRead,
+  target : @run_host.ClientJournalPhysicalKey,
+  reservation : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  match rows.observe_body_extent(target.namespace_name, target.key) {
+    Ok(_) => return Err(StateCollision)
+    Err(@sqlite.NotFound) => ()
+    Err(issue) => return Err(Database(issue))
+  }
+  match rows.read_capacity("publication_payload", reservation) {
+    Err(@sqlite.NotFound) => Ok(())
+    Ok(_) => Err(StateCollision)
+    Err(issue) => Err(Database(issue))
+  }
+}
+
+///|
+const RUN_SOURCE_RETIREMENT_NAMESPACE : String = "model_run_source_retirement"
+
+///|
+fn run_source_retirement_marker(wire : String) -> Bytes {
+  @utf8.encode(@sha.hex(@utf8.encode(wire)))
+}
+
+///|
+fn observe_run_source_retirement(
+  rows : @sqlite.NativeStoreRead,
+  run : String,
+  wire : String,
+  fund : (Int64) -> Bool,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  match rows.read_with_body_limit(RUN_SOURCE_RETIREMENT_NAMESPACE, run, 64L) {
+    Err(@sqlite.NotFound) => Ok(false)
+    Err(issue) => Err(Database(issue))
+    Ok(original) => {
+      guard original.revision == 0L else { return Err(StateCollision) }
+      guard fund(wire.length().to_int64() * 3L + 256L) else {
+        return Err(InvalidConfiguration)
+      }
+      if original.body == run_source_retirement_marker(wire) {
+        Ok(true)
+      } else {
+        Err(StateCollision)
+      }
+    }
+  }
+}
+
+///|
+/// The marker is written in the same transaction as the receipt removals.
+/// A later observation needs only this bounded read of the original Store.
+pub fn NativePublicationRead::run_source_retirement_confirmed(
+  self : Self,
+  definition : @publication.PublicationContract,
+  wire : String,
+  fund : (Int64) -> Bool,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  guard self.live else { return Err(InvalidConfiguration) }
+  observe_run_source_retirement(
+    self.rows,
+    @publication.publication_contract_identity(definition),
+    wire,
+    fund,
+  )
+}
+
+///|
+/// Retire the bodies and their reservations in the Write that proves this
+/// Run terminal. The Run's receipt inventory is kept as a witness. Only the
+/// same committed marker can acknowledge a second observation of removal.
+pub fn Store::retire_run_source_receipts_in_journal_write(
+  self : Self,
+  write : @sqlite.NativeStoreWrite,
+  definition : @publication.PublicationContract,
+  wire : String,
+  crypto : @signature.Library,
+  read_key : () -> Bytes?,
+  fund : (Int64) -> Bool,
+  fund_inventory : (Int32, Int32, Int32) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  // A confirmed Store return leaves the pinned Journal and its Write with
+  // the Host. The Store here identifies its original custody records.
+  let admitted = if self.operation_original is Some(original) &&
+    self.canonical_publication &&
+    self.borrowed_journal_root is Some(_) &&
+    write.read_access().belongs_to(self.database) &&
+    !self.database.matches_original_store_operation(original) &&
+    original.pending_scope() is Ok(false) &&
+    !self.borrowed_publication_read {
+    self
+    .require_operation_ready(false, false)
+    .bind(_ => {
+      match write.pinned_write_current() {
+        Ok(true) => Ok(())
+        Ok(false) => Err(InvalidConfiguration)
+        Err(issue) => Err(Database(issue))
+      }
+    })
+  } else {
+    self.require_borrowed_journal_write(write)
+  }
+  if admitted is Err(issue) {
+    return Err(issue)
+  }
+  guard @run_host.decode_authenticated_run_source_progress(
+      wire,
+      @run_host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+      @run_host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+      fund_inventory,
+    )
+    is Ok(progress) &&
+    fund(wire.length().to_int64() * 3L + 256L) else {
+    return Err(InvalidConfiguration)
+  }
+  let run = @publication.publication_contract_identity(definition)
+  let rows = write.read_access()
+  let retired = match
+    observe_run_source_retirement(rows, run, wire, _ => true) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let key = if !retired &&
+    progress.occurrences().any(entry => entry.1 is @run_host.Received(_)) {
+    guard read_key() is Some(key) else { return Err(InvalidConfiguration) }
+    Some(key)
+  } else {
+    None
+  }
+  for ordinal, (_, state) in progress.occurrences() {
+    guard self.captured_model_source_target(definition, ordinal)
       is Some((target, reservation, aad)) else {
       return Err(InvalidConfiguration)
     }
-    if self.stage_model_waiting_envelope(
-        write,
-        target,
-        reservation,
-        crypto,
-        key,
-        aad,
-        source.body,
-        @publication.SourceCapture,
-      )
-      is Err(issue) {
-      return Err(issue)
+    let result = match (state, key) {
+      (@run_host.Received(cid), Some(key)) =>
+        self
+        .read_model_source_capture_envelope(
+          rows, target, reservation, crypto, key, aad, fund,
+        )
+        .bind(pair => {
+          let (row, plaintext) = pair
+          guard "sha256:" + @sha.hex(plaintext) == cid else {
+            return Err(StateCollision)
+          }
+          remove_expired_review_original(
+            write,
+            target.namespace_name,
+            target.key,
+            reservation,
+            row,
+          )
+        })
+      _ => require_empty_run_source_slot(rows, target, reservation)
+    }
+    match result {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
     }
   }
-  Ok(())
+  if retired {
+    return Ok(())
+  }
+  match
+    write.insert(
+      RUN_SOURCE_RETIREMENT_NAMESPACE,
+      run,
+      run_source_retirement_marker(wire),
+    ) {
+    Ok(0L) => Ok(())
+    Ok(_) => Err(StateCollision)
+    Err(issue) => Err(Database(issue))
+  }
 }
 
 ///|
@@ -538,6 +555,7 @@ pub fn NativePublicationRead::read_captured_model_source(
   self : Self,
   definition : @publication.PublicationContract,
   occurrence : Int32,
+  receipt_cid : String,
   crypto : @signature.Library,
   key : Bytes,
   fund : (Int64) -> Bool,
@@ -557,7 +575,13 @@ pub fn NativePublicationRead::read_captured_model_source(
     aad,
     fund,
   )
-  .map(value => value.1)
+  .bind(value => {
+    if "sha256:" + @sha.hex(value.1) == receipt_cid {
+      Ok(value.1)
+    } else {
+      Err(StateCollision)
+    }
+  })
 }
 
 ///|
@@ -645,118 +669,18 @@ fn read_model_waiting_envelope_at_extent(
 }
 
 ///|
-/// Borrow one capture selected by the authenticated Model continuation.
-pub fn NativePublicationRead::read_model_waiting_source_capture(
-  self : Self,
-  original : @run_host.ClientModelSavedReviewReference,
-  occurrence : Int32,
-  crypto : @signature.Library,
-  key : Bytes,
-  fund : (Int64) -> Bool,
-) -> Result[Bytes, NativePublicationStoreIssue] {
-  guard self.live else { return Err(InvalidConfiguration) }
-  self.store
-  .read_model_waiting_source_original(
-    self.rows,
-    original,
-    occurrence,
-    crypto,
-    key,
-    fund,
-  )
-  .map(value => value.1)
-}
-
-///|
-fn Store::read_model_waiting_source_original(
-  self : Self,
-  rows : @sqlite.NativeStoreRead,
-  original : @run_host.ClientModelSavedReviewReference,
-  occurrence : Int32,
-  crypto : @signature.Library,
-  key : Bytes,
-  fund : (Int64) -> Bool,
-) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
-  let captures = original.source_captures()
-  guard occurrence >= 0 && occurrence < captures.length() else {
-    return Err(InvalidConfiguration)
-  }
-  self.read_checkpoint_source_capture(
-    rows,
-    original.artifact,
-    occurrence,
-    captures[occurrence],
-    crypto,
-    key,
-    fund,
-  )
-}
-
-///|
-fn checked_effect_waiting_source_prefix(
+fn checked_effect_waiting_source_continuation(
   artifact : @checkpoint.SealedCheckpoint,
   review : @run_host.ClientEffectReadReview,
 ) -> @run_host.ClientEffectSourceReadContinuation? {
   guard @run_host.client_effect_source_read_checkpoint(artifact) &&
     artifact.checkpoint.required_artifact_cid == review.scope_cid &&
-    review.source_prefix() is Some(prefix) &&
+    review.source_continuation() is Some(prefix) &&
     @sha.text_hex(prefix.wire) is Ok(digest) &&
     "sha256:" + digest == artifact.checkpoint.continuation_state_cid else {
     return None
   }
   Some(prefix)
-}
-
-///|
-pub fn NativePublicationRead::read_effect_waiting_source_capture(
-  self : Self,
-  artifact : @checkpoint.SealedCheckpoint,
-  review : @run_host.ClientEffectReadReview,
-  occurrence : Int32,
-  crypto : @signature.Library,
-  key : Bytes,
-  fund : (Int64) -> Bool,
-) -> Result[Bytes, NativePublicationStoreIssue] {
-  guard self.live &&
-    occurrence >= 0 &&
-    checked_effect_waiting_source_prefix(artifact, review) is Some(prefix) &&
-    occurrence < prefix.captures().length() else {
-    return Err(InvalidConfiguration)
-  }
-  self.store
-  .read_checkpoint_source_capture(
-    self.rows,
-    artifact,
-    occurrence,
-    prefix.captures()[occurrence],
-    crypto,
-    key,
-    fund,
-  )
-  .map(value => value.1)
-}
-
-///|
-fn Store::read_checkpoint_source_capture(
-  self : Self,
-  rows : @sqlite.NativeStoreRead,
-  artifact : @checkpoint.SealedCheckpoint,
-  occurrence : Int32,
-  cid : String,
-  crypto : @signature.Library,
-  key : Bytes,
-  fund : (Int64) -> Bool,
-) -> Result[(@sqlite.NativeJournalValue, Bytes), NativePublicationStoreIssue] {
-  guard @publication.source_capture_evidence_aad(cid) is Some(aad) else {
-    return Err(InvalidConfiguration)
-  }
-  let (target, reservation) = model_waiting_source_target(
-    artifact.checkpoint_cid,
-    occurrence,
-  )
-  self.read_model_source_capture_envelope(
-    rows, target, reservation, crypto, key, aad, fund,
-  )
 }
 
 ///|
@@ -925,7 +849,6 @@ pub fn Store::retire_expired_model_review_in_journal_write(
   key : Bytes,
   fund : (Int64) -> Bool,
   confirm : (Bytes, Bytes) -> @run_host.ClientModelSavedReviewReference?,
-  repeatable_sources~ : Bool = false,
 ) -> Result[
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
@@ -947,29 +870,17 @@ pub fn Store::retire_expired_model_review_in_journal_write(
   )
   .bind(originals => {
     let (continuation_row, continuation, review_row, review) = originals
-    guard confirm(continuation, review) is Some(original) else {
+    guard confirm(continuation, review) is Some(_) else {
       return Err(StateCollision)
     }
-    self
-    .remove_model_waiting_sources(
+    let (target, reservation, _, _) = WaitingContinuation.original(artifact)
+    remove_expired_review_original(
       write,
-      original,
-      crypto,
-      key,
-      fund,
-      repeatable=repeatable_sources,
-    )
-    .bind(_ => {
-      let (target, reservation, _, _) = WaitingContinuation.original(artifact)
-      remove_expired_review_original(
-        write,
-        target.namespace_name,
-        target.key,
-        reservation,
-        continuation_row,
-      )
-    })
-    .bind(_ => {
+      target.namespace_name,
+      target.key,
+      reservation,
+      continuation_row,
+    ).bind(_ => {
       let (target, reservation, _, _) = WaitingReview.original(artifact)
       remove_expired_review_original(
         write,
@@ -978,157 +889,6 @@ pub fn Store::retire_expired_model_review_in_journal_write(
         reservation,
         review_row,
       ).map(_ => expired_review_marker_mutation(artifact))
-    })
-  })
-}
-
-///|
-fn Store::remove_model_waiting_sources(
-  self : Self,
-  write : @sqlite.NativeStoreWrite,
-  original : @run_host.ClientModelSavedReviewReference,
-  crypto : @signature.Library,
-  key : Bytes,
-  fund : (Int64) -> Bool,
-  repeatable~ : Bool = false,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  self
-  .remove_checkpoint_source_captures(
-    write,
-    original.artifact,
-    original.source_captures(),
-    crypto,
-    key,
-    fund,
-    repeatable,
-    None,
-  )
-  .map(_ => ())
-}
-
-///|
-fn Store::remove_checkpoint_source_captures(
-  self : Self,
-  write : @sqlite.NativeStoreWrite,
-  artifact : @checkpoint.SealedCheckpoint,
-  captures : ArrayView[String],
-  crypto : @signature.Library,
-  key : Bytes,
-  fund : (Int64) -> Bool,
-  repeatable : Bool,
-  successor : @checkpoint.SealedCheckpoint?,
-) -> Result[
-  Array[@run_host.ClientJournalPhysicalMutation],
-  NativePublicationStoreIssue,
-] {
-  let rows = write.read_access()
-  let mutations = []
-  let mut retained = 0L
-  for index in 0..<captures.length() {
-    let (target, reservation) = model_waiting_source_target(
-      artifact.checkpoint_cid,
-      index,
-    )
-    let (row, _) = match
-      self.read_checkpoint_source_capture(
-        rows,
-        artifact,
-        index,
-        captures[index],
-        crypto,
-        key,
-        bytes => fund(retained + bytes),
-      ) {
-      Ok(value) => value
-      // Reopening may observe a completed removal. Both records must be
-      // absent before treating it as returned.
-      Err(Database(@sqlite.NotFound)) if repeatable &&
-        rows.observe_body_extent(target.namespace_name, target.key)
-        is Err(@sqlite.NotFound) &&
-        rows.read_capacity("publication_payload", reservation)
-        is Err(@sqlite.NotFound) => continue
-      Err(issue) => return Err(issue)
-    }
-    match
-      remove_expired_review_original(
-        write,
-        target.namespace_name,
-        target.key,
-        reservation,
-        row,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-    if successor is Some(next) {
-      let (next_target, next_reservation) = model_waiting_source_target(
-        next.checkpoint_cid,
-        index,
-      )
-      match
-        self.stage_checkpoint_holding_envelope(
-          write,
-          next_target,
-          next_reservation,
-          row.body,
-        ) {
-        Ok(mutation) => {
-          retained += mutation.body.length().to_int64()
-          mutations.push(mutation)
-        }
-        Err(issue) => return Err(issue)
-      }
-    }
-  }
-  Ok(mutations)
-}
-
-///|
-/// The original continuation identifies the exact transient occurrences after
-/// the saved publication and its physical stop have been confirmed.
-pub fn Store::retire_completed_model_sources_in_journal_write(
-  self : Self,
-  write : @sqlite.NativeStoreWrite,
-  original : @run_host.ClientCompletedModelSourceRetirement,
-  crypto : @signature.Library,
-  key : Bytes,
-  fund : (Int64) -> Bool,
-  fund_continuation : (Int32, Int32, Int32) -> Bool,
-  current : () -> Bool,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  self
-  .require_borrowed_journal_write(write)
-  .bind(_ => {
-    read_model_waiting_holding(
-      write.read_access(),
-      WaitingContinuation.original(original.artifact),
-      crypto,
-      key,
-      self.model_waiting_holding_extent(),
-      fund,
-    )
-  })
-  .bind(pair => {
-    let (_, continuation) = pair
-    let retained = continuation.length().to_int64()
-    let limits = @checkpoint.installed_checkpoint_wire_limits()
-    original
-    .read_original(
-      continuation,
-      limits.max_wire_bytes,
-      fund_continuation,
-      current,
-    )
-    .map_err(_ => StateCollision)
-    .bind(selected => {
-      self.remove_model_waiting_sources(
-        write,
-        selected,
-        crypto,
-        key,
-        bytes => fund(retained + bytes),
-        repeatable=true,
-      )
     })
   })
 }
@@ -1190,35 +950,4 @@ fn Store::retire_checkpoint_review_holding(
     }
     Err(issue) => Err(issue)
   }
-}
-
-///|
-/// Return the transient Source bodies when the same entered ReadAccess
-/// advances. The checkpoint and signature evidence remain in the archive.
-pub fn Store::retire_advanced_effect_source_captures_in_journal_write(
-  self : Self,
-  write : @sqlite.NativeStoreWrite,
-  artifact : @checkpoint.SealedCheckpoint,
-  review : @run_host.ClientEffectReadReview,
-  crypto : @signature.Library,
-  key : Bytes,
-  fund : (Int64) -> Bool,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  guard checked_effect_waiting_source_prefix(artifact, review) is Some(prefix) else {
-    return Err(StateCollision)
-  }
-  self.with_borrowed_journal_write(write, write => {
-    self
-    .remove_checkpoint_source_captures(
-      write,
-      artifact,
-      prefix.captures(),
-      crypto,
-      key,
-      fund,
-      false,
-      None,
-    )
-    .map(_ => ())
-  })
 }

@@ -164,7 +164,7 @@ test "Whole Model siblings bind the same ordered observations at their own recei
     "2026-11-12T00:00:02.000Z",
   ).unwrap()
   let second = bind_client_infer_composed_sibling(first, siblings[1]).unwrap()
-  for source in first.inputs {
+  for _, source in first.inputs {
     assert_true(
       @publication.model_source_observation_matches_authority(
         source.observation,
@@ -292,6 +292,74 @@ test "independent Models lend only their own checked Source receipt on live and 
     assert_true(physical_equal(admitted[0].1, issued.inputs[index].observation))
   }
   assert_false(client_infer_composed_sources_matches(issued, models[1]))
+  let left_receipt : ClientInferSourceReceipt = {
+    source: left.0,
+    identity: left.1,
+    original: Whole(left.2),
+    logical: left.3,
+    evidence: left.4,
+  }
+  let right_receipt : ClientInferSourceReceipt = {
+    source: right.0,
+    identity: right.1,
+    original: Whole(right.2),
+    logical: right.3,
+    evidence: right.4,
+  }
+  fn admit(model, receipts) {
+    admit_client_infer_source_receipts(
+      model,
+      receipts,
+      "sha256:" + "a".repeat(64),
+      "2026-11-12T00:00:00.000Z",
+      "2026-11-12T00:00:02.000Z",
+    )
+  }
+  let first_only = admit(models[0], { 0: left_receipt }).unwrap()
+  assert_true(client_infer_composed_sources_matches(first_only, models[0]))
+  assert_eq(
+    client_infer_composed_named_source_observations(first_only).length(),
+    1,
+  )
+  let borrowed_again = admit_client_infer_source_receipts(
+    models[0],
+    { 0: left_receipt },
+    "sha256:" + "a".repeat(64),
+    "2026-11-12T00:00:00.000Z",
+    "2026-11-12T00:00:03.000Z",
+  ).unwrap()
+  assert_true(
+    same_effect_model_source_original(
+      first_only.inputs[0].observation,
+      borrowed_again.inputs[0].observation,
+    ),
+  )
+  assert_eq(
+    @publication.model_source_observation_fields(
+      first_only.inputs[0].observation,
+    ).2,
+    "2026-11-12T00:00:01.000Z",
+  )
+  assert_true(
+    admit_client_infer_source_receipts(
+      models[0],
+      { 0: left_receipt },
+      "sha256:" + "a".repeat(64),
+      "2026-11-12T00:00:00.000Z",
+      "2026-11-12T00:00:00.999Z",
+    )
+    is Err(Evidence(_)),
+  )
+  assert_true(admit(models[1], { 0: left_receipt }) is Err(ForeignInput))
+  assert_true(admit(models[1], { 1: left_receipt }) is Err(ForeignInput))
+  let second_only = admit(models[1], { 1: right_receipt }).unwrap()
+  assert_true(client_infer_composed_sources_matches(second_only, models[1]))
+  assert_eq(second_only.ports, [(1, "later")])
+  assert_true(
+    client_infer_composed_named_source_observations(second_only).length() == 1,
+  )
+  live.val = false
+  assert_false(client_infer_composed_sources_matches(second_only, models[1]))
 }
 
 ///|
@@ -368,13 +436,23 @@ test "a Result from the same Task cannot lend a different Model step" {
   let earlier = models[0]
   let later = models[1]
   let graph = prepared.graph
-  let edge = graph
-    .data_iter()
-    .find_first(edge => {
-      edge.consumer == later.task && edge.producer == earlier.task
-    })
-    .unwrap()
+  let producer = @strategy_view.graph_stage_operation_task(
+    graph,
+    earlier.stage,
+    0,
+  ).unwrap()
+  let mut imported = None
+  for index, edge in graph.data_iter() {
+    if @strategy.graph_task_unit_index(graph, edge.consumer) == Some(later.stage) &&
+      edge.producer == producer &&
+      @strategy_view.graph_result_input_port(graph, index) is Ok(Some(_)) {
+      imported = Some(edge)
+      break
+    }
+  }
+  let edge = imported.unwrap()
   assert_eq(edge.target, @pipeline.Step(0))
+  assert_not_eq(edge.producer, earlier.task)
   assert_not_eq(edge.target, @pipeline.Step(earlier.step))
   let checked = graph
     .checked_source_lineage(later.stage, @pipeline.Step(later.step), 1000000)
@@ -597,6 +675,29 @@ test "mixed Whole Model transformed completion refuses equal foreign completion 
     )
     is Ok(_),
   )
+  // The producer's Result comes from slot 0. Slot 1 is this receiver's
+  // own Source, so only the actual Model receiver can reject its swap.
+  let replacement = mixed_whole_infer_capture(prepared, 1, Ref(true))
+  assert_eq(
+    @query.captured_source_relation_logical_cid(right.1),
+    @query.captured_source_relation_logical_cid(replacement.1),
+  )
+  assert_false(physical_equal(right.0, replacement.0))
+  let substituted = sources.inputs.copy()
+  substituted[1] = { ..sources.inputs[1], source: replacement.0, }
+  assert_true(
+    issue_client_infer_occurrence_call_scope(
+      models[0],
+      graph,
+      output,
+      receipt,
+      100000,
+      10000,
+      100,
+      sources=Some({ ..sources, inputs: substituted, }),
+    )
+    is Err(ForeignInput),
+  )
   let foreign = mixed_whole_infer_test_program()
   let other_left = mixed_whole_infer_capture(foreign, 0, Ref(true))
   let other_right = mixed_whole_infer_capture(foreign, 1, Ref(true))
@@ -699,4 +800,17 @@ test "preconsumer Whole evidence follows the exact task outside the captured Que
   assert_true(prepare(left.0, right.0, right.1, authority, authority) is Err(_))
   live.val = false
   assert_true(prepare(left.0, right.0, right.1, authority, policy) is Err(_))
+}
+
+///|
+fn swap_infer_source_receipt_slots(
+  value : ClientInferComposedSources,
+) -> ClientInferComposedSources {
+  let slots = value.inputs.iter().map(entry => entry.0).collect()
+  let inputs = Map::from_array(
+    slots.mapi((index, slot) => {
+      (slot, value.inputs[slots[slots.length() - 1 - index]])
+    }),
+  )
+  { ..value, inputs, }
 }

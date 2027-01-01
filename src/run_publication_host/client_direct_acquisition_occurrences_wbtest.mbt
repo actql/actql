@@ -192,6 +192,7 @@ test "Effect Direct input after Values supplies its original receiving port" {
     .unwrap()
     .bind()
     .unwrap()
+  assert_true(bound.source_receipt_requires_body(0) is Ok(true))
   assert_true(@strategy.source_inputs_dag_matches_original(bound, graph))
   assert_true(@strategy.graph_ordered_inputs_complete(bound))
   assert_eq(bound.supplied_slots_count(), 1)
@@ -756,6 +757,8 @@ test "Direct input routes keep each receiving port distinct from query completio
         direct.checks[:],
         1000000,
       ).unwrap()
+      assert_true(bound.source_receipt_requires_body(0) is Ok(false))
+      assert_true(bound.source_receipt_requires_body(1) is Ok(false))
       assert_true(
         @strategy_view.graph_has_original_task_bindings(bound, prepared.graph),
       )
@@ -1315,7 +1318,8 @@ test "fused and split Units retain unused Source declarations without receiving 
       .bind()
       .unwrap()
     let decisions = bound.bound_source_decisions().unwrap()
-    assert_eq(decisions.direct_acquisitions().count(), 1)
+    assert_true(decisions.direct_entry(0) is Ok(_))
+    assert_true(decisions.direct_entry(1) is Err(ForeignDirectSourceReads))
     assert_true(bound.task_source_decisions(first).unwrap().is_empty())
     assert_true(bound.task_source_decisions(model).unwrap().is_empty())
     assert_true(
@@ -1323,4 +1327,294 @@ test "fused and split Units retain unused Source declarations without receiving 
       is Err(MissingSourceDecision(_)),
     )
   }
+}
+
+///|
+test "successive Model occurrences require only their own checked Source receipts" {
+  let (environment, _) = client_keyed_plan_test_environment()
+  let document =
+    #|{"version":"actql/0.1","id":"direct-after-model","stages":[{"id":"review","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"id":"one","text":"first"}]},"as":"seed"},{"from":"seed","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}},{"id":"capture","inputs":{"files":{"connector":"lookup-fixture","resource":"files"}},"steps":[{"from":"files","select":["id","text"],"as":"captured"},{"from":"captured","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"classification":{"from":{"stage":"review","result":"rows"}},"listing":{"from":{"stage":"capture","result":"rows"}}}}
+  let prepared = prepare_effect_free_client_program(
+    document,
+    Json,
+    environment,
+    None,
+    client_standard_program_preparation_limits(),
+  ).unwrap()
+  let graph = prepared.graph
+  let models = prepared_client_composed_infer_occurrences(prepared).unwrap()
+  assert_eq(models.length(), 2)
+  let model = models[0]
+  let following = models[1]
+  let (model_task, model_stage, model_step) = client_infer_occurrence_coordinates(
+    model,
+  )
+  let receiving = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+  assert_eq((model_stage, model_step), (0, 2))
+  assert_true(model_task < receiving)
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000).unwrap()
+  assert_eq(client_direct_acquisition_occurrence_count(direct), 1)
+  assert_eq(
+    client_direct_acquisition_occurrence_at(direct, 0),
+    Some((1, 0, receiving)),
+  )
+  let whole = prepare_client_source_acquisition(prepared, 1, 0).unwrap()
+  let assessed = @planning.assess_checked_source_pushdown(
+    WholeInputRoute(whole),
+    @strategy.graph_task_owner(graph, receiving).unwrap(),
+    None,
+    {
+      work: 1000,
+      bindings: 100,
+      name_bytes: 1000,
+      expression: {
+        max_work: 1000,
+        max_nodes: 100,
+        max_depth: 10,
+        max_literal_nodes: 1000,
+        max_literal_text_bytes: 1000,
+      },
+    },
+  ).unwrap()
+  let bound = plan_client_source_decisions(
+      direct,
+      [OriginalRead(whole, assessed)],
+      1000,
+    )
+    .unwrap()
+    .bind()
+    .unwrap()
+  assert_true(bound.task_source_decisions(model_task).unwrap().is_empty())
+  let receipts = client_infer_occurrence_source_receipts(model).unwrap()
+  assert_eq(receipts.length(), 0)
+  assert_eq(bound.bound_source_decisions().unwrap().occurrences().collect(), [
+    @strategy_view.DirectInput(stage=1, input=0),
+  ])
+  assert_true(
+    @strategy_view.checked_operand_provenance(bound, receiving, model_step, 0).bind(
+      @strategy_view.checked_operand_source_receipts,
+    )
+    is Err(@strategy_view.ForeignPort(_, _)),
+  )
+  let address = @strategy_view.DirectInput(stage=1, input=0)
+  let original = bound.bound_source_decisions().unwrap()
+  let fund = (_, _, _) => true
+  let unstarted = { ..journal_encoding_original(), dispatch_reserved: true, }
+  let start = unstarted
+    .initial_source_progress(Some(original), 1024, 64, fund)
+    .unwrap()
+  let progress = read_client_run_source_progress(
+    start, original, 1024, 64, fund,
+  ).unwrap()
+  assert_true(progress.verify_receipts(receipts) is Ok(_))
+  let required = client_infer_occurrence_source_receipts(following).unwrap()
+  assert_true(required.contains(address))
+  assert_eq(required.length(), 1)
+  assert_eq(client_infer_direct_source_ports(model, direct).unwrap(), [])
+  let ports = client_infer_direct_source_ports(following, direct).unwrap()
+  assert_eq(ports.length(), 1)
+  assert_eq(ports[0].0, 0)
+  assert_true(
+    progress.verify_receipts(required) is Err(RequiredSourceUnavailable),
+  )
+  let started = progress.start(address, 7L).unwrap()
+  assert_true(started.verify_receipts(receipts) is Ok(_))
+  assert_true(
+    started.verify_receipts(required) is Err(RequiredSourceUnavailable),
+  )
+  assert_true(started.start(address, 8L) is Err(ForeignStart))
+  assert_true(bound.source_receipt_requires_body(0) is Ok(true))
+  let bodyless = started.receive(address, 7L, None, 8L).unwrap()
+  let restored_bodyless = read_client_run_source_progress(
+    bodyless.journal_wire(1024, 64, fund).unwrap(),
+    original,
+    1024,
+    64,
+    fund,
+  ).unwrap()
+  assert_eq(restored_bodyless.observe(address), Ok(ReceivedWithoutBody))
+  assert_true(restored_bodyless.start(address, 9L) is Err(ForeignStart))
+  assert_true(
+    restored_bodyless.verify_receipts(required)
+    is Err(RequiredSourceUnavailable),
+  )
+  assert_true(restored_bodyless.verify_receipt_bodies([].iter()) is Ok(_))
+  assert_eq(restored_bodyless.checkpoint_source_captures(8L, 8L), Ok([]))
+  assert_true(
+    restored_bodyless.checkpoint_source_captures(7L, 7L) is Err(InvalidOriginal),
+  )
+  let cid = "sha256:" + "1".repeat(64)
+  assert_true(
+    restored_bodyless.verify_receipt_bodies([(address, cid)].iter())
+    is Err(UnexpectedReceipt),
+  )
+  let bodyless_wire = restored_bodyless.journal_wire(1024, 64, fund).unwrap()
+  let before_review = read_client_effect_source_read_progress(
+    bodyless_wire, original, 1024, 64, fund,
+  ).unwrap()
+  assert_true(
+    before_review.retain_review_bodies(
+      [(address, cid), (address, cid)],
+      1024,
+      64,
+      fund,
+    )
+    is Err(UnexpectedReceipt),
+  )
+  let (review, update) = before_review
+    .retain_review_bodies([(address, cid)], 1024, 64, fund)
+    .unwrap()
+  let update = update.unwrap()
+  assert_true(update.matches_before(bodyless_wire))
+  assert_false(update.matches_before(update.wire))
+  assert_true(review.inventory.start(address, 10L) is Err(ForeignStart))
+  assert_eq(review.inventory.checkpoint_source_captures(8L, 8L), Ok([cid]))
+  assert_true(review.inventory.verify_receipts(required) is Ok(_))
+  assert_true(
+    before_review.retain_review_bodies([(address, cid)], 1, 64, fund)
+    is Err(CapacityExceeded),
+  )
+  assert_true(started.receive(address, 8L, Some(cid), 9L) is Err(ForeignStart))
+  let received = started.receive(address, 7L, Some(cid), 8L).unwrap()
+  assert_true(received.verify_receipt_bodies([].iter()) is Err(MissingReceipt))
+  let original_body = (address, cid)
+  assert_true(
+    progress.verify_receipt_bodies([original_body].iter())
+    is Err(UnexpectedReceipt),
+  )
+  assert_true(received.verify_receipts(required) is Ok(_))
+  let wire = received.journal_wire(1024, 64, fund).unwrap()
+  let restored = read_client_run_source_progress(wire, original, 1024, 64, fund).unwrap()
+  assert_true(restored.verify_receipt_bodies([original_body].iter()) is Ok(_))
+  assert_true(
+    restored.verify_receipt_bodies([original_body, original_body].iter())
+    is Err(UnexpectedReceipt),
+  )
+  assert_true(
+    restored.verify_receipt_bodies(
+      [(address, "sha256:" + "2".repeat(64))].iter(),
+    )
+    is Err(UnexpectedReceipt),
+  )
+  assert_true(restored.verify_receipts(required) is Ok(_))
+  assert_true(restored.start(address, 9L) is Err(ForeignStart))
+  assert_eq(graph.source_occurrence_addresses().collect(), [address])
+  assert_eq(
+    read_client_run_source_progress_from_graph(wire, graph, 1024, 64, fund)
+    .unwrap()
+    .occurrences()
+    .collect(),
+    [(address, Received(cid))],
+  )
+  assert_true(
+    read_client_run_source_progress_from_graph(
+      wire.replace(old="1,0", new="2,0"),
+      graph,
+      1024,
+      64,
+      fund,
+    )
+    is Err(ForeignOccurrence),
+  )
+  assert_true(
+    read_client_run_source_progress("[]", original, 1024, 64, fund)
+    is Err(MissingOccurrence),
+  )
+  assert_true(
+    read_client_run_source_progress(
+      wire.replace(old="1,0", new="2,0"),
+      original,
+      1024,
+      64,
+      fund,
+    )
+    is Err(ForeignOccurrence),
+  )
+  assert_true(
+    read_client_run_source_progress(wire, original, 1, 64, fund)
+    is Err(CapacityExceeded),
+  )
+  let claimed = {
+    ..unstarted,
+    physical_start_claimed: true,
+    source_progress: Some(start),
+  }
+  assert_true(
+    claimed.initial_source_progress(Some(original), 1024, 64, fund)
+    is Err(ForeignStart),
+  )
+  let observed = claimed
+    .advance_source_progress(
+      6L,
+      original,
+      EnterAcquisition(address),
+      1024,
+      64,
+      fund,
+    )
+    .unwrap()
+  let entered = { ..claimed, source_progress: Some(observed), }
+  assert_true(
+    entered.advance_source_progress(
+      7L,
+      original,
+      EnterAcquisition(address),
+      1024,
+      64,
+      fund,
+    )
+    is Err(ForeignStart),
+  )
+  assert_eq(
+    entered.advance_source_progress(
+      7L,
+      original,
+      SaveAcquisitionReceipt(address, 7L, Some(cid)),
+      1024,
+      64,
+      fund,
+    ),
+    Ok(wire),
+  )
+  let selected = bound.task_source_decisions(receiving).unwrap()
+  guard selected is [index] else {
+    fail("the later Task must receive exactly one original Source")
+  }
+  let decision = bound.bound_source_decisions().unwrap().at(index).unwrap()
+  assert_true(physical_equal(decision.original, direct.checks[0]))
+  assert_true(decision.matches_whole_read(whole))
+  assert_true(
+    for index in 0..<@strategy.graph_control_count(bound) {
+      let edge = @strategy.graph_control_at(bound, index).unwrap()
+      if @strategy.control_edge_predecessor(edge) == model_task &&
+        @strategy.control_edge_consumer(edge) == receiving {
+        break true
+      }
+    } nobreak {
+      false
+    },
+  )
+  let bounds = run_materials_limits()
+  let components = models.map(occurrence => {
+    issue_installed_client_composed_infer_plan_graph(
+      occurrence,
+      client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
+      bounds.sequence,
+      bounds.max_evidence_bytes,
+      bounds.max_evidence_nodes,
+      bounds.max_evidence_depth,
+    ).unwrap()
+  })
+  assert_true(
+    issue_prepared_client_multi_infer_task_plan_graph(
+      prepared,
+      components,
+      bounds.sequence,
+      bounds.max_evidence_bytes,
+      bounds.max_evidence_nodes,
+      bounds.max_evidence_depth,
+      source_free_policy=None,
+    )
+    is Ok(_),
+  )
 }

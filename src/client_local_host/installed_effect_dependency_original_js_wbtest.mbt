@@ -32,7 +32,7 @@ fn dependency_original_fixture(
       1,
       100000,
       request_current,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(UnsupportedGraph),
     )
     .bind(drive_local_task_execution_scope)
     .unwrap()

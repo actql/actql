@@ -19,7 +19,7 @@ fn local_require_values_policy_originals(
     @local_host.NativeLocalAdoptionIssue,
   ],
 ) -> Unit raise ClientStop {
-  let retained = local_business_policy_result(original, retained)
+  let retained = local_business_policy_result(original.original, retained)
   match retained {
     Ok(_) => ()
     Err(PublicationPolicy(@checked.MissingDependency)) =>

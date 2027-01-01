@@ -203,17 +203,6 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
       return Err(refuse_effect(Compilation(ModelRegistrationConflict)))
     Err(issue) => return Err(refuse_effect(Compilation(issue)))
   }
-  if model_route is Ok(Some(model_route)) {
-    @local.check_effect_model_approval_source_plan(
-      prepared,
-      models.iter().map(model => model.graph),
-    ) catch {
-      issue =>
-        return Err(
-          refuse(EffectModelPlanPreparation(model_route, Graph(issue))),
-        )
-    }
-  }
   in_preparation(() => {
     self
     .prepare_effect_work_in_request(

@@ -1,4 +1,40 @@
 ///|
+test "only confirmed Lookup registration absence refuses a fresh Model submission" {
+  let mut model_preparations = 0
+  let prepare = (_, _) => {
+    model_preparations += 1
+    Err(NativeClientModelHttpIssue::ForeignOriginal)
+  }
+  let submit = (issue, approved) => {
+    let outcome : Result[
+      (NativeLocalInstalledPureInputs, Unit?),
+      NativeLocalPurePreparationIssue[NativeClientModelHttpIssue],
+    ] = prepare_native_local_pure_submission(
+      Err(issue),
+      prepare,
+      cause => cause.preparation_refusal_problem(),
+      approved~,
+    )
+    outcome
+  }
+  guard submit(KeyedSourceNotInstalled, false)
+    is Err(ConfirmedInputRefusal(problem)) else {
+    fail("expected a confirmed refusal before admission")
+  }
+  assert_eq(problem, ("ClientProgramUnsupported", "implementation_limit"))
+  assert_true(
+    submit(KeyedSourceNotInstalled, true)
+    is Err(InputsRefused(KeyedSourceNotInstalled)),
+  )
+  assert_eq(model_preparations, 0)
+  assert_true(
+    submit(ModelSourceUnavailable(OperatorRoute), false)
+    is Err(ModelPreparation(BeforeAdmission(ForeignOriginal))),
+  )
+  assert_eq(model_preparations, 1)
+}
+
+///|
 test "The checked Model outcome precedes an unavailable physical Source without admitting the Source" {
   let missing : Result[
     NativeLocalInstalledPureInputs,

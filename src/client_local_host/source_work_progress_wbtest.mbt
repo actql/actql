@@ -85,6 +85,57 @@ async test "the original task scope stops selection after a consumer fails" {
 }
 
 ///|
+async test "the scheduler returns a committed Task turn before preparing another receiver" {
+  let owner = source_progress_fixture()
+  let original = open_source_free_local_tasks_guarded(owner, 64, 100000, () => {
+    true
+  }).unwrap()
+  let borrowed = Ref(None)
+  let prepared : Array[Int32] = []
+  let scope = {
+    ..original,
+    prepare_original: expected => {
+      guard borrowed.val is None else {
+        return Err((original.refuse_original)(Fenced))
+      }
+      if expected is Some(task) {
+        prepared.push(task)
+      }
+      (original.prepare_original)(expected)
+    },
+    finish_original: () => {
+      guard borrowed.val is None else {
+        return Err((original.refuse_original)(Fenced))
+      }
+      (original.finish_original)()
+    },
+  }
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+  let result = drive_scheduled_local_task_execution(
+    scope,
+    64,
+    authorize,
+    () => 0.0,
+    () => true,
+    with_task_turn=Some((task, advance) => {
+      guard borrowed.val is None else { return false }
+      borrowed.val = Some(task)
+      advance()
+      borrowed.val = None
+      true
+    }),
+  )
+  guard result is Ok((_, completed)) else {
+    fail(
+      "the previous Request must return before the next receiver is selected",
+    )
+  }
+  assert_true(prepared.length() > 1)
+  assert_eq(prepared, completed.map(pair => pair.0))
+  assert_true(borrowed.val is None)
+}
+
+///|
 async test "the original task scope rejects an incomplete stopped graph without starting work" {
   for blocking in [true, false] {
     let owner = source_progress_fixture()

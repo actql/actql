@@ -152,7 +152,7 @@ fn Store::retire_terminal_effect_ciphertext(
 
 ///|
 /// A stopped preflight has no Effect Capture, Preview, or Result generation.
-/// Retire its own Review, continuation and acquired Source prefix together.
+/// Retire its own Review and continuation. The Run owns Source receipts.
 pub fn Store::retire_terminal_read_checkpoint_in_journal_write(
   self : Store,
   write : @sqlite.NativeStoreWrite,
@@ -263,29 +263,6 @@ fn Store::retire_terminal_effect_holdings(
       Err(issue) => return Err(issue)
     }
     guard @sha.hex(plain) == digest else { return Err(StateCollision) }
-    if role == "continuation_record" &&
-      @run_host.client_effect_source_read_checkpoint(checkpoint) {
-      let bytes = plain.length().to_int64()
-      guard fund_review(6L * bytes) else { return Err(RecoveryRequired) }
-      let wire = @utf8.decode(plain) catch { _ => return Err(StateCollision) }
-      guard @run_host.read_client_effect_source_capture_prefix(checkpoint, wire)
-        is Ok((captures, _)) else {
-        return Err(StateCollision)
-      }
-      if self.remove_checkpoint_source_captures(
-          write,
-          checkpoint,
-          captures[:],
-          crypto,
-          key,
-          added => fund_review(6L * bytes + added),
-          false,
-          None,
-        )
-        is Err(issue) {
-        return Err(issue)
-      }
-    }
     match
       remove_terminal_effect_ciphertext(
         write,

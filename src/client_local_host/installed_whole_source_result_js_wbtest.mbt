@@ -836,7 +836,7 @@ fn whole_source_result_publication_fixture(
       callbacks.val = callbacks.val + 1
       true
     }
-    let copied = prepare_installed_whole_source_values_scope(
+    let copied = prepare_retained_file_fixture_scope(
       foreign,
       prepared,
       request,
@@ -855,7 +855,7 @@ fn whole_source_result_publication_fixture(
     )
     let bound = owner.source_free_captured
     owner.source_free_captured = None
-    let unbound = prepare_installed_whole_source_values_scope(
+    let unbound = prepare_retained_file_fixture_scope(
       owner, prepared, request, host, 64, 10000, check,
     ).bind(drive_local_task_execution_scope)
     owner.source_free_captured = bound
@@ -869,7 +869,7 @@ fn whole_source_result_publication_fixture(
   }
   let execution = match
     (if native_execution {
-      prepare_installed_whole_source_values_scope(
+      prepare_retained_file_fixture_scope(
         owner,
         prepared,
         request,
@@ -1005,7 +1005,7 @@ fn whole_source_result_publication_fixture(
         }),
       ).bind(drive_local_task_execution_scope)
     } else {
-      prepare_installed_whole_source_values_scope(
+      prepare_retained_file_fixture_scope(
         owner,
         prepared,
         request,
@@ -1564,3 +1564,75 @@ test "Native original CASE16 AVG8 retains original finite bounds under resolved 
 ///|
 // Exact authored mock/data.json from the tracked churn-risk-mock template.
 let whole_native_numeric_source_document : String = "{\n  \"crm\": {\n    \"Account\": {\n      \"key\": [\n        \"id\"\n      ],\n      \"rows\": [\n        {\n          \"id\": \"001Acme\",\n          \"name\": \"Acme Corp\",\n          \"description\": \"Evaluating a competitor; usage down since June.\",\n          \"Churn_Risk__c\": \"low\",\n          \"Risk_Reason__c\": null\n        },\n        {\n          \"id\": \"001Globex\",\n          \"name\": \"Globex Inc\",\n          \"description\": \"Several support tickets about the new pricing.\",\n          \"Churn_Risk__c\": \"medium\",\n          \"Risk_Reason__c\": null\n        }\n      ]\n    }\n  },\n  \"warehouse\": {\n    \"usage_30d\": {\n      \"key\": [\n        \"account_id\"\n      ],\n      \"rows\": [\n        {\n          \"account_id\": \"001Acme\",\n          \"active_users\": 4,\n          \"trend\": \"down\"\n        },\n        {\n          \"account_id\": \"001Globex\",\n          \"active_users\": 12,\n          \"trend\": \"flat\"\n        }\n      ]\n    }\n  }\n}\n"
+
+///|
+/// Already supplied test inputs use the installed receiver. The task-order
+/// fixture also drives the same configured kernel explicitly to inspect its
+/// operation inputs.
+fn prepare_retained_file_fixture_scope(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  quantum : Int32,
+  rounds : Int32,
+  current : () -> Bool,
+  scheduled_model~ : LocalScheduledModelDriver? = None,
+  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ])? = None,
+  prepare_task~ : ((Int32, LocalTaskPreparation) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ])? = None,
+) -> Result[
+  LocalValuesTaskExecutionScope[LocalValuesExecution],
+  LocalValuesExecutionFailure,
+] {
+  if drive_task is None {
+    return prepare_installed_pending_source_scope(
+      owner,
+      prepared,
+      request,
+      setup,
+      quantum,
+      rounds,
+      current,
+      (_, _, _) => Err(UnsupportedGraph),
+      _ => UnsupportedGraph,
+      capture_received=(_, _entry : Unit) => Err(UnsupportedGraph),
+      keyed=None,
+      scheduled_model~,
+      prepare_task~,
+    )
+  }
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(setup),
+  )
+  guard installed_managed_preparation_admission_original(
+      owner, prepared, request,
+    )
+    is Some(_) &&
+    owner.captured_preparation is Some(plan) &&
+    owner.source_free_captured is Some(original) &&
+    physical_equal(original, run) &&
+    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) else {
+    return Err(failed_local_values_execution(UnsupportedGraph))
+  }
+  let whole = !plan.whole_sources.is_empty()
+  prepare_local_tasks_guarded(
+    setup,
+    quantum,
+    rounds,
+    current,
+    finish_local_values_execution,
+    first=@strategy.graph_captured_prefix(plan.graph),
+    prepare_source_receipt=(_, _) => Ok(None),
+    whole_source=if whole { Some(plan) } else { None },
+    captured_source=if whole { None } else { Some(plan) },
+    scheduled_model~,
+    drive_task~,
+    prepare_task~,
+  )
+}

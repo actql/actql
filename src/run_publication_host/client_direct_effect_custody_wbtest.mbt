@@ -30,6 +30,7 @@ fn direct_effect_test_plan(
     effect_material_originals: Some("retained original materials"),
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
   }
   let scope = client_request_logical_scope(run.request)
   let preview_cid = @publication.effect_preview_semantic_identity(semantic)

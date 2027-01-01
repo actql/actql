@@ -436,6 +436,7 @@ test "claimed read atomically archives the signed original before another target
     publication_policy_originals: None,
     effect_material_originals: Some("accepted"),
     task_materials_cid: None,
+    source_progress: Some("[]"),
     checkpoint: Some(prior),
     debug_park: None,
   }
@@ -521,6 +522,7 @@ test "claimed read atomically archives the signed original before another target
       at,
       (_, _, _) => fund,
       _ => Ok(()),
+      source_update=None,
     )
   }
   assert_true(
@@ -545,6 +547,7 @@ test "claimed read atomically archives the signed original before another target
       expires,
       (_, _, _) => true,
       _ => Ok(()),
+      source_update=None,
     )
     is Err(ReplacementLeaseEnded),
   )

@@ -74,6 +74,7 @@ async fn LocalCommandBusinessPreparation::open_values_work(
           model.owner,
           business.model_work,
           publisher,
+          run.retention,
           stage => {
             business.retain_original_values_publication_stage(stage, () => ())
           },

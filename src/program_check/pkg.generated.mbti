@@ -775,7 +775,7 @@ pub fn prepare_infer_item_limit(CheckedProgram, Int32, Int32, Int32, Int32, Int3
 
 pub fn prepare_keyed_acquisition_source_policies(CheckedProgram, KeyedExecution, Int32, Int32, Int32, Int32) -> KeyedAcquisitionSourcePolicies raise UnitBuildFailure
 
-pub fn prepare_local_result_source_policy(CheckedProgram, Int32, @relation_results.ResultPort, Int32, Int32, Int32, Int32) -> PublicationSourcePolicy? raise UnitBuildFailure
+pub fn prepare_local_result_source_policy(CheckedProgram, Int32, @relation_results.ResultPort, Int32, Int32, Int32, Int32) -> (PublicationSourcePolicy, Int32)? raise UnitBuildFailure
 
 pub fn prepare_parsed_carriers_input(ParsedCheckRegistry) -> Result[ParsedCarriersInput, ParsedCheckPreludeIssue]
 

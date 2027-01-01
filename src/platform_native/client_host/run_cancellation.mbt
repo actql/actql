@@ -572,8 +572,18 @@ fn NativeClientRunJournal::record_run_cancellation_locked(
           return Err(CustodyLost)
         }
         if retirement is Some(selected) {
+          let fund = submitted_encode_construction(self.database, operations)
           selected.val = cancelled_checkpoint_retirement(
-            run, saved, namespace_id, model_producer_stop,
+            run,
+            saved,
+            namespace_id,
+            model_producer_stop,
+            (bytes, nodes, depth) => {
+              match fund {
+                Some(reserve) => reserve(bytes, nodes, depth) is Ok(_)
+                None => false
+              }
+            },
           )
         }
       }

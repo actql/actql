@@ -77,6 +77,7 @@ test "private direct Effect Result recovery keeps the original Run witness after
     publication_policy_originals: None,
     effect_material_originals: Some("original Effect materials"),
     task_materials_cid: None,
+    source_progress: Some("[]"),
     checkpoint: None,
     debug_park: None,
   }).unwrap()
@@ -518,6 +519,7 @@ fn private_result_test_run_wire(
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    source_progress: Some("[]"),
     debug_park: None,
     checkpoint,
   }).unwrap()

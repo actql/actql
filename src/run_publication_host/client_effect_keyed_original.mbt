@@ -261,12 +261,14 @@ pub fn client_effect_keyed_lookup_sources_match(
   sources : Array[@query.CapturedInputSource],
 ) -> Bool {
   guard client_effect_keyed_lookup_matches_parent(lookup, parent, parent.ledger) &&
-    lookup.left.composed is Some(original) &&
-    sources.length() == original.sources.length() else {
+    lookup.left.composed is Some(original) else {
     return false
   }
-  for index, source in sources {
-    if !physical_equal(source, original.sources[index]) {
+  for rank, source in original.sources {
+    guard client_keyed_native_direct_index(original, rank)
+      .bind(slot => sources.get(slot))
+      is Some(adopted) &&
+      physical_equal(adopted, source) else {
       return false
     }
   }

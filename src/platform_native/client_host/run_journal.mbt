@@ -140,6 +140,7 @@ struct NativeClientRunRecord {
   publication_policy_originals : String?
   effect_material_originals : String?
   task_materials_cid : String?
+  source_progress : String?
   local_run_policy_originals : String?
   run_observation_originals : String?
   observation_original : NativeClientStoredRunObservation?
@@ -242,6 +243,7 @@ fn NativeClientRunRecord::journal_encoding(
     publication_policy_originals: self.publication_policy_originals,
     effect_material_originals: self.effect_material_originals,
     task_materials_cid: self.task_materials_cid,
+    source_progress: self.source_progress,
     checkpoint,
     debug_park: self.debug_park,
   }
@@ -463,6 +465,7 @@ fn read_run_record_in_mode(
     publication_policy_originals: decoded.publication_policy_originals,
     effect_material_originals: decoded.effect_material_originals,
     task_materials_cid: decoded.task_materials_cid,
+    source_progress: decoded.source_progress,
     local_run_policy_originals,
     run_observation_originals,
     observation_original,
@@ -1430,6 +1433,7 @@ fn NativeClientRunJournal::bind_run_locked(
     publication_policy_originals,
     effect_material_originals: None,
     task_materials_cid,
+    source_progress: None,
     debug_park: None,
     local_run_policy_originals: None,
     run_observation_originals,
@@ -1876,8 +1880,25 @@ fn NativeClientRunJournal::claim_physical_start_with_operations(
   operations~ : NativeClientJournalOperationAccess,
 ) -> Result[Bool, NativeClientRunJournalIssue] {
   self
-  .claim_physical_start_action(request, current_authorization, operations~)
+  .claim_physical_start_action(
+    request,
+    current_authorization,
+    NoPendingSourceInventory,
+    operations~,
+  )
   .map(action => action is PhysicalStartClaimed(_))
+}
+
+///|
+/// The same installed Source decisions used by the receiving Tasks. Work
+/// with no acquisition still uses the original first physical claim.
+pub enum NativeFirstStartSources {
+  NoPendingSourceInventory
+  FirstStartSourceInventory(
+    @host.ClientRequestIdentity,
+    @publication.PublicationContract,
+    @strategy_view.BoundSourceDecisions,
+  )
 }
 
 ///|
@@ -1892,6 +1913,7 @@ fn NativeClientRunJournal::claim_physical_start_action(
   self : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current_authorization : Bool,
+  sources : NativeFirstStartSources,
   operations~ : NativeClientJournalOperationAccess,
   debug_start~ : (NativeDebugEntry, Int64, @host.ClientJournalPhysicalMutation)? = None,
 ) -> Result[NativeClientPhysicalStartAction, NativeClientRunJournalIssue] {
@@ -1977,9 +1999,43 @@ fn NativeClientRunJournal::claim_physical_start_action(
         Ok(true) => return Ok(PhysicalStartUnavailable)
         Err(issue) => return Err(issue)
       }
+      let original_sources = match sources {
+        NoPendingSourceInventory => None
+        FirstStartSourceInventory(original_request, definition, source_plan) => {
+          guard @host.client_request_identity_relation(
+              original_request,
+              record.request,
+            )
+            is SameRequest &&
+            @publication.publication_contract_identity(definition) ==
+            @publication.publication_contract_identity(record.definition) else {
+            return Err(ForeignRun)
+          }
+          Some(source_plan)
+        }
+      }
+      let fund = submitted_encode_construction(self.database, operations)
+      let source_progress = match
+        record
+        .journal_encoding(None)
+        .initial_source_progress(
+          original_sources,
+          @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+          @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+          (bytes, nodes, depth) => {
+            match fund {
+              None => true
+              Some(reserve) => reserve(bytes, nodes, depth) is Ok(_)
+            }
+          },
+        ) {
+        Ok(wire) => Some(wire)
+        Err(CapacityExceeded) => return Err(CapacityExceeded)
+        Err(_) => return Err(CustodyLost)
+      }
       self
       .save_with_operations(
-        { ..record, physical_start_claimed: true, },
+        { ..record, physical_start_claimed: true, source_progress, },
         operations~,
       )
       .bind(saved => {

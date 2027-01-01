@@ -453,7 +453,7 @@ test "CLI first Effect binding remains the nominal owner through Local Values Co
       64,
       1000,
       () => true,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(@local_values.UnsupportedGraph),
     )
     .bind(@local_values.drive_local_task_execution_scope)
     .unwrap()

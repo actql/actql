@@ -121,6 +121,7 @@ test "original Run evidence commits with first Submission and reopens without re
     journal,
     request,
     () => Ok(()),
+    NoPendingSourceInventory,
     operations~,
   ).unwrap()
   assert_eq(start.first_physical_start_revision(), Some(reserved.revision + 1L))

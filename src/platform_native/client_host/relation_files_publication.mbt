@@ -142,6 +142,7 @@ fn NativeClientRelationFileWork::query_file_source_evidence(
         },
       )
     }
+    RestoredCapture(_) => return Err(FileWorkSourceBinding)
   }
   let identity = match
     self.scan_file_identity(
@@ -225,10 +226,12 @@ fn NativeClientRelationFileWork::capture_managed_publication_sources(
   guard copies <= 2147483647L else { return Err(Configuration) }
   // Two original artifacts per Source plus observation/invocation/retention;
   // the independently funded Work vectors and source/scan payloads stay live.
-  guard @execution.preparation_representation_cost({
-      record_headers: 16L + 9L * source_count,
-      reference_slots: 45L + 5L * source_count,
-      scalar_words: 21L + 11L * source_count,
+  guard @host.client_source_receipt_inventory_controls(count.to_int64())
+    is Some(receipts) &&
+    @execution.preparation_representation_cost({
+      record_headers: 16L + 9L * source_count + receipts.record_headers,
+      reference_slots: 45L + 5L * source_count + receipts.reference_slots,
+      scalar_words: 21L + 11L * source_count + receipts.scalar_words,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     })
@@ -442,6 +445,11 @@ fn NativeRelationSourceCapture::original_input(
       .original_capture(ledger)
       .map(value => value.1)
       .map_err(issue => Work(issue))
+    RestoredCapture(capture, _) =>
+      match @local.accounted_client_source_capture_source(capture) {
+        Some(source) => Ok(source)
+        None => Err(FileWorkSourceBinding)
+      }
   }
 }
 

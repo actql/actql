@@ -415,45 +415,157 @@ fn client_infer_result_input_slot(
 }
 
 ///|
-fn client_infer_whole_result_sources_match(
+/// Borrow the provenance of the exact retained producer Result. The Unit
+/// can expose other Results with the same schema and different Source inputs.
+fn client_infer_whole_result_provenance(
   artifact : ClientWholeLocalResultArtifact,
-  supplied : ClientInferComposedSources,
-) -> Bool {
-  let original = artifact.invocation.owner.sources
-  if original.inputs.length() != supplied.inputs.length() ||
-    supplied.keyed is Some(_) {
-    return false
+  manifest : ClientWholeLocalResultManifest,
+  edge_index : Int32,
+) -> @strategy_view.CheckedOperandProvenance? {
+  let owner = artifact.invocation.owner
+  let graph = @strategy.captured_dag_graph(owner.run)
+  guard client_whole_local_result_manifest_member(manifest, artifact)
+    is Some(index) &&
+    @strategy.captured_completed_unit_result_at(owner.results, index)
+    is Some(borrow) &&
+    @strategy.graph_data_at(graph, edge_index) is Some(edge) &&
+    @strategy_view.graph_result_input_port(graph, edge_index) is Ok(Some(port)) else {
+    return None
   }
-  for index, input in original.inputs {
-    let actual = supplied.inputs[index]
-    if !physical_equal(input.observation, actual.observation) ||
-      !physical_equal(input.source, actual.source) {
-      return false
-    }
+  let result = @strategy.captured_any_result_borrow_occurrence(borrow)
+  guard physical_equal(port, @execution.managed_result_occurrence_port(result)) &&
+    @strategy_view.checked_result_provenance(
+      graph,
+      @strategy.data_edge_producer(edge),
+      result,
+    )
+    is Ok(provenance) else {
+    return None
   }
-  true
+  Some(provenance)
 }
 
 ///|
-fn client_infer_whole_result_scope_sources_match(
+/// A Source inherited through an import is owned by that import's producer.
+/// A missing local slot cannot be covered by an unrelated sibling Result.
+fn client_infer_whole_result_source_original(
   artifact : ClientWholeLocalResultArtifact,
-  ports : Array[(Int32, String)],
-  named : Array[(String, @publication.ModelSourceObservation)],
-  sources : Array[@publication.ModelSourceObservation],
+  provenance : @strategy_view.CheckedOperandProvenance,
+  address : @strategy_view.SourceOccurrenceAddress,
+  slot : Int32,
+) -> ClientInferSourceInput? {
+  let run = artifact.invocation.owner.run
+  let pending = [(artifact, provenance)]
+  let visited = Set([])
+  let mut found : ClientInferSourceInput? = None
+  while pending.pop() is Some((artifact, provenance)) {
+    let owner = artifact.invocation.owner
+    if owner.sources.get(slot) is Some(original) {
+      if found is Some(previous) &&
+        (
+          !physical_equal(previous.source, original.source) ||
+          !same_effect_model_source_original(
+            previous.observation,
+            original.observation,
+          )
+        ) {
+        return None
+      }
+      found = Some(original)
+      continue
+    }
+    guard client_whole_local_unit_import_artifacts(owner) is Ok(imports) else {
+      return None
+    }
+    let mut traversed = false
+    for port in provenance.result_imports() {
+      if visited.contains(port.edge_index) {
+        traversed = true
+        continue
+      }
+      let bound = imports
+        .iter()
+        .find_first(imported => physical_equal(imported.0, port.interface))
+      guard bound is Some((_, original, manifest)) &&
+        original.invocation.owner.unit < owner.unit &&
+        physical_equal(original.invocation.owner.run, run) else {
+        return None
+      }
+      guard client_infer_whole_result_provenance(
+          original,
+          manifest,
+          port.edge_index,
+        )
+        is Some(selected) &&
+        @strategy_view.checked_operand_source_receipts(selected) is Ok(receipts) else {
+        return None
+      }
+      if receipts.contains(address) {
+        traversed = true
+        visited.insert(port.edge_index)
+        pending.push((original, selected))
+      }
+    }
+    guard traversed else { return None }
+  }
+  found
+}
+
+///|
+/// Both the live and restored Scope seal the same checked receipt projection.
+fn client_infer_whole_result_sources_match(
+  artifact : ClientWholeLocalResultArtifact,
+  manifest : ClientWholeLocalResultManifest,
+  reader : ClientInferWholeResultReaderOriginal,
+  supplied : ClientInferComposedSources?,
 ) -> Bool {
-  let original = artifact.invocation.owner.sources.inputs
-  if named.length() != ports.length() || sources.length() != ports.length() {
+  guard client_infer_whole_result_reader_retained(reader) &&
+    client_infer_whole_result_provenance(artifact, manifest, reader.edge)
+    is Some(selected) &&
+    @strategy_view.checked_operand_source_receipts(selected) is Ok(required) else {
     return false
   }
-  for index, port in ports {
-    guard original.get(port.0) is Some(input) &&
-      named[index].0 == port.1 &&
-      physical_equal(input.observation, sources[index]) &&
-      physical_equal(input.observation, named[index].1) else {
+  let producer = artifact.invocation.owner
+  guard supplied is Some(tuple) else {
+    return required.is_empty() &&
+      physical_equal(
+        producer.scope.origin.compiled.owner,
+        reader.occurrence.owner,
+      ) &&
+      client_whole_local_unit_source_free_original(
+        reader.occurrence,
+        producer.run,
+      )
+  }
+  guard client_infer_composed_unkeyed_sources_original(tuple, reader.occurrence) else {
+    return false
+  }
+  let graph = @strategy.captured_dag_graph(producer.run)
+  let found = Set([])
+  for (slot, _) in tuple.ports {
+    guard graph.direct_source_decision(slot) is Ok(decision) else {
       return false
     }
+    let address = decision.occurrence_address()
+    if !required.contains(address) {
+      continue
+    }
+    guard !found.contains(address) &&
+      tuple.inputs.get(slot) is Some(actual) &&
+      client_infer_whole_result_source_original(
+        artifact, selected, address, slot,
+      )
+      is Some(original) &&
+      physical_equal(original.source, actual.source) &&
+      same_effect_model_source_original(
+        original.observation,
+        actual.observation,
+      ) else {
+      return false
+    }
+    found.insert(address)
   }
-  true
+  found.length() == required.length()
 }
 
 ///|
@@ -683,42 +795,23 @@ pub fn client_graph_unit_result_import_edge(
 ) -> Int32? {
   let program = @strategy.graph_program(graph)
   guard @strategy.graph_task_unit_index(graph, task) is Some(unit) &&
-    @strategy_view.graph_task_owner(graph, task) is Some(owner) &&
     @checked.unit_result_import_at(program, unit, index) is Some(imported) else {
     return None
   }
-  let prepared = @lower.bound_preparation(owner)
-  let pipeline = @lower.pipeline(prepared)
-  let mut slot = None
-  for i in 0..<@pipeline.input_count(pipeline) {
-    if @pipeline.input_at(pipeline, i).map(value => value.0) ==
-      Some(imported.input_name) {
-      guard slot is None else { return None }
-      slot = Some(i)
-    }
-  }
-  guard slot is Some(slot) else { return None }
   let mut selected = None
   for i in 0..<@strategy.graph_data_count(graph) {
     let edge = @strategy.graph_data_at(graph, i).unwrap()
     if @strategy.data_edge_consumer(edge) != task {
       continue
     }
-    let target = match @strategy.data_edge_operation_input(edge) {
-      Some((step, input)) =>
-        @lower.node_at(prepared, step).bind(node => {
-          @lower.node_input_target(node, input)
-        })
-      None => Some(@pipeline.Input(@strategy.data_edge_input(edge)))
+    match @strategy_view.graph_result_input_binding(graph, i) {
+      Ok(Some((original, _))) if physical_equal(imported, original) => {
+        guard selected is None else { return None }
+        selected = Some(i)
+      }
+      Ok(_) => ()
+      Err(_) => return None
     }
-    if target != Some(@pipeline.Input(slot)) {
-      continue
-    }
-    guard selected is None &&
-      @strategy_view.graph_result_input_port(graph, i) is Ok(Some(_)) else {
-      return None
-    }
-    selected = Some(i)
   }
   selected
 }

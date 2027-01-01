@@ -731,6 +731,7 @@ fn verify_local_saved_run_original(
       ..record,
       dispatch_reserved: true,
       physical_start_claimed: true,
+      source_progress: Some("[]"),
       cancellation_head: Some({
         record_key: cancellation_key,
         observed_revision: 1L,

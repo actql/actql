@@ -35,6 +35,7 @@ struct ClientEffectReadInventory {
 priv enum ClientEffectReadSubject {
   TargetReadSubject(String)
   SourceReadSubject(String, ClientEffectSourceReadContinuation?)
+  ParkedSourceReadSubject(String, ClientRunSourceReadApproval)
 }
 
 ///|
@@ -429,7 +430,8 @@ pub fn ClientEffectReadReview::seal(
         human_summary: "Read " +
         (match owner.subject {
           TargetReadSubject(_) => "Effect target " + self.tuple.resource
-          SourceReadSubject(source_ref, _) => source_ref
+          SourceReadSubject(source_ref, _)
+          | ParkedSourceReadSubject(source_ref, _) => source_ref
         }) +
         " for Run " +
         owner.run_id,
@@ -485,7 +487,8 @@ pub fn ClientEffectReadReview::matches_checkpoint(
         artifact,
       )
       is Ok(_)
-    SourceReadSubject(_, _) => client_effect_source_read_checkpoint(artifact)
+    SourceReadSubject(_, _) | ParkedSourceReadSubject(_, _) =>
+      client_effect_source_read_checkpoint(artifact)
   }) &&
   validate_client_effect_checkpoint_lifetime(
     owner.allowed,
@@ -618,8 +621,15 @@ pub fn ClientEffectReadReview::restore_permit(
   original : ClientCheckpointJournalRecord,
   at : String,
 ) -> Result[ClientEffectReadPermit, ClientEffectReadIssue] {
-  guard !(self.owner.subject is SourceReadSubject(_, None)) else {
-    return Err(InvalidMaterial)
+  match self.owner.subject {
+    SourceReadSubject(_, None) => return Err(InvalidMaterial)
+    ParkedSourceReadSubject(_, approval) => {
+      guard approval.checkpoint_id == original.artifact.checkpoint.checkpoint_id &&
+        approval.checkpoint_cid == original.artifact.checkpoint_cid else {
+        return Err(InvalidMaterial)
+      }
+    }
+    _ => ()
   }
   self
   .check_committed_action(account, reviewer, original, at)
@@ -837,12 +847,12 @@ pub fn ClientEffectReadPermit::current_for_original(
 }
 
 ///|
-/// Captures of prior Source occurrences authenticated by this exact Review.
-pub fn ClientEffectReadReview::source_prefix(
+/// The acquisition and Run inventory authenticated by this exact Review.
+pub fn ClientEffectReadReview::source_continuation(
   self : Self,
 ) -> ClientEffectSourceReadContinuation? {
   match self.owner.subject {
     SourceReadSubject(_, original) => original
-    TargetReadSubject(_) => None
+    TargetReadSubject(_) | ParkedSourceReadSubject(_, _) => None
   }
 }

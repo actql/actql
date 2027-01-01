@@ -211,6 +211,7 @@ priv struct NativeLocalInputCatalog {
   files : NativeLocalDeclaredFileSources?
   declared : NativeLocalSiteInventory?
   project : NativeLocalSiteInventory?
+  project_listings : NativeRecoveredProjectListings?
   site : NativeLocalSiteInventory?
   adopted : NativeLocalInstalledSources?
 }
@@ -446,13 +447,17 @@ priv enum ModelReaderAccess {
   AcquireInputs(
     (NativeLocalResidentSourceSettingsOriginal) -> NativeLocalRequestReadPort,
   )
-  RestoreInputs
+  RecoverInputs(
+    @host.ClientRunSourceProgress,
+    (NativeLocalResidentSourceSettingsOriginal) -> NativeLocalRequestReadPort,
+  )
 }
 
 ///|
 priv enum NativeLocalSourcePlanningUse {
   ExecutionSourcePlanning
   RestoreSourcePlanning
+  ResumeSourcePlanning(@host.ClientRunSourceProgress)
   ExplainSourcePlanning
 }
 
@@ -693,7 +698,8 @@ fn registered_request_source_root(
 
 ///|
 /// Resolve the selected Model binding before suspending the original Read.
-/// Recovery deliberately has no opening capability.
+/// A received occurrence borrows the description with its physical opener
+/// withheld; an unopened occurrence keeps its original adopted reader.
 fn NativeLocalModelSource::readers(
   self : Self,
   adopted : NativeLocalInstalledSources?,
@@ -706,18 +712,10 @@ fn NativeLocalModelSource::readers(
   let readers = catalog.request_readers(
     match access {
       AcquireInputs(_) => ExecutionSourcePlanning
-      RestoreInputs => RestoreSourcePlanning
+      RecoverInputs(progress, _) => ResumeSourcePlanning(progress)
     },
     match access {
-      AcquireInputs(engine) => engine
-      RestoreInputs =>
-        original => {
-          installed_engine_reader({
-            original,
-            root: Ok(None),
-            access: RestoreRegisteredSource,
-          })
-        }
+      AcquireInputs(engine) | RecoverInputs(_, engine) => engine
     },
   )
   { ..readers, selected: Some(self), }
@@ -916,7 +914,18 @@ fn NativeLocalRequestSourceReaders::select(
     is Some(input) else {
     raise FilePreparationStop(Selection)
   }
-  let restored = self.purpose is RestoreSourcePlanning
+  let purpose = match self.purpose {
+    ResumeSourcePlanning(progress) =>
+      match progress.observe(
+        @strategy_view.DirectInput(stage=subject.stage, input=subject.input),
+      ) {
+        Ok(@host.Received(_)) => RestoreSourcePlanning
+        Ok(@host.NotStarted) => ExecutionSourcePlanning
+        _ => raise FilePreparationStop(Selection)
+      }
+    _ => self.purpose
+  }
+  let restored = purpose is RestoreSourcePlanning
   match input.view {
     Some({ port, profile, .. }) => {
       guard restored || port is Some(_) || self.purpose is ExplainSourcePlanning else {
@@ -928,10 +937,22 @@ fn NativeLocalRequestSourceReaders::select(
         profile,
         source_ref,
         contract_cid,
-        self.purpose,
+        purpose,
       )
     }
     None => {
+      if restored {
+        guard input.position is Selected(_, adopted) &&
+          input.binding is Some(binding) &&
+          adopted.registered_engine() is Some(original) else {
+          raise FilePreparationStop(Selection)
+        }
+        return installed_engine_reader({
+          original,
+          root: Ok(None),
+          access: RestoreRegisteredSource,
+        })(binding)
+      }
       guard (self.engine)(input) is Some(reader) else {
         raise FilePreparationStop(Selection)
       }
@@ -1189,7 +1210,7 @@ fn NativeLocalRegisteredQueryPlan::bind(
 }
 
 ///|
-struct NativeLocalEffectBorrowedQuery {
+priv struct NativeLocalEffectBorrowedQuery {
   slot : Int32
   source_ref : String
   input : @local.ClientInstalledEffectSourceInput
@@ -1630,16 +1651,24 @@ fn NativeLocalModelSource::requirement_for(
 fn NativeLocalInputCatalog::recovered_model_inputs(
   self : Self,
   prepared : @host.PreparedClientProgram,
-) -> Result[
-  (NativeLocalModelSource, NativeLocalRequestSourceReaders),
-  NativeInstalledWholeModelResumeIssue,
-] {
+) -> Result[NativeLocalModelSource, NativeInstalledWholeModelResumeIssue] {
   guard self.model_inputs(prepared) is Some(binding) &&
     (self.project_selection is None || binding.project is Some(_)) else {
     return Err(WholeModelFile(RecoveredFileSelection))
   }
-  let readers = binding.readers(self.adopted, RestoreInputs)
-  Ok((binding, readers))
+  Ok(binding)
+}
+
+///|
+fn NativeLocalModelSource::recovery_readers(
+  self : Self,
+  progress : @host.ClientRunSourceProgress,
+  root : Result[String?, NativeLocalAdoptionIssue],
+) -> NativeLocalRequestSourceReaders {
+  self.readers(
+    self.catalog.adopted,
+    RecoverInputs(progress, original => registered_request_reader(original, root, None)),
+  )
 }
 
 ///|
@@ -1924,6 +1953,7 @@ fn NativeLocalFileRun::input_catalog(
     installed_environment: self.installed_model_environment,
     project_selection: self.selected_project_cid(),
     project: self.project_site,
+    project_listings: self.recovered_project_listings,
     site,
     adopted,
   }

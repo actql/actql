@@ -23,6 +23,8 @@ fn NativeClientWorkFirstStart::effect_work_start(
     FirstPhysicalStart(_, _) | ObservedModelTerminal =>
       Some(FirstValuesStart(self))
     ModelEffectContinuation(_) => None
+    TargetReadContinuation({ source_handoff: SourceHandoffRecorded, .. }) =>
+      Some(FirstValuesStart(self))
     TargetReadContinuation(claim) =>
       Some(
         ResumedTargetReadValuesStart({

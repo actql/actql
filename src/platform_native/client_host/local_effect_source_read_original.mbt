@@ -212,50 +212,35 @@ fn native_effect_row_read_binding(
 }
 
 ///|
-priv struct NativeEffectSourceOrder {
-  mut file : Int32
-  mut site : Int32
-  mut query : Int32
-}
-
-///|
-fn NativeEffectSourceOrder::new() -> Self {
-  { file: 0, site: 0, query: 0, }
-}
-
-///|
+// Use the original adopted input at the checked Direct slot. This also
+// serves resumed and independently ready tasks whose slots are not a prefix.
 fn NativeLocalFileEffectWork::source_at(
   self : Self,
-  order : NativeEffectSourceOrder,
   slot : Int32,
 ) -> NativeRegisteredEffectInput? {
-  if self.acquisition.catalog_queries.get(order.query) is Some(query) &&
-    query.slot == slot {
-    order.query += 1
-    return Some(ResidentQuery(query))
+  guard self.acquisition.bound_inputs is Some(inputs) &&
+    physical_equal(inputs.prepared, self._retained_prepared) &&
+    inputs.ordered.get(slot) is Some((source, _)) else {
+    return None
   }
-  if self.first._retained_sources.get(order.file) is Some(file) &&
-    file._retained_slot == slot {
-    order.file += 1
-    return Some(DeclaredFile(file))
+  let original_slot = match source {
+    ResidentQuery(query) => query.slot
+    DeclaredFile(file) => file._retained_slot
+    SiteRows(row) => row.slot
   }
-  if self.acquisition.registered_site is Some(site) &&
-    site.sources.get(order.site) is Some(source) &&
-    source.slot == slot {
-    order.site += 1
-    return Some(SiteRows(source))
+  if original_slot == slot {
+    Some(source)
+  } else {
+    None
   }
-  None
 }
 
 ///|
-fn NativeLocalFileEffectWork::prepare_source_read_occurrences(
+fn NativeLocalFileEffectWork::prepare_source_read_occurrence(
   self : Self,
   policy : NativeLocalRunPolicyBinding,
-) -> Result[
-  Array[@host.ClientEffectSourceReadOccurrence],
-  NativeClientRunJournalIssue,
-] {
+  slot : Int32,
+) -> Result[@host.ClientEffectSourceReadOccurrence, NativeClientRunJournalIssue] {
   let first = self.first
   let plan = self._retained_plan
   guard @local.prepared_installed_effect_source_occurrences(
@@ -263,48 +248,100 @@ fn NativeLocalFileEffectWork::prepare_source_read_occurrences(
       first.materials.prepared,
       first.request,
     )
-    is Ok(Some(direct)) else {
+    is Ok(Some(direct)) &&
+    native_effect_input_occurrence(direct, slot) is Some(occurrence) &&
+    self.source_at(slot) is Some(selected) else {
     return Err(ForeignRun)
   }
   let (principal, connection) = policy.subjects()
-  let count = @host.client_direct_acquisition_occurrence_count(direct)
-  let order = NativeEffectSourceOrder::new()
-  let prepared = Array(capacity=count)
-  for slot in 0..<count {
-    guard native_effect_input_occurrence(direct, slot) is Some(occurrence) &&
-      self.source_at(order, slot) is Some(selected) else {
-      return Err(ForeignRun)
-    }
-    let projected = match selected {
-      ResidentQuery(query) =>
-        query.capture_read_binding(plan, occurrence, principal, connection)
-      DeclaredFile(file) =>
-        native_effect_row_read_binding(
-          plan,
-          occurrence,
-          file._retained_profile,
-          principal,
-        )
-      SiteRows(site) =>
-        native_effect_row_read_binding(
-          plan,
-          occurrence,
-          site.profile,
-          principal,
-        )
-    }
-    match projected.bind(binding => binding.prepare(first, direct, slot)) {
-      Ok(original) => prepared.push(original)
-      Err(issue) => return Err(issue)
-    }
+  let projected = match selected {
+    ResidentQuery(query) =>
+      query.capture_read_binding(plan, occurrence, principal, connection)
+    DeclaredFile(file) =>
+      native_effect_row_read_binding(
+        plan,
+        occurrence,
+        file._retained_profile,
+        principal,
+      )
+    SiteRows(site) =>
+      native_effect_row_read_binding(plan, occurrence, site.profile, principal)
   }
-  Ok(prepared)
+  projected.bind(binding => binding.prepare(first, direct, slot))
 }
 
 ///|
-/// The physical coordinator has refused entry of this occurrence, retaining
-/// any prior input. Commit its original prefix and Review under one Write.
-fn NativeLocalFileEffectWork::save_waiting_source_read(
+priv struct NativeEffectSourceReviewBodies {
+  update : @host.ClientSourceReviewProgressUpdate
+  bodies : Array[(Int32, @publication_store.NativeModelWaitingSourceCapture)]
+}
+
+///|
+fn[ScopeIssue] NativeLocalFileEffectWork::prepare_source_review_bodies(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  run : @local.ClientInstalledManagedRun,
+  decisions : @strategy_view.BoundSourceDecisions,
+  progress : @host.ClientEffectSourceReadProgress,
+  started : String,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
+) -> (@host.ClientEffectSourceReadProgress, NativeEffectSourceReviewBodies?) raise Error {
+  let bodies = []
+  let cids = []
+  for ordinal, entry in progress.inventory.occurrences() {
+    let (address, position) = entry
+    guard position is ReceivedWithoutBody else { continue }
+    guard decisions.at(ordinal) is Some(decision) &&
+      decision.occurrence_address() == address &&
+      decision.direct_read_index() is Some(slot) &&
+      decisions.direct_entry(slot) is Ok((bound_ordinal, bound)) &&
+      bound_ordinal == ordinal &&
+      physical_equal(decision, bound) &&
+      self.source_at(slot) is Some(input) &&
+      self.acquisition.direct_receipts.get(slot)
+      is Some(LiveEffectSource(rows, source_original, completed)) &&
+      @local.installed_effect_source_acquisition_ledger(
+        run,
+        self._retained_prepared,
+        self.first.request,
+      )
+      is Ok(ledger) else {
+      raise NativeLocalDirectFileEffectIssue::Journal(Journal(CustodyLost))
+    }
+    let captured = self.seal_received_effect_source(
+      capture,
+      run,
+      ledger,
+      { decisions, ordinal, slot, input, },
+      rows,
+      source_original,
+      started,
+      completed,
+      ports,
+    )
+    bodies.push((ordinal, captured))
+    cids.push((address, captured.cid))
+  }
+  let (fund, _) = capture.model_review_funding()
+  match
+    progress.retain_review_bodies(
+      cids,
+      @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+      @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+      (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+    ) {
+    Ok((next, update)) => (next, update.map(update => { update, bodies, }))
+    Err(issue) =>
+      raise NativeLocalDirectFileEffectIssue::Journal(
+        Journal(native_source_progress_issue(issue)),
+      )
+  }
+}
+
+///|
+/// Save the selected review in the existing Run Write. An earlier signed
+/// question can be archived here while its original Source stays unopened.
+fn[ScopeIssue] NativeLocalFileEffectWork::save_waiting_source_read(
   self : Self,
   capture : NativeLocalJournalCapture,
   policy : NativeLocalRunPolicyBinding,
@@ -312,29 +349,17 @@ fn NativeLocalFileEffectWork::save_waiting_source_read(
   store : @publication_store.Store,
   namespace_id : String,
   submission_cid : String,
-  run : @local.ClientInstalledManagedRun,
-  ledger : @resources.Ledger,
+  decisions : @strategy_view.BoundSourceDecisions,
   slot : Int32,
   started : String,
-  completed : String,
+  run : @local.ClientInstalledManagedRun,
+  ports : NativeLocalFileEffectPorts[ScopeIssue],
   current : () -> Bool,
-  clock : () -> String,
-) -> Unit raise NativeLocalDirectFileEffectIssue {
+) -> Unit raise Error {
   let request = self.first.request
   let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
-  let prior_prefix = start
-    .target_claim()
-    .bind(prior => prior.review.source_prefix())
-  let inherited = prior_prefix.map_or(0, prefix => prefix.captures().length())
-  let restored = self.acquisition.restored_queries
-  let rows = self.acquisition.captured_inputs
   guard current() &&
     start.request == request &&
-    start.target_claim().map_or(true, prior => prior.entered) &&
-    restored.length() == inherited &&
-    rows.length() == self.acquisition.input_originals.length() &&
-    inherited + rows.length() == slot &&
-    self.direct_sources is None &&
     policy.effect_commit_account_in_original_read(capture, request)
     is Some(account) else {
     raise denied
@@ -349,90 +374,46 @@ fn NativeLocalFileEffectWork::save_waiting_source_read(
       ),
     )
     is Ok(_) else {
-    raise Host(InsufficientCapacity)
+    raise NativeLocalDirectFileEffectIssue::Host(InsufficientCapacity)
   }
-  let occurrences = match self.prepare_source_read_occurrences(policy) {
+  let selected = match self.prepare_source_read_occurrence(policy, slot) {
     Ok(value) => value
-    Err(issue) => raise Journal(Journal(issue))
+    Err(issue) =>
+      raise NativeLocalDirectFileEffectIssue::Journal(Journal(issue))
   }
-  guard occurrences.get(slot) is Some(selected) else { raise denied }
-  let prepared = self._retained_prepared
-  let definition = self.first.definition
-  let captures : Array[@publication_store.NativeModelWaitingSourceCapture] = []
-  if slot > 0 {
-    let graph = @strategy.checked_effect_computation_graph(
-      @host.prepared_client_effect_computation_graph(prepared),
-    )
-    let plan = self._retained_plan
-    let held = match
-      self.first.collect_file_effect_source_evidence(
-        run,
-        plan,
-        graph,
-        rows,
-        self.acquisition.input_originals,
-        completed,
-        held => self.direct_sources = Some(held),
-        occurrences.length(),
-        restored~,
-        restored_limits=self.restored_effect_source_limits(),
-      ) {
-      Ok(value) => value
-      Err(issue) => raise Evidence(issue)
+  let progress = capture.read_original_source_review_progress(
+    FirstValuesStart(start),
+    decisions,
+  )
+  let (progress, bodies) = match start.target_claim() {
+    Some(prior) if !prior.entered && prior.review.source_occurrence() is Some(_) => {
+      let (next, update) = capture.retain_pending_source_answer(progress, prior)
+      (next, Some({ update, bodies: [], }))
     }
-    let domain = @publication.publication_contract_identity(definition)
-    for offset, row in rows {
-      let index = inherited + offset
-      guard @local.installed_effect_managed_source_occurrence(
-          run, prepared, request, index,
-        )
-        is Ok((_, _, task)) else {
-        raise denied
-      }
-      match
-        prepare_effect_waiting_source_capture(
-          capture,
-          run,
-          prepared,
-          request,
-          plan,
-          ledger,
-          index,
-          task,
-          row,
-          self.acquisition.input_originals[offset],
-          held.captures[index],
-          domain + "/" + index.to_string(),
-          held.observations[index],
-          held.logicals[index],
-          started,
-          completed,
-        ) {
-        Ok(value) => captures.push(value)
-        Err(issue) => raise Review(Persistence(issue))
-      }
-    }
+    _ =>
+      self.prepare_source_review_bodies(
+        capture, run, decisions, progress, started, ports,
+      )
   }
-  let capture_cids = []
-  if prior_prefix is Some(prefix) {
-    for cid in prefix.captures() {
-      capture_cids.push(cid)
-    }
-  }
-  for body in captures {
-    capture_cids.push(body.cid)
-  }
-  let interval = if slot == 0 { None } else { Some((started, completed)) }
+  let interval = self.acquisition.latest_receipt().map(at => (started, at))
   guard @host.issue_client_effect_source_read_continuation(
-      occurrences, submission_cid, capture_cids, interval,
+      selected, submission_cid, progress, interval,
     )
-    is Ok(prefix) &&
-    selected.review(account.configuration_cid(), prefix) is Ok(review) else {
+    is Ok(continuation) &&
+    selected.review(account.configuration_cid(), continuation) is Ok(review) else {
     raise denied
   }
   self.save_waiting_read_review(
-    capture, policy, start, store, namespace_id, review, account, captures, current,
-    clock,
+    capture,
+    policy,
+    start,
+    store,
+    namespace_id,
+    review,
+    account,
+    current,
+    ports.clock,
+    source_bodies=bodies,
   )
 }
 
@@ -505,16 +486,191 @@ fn NativeLocalJournalCapture::read_review_answerer_current(
 }
 
 ///|
-fn NativeLocalFileEffectWork::read_source_review_prefix(
+fn read_effect_source_progress(
+  capture : NativeLocalJournalCapture,
+  source_progress : String?,
+  decisions : @strategy_view.BoundSourceDecisions,
+) -> Result[@host.ClientEffectSourceReadProgress, NativeLocalAdoptionIssue] {
+  guard source_progress is Some(wire) else { return Err(Journal(CustodyLost)) }
+  let (fund, _) = capture.model_review_funding()
+  @host.read_client_effect_source_read_progress(
+    wire,
+    decisions,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+  ).map_err(issue => Journal(native_source_progress_issue(issue)))
+}
+
+///|
+fn NativeLocalJournalCapture::retain_pending_source_answer(
+  self : Self,
+  progress : @host.ClientEffectSourceReadProgress,
+  claim : NativeLocalTargetReadClaim,
+) -> (
+  @host.ClientEffectSourceReadProgress,
+  @host.ClientSourceReviewProgressUpdate,
+) raise NativeLocalDirectFileEffectIssue {
+  guard !claim.entered && claim.current_before_commit() else {
+    raise Authority(AuthorizationDenied)
+  }
+  let (fund, _) = self.model_review_funding()
+  match
+    progress.retain_pending_review_answer(
+      claim.review,
+      claim.lease.checkpoint_cid,
+      @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+      @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+      (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+    ) {
+    Ok(value) => value
+    Err(issue) => raise Journal(Journal(native_source_progress_issue(issue)))
+  }
+}
+
+///|
+fn NativeLocalJournalCapture::read_original_source_review_progress(
+  self : Self,
+  start : NativeValuesWorkStart,
+  decisions : @strategy_view.BoundSourceDecisions,
+) -> @host.ClientEffectSourceReadProgress raise NativeLocalDirectFileEffectIssue {
+  let request = start.request()
+  match
+    self.with_original_journal_queries((host, queries) => {
+      let reads = queries.access()
+      queries.with_original_journal_snapshot(reads, () => {
+        guard physical_equal(start.journal(), host.journal) &&
+          host.journal.retained(request, reads=Some(reads))
+          is Ok(Some(original)) &&
+          !original.cancellation_requested() else {
+          return Err(Journal(CustodyLost))
+        }
+        let owns = match start {
+          FirstValuesStart(first) =>
+            original.revision == first.observed_revision &&
+            first.matches_original_claim(original)
+          ResumedModelValuesStart(resumed) =>
+            original.publication_binding == Some(resumed.binding) &&
+            resumed.owner.permits_effect_progress(original, (resumed.clock)())
+          ResumedTargetReadValuesStart(_) => false
+        }
+        guard owns else { return Err(Journal(CustodyLost)) }
+        read_effect_source_progress(self, original.source_progress, decisions)
+      })
+    }) {
+    Ok(value) => value
+    Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
+  }
+}
+
+///|
+fn NativeLocalFileEffectWork::read_parked_source_approval(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  store : @publication_store.Store,
+  namespace_id : String,
+  policy : NativeLocalRunPolicyBinding,
+  approval : @host.ClientRunSourceReadApproval,
+  slot : Int32,
+  answer_origin : NativeLocalCheckpointAnswerOrigin,
+  current : () -> Bool,
+  clock : () -> String,
+) -> NativeLocalParkedSourceReadGrant raise NativeLocalDirectFileEffectIssue {
+  let request = self.first.request
+  guard current() &&
+    policy.effect_commit_account_in_original_read(capture, request)
+    is Some(account) &&
+    self.prepare_source_read_occurrence(policy, slot) is Ok(occurrence) else {
+    raise Authority(AuthorizationDenied)
+  }
+  let (closed, review, scope) = match
+    capture.read_preflight_answer(
+      store,
+      namespace_id,
+      request,
+      approval.checkpoint_id,
+      (closed, continuation, wire) => {
+        occurrence
+        .restore_parked_review(
+          approval,
+          self.first.materials,
+          closed,
+          continuation,
+          wire,
+        )
+        .to_option()
+      },
+    ) {
+    Ok(Some(value)) => value
+    Ok(None) => raise Journal(Journal(CustodyLost))
+    Err(issue) => raise Journal(issue)
+  }
+  guard closed.checkpoint.effect_authorization
+    is Some({ authorities: [reviewer], .. }) else {
+    raise Journal(Journal(CustodyLost))
+  }
+  let still_current = () => {
+    current() &&
+    policy.effect_commit_account_in_original_read(capture, request)
+    is Some(fresh) &&
+    fresh.configuration_cid() == review.configuration_cid &&
+    capture.read_review_answerer_current(policy.connection, review, reviewer) &&
+    review.decision(fresh, reviewer.reviewer_id) is Ok(_)
+  }
+  let (verification, permit) = match
+    capture.authenticate_read_approval(
+      request,
+      review,
+      policy.connection,
+      account,
+      closed.checkpoint,
+      scope,
+      clock(),
+      still_current,
+      answer_origin~,
+    ) {
+    Ok(value) => value
+    Err(issue) => raise Journal(issue)
+  }
+  if verification.verify_approval(closed.checkpoint.resume_intent_id)
+    is Err(issue) {
+    raise Journal(issue)
+  }
+  let grant : NativeLocalParkedSourceReadGrant = {
+    approval,
+    permit,
+    proof: ArchivedSourceApproval(verification),
+    tuple: review.tuple,
+    clock,
+  }
+  guard grant.current(account, review.tuple) else {
+    raise Authority(AuthorizationDenied)
+  }
+  grant
+}
+
+///|
+fn NativeLocalFileEffectWork::read_source_review_receipts(
   self : Self,
   capture : NativeLocalJournalCapture,
   store : @publication_store.Store,
   start : NativeClientWorkFirstStart,
   claim : NativeLocalTargetReadClaim,
-  count : Int32,
   current : () -> Bool,
-) -> Result[Array[Bytes], NativeLocalAdoptionIssue] {
-  guard current() && !claim.entered && claim.current_before_commit() else {
+) -> Result[
+  (@strategy_view.BoundSourceDecisions, NativeModelSourceInventory),
+  NativeLocalAdoptionIssue,
+] {
+  guard current() &&
+    !claim.entered &&
+    claim.current_before_commit() &&
+    claim.review.source_continuation() is Some(continuation) &&
+    @local.prepared_installed_effect_source_decisions(
+      self._retained_plan,
+      self._retained_prepared,
+      self.first.request,
+    )
+    is Ok(Some(decisions)) else {
     return Err(Journal(AuthorizationDenied))
   }
   capture.with_original_journal_queries((host, queries) => {
@@ -523,40 +679,36 @@ fn NativeLocalFileEffectWork::read_source_review_prefix(
       guard host.journal.retained(self.first.request, reads=Some(access.reads))
         is Ok(Some(run)) &&
         claim.owns_wait(run) &&
-        run.revision == start.observed_revision &&
-        run.checkpoint is Some(record) else {
+        run.revision == start.observed_revision else {
         return Err(Journal(CustodyLost))
+      }
+      let progress = match
+        read_effect_source_progress(capture, run.source_progress, decisions) {
+        Ok(value) if continuation.matches_source_progress(value.inventory) =>
+          value.inventory
+        Ok(_) => return Err(Journal(CustodyLost))
+        Err(issue) => return Err(issue)
       }
       let key = match native_content_evidence_key(host, access.reads) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      access.publication_read
-      .with_read(store, reader => {
-        let bodies = []
-        for index in 0..<count {
-          match
-            reader.read_effect_waiting_source_capture(
-              record.artifact,
-              claim.review,
-              index,
-              capture.crypto,
-              key,
-              bytes => capture.fund_saved_result_read_metadata(bytes, bytes),
-            ) {
-            Ok(body) => bodies.push(body)
-            Err(issue) => return Err(issue)
-          }
-        }
-        Ok(bodies)
-      })
-      .map_err(issue => Journal(PublicationObservation(issue)))
+      with_saved_model_read(store, access.publication_read, read => {
+        read_native_run_source_bodies(
+          read,
+          run.definition,
+          progress,
+          capture.crypto,
+          key,
+          bytes => capture.fund_saved_result_read_metadata(bytes, bytes),
+        ).map(inventory => (decisions, inventory))
+      }).map_err(issue => Journal(issue))
     })
   })
 }
 
 ///|
-fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
+fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_receipts(
   self : Self,
   capture : NativeLocalJournalCapture,
   store : @publication_store.Store,
@@ -565,21 +717,21 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
   run : @local.ClientInstalledManagedRun,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   current : () -> Bool,
-) -> (Int32, String?) raise Error {
+) -> String? raise Error {
   let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
-  guard claim.review.source_prefix() is Some(prefix) &&
-    self.acquisition.restored_queries.is_empty() &&
-    self.acquisition.captured_inputs.is_empty() else {
+  guard claim.review.source_continuation() is Some(continuation) &&
+    self.acquisition.restored_lookup is None &&
+    self.acquisition.direct_receipts.is_empty() else {
     raise denied
   }
-  let count = prefix.captures().length()
-  if count == 0 {
-    return (0, None)
-  }
-  let bodies = match
-    self.read_source_review_prefix(capture, store, start, claim, count, current) {
+  let (decisions, inventory) = match
+    self.read_source_review_receipts(capture, store, start, claim, current) {
     Ok(value) => value
     Err(issue) => raise NativeLocalDirectFileEffectIssue::Journal(issue)
+  }
+  if inventory.received.is_empty() {
+    guard continuation.interval is None else { raise denied }
+    return None
   }
   let prepared = self._retained_prepared
   let request = self.first.request
@@ -587,7 +739,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
   let definition_cid = @publication.publication_contract_identity(
     self.first.definition,
   )
-  guard prefix.interval is Some((started, completed)) &&
+  guard continuation.interval is Some((started, completed)) &&
     @local.prepared_installed_effect_source_occurrences(plan, prepared, request)
     is Ok(Some(direct)) &&
     @local.installed_effect_source_acquisition_ledger(run, prepared, request)
@@ -595,7 +747,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
     raise denied
   }
   let listings : NativeLocalListingOrigins = {
-    project: None,
+    project: self.acquisition.bound_inputs.bind(inputs => {
+      inputs.project_listings
+    }),
     declared: Some(
       self.first._retained_sources.filter_map(file => {
         match file._retained_reader {
@@ -611,11 +765,26 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
       (ports.execution_current)() &&
       (claim.clock)() < claim.lease.acknowledged_expiry_ms
     }
-    let order = NativeEffectSourceOrder::new()
-    let mut previous_completed = started
-    for index in 0..<count {
+    let mut latest_completed = started
+    for saved in inventory.received {
       guard live() &&
-        self.source_at(order, index) is Some(selected) &&
+        decisions.at(saved.ordinal) is Some(decision) &&
+        decision.occurrence_address() == saved.source.address else {
+        raise denied
+      }
+      guard decision.direct_read_index() is Some(index) else {
+        guard self.acquisition.restored_lookup is None &&
+          self.keyed_file is Some(original) &&
+          physical_equal(
+            @host.client_keyed_acquisition_check(original.site.acquisition),
+            decision.original,
+          ) else {
+          raise denied
+        }
+        self.acquisition.restored_lookup = Some(saved)
+        continue
+      }
+      guard self.source_at(index) is Some(selected) &&
         @host.client_direct_acquisition_occurrence_at(direct, index)
         is Some((_, _, task)) else {
         raise denied
@@ -623,7 +792,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
       let binding = definition_cid + "/" + index.to_string()
       match
         restore_effect_source_capture(
-          bodies[index],
+          saved.body,
           binding,
           task,
           index,
@@ -636,7 +805,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
           listings,
         ) {
         Ok(receipt) => {
-          self.acquisition.restored_queries.push(receipt)
+          self.acquisition.direct_receipts[index] = RestoredEffectSource(
+            receipt,
+          )
           self.acquisition.site_returns.push(() => {
             @local.close_accounted_client_source_capture(
               receipt.capture,
@@ -645,7 +816,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
           })
           guard receipt.started == started &&
             @publication.trusted_clock_not_before(
-              Some(previous_completed),
+              Some(started),
               receipt.completed,
             ) &&
             @publication.trusted_clock_not_before(
@@ -654,16 +825,18 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
             ) else {
             raise denied
           }
-          previous_completed = receipt.completed
+          if receipt.completed > latest_completed {
+            latest_completed = receipt.completed
+          }
         }
         Err(issue) =>
           raise NativeLocalDirectFileEffectIssue::SourceCapture(issue)
       }
     }
-    guard previous_completed == completed else { raise denied }
+    guard latest_completed == completed else { raise denied }
   })
   guard current() && claim.current_before_commit() else { raise denied }
-  (count, Some(started))
+  Some(started)
 }
 
 ///|
@@ -671,15 +844,16 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_source_review_prefix(
 /// A later use of the same Source tuple must still pass its own decision.
 fn NativeLocalValuesOriginalAccess::for_effect_source(
   self : Self,
-  start : NativeClientWorkFirstStart,
+  start : NativeValuesWorkStart,
   slot : Int32,
   reference : String,
 ) -> Self {
-  guard start.request == self.request &&
+  guard !(self.source_read_grant is ParkedSourceReadGrant(_)) &&
+    start is FirstValuesStart(start) &&
+    start.request == self.request &&
     start.target_claim() is Some(owner) &&
-    owner.review.source_prefix() is Some(prefix) &&
-    prefix.captures().length() == slot &&
     owner.review.source_occurrence() is Some(occurrence) &&
+    occurrence.ordinal() == slot &&
     occurrence.source_ref() == reference else {
     return self
   }

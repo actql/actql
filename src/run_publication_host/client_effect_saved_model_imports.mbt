@@ -113,8 +113,10 @@ fn saved_model_direct_source_inputs(
   imported : (ClientInferSourceInput) -> Bool,
 ) -> Result[Array[ClientInferSourceInput], ClientEffectAcquiredEvidenceIssue] {
   let direct = []
-  for (slot, _) in sources.ports {
-    let input = sources.inputs[slot]
+  for (ordinal, _) in sources.ports {
+    guard sources.inputs.get(ordinal) is Some(input) else {
+      return Err(Invocation(ForeignSourceObservation))
+    }
     if model_effect_inline_source(program, unit, input.original) {
       direct.push(input)
     } else if !imported(input) {

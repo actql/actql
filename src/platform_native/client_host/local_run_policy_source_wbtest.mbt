@@ -188,10 +188,13 @@ test "Model Source selection borrows the same classified Site View" {
   }
   let different_policy = { ..site, describe: describe(other), }
   let view = original.views[0]
-  let (_, recovered_project) = selection_test_project(Some(site))
+  let recovered_project_source = selection_test_project(Some(site))
     .input_catalog(None, None, None)
     .recovered_model_inputs(prepared)
     .unwrap()
+  let recovered_project = fixture_received_model_readers(
+    recovered_project_source, prepared,
+  )
   assert_true(
     selection_test_project(Some(different_policy))
     .input_catalog(None, None, None)
@@ -219,7 +222,7 @@ test "Model Source selection borrows the same classified Site View" {
     .model_inputs(prepared)
     is None,
   )
-  let (_, restored) = NativeLocalFileRun::new()
+  let restored_source = NativeLocalFileRun::new()
     .input_catalog(
       Some(unused),
       combine_native_local_site_sources([site]),
@@ -227,6 +230,7 @@ test "Model Source selection borrows the same classified Site View" {
     )
     .recovered_model_inputs(prepared)
     .unwrap()
+  let restored = fixture_received_model_readers(restored_source, prepared)
   let live = selection_test_project(Some(different_policy))
     .input_catalog(
       Some(unused),
@@ -296,6 +300,7 @@ test "Model Source selection borrows the same classified Site View" {
     installed,
   ) => {
     NativeLocalInputCatalog::{
+      project_listings: None,
       project_selection: None,
       project_http: None,
       installed_environment: None,
@@ -1324,4 +1329,54 @@ fn selection_test_project(port : NativeLocalSiteSources?) -> NativeLocalFileRun 
     combine_native_local_site_sources([site])
   })
   file
+}
+
+///|
+fn fixture_model_source_progress(
+  prepared : @host.PreparedClientProgram,
+  pending : @strategy_view.SourceOccurrenceAddress?,
+) -> @host.ClientRunSourceProgress {
+  let graph = @host.prepared_client_graph(prepared)
+  let rows = graph
+    .source_occurrence_addresses()
+    .map(address => {
+      let (stage, input, lookup) = match address {
+        @strategy_view.DirectInput(stage~, input~) => (stage, input, "null")
+        @strategy_view.LookupInput(stage~, input~, step~) =>
+          (stage, input, step.to_string())
+      }
+      let position = if pending == Some(address) {
+        "\"not_started\""
+      } else {
+        "\"received\",\"sha256:" + "a".repeat(64) + "\",\"2\""
+      }
+      "[" +
+      stage.to_string() +
+      "," +
+      input.to_string() +
+      "," +
+      lookup +
+      "," +
+      position +
+      "]"
+    })
+    .collect()
+  @host.read_client_run_source_progress_from_graph(
+    "[" + rows.join(",") + "]",
+    graph,
+    65536,
+    8192,
+    (_, _, _) => true,
+  ).unwrap()
+}
+
+///|
+fn fixture_received_model_readers(
+  binding : NativeLocalModelSource,
+  prepared : @host.PreparedClientProgram,
+) -> NativeLocalRequestSourceReaders {
+  binding.recovery_readers(
+    fixture_model_source_progress(prepared, None),
+    Ok(None),
+  )
 }

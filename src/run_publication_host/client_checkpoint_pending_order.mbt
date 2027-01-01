@@ -331,6 +331,7 @@ pub fn[E] read_client_checkpoint_review_original(
             checkpoint,
             approval,
             current,
+            waiting_revision: location.waiting_revision,
           }),
         )
       })

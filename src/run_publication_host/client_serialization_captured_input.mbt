@@ -547,7 +547,9 @@ fn client_serialization_whole_captures_live(
     return false
   }
   if captured.direct_inputs is Some(inputs) {
-    return inputs.captures.all(@query.captured_source_available)
+    return inputs.receipts
+      .iter()
+      .all(entry => @query.captured_source_available(entry.1.source))
   }
   match captured.whole_originals {
     Some((ledger, originals)) =>
@@ -581,11 +583,102 @@ fn client_serialization_captured_input_matches(
 }
 
 ///|
+/// The checked operand and compact occurrence inventory belong to one Run.
+pub struct ClientEffectContentSourceSelection {
+  priv run : ClientCompiledRun
+  priv occurrences : ClientDirectAcquisitionOccurrences
+  priv direct : Array[Int32]
+  priv lookup : @strategy_view.SourceOccurrenceAddress?
+}
+
+///|
+pub fn ClientEffectContentSourceSelection::direct_slots(
+  self : Self,
+) -> ArrayView[Int32] {
+  self.direct[:]
+}
+
+///|
+pub fn ClientEffectContentSourceSelection::lookup_address(
+  self : Self,
+) -> @strategy_view.SourceOccurrenceAddress? {
+  self.lookup
+}
+
+///|
+/// Select the checked Content operand's Source occurrences in their original
+/// direct-slot order. Later siblings do not contribute to this operand.
+pub fn select_client_effect_content_sources(
+  run : ClientCompiledRun,
+  occurrences : ClientDirectAcquisitionOccurrences,
+) -> Result[
+  ClientEffectContentSourceSelection,
+  @publication.RunEvidenceValueIssue,
+] {
+  let mismatch = @publication.RunEvidenceReferenceMismatch(
+    "content_source_coverage",
+  )
+  guard run.compilation is Effects(allowed) &&
+    client_compiled_run_serialization(run) is Some(component) &&
+    physical_equal(component.owner, run.owner) &&
+    client_direct_acquisition_occurrences_match_effect_program(
+      occurrences,
+      allowed.compilation.owner,
+    ) &&
+    @strategy_view.checked_operand_provenance(
+      run.owner.graph,
+      component.task,
+      component.step,
+      0,
+    )
+    is Ok(operand) &&
+    @strategy_view.checked_operand_source_receipts(operand) is Ok(required) else {
+    return Err(mismatch)
+  }
+  let direct = []
+  for slot in 0..<client_direct_acquisition_occurrence_count(occurrences) {
+    guard client_direct_acquisition_occurrence_at(occurrences, slot)
+      is Some((stage, input, _)) else {
+      return Err(mismatch)
+    }
+    if required.contains(@strategy_view.DirectInput(stage~, input~)) {
+      direct.push(slot)
+    }
+  }
+  let mut lookup = None
+  for address in required {
+    if address is @strategy_view.LookupInput(stage=_, input=_, step=_) {
+      guard lookup is None else { return Err(mismatch) }
+      lookup = Some(address)
+    }
+  }
+  guard direct.length() + (if lookup is Some(_) { 1 } else { 0 }) ==
+    required.length() else {
+    return Err(mismatch)
+  }
+  if lookup is None {
+    guard client_serialization_plan_direct_occurrences(component, run.owner)
+      is Some(original) &&
+      occurrences.bindings == original.bindings else {
+      return Err(mismatch)
+    }
+  }
+  Ok({ run, occurrences, direct, lookup, })
+}
+
+///|
 /// The installed occurrence inventory has already bound the receiving port,
 /// original acquisition, admission, definition and completed observation.
 pub fn bind_client_effect_content_input(
   run : ClientCompiledRun,
-  selected : (ClientEffectSourceUnitInputs, String, String, String)?,
+  selected : (
+    ClientEffectContentSourceSelection,
+    ClientEffectSourceUnitInputs,
+    ClientKeyedLookupObservation?,
+    String,
+    String,
+    String,
+  )?,
   input : ClientSerializationInput,
   receipt : @execution.CompletedRelationExportReceipt,
   max_bytes : Int32,
@@ -595,13 +688,14 @@ pub fn bind_client_effect_content_input(
   ClientSerializationInputEvidence,
   @publication.RunEvidenceValueIssue,
 ] {
-  guard selected is Some((units, authority, started, completed)) else {
+  guard selected
+    is Some((selection, units, keyed, authority, started, completed)) else {
     return bind_client_serialization_input_identity(
       run, input, receipt, max_bytes, max_nodes, max_depth,
     )
   }
   let captured = admit_effect_content_sources(
-    run, units, authority, started, completed,
+    run, selection, units, keyed, authority, started, completed,
   )
   captured.bind(value => {
     bind_client_acquired_serialization_input_identity(
@@ -613,7 +707,9 @@ pub fn bind_client_effect_content_input(
 ///|
 fn admit_effect_content_sources(
   run : ClientCompiledRun,
+  selection : ClientEffectContentSourceSelection,
   units : ClientEffectSourceUnitInputs,
+  keyed : ClientKeyedLookupObservation?,
   authority : String,
   started : String,
   completed : String,
@@ -630,25 +726,45 @@ fn admit_effect_content_sources(
     physical_equal(allowed.compilation.owner, units.owner) &&
     client_compiled_run_serialization(run) is Some(component) &&
     physical_equal(component.owner, owner) &&
-    client_direct_acquisition_occurrences_match_effect_program(
-      sources.occurrences,
-      units.owner,
-    ) &&
-    client_serialization_plan_direct_occurrences(component, owner)
-    is Some(original) &&
-    sources.captures.length() == original.checks.length() &&
-    sources.occurrences.bindings == original.bindings else {
+    physical_equal(run, selection.run) &&
+    physical_equal(sources.occurrences, selection.occurrences) &&
+    sources.receipts.length() == selection.direct.length() &&
+    selection.direct.all(slot => sources.receipts.contains(slot)) else {
     return Err(mismatch)
+  }
+  match (selection.lookup, keyed) {
+    (None, None) => ()
+    (Some(address), Some(observed)) => {
+      let acquisition = observed.lookup.left.acquisition
+      guard acquisition.program is KeyedEffect(original) &&
+        physical_equal(original, units.owner) &&
+        @strategy_view.checked_source_occurrence_address(acquisition.check) ==
+        Some(address) &&
+        observed.lookup.left.composed is Some(left) &&
+        client_keyed_lookup_observation_originals(observed) is Some(_) else {
+        return Err(mismatch)
+      }
+      for rank, capture in left.sources {
+        guard client_keyed_native_source_index(observed.lookup, rank).bind(slot => {
+            sources.receipts.get(slot)
+          })
+          is Some(receipt) &&
+          physical_equal(receipt.source, capture) else {
+          return Err(mismatch)
+        }
+      }
+    }
+    _ => return Err(mismatch)
   }
   admit_serialization_source_originals(
     owner,
     component,
     sources,
-    original,
+    sources.occurrences,
     authority,
     started,
     completed,
-    None,
+    keyed,
   ).map(captured => { ..captured, effect_inputs: Some(units), })
 }
 
@@ -736,7 +852,8 @@ fn admit_serialization_source_originals(
   let mut first_source = None
   let names : Map[(Int32, String), Unit] = Map([])
   let evidence_ids : Map[String, Unit] = Map([])
-  for index, source in sources.captures {
+  for index, captured in sources.receipts {
+    let source = captured.source
     guard physical_equal(
         original.checks[index],
         sources.occurrences.checks[index],
@@ -750,13 +867,13 @@ fn admit_serialization_source_originals(
         preparation,
       ) &&
       @query.captured_source_relation_identity_matches_source(
-        sources.identities[index],
+        captured.identity,
         source,
       ) else {
       return Err(mismatch)
     }
-    let (name, facts) = match sources.originals[index] {
-      WholeSourceOriginal(capacity) => {
+    let (name, facts) = match captured.original {
+      Whole(capacity) => {
         guard client_source_acquisition_matches_program(
             owner, stage, ordinal, capacity,
           ) &&
@@ -773,11 +890,11 @@ fn admit_serialization_source_originals(
           facts,
         )
       }
-      QuerySourceOriginal(requirement) => {
+      Query(requirement) => {
         guard client_captured_task_tuple_matches(
             owner,
             source,
-            sources.identities[index],
+            captured.identity,
             requirement,
             task,
           ) &&
@@ -788,13 +905,13 @@ fn admit_serialization_source_originals(
         (@planning.query_requirement_site(requirement).1, facts)
       }
     }
-    let identity = sources.identities[index]
+    let identity = captured.identity
     let observation = match
       admit_client_serialization_source_observation_value(
         identity,
         facts,
-        sources.inputs[index],
-        sources.sources[index],
+        captured.logical,
+        captured.evidence,
         authority,
         started,
         completed,

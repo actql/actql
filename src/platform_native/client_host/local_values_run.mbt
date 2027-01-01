@@ -1067,6 +1067,7 @@ pub enum NativeLocalInstalledPureInputsIssue {
   SourceUnavailable
   ModelUnavailable
   ModelSourceUnavailable(NativeLocalModelRoute)
+  KeyedSourceNotInstalled
   ValuesProfile
   InitialRefusal(
     @local.ClientLocalRequirementsIssue,
@@ -1092,6 +1093,18 @@ fn NativeLocalInstalledPureInputsIssue::requirements(
 fn NativeLocalInputCatalog::model_inputs(
   catalog : Self,
   prepared : @host.PreparedClientProgram,
+) -> NativeLocalModelSource? {
+  guard native_local_site_keyed_selection(prepared, catalog) is Ok(keyed) else {
+    return None
+  }
+  catalog.model_inputs_with_keyed(prepared, keyed)
+}
+
+///|
+fn NativeLocalInputCatalog::model_inputs_with_keyed(
+  catalog : Self,
+  prepared : @host.PreparedClientProgram,
+  keyed : (NativeLocalSiteKeyedPlan, NativeLocalInputSelection)?,
 ) -> NativeLocalModelSource? {
   let inputs : Map[(Int32, Int32), NativeModelInputOriginal] = Map([])
   let mut declarations = None
@@ -1128,9 +1141,6 @@ fn NativeLocalInputCatalog::model_inputs(
     approval = approval.participating(position)
     true
   }) else {
-    return None
-  }
-  guard native_local_site_keyed_selection(prepared, catalog) is Ok(keyed) else {
     return None
   }
   if keyed is Some((_, selected)) {
@@ -1192,24 +1202,22 @@ fn select_native_local_source_inputs(
   model : NativeLocalModelRoute?,
   site : NativeLocalSiteInventory?,
   project : NativeLocalFileRun,
-) -> NativeLocalInstalledPureInputs? {
+) -> Result[NativeLocalInstalledPureInputs?, NativeLocalInstalledPureInputsIssue] {
   let catalog = project.input_catalog(file, site, installed)
   let resident = if model is Some(_) {
     None
   } else {
     catalog.direct_engine(prepared)
   }
-  if (
-      file is Some(_) ||
-      site is Some(_) ||
-      project.has_project_source_inputs() ||
-      (
-        model is Some(_) &&
-        installed is Some(sources) &&
-        sources.resident() is Some(_)
-      )
-    ) &&
-    normalization is Some(normalization) {
+  let has_source_inventory = file is Some(_) ||
+    site is Some(_) ||
+    project.has_project_source_inputs() ||
+    (
+      model is Some(_) &&
+      installed is Some(sources) &&
+      sources.resident() is Some(_)
+    )
+  if normalization is Some(normalization) {
     let graph = @host.prepared_client_graph(prepared)
     if @strategy.graph_result_count(graph) > 0 &&
       !@strategy.graph_program_has_effects(graph) &&
@@ -1222,12 +1230,22 @@ fn select_native_local_source_inputs(
           native_local_terminal_serialization_occurrence(prepared) is Some(_)
         })
       ) {
-      return match model {
-        None => Some(Sources(normalization, resident))
+      match model {
         Some(route) =>
-          catalog
-          .model_inputs(prepared)
-          .map(inputs => Model(route, Some(inputs)))
+          // The Check inventory and this selection both resolve the checked
+          // Lookup through keyed_site. Only a known absence is conclusive.
+          return match native_local_site_keyed_selection(prepared, catalog) {
+            Err(InstalledRun(Unsupported)) => Err(KeyedSourceNotInstalled)
+            Ok(keyed) if has_source_inventory =>
+              Ok(
+                catalog
+                .model_inputs_with_keyed(prepared, keyed)
+                .map(inputs => Model(route, Some(inputs))),
+              )
+            _ => Ok(None)
+          }
+        None if has_source_inventory => return Ok(Some(Sources(normalization, resident)))
+        None => ()
       }
     }
   }
@@ -1239,11 +1257,11 @@ fn select_native_local_source_inputs(
     ) {
     guard @host.prepared_client_local_normalization_original(prepared)
       is Some(checked) else {
-      return None
+      return Ok(None)
     }
-    return Some(Sources(checked, Some(original)))
+    return Ok(Some(Sources(checked, Some(original))))
   }
-  None
+  Ok(None)
 }
 
 ///|
@@ -1275,6 +1293,10 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
     return Err(ModelUnavailable)
   }
   if has_sources {
+    let selected_site = site.filter(_ => {
+      project.project_source_selection is Some(_) ||
+      source.bind(original => original.https_site()) is Some(_)
+    })
     let selected = select_native_local_source_inputs(
       prepared,
       source,
@@ -1285,15 +1307,16 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
       } else {
         None
       },
-      site.filter(_ => {
-        project.project_source_selection is Some(_) ||
-        source.bind(original => original.https_site()) is Some(_)
-      }),
+      selected_site,
       project,
     )
     return match selected {
-      Some(original) => Ok(original)
-      None =>
+      Ok(Some(original)) => Ok(original)
+      // A description outside the selected original is not proof of absence.
+      Err(KeyedSourceNotInstalled) if site is Some(_) && selected_site is None &&
+        model_route is Some(route) => Err(ModelSourceUnavailable(route))
+      Err(issue) => Err(issue)
+      Ok(None) =>
         match model_route {
           Some(route) if model => Err(ModelSourceUnavailable(route))
           _ => Err(SourceUnavailable)
@@ -1330,6 +1353,7 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
 ///|
 pub enum NativeLocalPurePreparationIssue[Failure] {
   InputsRefused(NativeLocalInstalledPureInputsIssue)
+  ConfirmedInputRefusal((String, String))
   ModelPreparation(NativeLocalPureModelPreparationIssue[Failure])
 }
 
@@ -1372,6 +1396,9 @@ pub fn[Model, Failure] prepare_native_local_pure_submission(
       .map(model => (inputs, Some(model)))
       .map_err(classify)
     Ok(inputs) => Ok((inputs, None))
+    Err(KeyedSourceNotInstalled) if !approved &&
+      unsupported_source_plan() is Some(problem) =>
+      Err(ConfirmedInputRefusal(problem))
     Err(ModelSourceUnavailable(route) as issue) =>
       match prepare_model(route, Err(issue)) {
         Ok(_) => Err(InputsRefused(issue))

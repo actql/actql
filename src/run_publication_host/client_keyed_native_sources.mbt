@@ -72,18 +72,41 @@ fn client_keyed_native_direct_index(
   original : ClientComposedKeyedOriginal,
   index : Int32,
 ) -> Int32? {
-  match original.origin {
-    SourceReadOrigin(_, run, lookup, _) => {
-      guard @strategy.captured_dag_graph(run).bound_source_decisions()
-        is Ok(decisions) &&
-        decisions.lookup_left_acquisitions(lookup) is Some(left) &&
-        left.get(index) is Some(acquisition) else {
-        return None
+  let run = match original.origin {
+    SourceReadOrigin(_, run, _, _) => run
+    ModelOrigin(_, _) =>
+      match original.host {
+        Some(host) => @strategy.captured_effect_run_dag(host)
+        None => return Some(index)
       }
-      decisions.at(acquisition).bind(decision => decision.direct_read_index())
-    }
-    ModelOrigin(_, _) | SourceEffectOrigin(_) => Some(index)
+    SourceEffectOrigin(_) =>
+      match original.host {
+        Some(host) => @strategy.captured_effect_run_dag(host)
+        None => return None
+      }
   }
+  let graph = @strategy.captured_dag_graph(run)
+  guard bound_client_keyed_source_port(original.keyed, graph)
+    is Some((lookup, _, decisions)) &&
+    decisions.lookup_left_acquisitions(lookup) is Some(left) &&
+    left.get(index) is Some(acquisition) else {
+    return None
+  }
+  decisions.at(acquisition).bind(decision => decision.direct_read_index())
+}
+
+///|
+fn client_keyed_left_uses_source_slot(
+  lookup : ClientKeyedLookupInput,
+  slot : Int32,
+) -> Bool {
+  guard lookup.left.composed is Some(original) else { return false }
+  for rank in 0..<original.sources.length() {
+    if client_keyed_native_direct_index(original, rank) == Some(slot) {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -596,6 +619,29 @@ pub fn client_keyed_native_source_evidence(
   guard current else { return None }
   guard lookup.native_sources is Some(state) else { return None }
   state.sources.get(index)
+}
+
+///|
+pub fn client_keyed_native_source_evidence_at_occurrence(
+  lookup : ClientKeyedLookupInput,
+  slot : Int32,
+) -> Result[ClientKeyedNativeSourceEvidence?, ClientKeyedRequestIssue] {
+  guard lookup.left.composed is Some(original) else {
+    return Err(Assembly("observation_unavailable"))
+  }
+  for rank in 0..<original.sources.length() {
+    guard client_keyed_native_direct_index(original, rank)
+      is Some(original_slot) else {
+      return Err(Assembly("observation_unavailable"))
+    }
+    if original_slot == slot {
+      return match client_keyed_native_source_evidence(lookup, rank) {
+        Some(value) => Ok(Some(value))
+        None => Err(Assembly("observation_unavailable"))
+      }
+    }
+  }
+  Ok(None)
 }
 
 ///|

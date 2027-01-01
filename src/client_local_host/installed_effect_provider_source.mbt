@@ -34,6 +34,26 @@ pub fn prepared_installed_effect_source_occurrences(
 }
 
 ///|
+/// Borrow the same decisions before the first physical claim. An admitted
+/// source-free Plan has no pending Source inventory to record.
+pub fn prepared_installed_effect_source_decisions(
+  plan : ClientInstalledEffectManagedPlan,
+  prepared : @publication_host.PreparedClientEffectComputation,
+  request : @publication_host.ClientRequestIdentity,
+) -> Result[@graph.BoundSourceDecisions?, ClientInstalledManagedRunIssue] {
+  prepared_installed_effect_source_occurrences(plan, prepared, request).bind(occurrences => {
+    match occurrences {
+      Some(_) =>
+        plan.graph
+        .bound_source_decisions()
+        .map(value => Some(value))
+        .map_err(_ => ForeignOriginal)
+      None => Ok(None)
+    }
+  })
+}
+
+///|
 /// A saved Source can enter only the receiver of its original bound read.
 pub(all) enum ClientSavedSourceReceiver {
   RestoredWhole(ClientInstalledWholeSourceCapacity)
@@ -335,96 +355,105 @@ pub fn begin_installed_effect_managed_whole_source_read(
 }
 
 ///|
-/// Borrow this Plan's one admitted Ledger after every selected Source has
-/// attached its exact original read. No caller capacity number is a proof.
+/// Borrow this Plan's original finite Ledger. Readers are checked at the
+/// actual occurrence that supplies a Source.
 pub fn installed_effect_source_acquisition_ledger(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
 ) -> Result[@resources.Ledger, ClientInstalledManagedRunIssue] {
-  require_installed_effect_operation_plan(owner, prepared, request).map(pair => {
-    pair.1
+  require_installed_effect_operation_plan(owner, prepared, request).bind(pair => {
+    require_installed_effect_source_capacity(owner, pair.0, pair.1)
   })
 }
 
 ///|
-pub fn installed_effect_managed_sources_ledger(
+fn require_installed_effect_source_capacity(
+  owner : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  ledger : @resources.Ledger,
+) -> Result[@resources.Ledger, ClientInstalledManagedRunIssue] {
+  if installed_effect_managed_limits_fit(owner, plan, ledger) {
+    Ok(ledger)
+  } else {
+    Err(InsufficientCapacity)
+  }
+}
+
+///|
+/// Lend only the live reader that produced this occurrence. Later checked
+/// Sources stay unopened until their receiving Task asks for them.
+pub fn installed_effect_received_source_ledger(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientEffectComputation,
   request : @publication_host.ClientRequestIdentity,
+  occurrence : Int32,
 ) -> Result[@resources.Ledger, ClientInstalledManagedRunIssue] {
   let (plan, ledger) = match
     require_installed_effect_operation_plan(owner, prepared, request) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if owner.reads.length() != plan.whole_sources.length() {
+  check_installed_effect_source_ledger_slot(owner, plan, ledger, occurrence).bind(_ => {
+      require_installed_effect_source_capacity(owner, plan, ledger)
+    },
+  )
+}
+
+///|
+fn check_installed_effect_source_ledger_slot(
+  owner : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  ledger : @resources.Ledger,
+  occurrence : Int32,
+) -> Result[Unit, ClientInstalledManagedRunIssue] {
+  guard owner.reads.length() == plan.whole_sources.length() &&
+    plan.whole_sources.get(occurrence) is Some(selected) &&
+    owner.reads.get(occurrence) is Some(Some(read)) &&
+    check_installed_source_read_retained_ledger(read, ledger) is Ok(_) &&
+    read.managed_run is Some((original_owner, original_slot)) &&
+    physical_equal(original_owner, owner) &&
+    original_slot == occurrence else {
     return Err(ForeignOriginal)
   }
-  for occurrence, selected in plan.whole_sources {
-    if owner.reads[occurrence] is Some(read) {
-      guard check_installed_source_read_retained_ledger(read, ledger) is Ok(_) &&
-        read.managed_run is Some((original_owner, original_slot)) &&
-        physical_equal(original_owner, owner) &&
-        original_slot == occurrence else {
+  match selected {
+    Some((declaration, source)) => {
+      guard read.declaration is Some(actual_declaration) &&
+        physical_equal(actual_declaration, declaration) &&
+        read.whole_input is Some(actual_source) &&
+        physical_equal(actual_source, source) &&
+        read.requirement is None &&
+        read.acquisition is None else {
         return Err(ForeignOriginal)
       }
     }
-    match selected {
-      Some((declaration, source)) => {
-        guard owner.reads[occurrence] is Some(read) &&
-          read.original is Some(original) &&
-          physical_equal(original, read) &&
-          read.ledger is Some(actual_ledger) &&
-          physical_equal(actual_ledger, ledger) &&
-          read.declaration is Some(actual_declaration) &&
-          physical_equal(actual_declaration, declaration) &&
-          read.whole_input is Some(actual_source) &&
-          physical_equal(actual_source, source) &&
-          read.requirement is None &&
-          read.acquisition is None else {
-          return Err(ForeignOriginal)
-        }
+    None => {
+      guard installed_effect_source_capture_index(plan, occurrence)
+        is Some(index) &&
+        plan.captures.get(index) is Some(capacity) &&
+        capacity.original_input &&
+        installed_effect_source_row_index(plan, occurrence) is Some(row) &&
+        read.declaration is Some(declaration) &&
+        physical_equal(declaration, plan.declarations[row]) &&
+        read.requirement is Some(requirement) &&
+        physical_equal(requirement, capacity.requirement) &&
+        read.acquisition is Some(acquisition) &&
+        capacity.acquisition is Some(original) &&
+        physical_equal(acquisition, original) &&
+        plan.acquisitions.get(row) is Some(selected) &&
+        physical_equal(selected, acquisition) else {
+        return Err(ForeignOriginal)
       }
-      None => {
-        guard installed_effect_source_capture_index(plan, occurrence)
-          is Some(index) &&
-          plan.captures.get(index) is Some(capacity) else {
-          return Err(ForeignOriginal)
-        }
-        if capacity.original_input {
-          guard installed_effect_source_row_index(plan, occurrence) is Some(row) &&
-            owner.reads[occurrence] is Some(read) &&
-            read.declaration is Some(declaration) &&
-            physical_equal(declaration, plan.declarations[row]) &&
-            read.requirement is Some(requirement) &&
-            physical_equal(requirement, capacity.requirement) &&
-            read.acquisition is Some(acquisition) &&
-            capacity.acquisition is Some(original) &&
-            physical_equal(acquisition, original) &&
-            plan.acquisitions.get(row) is Some(selected) &&
-            physical_equal(selected, acquisition) else {
-            return Err(ForeignOriginal)
-          }
-          if capacity.provider is Some((selected, provider)) &&
-            (
-              !physical_equal(selected, acquisition) ||
-              !installed_provider_row_capture_capacity_matches(
-                capacity, acquisition, provider,
-              )
-            ) {
-            return Err(ForeignOriginal)
-          }
-        } else if capacity.acquisition is Some(_) ||
-          capacity.provider is Some(_) ||
-          owner.reads[occurrence] is Some(_) {
-          return Err(ForeignOriginal)
-        }
+      if capacity.provider is Some((selected, provider)) &&
+        (
+          !physical_equal(selected, acquisition) ||
+          !installed_provider_row_capture_capacity_matches(
+            capacity, acquisition, provider,
+          )
+        ) {
+        return Err(ForeignOriginal)
       }
     }
   }
-  if !installed_effect_managed_limits_fit(owner, plan, ledger) {
-    return Err(InsufficientCapacity)
-  }
-  Ok(ledger)
+  Ok(())
 }

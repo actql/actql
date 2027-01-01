@@ -553,12 +553,13 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     }
     for ordinal, slot in order {
       let page = match lookup.replayed {
-        Some((pages, _, _)) => {
+        Some((NativePages(pages), _, _)) => {
           guard pages.get(ordinal) is Some(saved) else {
             return Err(ForeignInput)
           }
           saved
         }
+        Some((CapturedRows(_), _, _)) => return Err(ForeignInput)
         None => {
           guard lookup.known.get(slot) is Some((_, Some(_), Some(history))) &&
             history._retained_activation is Some(activation) &&

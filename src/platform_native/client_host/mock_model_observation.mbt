@@ -7,13 +7,14 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
   plans : Array[@host.ClientInferPlanGraph],
   effect_group~ : Bool = false,
   generations~ : Array[@host.ClientSerializationGeneration] = [],
+  completed_sources~ : Array[@publication.ModelSourceObservation]? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   self.prepare_owned_model_run_observation(
     works,
     plans,
     effect_group~,
     effect_store=None,
-    generations~,
+    generations~, completed_sources~,
   )
 }
 
@@ -25,6 +26,7 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
   effect_group~ : Bool,
   effect_store~ : @publication_store.Store?,
   generations~ : Array[@host.ClientSerializationGeneration] = [],
+  completed_sources~ : Array[@publication.ModelSourceObservation]? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   let original_store = (work : NativeClientMockModelWork) => {
     match work.provider_role {
@@ -77,7 +79,7 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
   guard @infer.original_model_observation_requirements(
       owners,
       plans,
-      generations~,
+      generations~, completed_sources~,
     )
     is Some((limits, bytes)) &&
     @execution.execution_capacity(bytes, bytes) is Some(issuer) &&
@@ -144,7 +146,7 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
     owners,
     capacity,
     limits,
-    generations~,
+    generations~, completed_sources~,
   )
   .map_err(issue => NativeClientMockModelIssue::Model(issue))
   .map(issued => self.observation = Some(issued))
@@ -157,10 +159,11 @@ pub fn NativeClientMockModelWork::finish_model_run_observation(
   works : Array[NativeClientMockModelWork],
   plans : Array[@host.ClientInferPlanGraph],
   generations~ : Array[@host.ClientSerializationGeneration] = [],
+  completed_sources~ : Array[@publication.ModelSourceObservation]? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     mock_model_require(
-      self.prepare_model_run_observation(works, plans, generations~),
+      self.prepare_model_run_observation(works, plans, generations~, completed_sources~),
     )
     while !mock_model_require(self.advance_observation()) {
 

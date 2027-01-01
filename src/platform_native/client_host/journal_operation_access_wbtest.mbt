@@ -34,8 +34,10 @@ fn journal_test_operation_access(
   calls : Array[String],
 ) -> NativeClientJournalOperationAccess {
   {
+    queries: None,
     reads: journal_test_read_access(database, calls),
     publication_read: @publication_store.standalone_publication_read_entry(),
+    terminal_source_owner: None,
     matches_row: standalone_journal_access(database).matches_row,
     lookup_claim: (table, key) => database.lookup_claim_ordinal(table, key),
     construction: StandaloneConstruction,

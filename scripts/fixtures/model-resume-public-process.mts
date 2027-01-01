@@ -22,7 +22,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {mock} from 'node:test';
 import {cancelPausedModelRun, modelMetadataOnlyPrincipal, modelMetadataReadPermission} from './model-custody-fixture.mjs';
 import {assertNoLegacyModelDatabases, observeLegacyModelDatabaseOpens} from './model-resource-cut.fixture.mjs';
-import {holdModelCancellation, stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
+import {holdModelCancellation, readRunSourceCustody, stopAfterCommittedModelSettlement} from './committed-model-settlement.fixture.mjs';
 import {packedInferHttpPeer, type PackedInferHttpEvent} from './packed-infer-http-peer.mjs';
 import {instructions as acquiredModelInstructions} from './installed-acquired-infer-fixture.mjs';
 type FixtureArguments = {
@@ -1751,9 +1751,14 @@ const execute = async () => { try {
         const reserved = audit.prepare(`SELECT reservation_key AS key, reserved_bytes AS bytes,
           reserved_objects AS objects FROM actql_capacity WHERE namespace = 'publication_payload'
           ORDER BY reservation_key`);
+        const sourceKey = (checkpoint: CheckpointSummary) => {
+          const sources = readRunSourceCustody(audit, (checkpoint.subject as RunSubject).runDefinitionCid);
+          assert.equal(sources.length, 1);
+          return sources[0]!;
+        };
         const reservationKeys = (checkpoint: CheckpointSummary) => {
           const id = checkpoint.checkpointCid;
-          return ['effect-review:' + id, 'model-checkpoint:' + id + '/source/0',
+          return ['effect-review:' + id, sourceKey(checkpoint).reservationKey,
             'model-checkpoint:continuation:' + id].sort();
         };
         const custody = (checkpoint: CheckpointSummary) => {
@@ -1761,7 +1766,7 @@ const execute = async () => { try {
           return audit.prepare(`SELECT record_key AS key, revision, hex(body) AS body FROM actql_records
             WHERE (namespace = 'effect_review_custody' AND record_key = ?) OR
             (namespace = 'model_evidence_custody' AND record_key IN (?, ?)) ORDER BY key`)
-            .all(id, id + '/source/0', id + '/continuation');
+            .all(id, sourceKey(checkpoint).key, id + '/continuation');
         };
         const assertReservations = (...checkpoints: CheckpointSummary[]) => {
           const rows = reserved.all();
@@ -1897,12 +1902,13 @@ const execute = async () => { try {
       assert.equal(state.status, 'waiting_checkpoint');
       const audit = new DatabaseSync(path('host/state/client.sqlite3'), {readOnly: true});
       try {
-        const key = summary.checkpointCid + '/source/0';
+        const sources = readRunSourceCustody(audit, (summary.subject as RunSubject).runDefinitionCid);
+        assert.equal(sources.length, 1);
+        const {key, reservationKey} = sources[0]!;
         const holding = audit.prepare(`SELECT length(body) AS bytes FROM actql_records
           WHERE namespace = 'model_evidence_custody' AND record_key = ?`);
         const reservation = audit.prepare(`SELECT reserved_bytes AS bytes, reserved_objects AS objects
           FROM actql_capacity WHERE namespace = 'publication_payload' AND reservation_key = ?`);
-        const reservationKey = 'model-checkpoint:' + key;
         const original = holding.get(key);
         assert.ok(typeof original?.bytes === 'number' && original.bytes > 0);
         assert.deepEqual({...reservation.get(reservationKey)}, {bytes: original.bytes, objects: 1});
@@ -2312,7 +2318,7 @@ const execute = async () => { try {
       output({runId: terminal.run_id, status: terminal.status, rows, otherRows, resolution,
         ...(options.readComposedOther ? {pid: process.pid} : {}),
         ...(options.adopted ? {checkpoint: terminal.checkpoint ?? null, resultAvailable: terminal.result_available} : {}),
-        ...(options.attachOriginal ? {control: terminal.control} : {}),
+        ...(options.attachOriginal || acquired ? {control: terminal.control} : {}),
       });
     }
   }

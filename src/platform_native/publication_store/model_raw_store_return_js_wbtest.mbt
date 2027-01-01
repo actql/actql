@@ -150,7 +150,7 @@ test "Model Source retirement removes the funded encrypted row and reservation t
   let capture = prepare_native_model_waiting_source_capture(
     Bytes::makei(default_extent.to_int() + 1, index => index.to_byte()),
   ).unwrap()
-  let (target, reservation) = model_waiting_source_target(authority, 0)
+  let definition = model_evidence_capacity_definition("source-retirement")
   let capacity = 1048576L
   captured_recovery_store(
     path,
@@ -160,19 +160,26 @@ test "Model Source retirement removes the funded encrypted row and reservation t
     record_bytes=capacity,
     journal_bytes=Some(default_extent),
     store => {
+      let (target, reservation, aad) = store
+        .captured_model_source_target(definition, 0)
+        .unwrap()
       let saved = store
         .with_write(write => {
           store.database.begin_immediate().unwrap()
-          let saved = store
-            .stage_model_waiting_envelope(
-              write,
+          store
+          .stage_captured_model_source(
+            write, definition, 0, capture, crypto, key,
+          )
+          .unwrap()
+          let (saved, _) = store
+            .read_model_source_capture_envelope(
+              write.read_access(),
               target,
               reservation,
               crypto,
               key,
-              capture.aad,
-              capture.body,
-              @publication.SourceCapture,
+              aad,
+              _ => true,
             )
             .unwrap()
           store.database.commit().unwrap()
@@ -189,7 +196,7 @@ test "Model Source retirement removes the funded encrypted row and reservation t
           reservation,
           crypto,
           key,
-          capture.aad,
+          aad,
           requested => requested <= budget,
         )
       }
@@ -241,6 +248,9 @@ test "Model Source retirement removes the funded encrypted row and reservation t
     record_bytes=capacity,
     journal_bytes=Some(default_extent),
     store => {
+      let (target, reservation, _) = store
+        .captured_model_source_target(definition, 0)
+        .unwrap()
       assert_true(
         store.database.observe_body_extent(target.namespace_name, target.key)
         is Err(@sqlite.NotFound),

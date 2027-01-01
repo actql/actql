@@ -26,10 +26,24 @@ fn model_effect_read_controls(count : Int32) -> Int64? {
     is Some(array) else {
     return None
   }
+  guard @host.client_source_receipt_inventory_controls(count.to_int64())
+    is Some(receipts) else {
+    return None
+  }
+  // Both the Work's receipt census and the Model's admitted scope stay live.
   @execution.preparation_representation_cost({
-    record_headers: 14L + 3L * count.to_int64() + 9L * array.record_headers,
-    reference_slots: 54L + 7L * count.to_int64() + 9L * array.reference_slots,
-    scalar_words: 12L + 2L * count.to_int64() + 9L * array.scalar_words,
+    record_headers: 14L +
+    3L * count.to_int64() +
+    9L * array.record_headers +
+    2L * receipts.record_headers,
+    reference_slots: 54L +
+    7L * count.to_int64() +
+    9L * array.reference_slots +
+    2L * receipts.reference_slots,
+    scalar_words: 12L +
+    2L * count.to_int64() +
+    9L * array.scalar_words +
+    2L * receipts.scalar_words,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   })
@@ -74,9 +88,9 @@ fn NativeLocalEffectModelRead::grow(
     @host.grow_client_model_read_preparing_capacity(
       self.read,
       consumer,
-      work.first.model_compiled.unwrap(),
-      work.first.definition,
-      work.model_graph(),
+      self.work.compiled,
+      self.work.definition,
+      self.work.graph,
       r,
       e,
     )
@@ -87,7 +101,7 @@ fn NativeLocalEffectModelRead::grow(
   }
   // Pure original caller identity after a grow callback, including covered
   // steps. A reentrant cleanup cannot replace or retire this construction.
-  guard work.model_read is Some(same) && physical_equal(same, self) else {
+  guard work.model_reads.last() is Some(same) && physical_equal(same, self) else {
     refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
   }
 }
@@ -101,7 +115,7 @@ fn NativeLocalFileEffectWork::identify_model_effect_capture(
   source : @execution_query.CapturedInputSource,
   index : Int32,
 ) -> @execution_query.CapturedSourceRelationIdentity raise NativeLocalFileEffectModelIssue {
-  let limits = self.first._retained_models[0]._retained_limits
+  let limits = held.work._retained_limits
   guard held.scan is None else {
     refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
   }
@@ -210,16 +224,18 @@ fn NativeLocalFileEffectWork::prepare_model_effect_row_source(
   task : Int32,
   authority : String,
   observed_at : String,
-) -> Unit raise NativeLocalFileEffectModelIssue {
+) -> (
+  @execution_query.CapturedSourceRelationIdentity,
+  @publication.RunEvidenceValue,
+  @publication.RunEvidenceValue,
+) raise NativeLocalFileEffectModelIssue {
   let identity = self.identify_model_effect_capture(held, source, index)
-  held.identities.push(identity)
   let (logical, observation) = original
     .issue_original_evidence(
       graph, input, source, identity, task, authority, observed_at,
     )
     .require_model_effect_source_identity()
-  held.logicals.push(logical)
-  held.observations.push(observation)
+  (identity, logical, observation)
 }
 
 ///|
@@ -242,6 +258,8 @@ fn NativeLocalEffectModelRead::reserve_source_metadata(
     is Some(execution) else {
     refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
   }
-  self.grow(work, retained, execution)
+  if additional > 0L {
+    self.grow(work, retained, execution)
+  }
   self.retained_source_metadata = total
 }

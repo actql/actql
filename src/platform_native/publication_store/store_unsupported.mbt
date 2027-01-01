@@ -935,12 +935,24 @@ pub fn Store::retire_expired_model_review_in_journal_write(
   _key : Bytes,
   _fund : (Int64) -> Bool,
   _confirm : (Bytes, Bytes) -> @run_host.ClientModelSavedReviewReference?,
-  repeatable_sources~ : Bool = false,
 ) -> Result[
   @run_host.ClientJournalPhysicalMutation,
   NativePublicationStoreIssue,
 ] {
-  ignore(repeatable_sources)
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::retire_run_source_receipts_in_journal_write(
+  _self : Store,
+  _write : @sqlite.NativeStoreWrite,
+  _definition : @publication.PublicationContract,
+  _wire : String,
+  _crypto : @signature.Library,
+  _read_key : () -> Bytes?,
+  _fund : (Int64) -> Bool,
+  _fund_inventory : (Int32, Int32, Int32) -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -953,25 +965,7 @@ pub fn Store::stage_effect_checkpoint_review_in_journal_write(
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (Int64) -> Bool,
-  _sources : ArrayView[NativeModelWaitingSourceCapture],
-  _previous : (@checkpoint.SealedCheckpoint, @run_host.ClientEffectReadReview)?,
-) -> Result[
-  Array[@run_host.ClientJournalPhysicalMutation],
-  NativePublicationStoreIssue,
-] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn NativePublicationRead::read_effect_waiting_source_capture(
-  _self : Self,
-  _artifact : @checkpoint.SealedCheckpoint,
-  _review : @run_host.ClientEffectReadReview,
-  _occurrence : Int32,
-  _crypto : @signature.Library,
-  _key : Bytes,
-  _fund : (Int64) -> Bool,
-) -> Result[Bytes, NativePublicationStoreIssue] {
+) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -983,28 +977,6 @@ pub fn Store::retire_answered_model_review_in_journal_write(
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (Int64) -> Bool,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn model_waiting_source_holdings_present(
-  _rows : @sqlite.NativeStoreRead,
-  _checkpoint_cid : String,
-) -> Result[Bool, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn Store::retire_completed_model_sources_in_journal_write(
-  _self : Self,
-  _write : @sqlite.NativeStoreWrite,
-  _original : @run_host.ClientCompletedModelSourceRetirement,
-  _crypto : @signature.Library,
-  _key : Bytes,
-  _fund : (Int64) -> Bool,
-  _fund_continuation : (Int32, Int32, Int32) -> Bool,
-  _current : () -> Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
@@ -1048,26 +1020,10 @@ pub fn Store::stage_invocation_waiting_holdings_in_journal_write(
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (Int64) -> Bool,
-  sources~ : ArrayView[NativeModelWaitingSourceCapture] = [],
-  previous~ : (@checkpoint.SealedCheckpoint, ArrayView[String])?,
 ) -> Result[
   Array[@run_host.ClientJournalPhysicalMutation],
   NativePublicationStoreIssue,
 ] {
-  ignore(sources)
-  ignore(previous)
-  Err(UnsupportedTarget)
-}
-
-///|
-pub fn NativePublicationRead::read_model_waiting_source_capture(
-  _self : Self,
-  _original : @run_host.ClientModelSavedReviewReference,
-  _occurrence : Int32,
-  _crypto : @signature.Library,
-  _key : Bytes,
-  _fund : (Int64) -> Bool,
-) -> Result[Bytes, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -1094,15 +1050,45 @@ pub fn NativePublicationRead::read_invocation_checkpoint_continuation(
 }
 
 ///|
-pub fn Store::stage_captured_model_sources_in_journal_write(
+pub fn Store::stage_captured_model_source_in_journal_write(
   _self : Self,
   _write : @sqlite.NativeStoreWrite,
   _definition : @publication.PublicationContract,
-  _sources : ArrayView[NativeModelWaitingSourceCapture],
+  _occurrence : Int32,
+  _source : NativeModelWaitingSourceCapture,
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (Int64) -> Bool,
+) -> Result[String, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::require_empty_run_source_slot_in_journal_write(
+  _self : Self,
+  _write : @sqlite.NativeStoreWrite,
+  _definition : @publication.PublicationContract,
+  _occurrence : Int32,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::require_unopened_source_slot(
+  _self : Self,
+  _definition : @publication.PublicationContract,
+  _occurrence : Int32,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativePublicationRead::run_source_retirement_confirmed(
+  _self : Self,
+  _definition : @publication.PublicationContract,
+  _wire : String,
+  _fund : (Int64) -> Bool,
+) -> Result[Bool, NativePublicationStoreIssue] {
   Err(UnsupportedTarget)
 }
 
@@ -1111,6 +1097,7 @@ pub fn NativePublicationRead::read_captured_model_source(
   _self : Self,
   _definition : @publication.PublicationContract,
   _occurrence : Int32,
+  _receipt_cid : String,
   _crypto : @signature.Library,
   _key : Bytes,
   _fund : (Int64) -> Bool,
@@ -1122,17 +1109,4 @@ pub fn NativePublicationRead::read_captured_model_source(
 /// The admitted physical record boundary of this selected Store.
 pub fn Store::publication_record_byte_limit(_self : Store) -> Int32? {
   None
-}
-
-///|
-pub fn Store::retire_advanced_effect_source_captures_in_journal_write(
-  _self : Self,
-  _write : @sqlite.NativeStoreWrite,
-  _artifact : @checkpoint.SealedCheckpoint,
-  _review : @run_host.ClientEffectReadReview,
-  _crypto : @signature.Library,
-  _key : Bytes,
-  _fund : (Int64) -> Bool,
-) -> Result[Unit, NativePublicationStoreIssue] {
-  Err(UnsupportedTarget)
 }

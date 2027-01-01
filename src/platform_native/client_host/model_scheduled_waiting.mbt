@@ -20,10 +20,6 @@ fn NativeClientMockModelWork::save_scheduled_model_waiting(
   accepted : NativeClientSubmittedIntentRecord,
   connection : String,
   approval : NativeLocalModelApproval,
-  source_captures : () -> Result[
-    Array[@publication_store.NativeModelWaitingSourceCapture],
-    @local.LocalValuesExecutionIssue,
-  ],
   model_issue : (NativeClientMockModelIssue) -> @local.LocalValuesExecutionIssue,
   operation_issue : (NativeLocalStoreOperationIssue) -> @local.LocalValuesExecutionIssue,
   confirmation_issue : (NativeLocalAdoptionIssue) -> @local.LocalValuesExecutionIssue,
@@ -31,28 +27,25 @@ fn NativeClientMockModelWork::save_scheduled_model_waiting(
   previous~ : NativeClaimedModelResume? = None,
 ) -> Result[NativeConfirmedModelWaiting, @local.LocalValuesExecutionIssue] {
   let save = () => {
-    source_captures().bind(captures => {
-      match
-        self.save_original_model_waiting(
-          accepted,
-          store,
-          connection,
-          approval.authorities,
-          approval.limits,
-          approval.binding,
-          captures,
-          previous~,
-        ) {
-        Ok((waiting, returned)) => {
-          if returned is Some(issue) {
-            confirmation_issue(issue) |> ignore
-          }
-          Ok(waiting)
+    match
+      self.save_original_model_waiting(
+        accepted,
+        store,
+        connection,
+        approval.authorities,
+        approval.limits,
+        approval.binding,
+        previous~,
+      ) {
+      Ok((waiting, returned)) => {
+        if returned is Some(issue) {
+          confirmation_issue(issue) |> ignore
         }
-        Err(WaitingWrite(issue)) => Err(model_issue(issue))
-        Err(WaitingConfirmation(issue)) => Err(confirmation_issue(issue))
+        Ok(waiting)
       }
-    })
+      Err(WaitingWrite(issue)) => Err(model_issue(issue))
+      Err(WaitingConfirmation(issue)) => Err(confirmation_issue(issue))
+    }
   }
   if in_original_read {
     // The File Effect returns its Request turn before this callback. Lend
@@ -102,16 +95,6 @@ fn NativeClientMockModelWork::original_model_wait_driver(
       settlement_publisher() is Some(publisher) else {
       return Err(confirmation_issue(OriginalResourceScopePending))
     }
-    // Source rows belong to the entered Business scope. Snapshot them on
-    // that owner before lending the original Read to the sleeping Store.
-    let source_captures = match reads.file_work() {
-      None => []
-      Some(file) =>
-        match file.capture_model_waiting_sources(self, previous) {
-          Ok(value) => value
-          Err(issue) => return Err(model_issue(issue))
-        }
-    }
     self
     .save_scheduled_model_waiting(
       operation,
@@ -119,7 +102,6 @@ fn NativeClientMockModelWork::original_model_wait_driver(
       accepted,
       connection,
       approval,
-      () => Ok(source_captures),
       model_issue,
       operation_issue,
       confirmation_issue,
@@ -142,6 +124,7 @@ fn NativeClientMockModelWork::original_model_wait_driver(
             kind: @checkpoint.ModelInvocation,
             prior_waiting_revision: waiting.prior_waiting_revision,
           },
+          store,
           (self.principal, connection),
           waiting_https_write,
           [],

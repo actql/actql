@@ -766,21 +766,16 @@ fn read_client_model_review_continuation_original(
     current() else {
     return Err(InvalidMaterial)
   }
-  let source_captures = match @decode.lookup(fields, "source_captures") {
-    None => []
-    Some(captures) => {
-      guard @decode.elements(captures) is Ok(elements) else {
-        return Err(InvalidMaterial)
-      }
-      let cids = Array(capacity=elements.length())
-      for entry in elements {
-        guard @decode.text(entry) is Ok(cid) && valid_client_request_cid(cid) else {
-          return Err(InvalidMaterial)
-        }
-        cids.push(cid)
-      }
-      cids
+  guard @decode.lookup(fields, "source_captures") is Some(captures) &&
+    @decode.elements(captures) is Ok(elements) else {
+    return Err(InvalidMaterial)
+  }
+  let source_captures = Array(capacity=elements.length())
+  for entry in elements {
+    guard @decode.text(entry) is Ok(cid) && valid_client_request_cid(cid) else {
+      return Err(InvalidMaterial)
     }
+    source_captures.push(cid)
   }
   Ok({ artifact, review_storage_cid, continuation_wire: wire, source_captures, })
 }
@@ -1135,21 +1130,4 @@ fn model_source_retirement_matches_run(
   saved_run_id == run_id &&
   @publication.publication_contract_identity(saved.definition) ==
   run_definition_cid
-}
-
-///|
-pub fn ClientCompletedModelSourceRetirement::read_original(
-  self : Self,
-  continuation : Bytes,
-  maximum : Int32,
-  fund : (Int32, Int32, Int32) -> Bool,
-  current : () -> Bool,
-) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
-  read_client_model_review_continuation_original(
-    self.artifact,
-    continuation,
-    maximum,
-    fund,
-    current,
-  )
 }

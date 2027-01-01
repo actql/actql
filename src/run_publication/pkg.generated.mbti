@@ -152,6 +152,8 @@ pub fn admit_publication_effect_dependency_body(String, String, Int32, Int32, In
 
 pub fn admit_publication_store_contract_pointer(Bytes) -> String?
 
+pub fn admit_recorded_model_source_observation(RunEvidenceValue, RunEvidenceValue, String, String, String, String, String, String) -> Result[ModelSourceObservation, RunEvidenceValueIssue]
+
 pub fn admit_result_definition(String, Int32, Int32, Int32) -> Result[ResultDefinition, ResultDefinitionIssue]
 
 pub fn admit_result_material_holds(String) -> Result[ResultMaterialHolds, ResultMaterialHoldIssue]

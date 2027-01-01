@@ -1347,13 +1347,7 @@ test "independent Model stages retain just their own checked lookup ports in eit
 }
 
 ///|
-test "Effect Model source plan refuses a later Lookup behind a Model before Run admission" {
-  let positive = single_keyed_effect_original_fixture()
-  let original_models = client_effect_compilation_infer_originals(positive).unwrap()
-  @local_query_time.check_effect_model_approval_source_plan(
-    positive.owner,
-    original_models.iter().map(pair => pair.0),
-  )
+test "Effect Model requires only its own Lookup receipt behind a stage barrier" {
   let (first, _, profile) = client_keyed_plan_test_inputs(
     plural=true,
     independent=Some((true, true)),
@@ -1398,18 +1392,17 @@ test "Effect Model source plan refuses a later Lookup behind a Model before Run 
       edge.predecessor == occurrences[0].task && edge.consumer <= later
     }),
   )
-  try {
-    @local_query_time.check_effect_model_approval_source_plan(
-      prepared,
-      graphs.iter(),
-    )
-    fail("the later Lookup has no receipt at the earlier Model approval")
-  } catch {
-    @local_query_time.ClientRequestProgramPlanIssue::ModelGraph(
-      UnsupportedProgram,
-    ) => ()
-    _ => fail("the original graph preparation refusal")
-  }
+  let address = @strategy_view.checked_source_occurrence_address(
+    client_keyed_acquisition_check(
+      client_infer_plan_native_keyed_acquisition(graphs[1]).unwrap(),
+    ),
+  ).unwrap()
+  assert_late_lookup_receipt_progress(
+    graph,
+    occurrences[0],
+    occurrences[1],
+    address,
+  )
 }
 
 ///|
@@ -1505,22 +1498,102 @@ test "independent same-Unit Lookup is still pending at the earlier Model approva
     ),
     Some(later_lookup),
   )
-  // The waiting write requires all selected Lookup receipts. The scheduler
-  // reaches the Model approval with only the first Lookup completed.
   assert_true(completed[first_lookup])
   assert_false(completed[later_lookup])
-  try {
-    @local_query_time.check_effect_model_approval_source_plan(
-      prepared,
-      models.iter(),
+  let address = @strategy_view.checked_source_occurrence_address(
+    client_keyed_acquisition_check(
+      client_infer_plan_native_keyed_acquisition(models[1]).unwrap(),
+    ),
+  ).unwrap()
+  assert_late_lookup_receipt_progress(graph, first, second, address)
+}
+
+///|
+fn assert_late_lookup_receipt_progress(
+  graph : @strategy_view.CheckedDAG,
+  first : ClientInferOccurrence,
+  second : ClientInferOccurrence,
+  late : @strategy_view.SourceOccurrenceAddress,
+) -> Unit raise {
+  let cid = "sha256:" + "a".repeat(64)
+  let late_cid = "sha256:" + "b".repeat(64)
+  let fund = (_, _, _) => true
+  let wire = client_run_source_progress_wire(
+    () => {
+      graph
+      .source_occurrence_addresses()
+      .map(address => {
+        let position = if address == late {
+          UnopenedSource
+        } else {
+          CommittedSource(Some(cid), 5L)
+        }
+        (address, position)
+      })
+    },
+    65536,
+    8192,
+    fund,
+  ).unwrap()
+  let progress = read_client_run_source_progress_from_graph(
+    wire, graph, 65536, 8192, fund,
+  ).unwrap()
+  let earlier = client_infer_occurrence_source_receipts(first).unwrap()
+  let later = client_infer_occurrence_source_receipts(second).unwrap()
+  assert_false(earlier.contains(late))
+  assert_true(later.contains(late))
+  assert_true(progress.verify_receipts(earlier) is Ok(_))
+  assert_true(progress.verify_receipts(later) is Err(RequiredSourceUnavailable))
+  let checkpoint = progress.checkpoint_source_captures(6L, 6L).unwrap()
+  let entering = progress.start(late, 7L).unwrap()
+  assert_true(
+    entering.checkpoint_source_captures(6L, 7L)
+    is Err(RequiredSourceUnavailable),
+  )
+  assert_true(entering.start(late, 8L) is Err(ForeignStart))
+  assert_true(entering.verify_receipts(later) is Err(RequiredSourceUnavailable))
+  assert_true(entering.receive(late, 8L, Some(cid), 9L) is Err(ForeignStart))
+  assert_true(
+    entering.receive(late, 7L, Some(late_cid), 7L) is Err(ForeignStart),
+  )
+  let saved = entering.receive(late, 7L, Some(late_cid), 9L).unwrap()
+  let original_wire = saved.journal_wire(65536, 8192, fund).unwrap()
+  let restored = read_client_run_source_progress_from_graph(
+    original_wire, graph, 65536, 8192, fund,
+  ).unwrap()
+  assert_true(restored.verify_receipts(later) is Ok(_))
+  assert_true(restored.start(late, 10L) is Err(ForeignStart))
+  assert_eq(restored.checkpoint_source_captures(6L, 9L).unwrap(), checkpoint)
+  assert_eq(restored.checkpoint_source_captures(8L, 9L).unwrap(), checkpoint)
+  assert_true(
+    restored.checkpoint_source_captures(6L, 8L) is Err(InvalidOriginal),
+  )
+  assert_eq(
+    restored.checkpoint_source_captures(9L, 9L).unwrap().length(),
+    checkpoint.length() + 1,
+  )
+  let originals = saved
+    .occurrences()
+    .filter_map(entry => {
+      match entry.1 {
+        Received(original) => Some((entry.0, original))
+        _ => None
+      }
+    })
+    .collect()
+  assert_true(restored.verify_receipt_bodies(originals.iter()) is Ok(_))
+  assert_true(
+    restored.verify_receipt_bodies(
+      originals.iter().filter(entry => entry.0 != late),
     )
-    fail(
-      "an independent Lookup after the first Model must fail before Run admission",
+    is Err(MissingReceipt),
+  )
+  assert_true(
+    restored.verify_receipt_bodies(
+      originals
+      .iter()
+      .map(entry => if entry.0 == late { (late, cid) } else { entry }),
     )
-  } catch {
-    @local_query_time.ClientRequestProgramPlanIssue::ModelGraph(
-      UnsupportedProgram,
-    ) => ()
-    _ => fail("the original graph preparation refusal")
-  }
+    is Err(UnexpectedReceipt),
+  )
 }

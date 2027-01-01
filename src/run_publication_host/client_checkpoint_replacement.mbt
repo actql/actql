@@ -42,14 +42,36 @@ pub fn prepare_client_checkpoint_replacement(
     FixedArray[ClientEffectDispatchClaim],
   )? = None,
   source_review? : String,
+  source_update~ : ClientSourceReviewProgressUpdate?,
 ) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue] {
-  let (run, policy, observation) = match
+  let (original_run, policy, observation) = match
     decode_client_run_journal_row_with_observation_originals(
       before.body,
       before_construction=Some(before_decode),
     ) {
     Ok(value) => value
     Err(_) => return Err(ReplacementOriginalChanged)
+  }
+  let run = match source_update {
+    None => original_run
+    Some(update) => {
+      guard (
+          (
+            next.checkpoint.kind is @checkpoint.ReadAccess &&
+            is_source_read_checkpoint_id(next.checkpoint.checkpoint_id)
+          ) ||
+          (
+            next.checkpoint.kind is @checkpoint.ModelInvocation &&
+            update.approved is Some(_)
+          )
+        ) &&
+        target_capture is None &&
+        original_run.source_progress is Some(wire) &&
+        update.matches_before(wire) else {
+        return Err(ReplacementOriginalChanged)
+      }
+      { ..original_run, source_progress: Some(update.wire), }
+    }
   }
   if !fund(locator.body.length(), 16, 4) {
     return Err(ReplacementCapacityExceeded)
@@ -108,12 +130,26 @@ pub fn prepare_client_checkpoint_replacement(
         approval
         .map(decision => @checkpoint.resumed_approval_current(decision, at))
         .unwrap_or(false)
+      let source_archived = source &&
+        previous.source_read_entered_generation is None &&
+        (
+          next.checkpoint.kind == @checkpoint.ReadAccess ||
+          next.checkpoint.kind == @checkpoint.ModelInvocation
+        ) &&
+        source_update is Some(update) &&
+        update.retains_pending_answer(previous.artifact) &&
+        approval
+        .map(decision => @checkpoint.resumed_approval_current(decision, at))
+        .unwrap_or(false)
       @checkpoint.decide_resume_fence(intent, claim, now_ms) ==
       @checkpoint.FenceCurrent &&
-      (!source || source_entered) &&
+      (!source || source_entered || source_archived) &&
       (
         next_binding is None ||
-        (source_entered && next.checkpoint.kind == @checkpoint.ModelInvocation)
+        (
+          (source_entered || source_archived) &&
+          next.checkpoint.kind == @checkpoint.ModelInvocation
+        )
       )
     }
     Some(lease) =>

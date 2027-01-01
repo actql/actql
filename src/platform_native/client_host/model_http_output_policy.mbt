@@ -172,19 +172,19 @@ fn native_whole_model_dependency_input(
 }
 
 ///|
-type NativeModelDependencyInputs = Array[NativeModelDependencyInput]
+type NativeModelDependencyPorts = Array[NativeRetainedModelDependencyPort]
 
 ///|
 // Capture all real receiver ports before lending the original Journal Read.
 // Its saved settlement check does not dispatch an input borrow callback.
-fn[P] NativeClientMockModelWork::prepare_model_dependency_inputs(
+fn[P] NativeClientMockModelWork::prepare_model_dependency_ports(
   self : Self,
   works : Array[NativeClientMockModelWork],
   declared : (Int32) -> NativeModelDependencyInput?,
   dag : @strategy.CapturedDAG,
   borrow_managed : @strategy.CapturedManagedRelationRead?,
   funding : @resources.PreparationDependencyFunding[P],
-) -> Result[NativeModelDependencyInputs, NativeClientMockModelIssue] {
+) -> Result[NativeModelDependencyPorts, NativeClientMockModelIssue] {
   guard self.pending_model_output_policy() is Some(pending) else {
     return Err(Egress(ForeignOwner))
   }
@@ -193,9 +193,9 @@ fn[P] NativeClientMockModelWork::prepare_model_dependency_inputs(
     is Some(array) &&
     @execution.preparation_representation_cost({
       ..array,
-      record_headers: array.record_headers + 2L * count,
-      reference_slots: array.reference_slots + 5L * count,
-      scalar_words: array.scalar_words + count,
+      record_headers: array.record_headers + 3L * count,
+      reference_slots: array.reference_slots + 10L * count,
+      scalar_words: array.scalar_words + 2L * count,
     })
     is Some(bytes) else {
     return Err(Original(ConfigurationLimit))
@@ -204,17 +204,20 @@ fn[P] NativeClientMockModelWork::prepare_model_dependency_inputs(
     Err(issue) => return Err(model_dependency_funding_issue(issue))
     Ok(_) => ()
   }
-  let inputs = Array(capacity=pending.policy.declarations.length())
+  let ports = Array(capacity=pending.policy.declarations.length())
   for declaration in pending.policy.declarations {
-    guard works
-      .iter()
-      .find_first(producer => {
-        let (_, stage, step) = @host.client_infer_occurrence_coordinates(
-          producer.graph.occurrence,
-        )
-        (stage, step) == (declaration.stage, declaration.step)
-      })
-      is Some(producer) else {
+    let mut selected = None
+    for index, candidate in works {
+      let (_, stage, step) = @host.client_infer_occurrence_coordinates(
+        candidate.graph.occurrence,
+      )
+      if (stage, step) == (declaration.stage, declaration.step) {
+        guard selected is None else { return Err(Egress(ForeignOwner)) }
+        selected = Some((index, candidate))
+      }
+    }
+    guard selected is Some((producer_index, producer)) &&
+      producer.managed_task_output is Some(held) else {
       return Err(Egress(ForeignOwner))
     }
     let input = match
@@ -250,9 +253,16 @@ fn[P] NativeClientMockModelWork::prepare_model_dependency_inputs(
       None => None
     }
     guard input is Some(original) else { return Err(Egress(ForeignOwner)) }
-    inputs.push(original)
+    ports.push({
+      declaration,
+      producer_index,
+      producer,
+      held,
+      input: original,
+      reader: None,
+    })
   }
-  Ok(inputs)
+  Ok(ports)
 }
 
 ///|
@@ -333,8 +343,7 @@ priv struct NativeRetainedModelDependencyPort {
 
 ///|
 priv struct NativeRetainedModelDependencies {
-  inputs : NativeModelDependencyInputs
-  ports : Array[NativeRetainedModelDependencyPort]
+  ports : NativeModelDependencyPorts
   producers : Array[NativeCompletedModelDependencyOriginal?]
   mut finish_started : Bool
   mut scope : (
@@ -385,15 +394,14 @@ fn native_retained_model_dependency_capacity(
     is Some(port_array) &&
     @execution.compose_preparation_representation(
       if in_read {
-        // The pending Work, snapshot arrays, per-port records and original
-        // producer references remain held by the original Journal Read.
+        // Prepared ports remain funded by the receiving Work. This phase
+        // owns the saved producer observations and their proof inventory.
         [
           proof_array,
-          port_array,
           {
-            record_headers: 7L + 2L * ports + 2L * producers,
-            reference_slots: 16L + 9L * ports + 3L * producers,
-            scalar_words: 5L + 3L * ports,
+            record_headers: 7L + ports + 2L * producers,
+            reference_slots: 15L + 4L * ports + 3L * producers,
+            scalar_words: 5L + 2L * ports,
             owned_utf16_units: 0L,
             owned_wire_bytes: 0L,
           },
@@ -433,14 +441,14 @@ fn native_retained_model_dependency_capacity(
 fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   self : Self,
   works : Array[NativeClientMockModelWork],
-  inputs : NativeModelDependencyInputs,
+  ports : NativeModelDependencyPorts,
   effect_store~ : @publication_store.Store? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard self.pending_model_output_policy() is Some(pending) &&
     !self.advancing &&
     self.output_dependencies is None &&
     self.model_dependency_boundaries_current(pending) &&
-    pending.policy.declarations.length() == inputs.length() &&
+    pending.policy.declarations.length() == ports.length() &&
     pending.policy.declarations.length() ==
     @host.client_infer_pending_egress_dependency_count(pending.selection) else {
     return Err(Egress(ForeignOwner))
@@ -462,27 +470,33 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
     Ok(_) => ()
     Err(issue) => return Err(Transport(issue))
   }
-  let ports : Array[NativeRetainedModelDependencyPort] = Array(capacity=count)
-  // Snapshot all participants before observing any output or Reader.
+  // Authenticate the prepared ports without selecting another producer.
   for index, declaration in pending.policy.declarations {
-    let input = inputs[index]
-    guard self.select_model_output_dependency_original(
-        pending, declaration, works, effect_store,
-      )
-      is Some((producer_index, producer, held)) else {
+    let port = ports[index]
+    let { producer_index, producer, held, .. } = port
+    guard physical_equal(declaration, port.declaration) &&
+      port.reader is None &&
+      works.get(producer_index) is Some(original) &&
+      physical_equal(original, producer) &&
+      !physical_equal(producer, self) &&
+      !producer.closing &&
+      !producer.closed &&
+      !producer.advancing &&
+      physical_equal(producer.capture, self.capture) &&
+      physical_equal(producer.request, self.request) &&
+      physical_equal(producer.compiled, self.compiled) &&
+      physical_equal(producer.definition, self.definition) &&
+      self.model_dependency_producer_matches(
+        producer, declaration, effect_store,
+      ) &&
+      producer.active is Some(active) &&
+      producer.managed_task_output is Some(output) &&
+      physical_equal(held, output) &&
+      physical_equal(held.owner, active) else {
       return Err(Egress(ForeignOwner))
     }
-    ports.push({
-      declaration,
-      producer_index,
-      producer,
-      held,
-      input,
-      reader: None,
-    })
   }
   let staged : NativeRetainedModelDependencies = {
-    inputs,
     ports,
     producers: Array::make(works.length(), None),
     finish_started: false,
@@ -513,7 +527,7 @@ fn NativeClientMockModelWork::read_model_output_dependencies_in_original_read(
   }
   guard self.model_dependency_boundaries_current(pending) &&
     self.output_dependencies is None &&
-    native_retained_model_dependencies_match(staged, works, inputs) else {
+    native_retained_model_dependencies_match(staged, works, ports) else {
     return Err(Egress(ForeignOwner))
   }
   self.output_dependencies = Some(staged)
@@ -534,7 +548,9 @@ fn[P] NativeClientMockModelWork::stage_model_output_dependencies(
   funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   self
-  .prepare_model_dependency_inputs(works, declared, dag, borrow, funding)
+  .prepare_model_dependency_ports(
+    works, declared, dag, borrow, funding,
+  )
   .bind(originals => {
     self
     .with_scheduled_model_original_read(
@@ -578,7 +594,7 @@ fn NativeClientMockModelWork::model_dependency_boundaries_current(
 fn[P] NativeClientMockModelWork::finish_model_output_dependencies_after_original_read(
   self : Self,
   works : Array[NativeClientMockModelWork],
-  inputs : NativeModelDependencyInputs,
+  ports : NativeModelDependencyPorts,
   dag : @strategy.CapturedDAG,
   funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[Unit, NativeClientMockModelIssue] {
@@ -587,7 +603,7 @@ fn[P] NativeClientMockModelWork::finish_model_output_dependencies_after_original
     !self.advancing &&
     !staged.finish_started &&
     self.model_dependency_boundaries_current(pending) &&
-    native_retained_model_dependencies_match(staged, works, inputs) else {
+    native_retained_model_dependencies_match(staged, works, ports) else {
     return Err(Egress(ForeignOwner))
   }
   self.advancing = true
@@ -621,7 +637,7 @@ fn[P] NativeClientMockModelWork::finish_model_output_dependencies_after_original
     self.output_dependencies is Some(current) &&
     physical_equal(current, staged) &&
     native_retained_model_dependency_readers_current(staged) &&
-    native_retained_model_dependencies_match(staged, works, inputs) else {
+    native_retained_model_dependencies_match(staged, works, ports) else {
     return Err(Egress(ForeignOwner))
   }
   staged.egress = Some(egress)
@@ -922,19 +938,17 @@ fn native_retained_model_dependency_readers_current(
 fn native_retained_model_dependencies_match(
   staged : NativeRetainedModelDependencies,
   works : Array[NativeClientMockModelWork],
-  inputs : NativeModelDependencyInputs,
+  ports : NativeModelDependencyPorts,
 ) -> Bool {
-  if !physical_equal(staged.inputs, inputs) ||
+  if !physical_equal(staged.ports, ports) ||
     works.length() != staged.producers.length() {
     return false
   }
-  for index, port in staged.ports {
+  for port in staged.ports {
     guard works.get(port.producer_index) is Some(producer) &&
       physical_equal(producer, port.producer) &&
       producer.managed_task_output is Some(held) &&
-      physical_equal(held, port.held) &&
-      inputs.get(index) is Some(input) &&
-      physical_equal(port.input, input) else {
+      physical_equal(held, port.held) else {
       return false
     }
   }
@@ -1106,7 +1120,11 @@ pub fn NativeClientMockModelWork::check_model_output_dependency_ports(
     self.output_dependencies is Some(staged) &&
     staged.egress is Some(_) &&
     native_retained_model_dependency_readers_current(staged) &&
-    native_retained_model_dependencies_match(staged, works, staged.inputs) &&
+    native_retained_model_dependencies_match(
+      staged,
+      works,
+      staged.ports,
+    ) &&
     staged.ports.all(port => {
       match port.input {
         WholeModelInput(original) =>
@@ -1118,50 +1136,6 @@ pub fn NativeClientMockModelWork::check_model_output_dependency_ports(
     return Err(Egress(ForeignOwner))
   }
   Ok(())
-}
-
-///|
-fn NativeClientMockModelWork::select_model_output_dependency_original(
-  self : Self,
-  pending : NativeModelPendingEgress,
-  declaration : NativeModelOutputDeclaration,
-  works : Array[NativeClientMockModelWork],
-  effect_store : @publication_store.Store?,
-) -> (Int32, NativeClientMockModelWork, @infer.OutputUse)? {
-  let mut selected = None
-  for index, producer in works {
-    let (_, stage, step) = @host.client_infer_occurrence_coordinates(
-      producer.graph.occurrence,
-    )
-    if stage != declaration.stage || step != declaration.step {
-      continue
-    }
-    guard selected is None &&
-      !physical_equal(producer, self) &&
-      !producer.closing &&
-      !producer.closed &&
-      !producer.advancing &&
-      physical_equal(producer.capture, self.capture) &&
-      physical_equal(producer.request, self.request) &&
-      physical_equal(producer.compiled, self.compiled) &&
-      physical_equal(producer.definition, self.definition) &&
-      self.model_dependency_producer_matches(
-        producer, declaration, effect_store,
-      ) &&
-      @host.client_infer_pending_egress_dependency_matches(
-        pending.selection,
-        self.graph,
-        declaration.input,
-        producer.graph,
-      ) &&
-      producer.active is Some(active) &&
-      producer.managed_task_output is Some(held) &&
-      physical_equal(held.owner, active) else {
-      return None
-    }
-    selected = Some((index, producer, held))
-  }
-  selected
 }
 
 ///|

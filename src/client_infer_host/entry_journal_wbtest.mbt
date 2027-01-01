@@ -24,6 +24,7 @@ test "pending Model Entry uses the exact started Run and observes only its own s
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    source_progress: Some("[]"),
     checkpoint: None,
     debug_park: None,
   }
@@ -309,6 +310,7 @@ test "settled original Model grows the same reserved scope and guards its Entry 
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    source_progress: Some("[]"),
     checkpoint: None,
     debug_park: None,
   }

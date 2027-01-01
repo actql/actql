@@ -660,7 +660,7 @@ fn exercise_installed_effect_debug_map(restored : Bool) -> Unit raise {
       }
       true
     },
-    acquire_input=(_, _) => None,
+    receive_input=(_, _, _, _) => Err(UnsupportedGraph),
   ).bind(drive_local_task_execution_scope)
   guard observation.val
     is Some(

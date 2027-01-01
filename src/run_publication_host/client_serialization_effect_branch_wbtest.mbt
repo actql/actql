@@ -139,3 +139,200 @@ test "Content Effect Plan retains an original pre-generation branch and its capt
   }
   assert_eq(borrowed, 1)
 }
+
+///|
+test "STORE Content distinguishes a later independent Direct receipt from its own operand coverage" {
+  let (_, base, _) = generic_file_keyed_fixture_source(
+    installed_rows=true,
+    lookup_decoded_bytes=None,
+  )
+  let configuration =
+    #|{"version":"actql-connectors/0.1","connections":{"destination":{"connector":"local","root":"../destination"}}}
+  let limits : @row_host.LocalFileSourceDeclarationLimits = {
+    max_files: 3,
+    max_entries: 8,
+    max_pages: 2,
+    max_attempts: 2,
+    max_listing_bytes: 65536,
+    max_duration_ms: 1000,
+    max_path_bytes: 100,
+    max_page_bytes: 256,
+  }
+  let destination = admit_client_project_connections(configuration)
+    .unwrap()
+    .funded_local_files(0, limits.max_path_bytes, 32, _ => Ok(()), issue =>
+      issue)
+    .unwrap()
+    .prepare_catalog_specification("/project/destination", limits)
+    .unwrap()
+    .issue()
+    .unwrap()
+  let account = @authorization.admit_account_configuration_json(
+    (
+      #|{"version":"actql-execution-account-config/0.1","account_id":"local","entries":[{"entry_id":"write-files","outcome":"allow","principal":{"any_of":["operator"]},"connection":{"any_of":["destination"]},"resource":{"any_of":["files"]},"operation":{"any_of":["files.write"]},"exclusions":[]}]}
+    ),
+  ).unwrap()
+  let target = destination
+    .select_store_target(
+      account,
+      "operator",
+      "sha256:" + "7".repeat(64),
+      "sha256:" + "8".repeat(64),
+    )
+    .unwrap()
+  let check = prepare_funded_client_project_local_file_check(
+    base,
+    [destination],
+    account,
+    "operator",
+    _ => Ok(()),
+    issue => issue,
+    store_targets=[target],
+  ).unwrap()
+  let stores = @source_publication.published_store_targets(
+    check.environment,
+    check.publication,
+  ).unwrap()
+  let document =
+    #|{"version":"actql/0.1","id":"serialize-before-later-direct","stages":[
+    #|{"id":"serialize_first","inputs":{"files":{"connector":"local-files","resource":"files"}},
+    #|"steps":[{"from":"files","select":["path"],"as":"rows"},
+    #|{"from":"rows","assert_rows":{"unique_by":["path"]}},
+    #|{"serialize":{"format":"jsonl","fields":["path"],"order_by":[{"path":"asc"}],"name":"out.jsonl","bounds":{"max_rows":3,"max_bytes":256}},"as":"file"}],
+    #|"results":{"file":{"from":"file","fields":["name","content"]}}},
+    #|{"id":"write","inputs":{"file":{"result":{"stage":"serialize_first","result":"file"}},
+    #|"later":{"connector":"local-files","resource":"files"}},
+    #|"steps":[{"from":"file","join":{"kind":"inner","with":"later","max_output_rows":3,"on":[{"left":"name","right":"path"}],"select":{"name":"left.name","content":"left.content"}},"as":"selected"}],
+    #|"results":{"out":{"from":"selected","fields":["name","content"]}},
+    #|"effects":{"save00":{"command":{"from":{"result":"out"},"target":{"published_store":{"target_ref":"connector://destination/files","mapping_ref":"mapping:destination.local.files.store.v1"}},"contract":"command:destination.local.files.store.v1","input":{"path":{"field":"name"},"content":{"field":"content"}}}}}}],
+    #|"results":{"answer":{"from":{"stage":"write","result":"out"}}}}
+  let prepared = prepare_client_effect_computation(
+    Unsubmitted,
+    document,
+    Json,
+    check.environment,
+    None,
+    [],
+    client_standard_effect_computation_limits(),
+    store_targets=stores,
+  ).unwrap()
+  let owner = client_effect_program_view(prepared)
+  let selected = select_client_serialization_effect_output(owner, None).unwrap()
+  guard selected is CompilerContent(content) else {
+    fail("expected the checked STORE input Content barrier")
+  }
+  let receiving = @strategy_view.checked_operand_provenance(
+    owner.graph,
+    content.task,
+    content.step,
+    0,
+  ).unwrap()
+  let first = @strategy_view.DirectInput(stage=0, input=0)
+  let later = @strategy_view.DirectInput(stage=1, input=1)
+  let required = @strategy_view.checked_operand_source_receipts(receiving).unwrap()
+  assert_true(required.contains(first))
+  assert_eq(required.length(), 1)
+  assert_true(
+    owner.graph.source_occurrence_addresses().to_array().contains(later),
+  )
+  assert_false(required.contains(later))
+  assert_true(
+    issue_selected_client_compiler_content_graph(
+      owner,
+      content,
+      run_materials_limits().sequence,
+      1000000,
+      100000,
+      100,
+    )
+    is Err(UnsupportedGraph),
+  )
+  // A checked Lookup has a different coverage path. Verify it reaches the
+  // same Content operand without treating the later Direct read as its input.
+  let keyed_document = document
+    .replace(
+      old="\"files\":{\"connector\":\"local-files\",\"resource\":\"files\"}}",
+      new="\"files\":{\"connector\":\"local-files\",\"resource\":\"files\"},\"remote\":{\"connector\":\"local-files\",\"resource\":\"contents\"}}",
+    )
+    .replace(
+      old="\"from\":\"files\",\"select\":[\"path\"],\"as\":\"rows\"",
+      new="\"from\":\"files\",\"join\":{\"kind\":\"inner\",\"with\":\"remote\",\"on\":[{\"left\":\"resource\",\"right\":\"resource\"},{\"left\":\"version\",\"right\":\"version\"}],\"select\":{\"path\":\"left.path\"}},\"as\":\"rows\"",
+    )
+  let keyed = prepare_client_effect_computation(
+    Unsubmitted,
+    keyed_document,
+    Json,
+    check.environment,
+    None,
+    [],
+    client_standard_effect_computation_limits(),
+    store_targets=stores,
+  ).unwrap()
+  let keyed_owner = client_effect_program_view(keyed)
+  guard select_client_serialization_effect_output(keyed_owner, None)
+    is Ok(CompilerContent(keyed_content)) else {
+    fail("expected the checked Lookup Content operand")
+  }
+  let acquisition = select_client_serialization_keyed_source(
+      keyed_owner,
+      keyed_content.task,
+      keyed_content.step,
+      1000000,
+    )
+    .unwrap()
+    .unwrap()
+  let lookup = @strategy_view.checked_source_occurrence_address(
+    acquisition.check,
+  ).unwrap()
+  let keyed_receiving = @strategy_view.checked_operand_provenance(
+    keyed_owner.graph,
+    keyed_content.task,
+    keyed_content.step,
+    0,
+  ).unwrap()
+  let keyed_required = @strategy_view.checked_operand_source_receipts(
+    keyed_receiving,
+  ).unwrap()
+  assert_true(keyed_required.contains(first))
+  assert_true(keyed_required.contains(lookup))
+  assert_eq(keyed_required.length(), 2)
+  assert_false(keyed_required.contains(later))
+  let direct = select_client_effect_direct_acquisition_occurrences(
+    keyed, 1000000,
+  ).unwrap()
+  assert_eq(client_direct_acquisition_occurrence_count(direct), 2)
+  let (_, _, later_task) = client_direct_acquisition_occurrence_at(direct, 1).unwrap()
+  assert_true(keyed_content.task < later_task)
+  assert_eq(
+    client_direct_acquisition_occurrence_at(direct, 1).map(entry => {
+      (entry.0, entry.1)
+    }),
+    Some((1, 1)),
+  )
+  let native_keyed = select_client_effect_single_keyed_acquisition(keyed)
+    .unwrap()
+    .unwrap()
+  assert_true(physical_equal(native_keyed.check, acquisition.check))
+  let construction = measure_client_effect_generic_keyed_plan_construction(
+    keyed,
+    native_keyed,
+    run_materials_limits().sequence,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  let graph = issue_client_effect_keyed_plan_graph(
+    construction, 1000000, 100000, 100,
+  ).unwrap()
+  let (_, lookup_task, _) = client_effect_keyed_plan_graph_coordinates(graph)
+  assert_true(lookup_task <= keyed_content.task)
+  let component = issue_client_serialization_effect_component(
+    keyed_owner,
+    keyed_content,
+    run_materials_limits().sequence,
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  assert_eq(component.serialization.task, keyed_content.task)
+}

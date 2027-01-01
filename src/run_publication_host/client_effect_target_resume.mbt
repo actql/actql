@@ -71,6 +71,7 @@ pub fn ClientEffectTargetResume::prepare_waiting(
     Unit,
     ClientJournalDecodingIssue,
   ],
+  source_update~ : ClientSourceReviewProgressUpdate?,
 ) -> Result[ClientCheckpointReplacement, ClientCheckpointReplacementIssue] {
   let review = self.permit.review
   let owner = review.owner
@@ -94,7 +95,14 @@ pub fn ClientEffectTargetResume::prepare_waiting(
           is Some(after) &&
           after > index
         SourceReadSubject(_, Some(prefix)) =>
-          self.entered && prefix.advances(review.source_prefix())
+          prefix.advances(review.source_continuation()) &&
+          (
+            self.entered ||
+            (
+              source_update is Some(update) &&
+              update.retains_pending_answer(self.prior.checkpoint)
+            )
+          )
         _ => false
       }
       guard ordered &&
@@ -124,6 +132,12 @@ pub fn ClientEffectTargetResume::prepare_waiting(
       None
     }
   }
+  if source_update is Some(update) &&
+    !(target is Some(waiting) &&
+    waiting.review.source_continuation() is Some(next) &&
+    next.matches_body_update(update)) {
+    return Err(ReplacementOriginalChanged)
+  }
   prepare_client_checkpoint_replacement(
     self.prior.before,
     locator,
@@ -136,7 +150,121 @@ pub fn ClientEffectTargetResume::prepare_waiting(
     fund,
     before_decode,
     effect_authorization=authorization,
+    source_update~,
   )
+}
+
+///|
+/// The same Write must record the first Source or Model entry.
+pub(all) enum ClientSourceApprovalHandoff {
+  FirstSourceEntry(
+    @strategy_view.SourceOccurrenceAddress,
+    ClientRunSourceReadApproval?,
+  )
+  FirstModelEntry
+}
+
+///|
+/// Preserve the last signed Source question inside the physical entry Write.
+pub fn ClientEffectTargetResume::prepare_source_handoff(
+  self : Self,
+  locator : ClientJournalPhysicalRow,
+  update : ClientSourceReviewProgressUpdate,
+  entry : ClientSourceApprovalHandoff,
+  at : String,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[ClientJournalPhysicalWritePlan, ClientCheckpointReplacementIssue] {
+  let { before, run, policy, observation, checkpoint, } = self.prior
+  guard !self.entered &&
+    before.revision >= 0L &&
+    before.revision < 9223372036854775807L &&
+    !run.cancellation_requested() &&
+    self.permit.review.source_occurrence() is Some(_) &&
+    self.permit.approval is Some(approval) &&
+    update.retains_pending_answer(checkpoint) &&
+    run.source_progress is Some(progress) &&
+    update.matches_before(progress) &&
+    run.checkpoint is Some(wire) else {
+    return Err(ReplacementOriginalChanged)
+  }
+  if !@checkpoint.resumed_approval_current(approval, at) {
+    return Err(ReplacementLeaseEnded)
+  }
+  if !fund(locator.body.length(), 16, 4) {
+    return Err(ReplacementCapacityExceeded)
+  }
+  guard decode_client_checkpoint_locator(locator)
+    is Ok({ waiting_revision, state: ActiveCheckpointLocator, .. }) &&
+    waiting_revision < before.revision &&
+    client_checkpoint_locator_body(run.request, checkpoint, waiting_revision)
+    is Ok(original) &&
+    original == locator.body else {
+    return Err(ReplacementOriginalChanged)
+  }
+  let (archive_locator, archived) = match
+    prepare_client_checkpoint_archive(
+      locator,
+      run.request,
+      checkpoint,
+      waiting_revision,
+      wire,
+      fund,
+    ) {
+    Ok(value) => value
+    Err(CheckpointLocatorCapacityExceeded) =>
+      return Err(ReplacementCapacityExceeded)
+    Err(InvalidCheckpointLocator) => return Err(ReplacementOriginalChanged)
+  }
+  let source_progress = match entry {
+    FirstModelEntry => update.wire
+    FirstSourceEntry(address, approval) =>
+      match
+        update.after.inventory
+        .start_bound(address, before.revision + 1L, approval)
+        .bind(progress => {
+          progress.journal_wire(
+            CLIENT_RUN_JOURNAL_BODY_BYTES,
+            CLIENT_RUN_JOURNAL_BODY_BYTES,
+            fund,
+          )
+        }) {
+        Ok(wire) => wire
+        Err(CapacityExceeded) => return Err(ReplacementCapacityExceeded)
+        Err(_) => return Err(ReplacementOriginalChanged)
+      }
+  }
+  let next = {
+    ..run,
+    checkpoint: None,
+    source_progress: Some(source_progress),
+  }
+  let body = match
+    client_run_journal_row_body(
+      next,
+      local_run_policy_originals=policy,
+      run_observation_originals=observation,
+      measure_construction=true,
+      before_construction=Some((bytes, nodes, depth) => {
+        if fund(bytes, nodes, depth) {
+          Ok(())
+        } else {
+          Err(CapacityExceeded)
+        }
+      }),
+    ) {
+    Ok(body) if body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => body
+    Ok(_) | Err(CapacityExceeded) => return Err(ReplacementCapacityExceeded)
+    Err(_) => return Err(ReplacementOriginalChanged)
+  }
+  Ok({
+    guards: [{ namespace_name: "client_checkpoint_id_index", row: locator, }],
+    exact_replacement: Some({
+      original: { namespace_name: "client_runs", row: before, },
+      revision: before.revision + 1L,
+      body,
+    }),
+    mutations: [archive_locator, archived],
+  })
 }
 
 ///|

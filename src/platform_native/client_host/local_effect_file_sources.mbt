@@ -221,6 +221,7 @@ priv enum NativeRegisteredEffectInput {
 pub struct NativeRegisteredEffectInputs {
   priv installed_environment : @checked.CheckEnvironment?
   priv project_selection : String?
+  priv project_listings : NativeRecoveredProjectListings?
   priv sites : NativeLocalSiteInventory?
   priv store_lookup : Result[
     NativeLocalSiteKeyedPlan?,
@@ -324,6 +325,7 @@ pub fn select_native_local_registered_effect_inputs(
         ordered: [],
         installed_environment: None,
         project_selection: None,
+        project_listings: None,
         sites: None,
         store_lookup: Ok(None),
       }),
@@ -396,6 +398,9 @@ pub fn NativeRegisteredEffectAcquisitions::bind_readers(
     {
       installed_environment: readers.catalog.installed_environment,
       project_selection,
+      project_listings: readers.catalog.project_listings.filter(original => {
+        project_selection == Some(original.selection)
+      }),
       sites,
       store_lookup,
       prepared,
@@ -566,7 +571,7 @@ fn[I] NativeRegisteredEffectPlan::adopt_work(
       selected.plan,
       [],
       work => {
-        inputs.retain_bound_sources(work, selected.catalog, selected.site)
+        inputs.retain_bound_sources(work, selected.site)
         selected.retain_work(work, retain)
       },
       body_returned,
@@ -580,10 +585,9 @@ fn[I] NativeRegisteredEffectPlan::adopt_work(
 fn NativeRegisteredEffectInputs::retain_bound_sources(
   self : Self,
   work : NativeLocalFileEffectWork,
-  catalog : Array[NativeLocalEffectBorrowedQuery],
   site : NativeLocalRegisteredEffectSourcePorts?,
 ) -> Unit {
-  work.acquisition.catalog_queries.append(catalog)
+  work.acquisition.bound_inputs = Some(self)
   work.acquisition.registered_site = site
   work.acquisition.project_selection = self.project_selection
 }
@@ -591,7 +595,6 @@ fn NativeRegisteredEffectInputs::retain_bound_sources(
 ///|
 priv struct NativeRegisteredFileEffectPlan {
   plan : @local.ClientInstalledEffectManagedPlan
-  catalog : Array[NativeLocalEffectBorrowedQuery]
   site : NativeLocalRegisteredEffectSourcePorts?
   content : NativeLocalScheduledContent?
   keyed : NativeLocalSiteKeyedPlan?
@@ -703,13 +706,7 @@ fn NativeRegisteredEffectPlan::prepare_registered_file_effect_plan(
   }
   check_effect_catalog_plan(catalog, plan)
   .map_err(issue => NativeLocalFileEffectAdoptionIssue::Plan(issue))
-  .map(_ => {
-    plan,
-    catalog,
-    site: selected_site,
-    content: content_work,
-    keyed,
-  })
+  .map(_ => { plan, site: selected_site, content: content_work, keyed, })
 }
 
 ///|
@@ -1060,7 +1057,6 @@ pub fn[I] NativeLocalModelEffectSelection::adopt_resumed_model_work(
   (NativeLocalFileEffectWork, @local.ClientInstalledManagedRun),
   NativeLocalFileEffectAdoptionIssue,
 ] {
-  let source_count = self.inputs.ordered.length()
   let model = continuation.claimed()
   guard restore_native_local_effect_model_compilation(
       saved,
@@ -1071,11 +1067,10 @@ pub fn[I] NativeLocalModelEffectSelection::adopt_resumed_model_work(
     is Ok(first) &&
     native_model_plan_quantities(materials.compilation.compiled.infers)
     is Some(quantities) &&
-    effect_model_capture_count_matches(
-      materials,
-      source_count,
-      continuation.source_captures().length(),
-    ) else {
+    continuation.matches_work(model) &&
+    @host.client_infer_occurrence_source_receipts(model.graph.occurrence)
+    is Ok(required) &&
+    continuation.source_captures().progress.verify_receipts(required) is Ok(_) else {
     return Err(ModelBounds)
   }
   // The scheduler binds each slot before any Work opens.
@@ -1106,7 +1101,7 @@ pub fn[I] NativeLocalModelEffectSelection::adopt_resumed_model_work(
       ) catch {
         issue => return Err(ProjectPlan(issue))
       }
-      Ok({ plan, catalog: [], site: None, content: None, keyed: None, })
+      Ok({ plan, site: None, content: None, keyed: None, })
     }
   }
   planned.bind(selected => {
@@ -1118,6 +1113,7 @@ pub fn[I] NativeLocalModelEffectSelection::adopt_resumed_model_work(
       capture_recipes,
     )
     work.acquisition.recovery = Some((self.listings, self.inputs))
+    self.inputs.retain_bound_sources(work, selected.site)
     work.resumed_model = Some((saved, continuation))
     selected.retain_work(work, retain)
     captures.append(continuation.works)
@@ -1138,12 +1134,35 @@ pub fn[I] NativeLocalModelEffectSelection::adopt_resumed_model_work(
 }
 
 ///|
+/// The actual reader and its response stay together through the receipt Write.
+priv struct NativeReceivedEffectSource {
+  access : NativeLocalRelationOriginalAccess
+  original : NativeLocalFileEffectSourceOriginal
+  entry : NativeBoundSourceStart
+  input : @rows.RowCapturedInput
+}
+
+///|
+/// Each admitted Direct slot owns either its original live RowRun receipt or
+/// the exact receipt reconstructed from the Run's saved body.
+pub(all) enum NativeLocalEffectSourceReceipt {
+  LiveEffectSource(
+    @rows.RowCapturedInput,
+    NativeLocalFileEffectSourceOriginal,
+    String,
+  )
+  RestoredEffectSource(NativeRecoveredEffectQuery)
+}
+
+///|
 pub struct NativeLocalFileEffectSources {
   priv mut recovery : (NativeLocalListingOrigins, NativeRegisteredEffectInputs)?
   priv mut project_selection : String?
   mut registered_site : NativeLocalRegisteredEffectSourcePorts?
-  catalog_queries : Array[NativeLocalEffectBorrowedQuery]
-  restored_queries : Array[NativeRecoveredEffectQuery]
+  priv mut bound_inputs : NativeRegisteredEffectInputs?
+  priv mut restored_lookup : NativeModelSourceBody?
+  priv mut source_evidence_prefix : NativeLocalFileEffectEvidence?
+  direct_receipts : Map[Int32, NativeLocalEffectSourceReceipt]
   sources : Array[@row_file.NativeRelationFileCapture]
   site_returns : Array[() -> Bool]
   priv mut unresolved_provider : NativeLocalSourceReadFailure?
@@ -1151,8 +1170,6 @@ pub struct NativeLocalFileEffectSources {
     @credential_resource.NativeReturnedSourceReadGrant,
   ]
   source_failures : Array[@row_file.NativeRelationFileFailure]
-  captured_inputs : Array[@rows.RowCapturedInput]
-  input_originals : Array[NativeLocalFileEffectSourceOriginal]
 }
 
 ///|
@@ -1161,15 +1178,15 @@ pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
     recovery: None,
     project_selection: None,
     registered_site: None,
-    catalog_queries: [],
-    restored_queries: [],
+    bound_inputs: None,
+    restored_lookup: None,
+    source_evidence_prefix: None,
+    direct_receipts: Map([]),
     sources: [],
     site_returns: [],
     unresolved_provider: None,
     returned_source_credentials: [],
     source_failures: [],
-    captured_inputs: [],
-    input_originals: [],
   }
 }
 
@@ -1188,8 +1205,7 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
     saved.definition,
   )
   guard self.read_lifetime.is_live() &&
-    acquisition.captured_inputs.is_empty() &&
-    acquisition.restored_queries.is_empty() &&
+    acquisition.direct_receipts.is_empty() &&
     acquisition.recovery is Some((listings, inputs)) &&
     model.request == self.first.request &&
     physical_equal(model.definition, self.first.definition) &&
@@ -1214,7 +1230,7 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
     self.first.materials,
     () => self.read_lifetime.is_live() && current(),
     query => {
-      acquisition.restored_queries.push(query)
+      acquisition.direct_receipts[query.slot] = RestoredEffectSource(query)
       acquisition.site_returns.push(() => {
         @local.close_accounted_client_source_capture(
           query.capture,
@@ -1228,7 +1244,7 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
 ///|
 fn NativeLocalRelationOriginalAccess::require_registered_effect_current(
   self : Self,
-  start : NativeClientWorkFirstStart,
+  start : NativeValuesWorkStart,
   owner_current : () -> Bool,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   if !owner_current() {
@@ -1253,12 +1269,12 @@ fn NativeLocalRelationOriginalAccess::require_registered_effect_current(
 ///|
 fn NativeLocalRelationOriginalAccess::require_current_effect_source(
   self : Self,
-  start : NativeClientWorkFirstStart,
+  start : NativeValuesWorkStart,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   // Credential reauthorization may already be in the Source Read. The same
   // access borrows that flight and uses the original claim between requests.
-  self
-  .require_start_current(start, observe_fresh_run=true)
+  self.base
+  .require_work_current(start, source=self.source, observe_fresh_run=true)
   .map_err(issue => {
     match issue {
       AuthorizationDenied => NativeClientSourceWorkIssue::AuthorizationDenied
@@ -1269,14 +1285,14 @@ fn NativeLocalRelationOriginalAccess::require_current_effect_source(
 }
 
 ///|
-/// Only an unanswered gate observed before the physical input may wait.
-/// A later loss of authority must return the existing reader and refuse.
+/// Classify a refusal at the physical Source boundary. Waiting decisions
+/// belong to preflight, before opening or entering any Source.
 fn before_effect_source_acquisition(
   issue : NativeClientSourceWorkIssue,
 ) -> Error {
   match issue {
     OriginalOperation(SourceDelegationUnavailable) =>
-      NativeLocalDirectFileEffectIssue::SourceApprovalRequired
+      NativeLocalFileEffectAcquisitionIssue::SiteRefused(DelegationUnavailable)
     OriginalOperation(SourceAccountDenied) =>
       NativeLocalFileEffectAcquisitionIssue::SiteRefused(AccountDenied)
     _ => NativeLocalDirectFileEffectIssue::Authority(issue)
@@ -1299,22 +1315,64 @@ async fn[T] read_current_registered_effect_source(
 }
 
 ///|
+priv struct NativeEffectSourceOccurrence {
+  decisions : @strategy_view.BoundSourceDecisions
+  ordinal : Int32
+  slot : Int32
+  input : NativeRegisteredEffectInput
+}
+
+///|
+fn NativeEffectSourceOccurrence::enter(
+  self : Self,
+  access : NativeLocalRelationOriginalAccess,
+  start : NativeValuesWorkStart,
+) -> Result[NativeBoundSourceStart, NativeClientValuesWorkIssue] {
+  access.enter_source_acquisition(start, self.decisions, self.ordinal)
+}
+
+///|
+fn NativeLocalFileEffectSources::retain_effect_source(
+  self : Self,
+  occurrence : NativeEffectSourceOccurrence,
+  acquired : NativeReceivedEffectSource,
+  completed : String,
+) -> Unit raise NativeLocalDirectFileEffectIssue {
+  guard occurrence.decisions.at(occurrence.ordinal) is Some(decision) &&
+    acquired.entry.ordinal == occurrence.ordinal &&
+    acquired.entry.address == decision.occurrence_address() &&
+    acquired.entry.revision > 0L &&
+    !self.direct_receipts.contains(occurrence.slot) else {
+    raise Host(ForeignOriginal)
+  }
+  self.direct_receipts[occurrence.slot] = LiveEffectSource(
+    acquired.input,
+    acquired.original,
+    completed,
+  )
+}
+
+///|
 /// Acquire each registered Query on the admitted Plan and retain its physical
 /// return before the controlled operation returns the original Read.
 async fn NativeLocalFileEffectWork::capture_registered_source(
   self : Self,
   run : @local.ClientInstalledManagedRun,
   operation : NativeLocalStoreOperation,
-  start : NativeClientWorkFirstStart,
-  access : NativeLocalRelationOriginalAccess,
+  start : NativeValuesWorkStart,
+  selected : NativeLocalRelationOriginalAccess,
   ledger : @resources.Ledger,
   namespace_id : String,
   physical : NativeLocalRegisteredEffectSourcePorts,
+  occurrence : NativeEffectSourceOccurrence,
   source : NativeLocalEffectSiteSource,
   stopped : Ref[Bool],
   stop : () -> Unit,
   owner_current : () -> Bool,
-) -> Unit raise Error {
+) -> NativeReceivedEffectSource raise Error {
+  guard source.slot == occurrence.slot else {
+    raise NativeLocalDirectFileEffectIssue::Host(ForeignOriginal)
+  }
   let request = self.first.request
   let original : NativeLocalFileEffectSourceOriginal = match
     @local.installed_effect_managed_source_input_kind(
@@ -1348,23 +1406,26 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
   guard source.port is Some(port) else {
     raise NativeLocalDirectFileEffectIssue::Host(ForeignOriginal)
   }
-  let selected : NativeLocalRelationOriginalAccess = {
-    base: access.base.for_effect_source(start, source.slot, source.source_ref),
-    source: RegisteredEffectSources([source]),
-  }
   let read_scope = selected.source_read_scope(grant => {
     self.acquisition.returned_source_credentials.push(grant)
   })
   let require_current = () => {
     selected.require_registered_effect_current(start, owner_current)
   }
-  let observed = match
+  let (observed, entry) = match
     operation.with_original_controlled_work(
       namespace_id,
       @host.client_request_authority_scope_cid(request),
       @publication.publication_contract_identity(self.first.definition),
       async fn() noraise {
         let read = async fn() noraise {
+          let entry = match occurrence.enter(selected, start) {
+            Ok(value) => value
+            Err(issue) =>
+              return Err(
+                before_effect_source_acquisition(OriginalOperation(issue)),
+              )
+          }
           let obtained = (port.read)({
             source: source.source_ref,
             occurrence: EffectSourceRead(
@@ -1386,9 +1447,9 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
             // check refuses to deliver the Rows from this Read.
             self.acquisition.unresolved_provider = obtained.failure
           }
-          obtained
+          Ok((obtained, entry))
         }
-        Ok(read_current_registered_effect_source(require_current, read)) catch {
+        read_current_registered_effect_source(require_current, read) catch {
           issue => Err(issue)
         }
       },
@@ -1412,13 +1473,7 @@ async fn NativeLocalFileEffectWork::capture_registered_source(
     @rows.row_capture_input(capture) is Some(input) else {
     raise NativeLocalFileEffectAcquisitionIssue::InputUnavailable
   }
-  guard self.acquisition.captured_inputs.length() +
-    self.acquisition.restored_queries.length() ==
-    source.slot else {
-    raise NativeLocalDirectFileEffectIssue::Host(ForeignOriginal)
-  }
-  self.acquisition.input_originals.push(original)
-  self.acquisition.captured_inputs.push(input)
+  { access: selected, original, entry, input, }
 }
 
 ///|
@@ -1426,14 +1481,15 @@ async fn NativeLocalFileEffectWork::capture_borrowed_query(
   self : Self,
   run : @local.ClientInstalledManagedRun,
   operation : NativeLocalStoreOperation,
-  start : NativeClientWorkFirstStart,
-  access : NativeLocalValuesOriginalAccess,
+  start : NativeValuesWorkStart,
+  acquisition_access : NativeLocalRelationOriginalAccess,
   ledger : @resources.Ledger,
-  index : Int32,
+  occurrence : NativeEffectSourceOccurrence,
   selected : NativeLocalEffectBorrowedQuery,
   namespace_id : String,
   current : () -> Bool,
-) -> Unit raise Error {
+) -> NativeReceivedEffectSource raise Error {
+  let index = occurrence.slot
   let prepared = self._retained_prepared
   let request = self.first.request
   let (requirement, capacity) = match
@@ -1449,14 +1505,13 @@ async fn NativeLocalFileEffectWork::capture_borrowed_query(
     physical_equal(requirement, physical.original.requirement()) else {
     raise NativeLocalDirectFileEffectIssue::Host(ForeignOriginal)
   }
-  let source = ResidentSourceRefs([selected.source_ref])
-  let access = access.for_effect_source(start, index, selected.source_ref)
+  let { base: access, source, } = acquisition_access
   let refused = Ref(None)
   let stopped = Ref(false)
   let live = () => !stopped.val && current()
   let require_current = () => {
     if live() {
-      access.require_start_current(start, source~, observe_fresh_run=true)
+      access.require_work_current(start, source~, observe_fresh_run=true)
     } else {
       Err(AuthorizationDenied)
     }
@@ -1464,36 +1519,45 @@ async fn NativeLocalFileEffectWork::capture_borrowed_query(
   if require_current() is Err(issue) {
     raise before_effect_source_acquisition(OriginalOperation(issue))
   }
-  let observed : Result[Unit, Error] = operation.with_original_controlled_work(
+  let observed : Result[NativeReceivedEffectSource, Error] = operation.with_original_controlled_work(
     namespace_id,
     @host.client_request_authority_scope_cid(request),
     @publication.publication_contract_identity(self.first.definition),
     async fn() noraise {
+      let entry : Ref[NativeBoundSourceStart?] = Ref(None)
       let task = physical.original.acquisition(
         ledger,
         @publication.publication_contract_identity(self.first.definition),
         live,
-        authorize_start=Some(() => {
+        authorize_start=() => {
           // The reservation has no send right. Recheck the same Read
           // after yielding to the controlled operation and before opening.
           match require_current() {
-            Ok(_) => true
+            Ok(_) =>
+              match occurrence.enter(acquisition_access, start) {
+                Ok(acknowledged) => {
+                  entry.val = Some(acknowledged)
+                  true
+                }
+                Err(issue) => {
+                  refused.val = Some(issue)
+                  false
+                }
+              }
             Err(issue) => {
               refused.val = Some(issue)
               false
             }
           }
-        }),
+        },
       )
       let acquired = (physical.acquire)(task)
-      let outcome : Result[Unit, Error] = match acquired {
+      let outcome : Result[NativeReceivedEffectSource, Error] = match acquired {
         Ok(original) => {
           self.acquisition.site_returns.push(() => {
             original.release_borrowed_capture(ledger)
           })
-          guard self.acquisition.captured_inputs.length() +
-            self.acquisition.restored_queries.length() ==
-            index &&
+          guard entry.val is Some(acknowledged) &&
             @local.installed_effect_managed_source_occurrence(
               run, prepared, request, index,
             )
@@ -1506,11 +1570,12 @@ async fn NativeLocalFileEffectWork::capture_borrowed_query(
             is Some(input) else {
             return Err(NativeLocalDirectFileEffectIssue::Host(ForeignOriginal))
           }
-          self.acquisition.input_originals.push(
-            BorrowedQueryEffectInput(original, requirement),
-          )
-          self.acquisition.captured_inputs.push(input)
-          Ok(())
+          Ok({
+            access: acquisition_access,
+            original: BorrowedQueryEffectInput(original, requirement),
+            entry: acknowledged,
+            input,
+          })
         }
         Err((issue, close)) => {
           self.acquisition.site_returns.push(close)
@@ -1530,11 +1595,16 @@ async fn NativeLocalFileEffectWork::capture_borrowed_query(
     },
     stop=Some(() => stopped.val = true),
   )
-  if observed is Err(issue) {
-    raise issue
-  }
-  if require_current() is Err(issue) {
-    raise NativeLocalDirectFileEffectIssue::Authority(OriginalOperation(issue))
+  match observed {
+    Err(issue) => raise issue
+    Ok(original) => {
+      if require_current() is Err(issue) {
+        raise NativeLocalDirectFileEffectIssue::Authority(
+          OriginalOperation(issue),
+        )
+      }
+      original
+    }
   }
 }
 
@@ -1595,58 +1665,9 @@ pub fn NativeLocalFileEffectSources::release_capture_aliases(
   self.registered_site = None
   self.sources.clear()
   self.sources.shrink_to_fit()
-  self.captured_inputs.clear()
-  self.captured_inputs.shrink_to_fit()
-  self.input_originals.clear()
-  self.input_originals.shrink_to_fit()
-  self.restored_queries.clear()
-  self.restored_queries.shrink_to_fit()
-  self.catalog_queries.clear()
-  self.catalog_queries.shrink_to_fit()
-}
-
-///|
-/// Borrow the completed inputs for this Effect and attach them to its managed DAG.
-pub fn NativeLocalEffectCompilation::open_file_effect_source_host(
-  self : Self,
-  run : @local.ClientInstalledManagedRun,
-  bound : @host.PreparedClientEffectRun,
-  captured_inputs : Array[@rows.RowCapturedInput],
-  restored~ : Array[NativeRecoveredEffectQuery],
-) -> Result[
-  (
-    @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-    @strategy.CapturedEffectRunDAG,
-  ),
-  @local.ClientInstalledManagedRunIssue,
-] {
-  guard self._retained_models.is_empty() else { return Err(ForeignOriginal) }
-  let sources = match
-    self.borrow_file_effect_captured_inputs(run, captured_inputs, restored~) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  @local.open_installed_effect_managed_host(run, bound, sources).bind(opened => {
-    match opened {
-      Some((host, captured, _)) => Ok((host, captured))
-      None => Err(Unsupported)
-    }
-  })
-}
-
-///|
-fn NativeLocalFileEffectSources::retain_restored_effect_sources(
-  self : Self,
-  captured : @strategy.CapturedEffectRunDAG,
-) -> Bool {
-  let dag = @strategy.captured_effect_run_dag(captured)
-  self.restored_queries.all(query => {
-    let retain = match query.original {
-      Whole(_) => @local.retain_accounted_client_source_capture_input
-      Query(_) => @local.retain_accounted_client_source_capture_task
-    }
-    retain(query.capture, dag, query.task) is Ok(_)
-  })
+  self.direct_receipts.clear()
+  self.restored_lookup = None
+  self.bound_inputs = None
 }
 
 ///|
@@ -1654,56 +1675,88 @@ fn NativeLocalFileEffectSources::retain_restored_effect_sources(
 fn NativeLocalEffectCompilation::borrow_file_effect_captured_inputs(
   self : Self,
   run : @local.ClientInstalledManagedRun,
-  captured_inputs : Array[@rows.RowCapturedInput],
-  restored~ : Array[NativeRecoveredEffectQuery],
+  receipts : NativeLocalFileEffectSources,
 ) -> Result[
   Array[@execution_query.CapturedInputSource],
   @local.ClientInstalledManagedRunIssue,
 ] {
-  let sources = []
-  if !restored.is_empty() {
-    guard @local.installed_effect_source_acquisition_ledger(
-        run,
-        self.materials.prepared,
-        self.request,
-      )
-      is Ok(ledger) else {
-      return Err(ForeignOriginal)
-    }
-    guard @local.installed_effect_managed_operation_plan(
-        run,
-        self.materials.prepared,
-        self.request,
-      )
-      is Ok(plan) &&
-      @local.prepared_installed_effect_source_occurrences(
-        plan,
-        self.materials.prepared,
-        self.request,
-      )
-      is Ok(Some(direct)) &&
-      @host.client_direct_acquisition_occurrence_count(direct) ==
-      restored.length() + captured_inputs.length() else {
-      return Err(ForeignOriginal)
-    }
-    for index, query in restored {
-      guard @host.client_direct_acquisition_occurrence_at(direct, index)
-        is Some((_, _, task)) &&
-        query.task == task &&
-        physical_equal(query.ledger, ledger) &&
-        query.matches_plan(plan, index) &&
-        @local.accounted_client_source_capture_source(query.capture)
-        is Some(source) else {
-        return Err(ForeignOriginal)
-      }
-      sources.push(source)
-    }
+  if receipts.direct_receipts.is_empty() {
+    return Ok([])
   }
-  for input in captured_inputs {
-    guard @rows.row_captured_input_source(input) is Some(source) else {
-      return Err(ForeignOriginal)
+  guard @local.installed_effect_source_acquisition_ledger(
+      run,
+      self.materials.prepared,
+      self.request,
+    )
+    is Ok(ledger) &&
+    @local.installed_effect_managed_operation_plan(
+      run,
+      self.materials.prepared,
+      self.request,
+    )
+    is Ok(plan) &&
+    @local.prepared_installed_effect_source_occurrences(
+      plan,
+      self.materials.prepared,
+      self.request,
+    )
+    is Ok(Some(direct)) else {
+    return Err(ForeignOriginal)
+  }
+  let sources = []
+  let count = @host.client_direct_acquisition_occurrence_count(direct)
+  for slot in 0..<count {
+    let source = match receipts.direct_receipts.get(slot) {
+      None => continue
+      Some(LiveEffectSource(input, _, _)) =>
+        @rows.row_captured_input_source(input)
+      Some(RestoredEffectSource(query)) => {
+        guard @host.client_direct_acquisition_occurrence_at(direct, slot)
+          is Some((_, _, task)) &&
+          query.task == task &&
+          physical_equal(query.ledger, ledger) &&
+          query.matches_plan(plan, slot) else {
+          return Err(ForeignOriginal)
+        }
+        @local.accounted_client_source_capture_source(query.capture)
+      }
     }
+    guard source is Some(source) else { return Err(ForeignOriginal) }
     sources.push(source)
   }
+  guard sources.length() == receipts.direct_receipts.length() else {
+    return Err(ForeignOriginal)
+  }
   Ok(sources)
+}
+
+///|
+pub fn NativeLocalEffectSourceReceipt::row_input(
+  self : Self,
+) -> @rows.RowCapturedInput? {
+  match self {
+    LiveEffectSource(input, _, _) => Some(input)
+    RestoredEffectSource(saved) =>
+      @local.accounted_client_source_capture_input(saved.capture)
+  }
+}
+
+///|
+fn NativeLocalEffectSourceReceipt::completed(self : Self) -> String {
+  match self {
+    LiveEffectSource(_, _, completed) => completed
+    RestoredEffectSource(saved) => saved.completed
+  }
+}
+
+///|
+fn NativeLocalFileEffectSources::latest_receipt(self : Self) -> String? {
+  let mut latest = None
+  for _, receipt in self.direct_receipts {
+    let at = receipt.completed()
+    if latest is None || (latest is Some(previous) && at > previous) {
+      latest = Some(at)
+    }
+  }
+  latest
 }

@@ -128,8 +128,7 @@ fn check_captured_event_query_decisions(
   sources : Array[ClientInstalledCaptureCapacity],
 ) -> Unit raise {
   let decisions = graph.bound_source_decisions().unwrap()
-  let direct = decisions.direct_acquisitions().to_array()
-  assert_eq(direct.length(), sources.length())
+  assert_eq(decisions.occurrences().count(), sources.length())
   assert_true(decisions.at(sources.length()) is None)
   for index, source in sources {
     let original = @query.query_sequence_requirement(
@@ -146,7 +145,7 @@ fn check_captured_event_query_decisions(
     assert_eq(port.task, index)
     let receivers = graph.task_source_decisions(port.task).unwrap()
     assert_eq(receivers.length(), 1)
-    assert_eq(receivers[0], direct[index])
+    assert_eq(receivers[0], decisions.direct_entry(index).unwrap().0)
     assert_true(physical_equal(decisions.at(receivers[0]).unwrap(), decision))
     let steps = decision.pushdown_steps()
     assert_eq(steps.length(), 2)

@@ -449,12 +449,23 @@ pub fn client_effect_keyed_generic_completed_observation(
   parent : ClientEffectKeyedOriginal,
   lookup : ClientKeyedLookupInput,
 ) -> @publication.RunEvidenceValue? {
+  client_effect_keyed_generic_observation_original(parent, lookup).map(observation => {
+    observation.source
+  })
+}
+
+///|
+/// Lend the actual retained observation with its original input and lookup.
+pub fn client_effect_keyed_generic_observation_original(
+  parent : ClientEffectKeyedOriginal,
+  lookup : ClientKeyedLookupInput,
+) -> ClientKeyedLookupObservation? {
   guard client_effect_keyed_source_completed(parent, lookup) &&
     parent.generic is Some(state) &&
     state.completed is Some(completed) else {
     return None
   }
-  Some(completed.observation.source)
+  Some(completed.observation)
 }
 
 ///|
@@ -483,21 +494,31 @@ fn prepare_client_effect_keyed_generic_completion(
     return Err(Assembly("unavailable_generic_completion_originals"))
   }
   let component = parent.plan.component
-  // These are the real RowRun/Request originals. No Native activation, raw
-  // response archive, Journal ACK or successful attempt receipt is synthesized.
-  for (_, read, history) in lookup.known {
-    guard read is Some(read) &&
-      history is Some(history) &&
-      history._retained_capture is Some(capture) &&
-      history.request.io_complete &&
-      history.request.attempts > 0L &&
-      @row_host.keyed_row_capture_matches_request(
-        capture,
-        history.request.request,
-      ) &&
-      @execution.supplied_relation_read_available(read) else {
-      return Err(Assembly("incomplete_generic_response_history"))
+  match lookup.replayed {
+    Some((CapturedRows(count), current, recorded)) => {
+      guard count == lookup.known.length() &&
+        recorded == observed_at &&
+        current() else {
+        return Err(Assembly("foreign_generic_response_history"))
+      }
     }
+    Some((NativePages(_), _, _)) =>
+      return Err(Assembly("foreign_generic_response_history"))
+    None =>
+      for (_, read, history) in lookup.known {
+        guard read is Some(read) &&
+          history is Some(history) &&
+          history._retained_capture is Some(capture) &&
+          history.request.io_complete &&
+          history.request.attempts > 0L &&
+          @row_host.keyed_row_capture_matches_request(
+            capture,
+            history.request.request,
+          ) &&
+          @execution.supplied_relation_read_available(read) else {
+          return Err(Assembly("incomplete_generic_response_history"))
+        }
+      }
   }
   let logical_cid = @execution.logical_relation_cid(
     @execution.completed_relation_export_identity(receipt),

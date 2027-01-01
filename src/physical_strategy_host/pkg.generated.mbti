@@ -88,6 +88,8 @@ pub fn borrow_captured_any_result_output(CapturedDAG, Int32, @execution_relation
 
 pub fn borrow_captured_carrier_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, @execution_relation.CarrierManagedCompletedOutput, Int32) -> Result[CapturedResidentResultBorrow, RunIssue]
 
+pub fn borrow_captured_effect_acquired_unit_results(CapturedEffectRunDAG, Int32, CapturedCompletedUnitResults, Int32) -> Result[CapturedEffectLocalUnitInputs, RunIssue]
+
 pub fn borrow_captured_effect_input_workspace(CapturedEffectInputs, @physical_resources.SharedCapacity, @physical_resources.SharedAllocation) -> Result[@physical_resources.SharedBorrow, @physical_resources.LedgerIssue]
 
 pub fn[T] borrow_captured_managed_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, @execution_relation.ManagedCompletedOutput[T], Int32) -> Result[CapturedResidentResultBorrow, RunIssue]

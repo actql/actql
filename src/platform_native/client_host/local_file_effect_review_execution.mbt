@@ -281,21 +281,14 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
   if commit_route is ApplyWithCurrentAccount(account_cid) {
     if self.resumed_model is Some((saved, continuation)) {
       guard self.source_start is None &&
-        self.checked_model_effect_acquisitions(run) is Ok(occurrences) &&
+        @local.prepared_installed_effect_source_decisions(
+          self._retained_plan,
+          self._retained_prepared,
+          self.first.request,
+        )
+        is Ok(decisions) &&
         physical_equal(continuation.works, models) &&
         continuation.claimed().claimed_model_resume() is Some(claim) else {
-        raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
-      }
-      let expected = match occurrences {
-        None => 0
-        Some(direct) => @host.client_direct_acquisition_occurrence_count(direct)
-      }
-      guard effect_model_capture_count_matches(
-          self.first.materials,
-          expected,
-          claim.source_captures().length(),
-        ) &&
-        self.acquisition.restored_queries.length() == expected else {
         raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
       }
       let start = journal.with_original_journal_queries((host, queries) => {
@@ -304,20 +297,40 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
           host.journal,
           queries.access(),
           (ports.clock)(),
-        )
-        .map(record => {
-          journal: host.journal,
-          request: self.first.request,
-          definition_cid: claim.selected.run_definition_cid(),
-          origin: ModelEffectContinuation({
-            claim,
-            saved,
-            clock: ports.clock,
-            producer_stop: None,
-            ledger_revision: None,
-          }),
-          target_reads: None,
-          observed_revision: record.revision,
+        ).bind(record => {
+          if decisions is Some(bound) {
+            guard read_effect_source_progress(
+                journal,
+                record.source_progress,
+                bound,
+              )
+              is Ok(original) &&
+              bound
+              .occurrences()
+              .all(address => {
+                original.inventory.observe(address) is Ok(@host.Received(_))
+              }) else {
+              return Err(CustodyLost)
+            }
+          } else {
+            guard record.source_progress == Some("[]") else {
+              return Err(CustodyLost)
+            }
+          }
+          Ok({
+            journal: host.journal,
+            request: self.first.request,
+            definition_cid: claim.selected.run_definition_cid(),
+            origin: ModelEffectContinuation({
+              claim,
+              saved,
+              clock: ports.clock,
+              producer_stop: None,
+              ledger_revision: None,
+            }),
+            target_reads: None,
+            observed_revision: record.revision,
+          })
         })
       })
       guard start is Ok(start) else {

@@ -188,6 +188,7 @@ fn journal_metadata_original_row(ordinal : Int32) -> (String, Bytes) {
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    source_progress: None,
     debug_park: None,
     local_run_policy_originals: None,
     run_observation_originals: Some(
@@ -2919,6 +2920,7 @@ fn model_settlement_run_loan_case(
             host.journal,
             request,
             () => Ok(()),
+            NoPendingSourceInventory,
             operations~,
           ) {
           Ok(_) => Ok(())

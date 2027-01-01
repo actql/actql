@@ -20,20 +20,14 @@ pub struct NativeClaimedModelResume {
 }
 
 ///|
-/// Captures copied on the original Read before the acknowledged lease.
-pub fn NativeClaimedModelResume::source_captures(
-  self : Self,
-) -> ArrayView[Bytes] {
-  self.original.source_captures[:]
-}
-
-///|
 /// The same retained Source evidence travels with the accounted receiver. It
 /// still needs a logical identity from that receiver before binding to Model.
 pub struct NativeRecoveredEffectQuery {
   capture : @local.ClientAccountedSourceCapture
   ledger : @resources.Ledger
   task : Int32
+  priv slot : Int32
+  priv mut attached : @strategy.CapturedDAG?
   original : @host.ClientInferSourceOriginal
   evidence : String
   logical : String
@@ -47,6 +41,7 @@ fn NativeRecoveredEffectQuery::matches_plan(
   plan : @local.ClientInstalledEffectManagedPlan,
   slot : Int32,
 ) -> Bool {
+  guard self.slot == slot else { return false }
   match self.original {
     Query(requirement) =>
       @local.prepared_installed_effect_managed_query_requirement(plan, slot)
@@ -64,7 +59,7 @@ fn NativeRecoveredEffectQuery::matches_plan(
 /// Request. The adopted Plan supplies the checked per-input capacities in order.
 /// The caller retains each successful receipt before a later one can refuse.
 fn restore_recorded_effect_queries(
-  bodies : ArrayView[Bytes],
+  bodies : NativeModelSourceInventory,
   listings : NativeLocalListingOrigins,
   inputs : NativeRegisteredEffectInputs,
   run : @local.ClientInstalledManagedRun,
@@ -94,33 +89,34 @@ fn restore_recorded_effect_queries(
     is Ok(checked) else {
     return Err(BindingMismatch)
   }
-  if bodies.is_empty() {
-    return if checked is None &&
-      native_effect_has_no_source_acquisitions(prepared) &&
-      current() {
-      Ok(())
-    } else {
-      Err(BindingMismatch)
-    }
+  guard checked is Some(occurrences) else {
+    return if current() { Ok(()) } else { Err(CustodyUnavailable) }
   }
-  guard checked is Some(occurrences) &&
+  guard @local.prepared_installed_effect_source_decisions(
+      plan, prepared, request,
+    )
+    is Ok(Some(decisions)) &&
     @local.installed_effect_source_acquisition_ledger(run, prepared, request)
-    is Ok(ledger) &&
-    effect_model_capture_count_matches(
-      materials,
-      @host.client_direct_acquisition_occurrence_count(occurrences),
-      bodies.length(),
-    ) else {
+    is Ok(ledger) else {
     return Err(BindingMismatch)
   }
   for index in 0..<@host.client_direct_acquisition_occurrence_count(occurrences) {
-    let body = bodies[index]
-    let binding = run_cid + "/" + index.to_string()
     guard @host.client_direct_acquisition_occurrence_at(occurrences, index)
-      is Some((_, _, task)) &&
+      is Some((stage, input, task)) &&
+      decisions.direct_entry(index) is Ok((ordinal, decision)) &&
+      decision.occurrence_address() ==
+      @strategy_view.DirectInput(stage~, input~) &&
       current() else {
       return Err(BindingMismatch)
     }
+    let body = match
+      bodies.observe_source(decision.occurrence_address()) {
+      Ok(UnopenedSource) => continue
+      Ok(SavedSourceBody(original)) if original.ordinal == ordinal =>
+        original.body
+      _ => return Err(BindingMismatch)
+    }
+    let binding = run_cid + "/" + index.to_string()
     let declaration = inputs.ordered
       .get(index)
       .bind(pair => pair.0.source_read_declaration())
@@ -202,6 +198,8 @@ fn restore_effect_source_capture(
     capture,
     ledger,
     task,
+    slot: index,
+    attached: None,
     original,
     evidence,
     logical,

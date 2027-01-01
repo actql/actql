@@ -792,7 +792,7 @@ pub fn prepare_local_result_source_policy(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-) -> PublicationSourcePolicy? raise UnitBuildFailure {
+) -> (PublicationSourcePolicy, Int32)? raise UnitBuildFailure {
   if max_work < 0 || max_bytes < 0 || max_nodes < 0 || max_depth < 0 {
     raise BudgetExceeded
   }
@@ -818,19 +818,21 @@ pub fn prepare_local_result_source_policy(
     }
   }
   guard original else { raise ForeignOwner }
-  prepare_target_source_policy(
+  let budget : IdentityBudget = {
+    work: max_work - count,
+    bytes: max_bytes,
+    nodes: max_nodes,
+    depth: max_depth,
+  }
+  let policy = prepare_target_source_policy(
     selected,
     unit,
     @publication.port_target(port),
-    {
-      work: max_work - count,
-      bytes: max_bytes,
-      nodes: max_nodes,
-      depth: max_depth,
-    },
+    budget,
     producers=Some(program.units),
     import_depth=max_depth,
   )
+  policy.map(value => (value, budget.work))
 }
 
 ///|

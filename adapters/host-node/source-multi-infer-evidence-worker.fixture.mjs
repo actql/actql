@@ -572,7 +572,7 @@ try {
     }
     const observation = readingEmptyScope ? 'cold' : 'result';
     await writeFile(join(root, `${inputShape}-${observation}.json`), JSON.stringify({
-      pid: process.pid, ref: run.ref, calls, sourceCalls: sourceReads(),
+      pid: process.pid, ref: run.ref, calls, sourceCalls: sourceReads(), physicalStop: terminal.control?.physical_stop,
     }));
   } else if (readingAdoptedFirstSaved) {
     assert.equal(terminal.status, 'succeeded');

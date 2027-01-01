@@ -171,11 +171,10 @@ pub(all) enum NativePublicationStoreJournal {
 }
 
 ///|
-/// An already funded capture body and its address in the signed continuation.
+/// An already funded receipt body and its content identity.
 pub struct NativeModelWaitingSourceCapture {
   cid : String
   body : Bytes
-  aad : Bytes
   extent : Int32
 }
 
@@ -191,8 +190,5 @@ pub fn prepare_native_model_waiting_source_capture(
     return Err(InvalidConfiguration)
   }
   let cid = "sha256:" + @sha.hex(body)
-  guard @publication.source_capture_evidence_aad(cid) is Some(aad) else {
-    return Err(InvalidConfiguration)
-  }
-  Ok({ cid, body, aad, extent, })
+  Ok({ cid, body, extent, })
 }

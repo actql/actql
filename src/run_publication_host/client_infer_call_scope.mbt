@@ -9,8 +9,7 @@ pub struct ClientInferCallScope {
   effective : @publication.RunEvidenceValue
   source : @publication.ModelSourceObservation?
   sources : Array[@publication.ModelSourceObservation]
-  named_sources : Array[(String, @publication.ModelSourceObservation)]
-  priv source_ports : Array[(Int32, String)]
+  named_sources : ArrayView[(String, @publication.ModelSourceObservation)]
   result_inputs : Array[ClientInferResultArtifactInput]
   priv original_result_inputs : Array[ClientInferResultArtifactInput]
   priv saved_origin : ClientInferSavedCallScope?
@@ -38,16 +37,16 @@ fn ClientInferResultArtifactInput::matches_producer_sources(
   self : Self,
   sources : ClientInferComposedSources?,
 ) -> Bool {
-  if self.original is Whole(artifact, _, _) {
-    return sources is Some(tuple) &&
-      client_infer_composed_unkeyed_sources_original(tuple, self.occurrence) &&
-      client_infer_whole_result_sources_match(artifact, tuple)
+  if self.original is Whole(artifact, manifest, reader) {
+    return client_infer_whole_result_sources_match(
+      artifact, manifest, reader, sources,
+    )
   }
   true
 }
 
 ///|
-/// A Query-backed Model needs the same terminal proof when its checked output
+/// A Model needs the same terminal proof when its checked output
 /// is imported by another Model. Standalone Query results keep their existing
 /// output custody; a mere authored Result name does not start a terminal claim.
 fn client_infer_requires_result_handoff(
@@ -62,33 +61,11 @@ fn client_infer_requires_result_handoff(
     if model.stage == occurrence.stage {
       continue
     }
-    guard graph.checked_source_lineage(
-        model.stage,
-        @pipeline.Step(model.step),
-        1000000,
-      )
-      is Ok(receiving) else {
-      return Err(ForeignInput)
-    }
-    if !receiving.reaches_step(occurrence.stage, occurrence.step) {
-      continue
-    }
-    for index in 0..<@strategy.graph_data_count(graph) {
-      let edge = @strategy.graph_data_at(graph, index).unwrap()
+    for port in model.input.provenance.result_imports() {
+      guard @strategy.graph_data_at(graph, port.edge_index) is Some(edge) else {
+        return Err(ForeignInput)
+      }
       if edge.producer != occurrence.task {
-        continue
-      }
-      guard @strategy_view.graph_result_input_port(graph, index) is Ok(port) else {
-        return Err(ForeignInput)
-      }
-      if port is None {
-        continue
-      }
-      guard edge.source_input is Some(input) &&
-        @strategy.graph_task_unit_index(graph, edge.consumer) is Some(unit) else {
-        return Err(ForeignInput)
-      }
-      if !receiving.receives(unit, input) {
         continue
       }
       guard graph.checked_source_lineage(occurrence.stage, edge.target, 1000000)
@@ -108,12 +85,20 @@ fn client_infer_input_custody(
   occurrence : ClientInferOccurrence,
   sources : ClientInferComposedSources?,
 ) -> Result[ClientInferCallScopeCustody, ClientInferCallScopeIssue] {
-  guard sources is Some(tuple) &&
-    client_infer_composed_unkeyed_sources_original(tuple, occurrence) else {
-    return Ok(OrdinaryInput)
-  }
-  if client_infer_composed_whole_sources_original(tuple, occurrence) {
-    return Ok(PendingWholeOutcome)
+  match sources {
+    Some(tuple) => {
+      if !client_infer_composed_unkeyed_sources_original(tuple, occurrence) {
+        return Ok(OrdinaryInput)
+      }
+      if client_infer_composed_whole_sources_original(tuple, occurrence) {
+        return Ok(PendingWholeOutcome)
+      }
+    }
+    None =>
+      if !(client_infer_occurrence_source_receipts(occurrence) is Ok(ports) &&
+        ports.is_empty()) {
+        return Ok(OrdinaryInput)
+      }
   }
   client_infer_requires_result_handoff(occurrence).map(required => {
     if required {
@@ -416,15 +401,14 @@ pub fn issue_client_infer_occurrence_call_scope(
         sources.map(client_infer_composed_source_observations).unwrap_or([])
     },
     named_sources: match generated_sources {
-      Some(originals) => originals
+      Some(originals) => originals[:]
       None =>
         sources
         .map(client_infer_composed_named_source_observations)
-        .unwrap_or([])
+        .unwrap_or([])[:]
     },
     result_inputs: result_inputs.copy(),
     original_result_inputs: result_inputs,
-    source_ports: sources.map(tuple => tuple.observation_ports).unwrap_or([]),
     saved_origin: None,
     custody,
     whole_terminal: Unclaimed,
@@ -505,16 +489,27 @@ fn client_infer_call_scope_generation_available(
     ) {
     return false
   }
-  if !value.result_inputs.all(original => {
-      if original.original is Whole(artifact, _, _) &&
-        !client_infer_whole_result_scope_sources_match(
-          artifact,
-          value.source_ports,
-          value.named_sources,
-          value.sources,
-        ) {
+  if value.original_result_inputs.any(input => input.original is Whole(_, _, _)) {
+    // Issuance and restoration already checked the selected Result's nominal
+    // Source proof. The immutable names/observations fence the exposed list.
+    if value.source is Some(single) {
+      guard value.sources.is_empty() &&
+        value.named_sources.length() == 1 &&
+        physical_equal(value.named_sources[0].1, single) else {
         return false
       }
+    } else {
+      guard value.sources.length() == value.named_sources.length() else {
+        return false
+      }
+      for index, (_, original) in value.named_sources {
+        if !physical_equal(value.sources[index], original) {
+          return false
+        }
+      }
+    }
+  }
+  if !value.result_inputs.all(original => {
       client_infer_result_artifact_input_binding(
         original,
         value.plan.occurrence,
@@ -1479,10 +1474,9 @@ pub fn restore_client_infer_call_scope(
     } else {
       named_sources.map(item => item.1)
     },
-    named_sources,
+    named_sources: named_sources[:],
     result_inputs: result_inputs.copy(),
     original_result_inputs: result_inputs,
-    source_ports: sources.map(tuple => tuple.observation_ports).unwrap_or([]),
     saved_origin: Some(value),
     custody,
     whole_terminal: Unclaimed,

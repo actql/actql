@@ -556,7 +556,7 @@ async fn[E] NativePurePublication::stage_acquired(
             },
           )
         }),
-        decision_store=Some(store),
+        decision_store=store,
         keyed_publisher=Some(publisher),
         project_file_site=original.project_site,
         yield_turn~,
@@ -1285,22 +1285,10 @@ pub fn NativeLocalJournalCapture::finish_original_local_publication(
       }
       confirmed.map(pair => {
         let (saved, receipt) = pair
-        if model is Some(model) && publisher.operation is Some(owner) {
-          let source_checkpoint = model.resumption.bind(resumption => {
-            resumption.owner
-            .checkpoint_claim()
-            .bind(claim => {
-              if claim.source_captures().is_empty() {
-                None
-              } else {
-                Some(claim.selected.checkpoint_cid)
-              }
-            })
-          })
+        if model is Some(_) && publisher.operation is Some(owner) {
           owner.receiver.model_values_stop = Some({
             reference,
             observed: receipt,
-            source_checkpoint,
           })
         }
         saved

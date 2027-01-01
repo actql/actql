@@ -192,6 +192,21 @@ fn[T] NativeLocalJournalCapture::with_original_journal_queries(
 }
 
 ///|
+fn[T] NativeLocalJournalCapture::with_original_journal_loan(
+  self : Self,
+  operation : (
+    NativeLocalHostConnection,
+    NativeLocalJournalReadQueries,
+    NativeClientBorrowedJournalWrite?,
+  ) -> Result[T, NativeLocalAdoptionIssue],
+) -> Result[T, NativeLocalAdoptionIssue] {
+  self.with_original_journal_entries(
+    (host, queries) => operation(host, queries, None),
+    (host, queries, write) => operation(host, queries, Some(write)),
+  )
+}
+
+///|
 fn[T] NativeLocalJournalCapture::with_original_journal_entries(
   self : Self,
   independent : NativeJournalReadBody[T],
@@ -481,6 +496,7 @@ pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(
   connection : String,
   owner_current : () -> Bool,
   retain : (NativeClientWorkFirstStart) -> Unit,
+  sources : NativeFirstStartSources,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[
   Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue],
@@ -498,6 +514,7 @@ pub fn NativeLocalJournalCapture::claim_effect_start_in_original_read(
         journal,
         request,
         () => native_source_work_authorization(current()),
+        sources,
         operations~,
       )
       Ok(

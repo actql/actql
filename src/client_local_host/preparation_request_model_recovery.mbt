@@ -607,6 +607,8 @@ pub fn[I] prepare_request_recovered_model_managed_run(
 pub(all) enum ClientRecoveredModelInput {
   Whole(ClientInstalledWholeSourceCapacity, ClientWholeSourceSnapshot)
   Query(ClientInstalledCaptureCapacity, String, Array[String])
+  PendingWhole(ClientInstalledWholeSourceCapacity, Int64, Int64)
+  PendingQuery(ClientInstalledCaptureCapacity, Int64, Int64)
 }
 
 ///|
@@ -830,14 +832,26 @@ fn[I] prepare_request_recovered_model_plan(
     raise Preparation(Policy)
   }
   let capacity = owner.capacity
+  // The receiver geometry and both physical budget vectors coexist on the
+  // same Request. Restored rows leave the two transport entries at zero.
+  guard @execution.preparation_array_representation(
+      if whole is Some(_) { 3L } else { 0L },
+      3L * captures.to_int64(),
+      false,
+    ).bind(@execution.preparation_representation_cost)
+    is Some(receiving_controls) else {
+    raise Preparation(Policy)
+  }
   let (base_r, base_e) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
     Err(issue) => raise Preparation(Capacity(issue))
     Ok(extents) => extents
   }
   guard @execution.checked_preparation_add_product(base_r, retained, 1L)
+    .bind(total => @execution.checked_preparation_add_product(total, receiving_controls, 1L))
     is Some(total_r) &&
     @execution.checked_preparation_add_product(base_e, execution, 1L)
+    .bind(total => @execution.checked_preparation_add_product(total, receiving_controls, 1L))
     is Some(total_e) else {
     raise Preparation(Policy)
   }
@@ -863,8 +877,10 @@ fn[I] prepare_request_recovered_model_plan(
   if whole is Some(inputs) {
     for source in inputs.sources {
       match source {
-        Whole(capacity, _) => whole_sources.push(capacity)
-        Query(capacity, _, _) => queries.push(capacity)
+        Whole(capacity, _) | PendingWhole(capacity, _, _) =>
+          whole_sources.push(capacity)
+        Query(capacity, _, _) | PendingQuery(capacity, _, _) =>
+          queries.push(capacity)
       }
     }
   }
@@ -918,11 +934,19 @@ fn[I] prepare_request_recovered_model_plan(
     }
     Some(inputs) => {
       let receiving = Array(capacity=captures)
+      let transport = Array(capacity=captures)
+      let transport_execution = Array(capacity=captures)
       for source in inputs.sources {
-        let amount = match source {
-          Whole(capacity, snapshot) => snapshot.restoration_capacity(capacity)
+        let (amount, transfer, scratch) = match source {
+          Whole(capacity, snapshot) =>
+            (snapshot.restoration_capacity(capacity), 0L, 0L)
           Query(_, descriptor, rows) =>
-            source_capture_restoration_capacity(descriptor, rows)
+            (source_capture_restoration_capacity(descriptor, rows), 0L, 0L)
+          PendingWhole(capacity, transfer, scratch) =>
+            (Some(capacity.complete), transfer, scratch)
+          PendingQuery(capacity, transfer, scratch) =>
+            (@execution.execution_capacity(capacity.retained_bytes, capacity.execution_bytes),
+             transfer, scratch)
         }
         guard amount is Some(capacity) else { raise Preparation(Policy) }
         receiving.push(
@@ -931,18 +955,17 @@ fn[I] prepare_request_recovered_model_plan(
             @execution.execution_capacity_execution_bytes(capacity),
           ),
         )
+        transport.push(transfer)
+        transport_execution.push(scratch)
       }
-      // The authenticated snapshots fund receiving input and workspace. They
-      // do not open a physical reader or consume a transport allowance.
-      let no_transport = Array::make(captures, 0L)
       let configured = match
         prepare_installed_mock_model_capture_plan(
           prepared,
           request,
           compilation,
           queries,
-          no_transport,
-          no_transport,
+          transport,
+          transport_execution,
           contracts,
           contracts.original.values_body,
           contracts.original.fragment_body,
@@ -1110,8 +1133,8 @@ pub fn[I] request_model_recovery_direct_occurrences(
 }
 
 ///|
-/// Reconstruct only the Source original named by each authenticated capture.
-/// The current Catalog supplies the receiving capability after this choice.
+/// Use the checked receiving port and adopted Source capability to recover the
+/// route. An authenticated body must agree with that route before decoding.
 pub fn[I] request_model_recovery_source_routes(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -1119,57 +1142,59 @@ pub fn[I] request_model_recovery_source_routes(
   definition : @publication.PublicationContract,
   prepared : @publication_host.PreparedClientProgram,
   occurrences : @publication_host.ClientDirectAcquisitionOccurrences,
-  bodies : ArrayView[Bytes],
-) -> (
-  @publication_host.ClientDirectAcquisitionOccurrences,
-  Array[@sourceviews.SourceAcquisitionRoute],
-  Bool,
-)? {
+  body_at : (Int32) -> Bytes?,
+  requirement_for~ : (
+    @checked.SourceExecutionSubject,
+    @planning.QuerySourceEvidenceFacts,
+  ) -> ModelSourceRequirement?,
+) -> (Array[@sourceviews.SourceAcquisitionRoute], Bool) raise ClientRequestProgramPlanIssue {
+  let count = @publication_host.client_direct_acquisition_occurrence_count(
+    occurrences,
+  )
   guard request_model_recovery_ledger(owner, input, request, definition)
     is Ok(_) &&
+    installed_source_request_matches(prepared, request) &&
     @publication_host.client_direct_acquisition_occurrences_match_program(
       occurrences, prepared,
-    ) &&
-    bodies.length() ==
-    @publication_host.client_direct_acquisition_occurrence_count(occurrences) else {
-    return None
+    ) else {
+    raise Preparation(ForeignOriginal)
   }
-  let graph = @publication_host.prepared_client_graph(prepared)
-  let routes = []
-  for slot, body in bodies {
-    guard @publication_host.client_direct_acquisition_occurrence_at(
-        occurrences, slot,
-      )
-      is Some((stage, input, _)) &&
-      stored_model_source_kind(body) is Some(kind) else {
-      return None
+  for slot in 0..<count {
+    if body_at(slot) is Some(body) && stored_model_source_kind(body) is None {
+      raise Preparation(ForeignOriginal)
     }
-    match kind {
-      StoredWhole => {
-        guard installed_complete_source_input(
-            graph,
-            stage,
-            input,
-            1000000,
-            ForeignOriginal,
-          )
-          is Ok(@sourceviews.WholeInputRoute(original)) else {
-          return None
-        }
-        routes.push(@sourceviews.WholeInputRoute(original))
-      }
-      StoredQuery => {
-        guard @publication_host.prepare_client_query_acquisition(
-            prepared, stage, input,
-          )
-          is Ok(original) else {
-          return None
-        }
-        routes.push(@sourceviews.QueryRoute(original))
+  }
+  let fund = fn(bytes : Int64) raise ClientRequestProgramPlanIssue {
+    match
+      reserve_request_model_recovery_construction(
+        owner,
+        input,
+        request,
+        definition,
+        () => @execution.execution_capacity(bytes, bytes),
+      ) {
+      Ok(_) => ()
+      Err(issue) => raise Preparation(issue)
+    }
+  }
+  let routes = prepare_request_source_routes(
+    prepared,
+    occurrences,
+    CheckedRoute,
+    Some(requirement_for),
+    owner.phase,
+    fund,
+  )
+  for slot, route in routes {
+    if body_at(slot) is Some(body) {
+      match (route, stored_model_source_kind(body)) {
+        (@sourceviews.WholeInputRoute(_), Some(StoredWhole))
+        | (@sourceviews.QueryRoute(_), Some(StoredQuery)) => ()
+        _ => raise Preparation(ForeignOriginal)
       }
     }
   }
-  Some((occurrences, routes, model_source_query_count(routes) > 0))
+  (routes, model_source_query_count(routes) > 0)
 }
 
 ///|

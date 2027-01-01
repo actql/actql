@@ -385,9 +385,11 @@ fn NativeLocalJournalCapture::retain_cancelled_save_in_original_read(
     }
   }
 
-  self.with_original_journal_queries((actual, queries) => {
+  self.with_original_journal_loan((actual, queries, write) => {
     guard physical_equal(actual, host) else { return Err(CustodyLost) }
-    let operations = queries.operation_access()
+    let operations = queries
+      .operation_access()
+      .with_terminal_source_owner(self, publisher, write)
     let reads = operations.reads
     journal
     .transaction_with_reads(

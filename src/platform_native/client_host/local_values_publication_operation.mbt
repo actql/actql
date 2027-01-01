@@ -88,6 +88,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
   let fence = fn(
     host : NativeLocalHostConnection,
     queries : NativeLocalJournalReadQueries,
+    loan : NativeClientJournalLoan,
     commit : () -> NativeClientPublicationFenceResult,
     confirmation : Ref[NativeJournalPublicationConfirmation?],
   ) -> Result[Unit, NativeLocalAdoptionIssue] {
@@ -117,6 +118,15 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
       Unit,
       NativeClientRunJournalIssue,
     ])? = terminal.map(terminal => {
+      let write = match loan {
+        IndependentJournalRead => None
+        BorrowedJournalWrite(write) => Some(write)
+      }
+      let operations = operations.with_terminal_source_owner(
+        capture,
+        terminal.publisher,
+        write,
+      )
       run => {
         guard confirmation.val is Some(staged) else { return Err(CustodyLost) }
         terminal
@@ -186,7 +196,9 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
     confirmation.val = None
   }
   let captured = capture.with_original_journal_entries(
-    (host, queries) => fence(host, queries, independent, confirmation),
+    (host, queries) => {
+      fence(host, queries, IndependentJournalRead, independent, confirmation)
+    },
     (host, queries, write) => {
       if atomic_publication {
         write.publication_confirmation = Some(confirmation)
@@ -194,7 +206,7 @@ fn NativeLocalValuesOriginalAccess::fence_publication(
       let commit = write.publication_commit(
         atomic_publication, independent, borrowed,
       )
-      fence(host, queries, commit, confirmation)
+      fence(host, queries, BorrowedJournalWrite(write), commit, confirmation)
     },
   )
   if captured is Err(issue) {

@@ -209,90 +209,6 @@ pub fn open_source_free_local_tasks_guarded(
 }
 
 ///|
-/// Execute the original task chain supplied by this retained Whole Source
-/// Plan. Equal Graphs or a Host from another Run cannot replace its binding.
-/// Source custody remains with the caller through execution and cleanup.
-pub fn prepare_installed_whole_source_values_scope(
-  owner : ClientInstalledManagedRun,
-  prepared : @publication_host.PreparedClientProgram,
-  request : @publication_host.ClientRequestIdentity,
-  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
-  finalization_quantum : Int32,
-  max_finalization_rounds : Int32,
-  require_current : () -> Bool,
-  scheduled_model~ : LocalScheduledModelDriver? = None,
-  drive_task~ : ((Int32, @local_driver.LocalManagedDispatchOperations[Int32]) -> Result[
-    Unit,
-    LocalValuesExecutionIssue,
-  ])? = None,
-  cleanup_ready~ : (() -> Bool)? = None,
-  on_first_compute_yield~ : (() -> Unit)? = None,
-  prepare_task~ : ((Int32, LocalTaskPreparation) -> Result[
-    Unit,
-    LocalValuesExecutionIssue,
-  ])? = None,
-  carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
-  select_placed~ : InstalledPlacedValuesSelection? = None,
-  observe_placed~ : InstalledPlacedValuesObservation? = None,
-  compute~ : LocalCapturedCompute? = None,
-) -> Result[
-  LocalValuesTaskExecutionScope[LocalValuesExecution],
-  LocalValuesExecutionFailure,
-] {
-  let run = @host_driver.dispatch_driver_run(
-    @builtin.configured_host_driver(setup),
-  )
-  guard installed_managed_preparation_admission_original(
-      owner, prepared, request,
-    )
-    is Some(_) &&
-    owner.captured_preparation is Some(plan) &&
-    physical_equal(plan.prepared, prepared) &&
-    physical_equal(plan.request, request) &&
-    installed_plan_source_count(plan) > 0 &&
-    owner.source_free_captured is Some(original) &&
-    physical_equal(original, run) &&
-    physical_equal(plan.graph, @strategy.captured_dag_graph(run)) &&
-    (
-      physical_equal(
-        plan.graph,
-        @publication_host.prepared_client_graph(prepared),
-      ) ||
-      @strategy.source_inputs_dag_matches_original(
-        plan.graph,
-        @publication_host.prepared_client_graph(prepared),
-      )
-    ) else {
-    return Err(failed_local_values_execution(UnsupportedGraph))
-  }
-  let whole = !plan.whole_sources.is_empty()
-  prepare_local_tasks_guarded(
-    setup,
-    finalization_quantum,
-    max_finalization_rounds,
-    require_current,
-    if compute is Some(_) {
-      finish_captured_compute_execution
-    } else {
-      finish_local_values_execution
-    },
-    first=@strategy.graph_captured_prefix(plan.graph),
-    prepare_source_receipt=(_, _) => Ok(None),
-    scheduled_model~,
-    drive_task~,
-    cleanup_ready~,
-    whole_source=if whole { Some(plan) } else { None },
-    captured_source=if whole { None } else { Some(plan) },
-    on_first_compute_yield~,
-    prepare_task~,
-    carrier_storage~,
-    select_placed~,
-    observe_placed~,
-    compute~,
-  )
-}
-
-///|
 /// Keep the same Effect Task continuation across an installed Model wait.
 /// The configured Host, captured DAG and task completion remain the same.
 pub fn open_retained_effect_local_tasks_guarded(
@@ -301,10 +217,12 @@ pub fn open_retained_effect_local_tasks_guarded(
   finalization_quantum : Int32,
   max_finalization_rounds : Int32,
   require_current : () -> Bool,
-  acquire_input~ : (Int32, @strategy.CapturedManagedRelationRead) -> (async () -> Result[
-    Unit,
-    LocalValuesExecutionIssue,
-  ] noraise)?,
+  receive_input~ : async (
+    Int32,
+    Int32,
+    @graph.SourceDecision,
+    @strategy.CapturedManagedRelationRead,
+  ) -> Result[Unit, LocalValuesExecutionIssue] noraise,
   scheduled_model~ : LocalScheduledModelDriver? = None,
   carrier_storage~ : ((Int32) -> LocalCarrierSnapshotStorage?)? = None,
   cleanup_ready~ : (() -> Bool)? = None,
@@ -340,14 +258,19 @@ pub fn open_retained_effect_local_tasks_guarded(
     scheduled_model~,
     carrier_storage~,
     cleanup_ready~,
-    prepare_task~,
+    prepare_source_predecessors=prepare_task,
     first~,
     prepare_source_receipt=(task, borrow) => {
-      Ok(
-        acquire_input(task, borrow).map(receive => {
-          async fn() noraise { receive().map(_ => InputsSupplied) }
-        }),
-      )
+      prepare_checked_source_receipt(run, task, borrow, require_current, async fn(
+        task,
+        acquisition,
+        decision,
+        borrow,
+      ) noraise {
+        receive_input(task, acquisition, decision, borrow).map(_ => {
+          checked_source_input_receipt(run, task)
+        })
+      })
     },
     retained_effect=Some(captured),
   )
@@ -674,10 +597,10 @@ pub(all) struct ClientInstalledPendingKeyedInput {
 }
 
 ///|
-/// The selected task receives either its original RowRun or a borrowed
-/// input whose provider retains the original Holding through cleanup.
+/// The selected task borrows the retained input for its checked occurrence.
 pub(all) enum ClientInstalledPendingCapture {
   OriginalRows(@row_source_host.RowSourceCapture)
+  RestoredInput(ClientAccountedSourceCapture)
   BorrowedInput(
     @planning.QueryRequirement,
     @query.CapturedInputSource,
@@ -689,7 +612,7 @@ pub(all) enum ClientInstalledPendingCapture {
 /// The common task scope selects both the acquisition and the Compute that
 /// can consume it. The physical port borrows the same managed Run and Ledger
 /// to acquire the selected slot. Completion uses that slot's original Read.
-pub fn prepare_installed_pending_source_scope(
+pub fn[Entry] prepare_installed_pending_source_scope(
   owner : ClientInstalledManagedRun,
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
@@ -701,9 +624,12 @@ pub fn prepare_installed_pending_source_scope(
     ClientInstalledPendingSourceSlot,
     ClientInstalledManagedRun,
     @resources.Ledger,
-  ) -> Result[ClientInstalledPendingCapture, LocalValuesExecutionIssue] noraise,
+  ) -> Result[(ClientInstalledPendingCapture, Entry), LocalValuesExecutionIssue] noraise,
   refuse_capture : (ClientInstalledPendingCaptureIssue) -> LocalValuesExecutionIssue,
-  capture_received~ : (() -> Result[Unit, LocalValuesExecutionIssue])? = None,
+  capture_received~ : (ClientInstalledPendingSourceSlot, Entry) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ],
   cleanup_ready~ : (() -> Bool)? = None,
   on_first_compute_yield~ : (() -> Unit)? = None,
   keyed~ : ClientInstalledPendingKeyedInput?,
@@ -740,7 +666,7 @@ pub fn prepare_installed_pending_source_scope(
     guard decision.direct_read_index() is Some(occurrence) else {
       return Err(UnsupportedGraph)
     }
-    let (first, receives) = match decision.delivery {
+    let (original_task, receives) = match decision.delivery {
       @graph.Completed(port, _) => (port.task, port.task == task)
       @graph.Supply(ports) | @graph.OrderedCandidate({ supply: ports, .. }) => {
         guard ports.get(0) is Some(port) else { return Err(UnsupportedGraph) }
@@ -748,53 +674,42 @@ pub fn prepare_installed_pending_source_scope(
       }
       @graph.Lookup(_, _, _) => return Err(UnsupportedGraph)
     }
+    guard receives else { return Err(UnsupportedGraph) }
     let saved = installed_pending_source_receipt_original(owner, occurrence)
     let receipt = match saved {
-      Some(original) => Ok(original)
+      Some(original) => Ok((original, None))
       None => {
-        // Only a previously unopened Read can enter the physical provider.
-        // When the Model needs evidence first, keep the real Task coordinate.
-        guard (task == first || !receives) &&
-          owner.reads.get(occurrence) is Some(None) else {
+        // The first ready receiver acquires the original Read for the Run.
+        // Its admitted coordinates stay fixed for all receiving ports.
+        guard owner.reads.get(occurrence) is Some(None) else {
           return Err(refuse_capture(PendingCaptureRead))
         }
         let subject = @checked.source_execution_subject(decision.original)
-        let slot = { occurrence, task: first, subject, }
-        acquire(slot, owner, @strategy.captured_dag_ledger(run))
+        let slot = { occurrence, task: original_task, subject, }
+        acquire(slot, owner, @strategy.captured_dag_ledger(run)).map(pair => {
+          (pair.0, Some((slot, pair.1)))
+        })
       }
     }
-    let completed = receipt.bind(receipt => {
-      if receives {
-        complete_installed_pending_source_capture(
-          owner, run, task, acquisition, receipt,
-        ).map_err(refuse_capture)
-      } else {
-        // A Model can require the original Source evidence before the Source
-        // has a ready consumer. Retain the receipt without committing that Task.
-        if !require_current() {
-          return Err(Fenced)
-        }
-        check_installed_pending_source_receipt(owner, run, acquisition, receipt)
-        .map(InstalledCheckedSourceReceipt::retain_original)
-        .map_err(refuse_capture)
-      }
+    let completed = receipt.bind(pair => {
+      complete_installed_pending_source_capture(
+        owner,
+        run,
+        task,
+        acquisition,
+        pair.0,
+      )
+      .map_err(refuse_capture)
+      .map(_ => pair.1)
     })
-    completed.bind(_ => {
+    completed.bind(entry => {
       if !require_current() {
         return Err(Fenced)
       }
-      let receipt = if receives && @strategy.captured_task_completed(run, task) {
-        let generation = @strategy.captured_dag_generation(run)
-        ReceivedTask(() => {
-          @strategy.captured_dag_generation(run) == generation &&
-          @strategy.captured_task_completed(run, task)
-        })
-      } else {
-        InputsSupplied
-      }
-      match capture_received {
-        Some(record) if saved is None => record().map(_ => receipt)
-        _ => Ok(receipt)
+      let receipt = checked_source_input_receipt(run, task)
+      match entry {
+        Some((slot, entry)) => capture_received(slot, entry).map(_ => receipt)
+        None => Ok(receipt)
       }
     })
   }
@@ -858,135 +773,21 @@ pub fn prepare_installed_pending_source_scope(
       .map_err(input.refuse)
     })
   }
-  let prepare_source_receipt = fn(task, borrow_managed) {
-    guard plan.graph.task_source_decisions(task) is Ok(receiving) else {
-      return Err(UnsupportedGraph)
-    }
-    let model = plan.compilation is Some(@publication_host.Tasks(compilation)) &&
-      compilation.infers.any(component => {
-        @publication_host.client_infer_occurrence_coordinates(
-          component.occurrence,
-        ).0 ==
-        task
-      })
-    let unfilled = (port : @graph.LocalInputSlot) => {
-      port.consumer == task &&
-      !@strategy.captured_task_has_prepared_supplied_input(
-        run,
-        task,
-        port.input,
-      )
-    }
-    let needs_model_receipt = (decision : @graph.SourceDecision) => {
-      guard model && decision.direct_read_index() is Some(occurrence) else {
-        return false
-      }
+  let prepare_source_receipt = (task, borrow_managed) => {
+    prepare_checked_source_receipt(run, task, borrow_managed, require_current, async fn(
+      task,
+      acquisition,
+      decision,
+      borrow,
+    ) noraise {
       match decision.delivery {
-        @graph.Completed(port, _) if @strategy.captured_task_completed(
-            run,
-            port.task,
-          ) => return false
-        @graph.Supply(ports) | @graph.OrderedCandidate({ supply: ports, .. }) if ports
-          .iter()
-          .all(port => {
-            @strategy.captured_task_has_prepared_supplied_input(
-              run,
-              port.consumer,
-              port.input,
-            )
-          }) => return false
-        _ => ()
+        @graph.Lookup(_, _, _) =>
+          receive_lookup(task, acquisition, decision, borrow)
+        @graph.Completed(_, _)
+        | @graph.Supply(_)
+        | @graph.OrderedCandidate(_) => receive(task, acquisition, decision)
       }
-      !(owner.reads.get(occurrence) is Some(Some(read)) &&
-      read.capture is Some(_))
-    }
-    let needs_receipt = acquisition => {
-      guard decisions.at(acquisition) is Some(decision) else { return true }
-      match decision.delivery {
-        @graph.Completed(port, _) =>
-          (port.task == task && !@strategy.captured_task_completed(run, task)) ||
-          needs_model_receipt(decision)
-        @graph.Supply(ports) | @graph.OrderedCandidate({ supply: ports, .. }) =>
-          ports.iter().any(unfilled) || needs_model_receipt(decision)
-        @graph.Lookup(port, _, _) =>
-          @publication_host.client_bound_lookup_port_pending(run, task, port)
-      }
-    }
-    let lookup_receipt = acquisition => {
-      needs_receipt(acquisition) &&
-      decisions.at(acquisition)
-      is Some({ delivery: @graph.Lookup(_, _, _), .. })
-    }
-    let pending_receipts = () => {
-      if model {
-        // The existing Run commits its Direct Source evidence before any
-        // Model egress. Use the same receiver and nominal inventory order.
-        decisions
-        .direct_acquisitions()
-        .concat(receiving.iter().filter(lookup_receipt))
-      } else {
-        receiving.iter()
-      }
-    }
-    if !pending_receipts().any(needs_receipt) {
-      return Ok(None)
-    }
-    Ok(
-      Some(async fn() noraise {
-        let order = if model {
-          pending_receipts()
-        } else if receiving.iter().find_first(lookup_receipt) is Some(selected) {
-          guard decisions.lookup_left_acquisitions(selected) is Some(left) else {
-            return Err(UnsupportedGraph)
-          }
-          // Only the selected Lookup's own left Sources precede it. A
-          // different Task's output remains an ordinary dependency edge.
-          let needed = acquisition => {
-            left.iter().any(original => original == acquisition)
-          }
-          receiving
-          .iter()
-          .filter(needed)
-          .concat([selected].iter())
-          .concat(
-            receiving
-            .iter()
-            .filter(acquisition => {
-              acquisition != selected && !needed(acquisition)
-            }),
-          )
-        } else {
-          pending_receipts()
-        }
-        let pending = order.filter(needs_receipt)
-        let mut received = false
-        for acquisition in pending {
-          if received && !require_current() {
-            return Err(Fenced)
-          }
-          received = true
-          guard decisions.at(acquisition) is Some(decision) else {
-            return Err(UnsupportedGraph)
-          }
-          let result = match decision.delivery {
-            @graph.Lookup(_, _, _) =>
-              receive_lookup(task, acquisition, decision, borrow_managed)
-            @graph.Completed(_, _)
-            | @graph.Supply(_)
-            | @graph.OrderedCandidate(_) => receive(task, acquisition, decision)
-          }
-          match result {
-            Ok(InputsSupplied) => ()
-            Ok(ReceivedTask(_) as receipt) => {
-              guard pending.next() is None else { return Err(UnsupportedGraph) }
-              return Ok(receipt)
-            }
-            Err(issue) => return Err(issue)
-          }
-        }
-        Ok(InputsSupplied)
-      }),
-    )
+    })
   }
   prepare_local_tasks_guarded(
     setup,
@@ -1014,6 +815,119 @@ pub fn prepare_installed_pending_source_scope(
 }
 
 ///|
+fn checked_source_input_receipt(
+  run : @strategy.CapturedDAG,
+  task : Int32,
+) -> LocalValuesInputReceipt {
+  if !@strategy.captured_task_completed(run, task) {
+    return InputsSupplied
+  }
+  let generation = @strategy.captured_dag_generation(run)
+  ReceivedTask(() => {
+    @strategy.captured_dag_generation(run) == generation &&
+    @strategy.captured_task_completed(run, task)
+  })
+}
+
+///|
+/// Select the acquisitions that the current checked Task can consume. Both
+/// Pure and Effect bring their actual receiver to these same ports.
+fn prepare_checked_source_receipt(
+  run : @strategy.CapturedDAG,
+  task : Int32,
+  borrow_managed : @strategy.CapturedManagedRelationRead,
+  require_current : () -> Bool,
+  receive : async (
+    Int32,
+    Int32,
+    @graph.SourceDecision,
+    @strategy.CapturedManagedRelationRead,
+  ) -> Result[LocalValuesInputReceipt, LocalValuesExecutionIssue] noraise,
+) -> Result[
+  (async () -> Result[LocalValuesInputReceipt, LocalValuesExecutionIssue] noraise)?,
+  LocalValuesExecutionIssue,
+] {
+  let graph = @strategy.captured_dag_graph(run)
+  if !@strategy.graph_has_checked_sources(graph) {
+    return Ok(None)
+  }
+  guard graph.bound_source_decisions() is Ok(decisions) else {
+    return Err(UnsupportedGraph)
+  }
+  guard graph.task_source_decisions(task) is Ok(receiving) else {
+    return Err(UnsupportedGraph)
+  }
+  let unfilled = (port : @graph.LocalInputSlot) => {
+    port.consumer == task &&
+    !@strategy.captured_task_has_prepared_supplied_input(run, task, port.input)
+  }
+  let needs_receipt = acquisition => {
+    guard decisions.at(acquisition) is Some(decision) else { return true }
+    match decision.delivery {
+      @graph.Completed(port, _) =>
+        port.task == task && !@strategy.captured_task_completed(run, task)
+      @graph.Supply(ports) | @graph.OrderedCandidate({ supply: ports, .. }) =>
+        ports.iter().any(unfilled)
+      @graph.Lookup(port, _, _) =>
+        @publication_host.client_bound_lookup_port_pending(run, task, port)
+    }
+  }
+  let lookup_receipt = acquisition => {
+    needs_receipt(acquisition) &&
+    decisions.at(acquisition) is Some({ delivery: @graph.Lookup(_, _, _), .. })
+  }
+  if !receiving.iter().any(needs_receipt) {
+    return Ok(None)
+  }
+  Ok(
+    Some(async fn() noraise {
+      let order = if receiving.iter().find_first(lookup_receipt)
+        is Some(selected) {
+        guard decisions.lookup_left_acquisitions(selected) is Some(left) else {
+          return Err(UnsupportedGraph)
+        }
+        // Only the selected Lookup's own left Sources precede it. A
+        // different Task's output remains an ordinary dependency edge.
+        let needed = acquisition => {
+          left.iter().any(original => original == acquisition)
+        }
+        receiving
+        .iter()
+        .filter(needed)
+        .concat([selected].iter())
+        .concat(
+          receiving
+          .iter()
+          .filter(acquisition => acquisition != selected && !needed(acquisition)),
+        )
+      } else {
+        receiving.iter()
+      }
+      let pending = order.filter(needs_receipt)
+      let mut received = false
+      for acquisition in pending {
+        if received && !require_current() {
+          return Err(Fenced)
+        }
+        received = true
+        guard decisions.at(acquisition) is Some(decision) else {
+          return Err(UnsupportedGraph)
+        }
+        match receive(task, acquisition, decision, borrow_managed) {
+          Ok(InputsSupplied) => ()
+          Ok(ReceivedTask(_) as receipt) => {
+            guard pending.next() is None else { return Err(UnsupportedGraph) }
+            return Ok(receipt)
+          }
+          Err(issue) => return Err(issue)
+        }
+      }
+      Ok(InputsSupplied)
+    }),
+  )
+}
+
+///|
 /// The original task table stays live across advances and Result selection.
 struct LocalValuesTaskExecutionScope[Output] {
   run : @strategy.CapturedDAG
@@ -1032,6 +946,7 @@ struct LocalValuesTaskExecutionScope[Output] {
 ///|
 priv struct LocalComputeTaskPlan {
   index : Int32
+  prepare_predecessors : (() -> Result[Unit, LocalValuesExecutionFailure])?
   await_inputs : (async () -> Result[
     LocalValuesInputReceipt,
     LocalValuesExecutionIssue,
@@ -1175,6 +1090,10 @@ fn[Output] prepare_local_tasks_guarded(
     Unit,
     LocalValuesExecutionIssue,
   ])? = None,
+  prepare_source_predecessors~ : ((Int32, LocalTaskPreparation) -> Result[
+    Unit,
+    LocalValuesExecutionIssue,
+  ])? = None,
   prepare_source_receipt~ : (Int32, @strategy.CapturedManagedRelationRead) -> Result[
     (async () -> Result[LocalValuesInputReceipt, LocalValuesExecutionIssue] noraise)?,
     LocalValuesExecutionIssue,
@@ -1200,22 +1119,10 @@ fn[Output] prepare_local_tasks_guarded(
   let continuation = retained_effect is Some(original) &&
     physical_equal(@strategy.captured_effect_run_dag(original), run) &&
     @strategy.graph_program_has_effects(graph)
-  let captured_complete = continuation && first > 0 && count == first
-  let unfinished = if captured_complete {
-    for task in 0..<first {
-      if !@strategy.captured_task_completed(run, task) {
-        break Some(task)
-      }
-    } nobreak {
-      None
-    }
-  } else {
-    None
-  }
+  let only_captured_tasks = continuation && first > 0 && count == first
   if count < first ||
-    unfinished is Some(_) ||
     (
-      !captured_complete &&
+      !only_captured_tasks &&
       count == first &&
       (compute is None || first_pending == first)
     ) {
@@ -1225,7 +1132,7 @@ fn[Output] prepare_local_tasks_guarded(
     }
     return Err({
       issue: UnsupportedGraph,
-      task: unfinished,
+      task: None,
       cleanup,
       cleaned: cleanup(),
     })
@@ -1234,7 +1141,7 @@ fn[Output] prepare_local_tasks_guarded(
     !@strategy.bind_captured_effect_input_current(run, require_current) {
     return Err(failed_local_values_execution(Fenced))
   }
-  let tasks : Array[LocalValuesTaskExecution?] = if captured_complete {
+  let tasks : Array[LocalValuesTaskExecution?] = if only_captured_tasks {
     []
   } else {
     Array::make(count, None)
@@ -1874,6 +1781,30 @@ fn[Output] prepare_local_tasks_guarded(
       Ok(
         Some({
           index,
+          prepare_predecessors: prepare_source_predecessors.map(prepare => {
+            () => {
+              guard current() &&
+                @strategy.next_captured_task(run) == Some(index) else {
+                return Err(reject(Fenced))
+              }
+              let original : LocalTaskPreparation = {
+                run,
+                task: index,
+                tasks,
+                available,
+              }
+              match prepare(index, original) {
+                Err(issue) => Err(reject_with_task(issue, Some(index)))
+                Ok(_) =>
+                  if current() &&
+                    @strategy.next_captured_task(run) == Some(index) {
+                    Ok(())
+                  } else {
+                    Err(reject(Fenced))
+                  }
+              }
+            }
+          }),
           await_inputs,
           start_original: () => start_original(expected),
         }),

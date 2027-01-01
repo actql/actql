@@ -92,7 +92,7 @@ async fn check_installed_acquisition(
   ])
   for index, item in cases {
     let (sql, expected, ordered) = item
-    let rows = installed_acquisition_rows(
+    let acquired = installed_acquisition_rows(
       journal,
       site,
       environment,
@@ -102,7 +102,37 @@ async fn check_installed_acquisition(
       input_format~,
       whole~,
       score_type~,
-    ).unwrap()
+    )
+    let rows = match acquired {
+      Ok(value) => value
+      Err((issue, _)) => {
+        let tags = []
+        let detail = match issue {
+          Journal(original)
+          | OriginalOperation(Journal(original) | Start(Journal(original))) => {
+            test_observe_run(original, tag => tags.push(tag), 4)
+            "journal"
+          }
+          OriginalOperation(
+            OriginalOperation(_, StoreOperationCapture(original)),
+          ) => {
+            test_observe_adoption(original, tag => tags.push(tag), 4)
+            "store"
+          }
+          OriginalOperation(AuthorizationDenied) => "authority"
+          OriginalOperation(_) => "original-operation"
+          FileWorkSourceBinding => "source-binding"
+          FileWorkControlQuote => "source-capacity"
+          Configuration => "configuration"
+          LocalExecution(_) => "execution"
+          SourceEvidence(_) => "source-evidence"
+          InputLogical(_) => "input-logical"
+          CaptureIdentity(_) => "capture-identity"
+          _ => "source"
+        }
+        fail("source acquisition: " + detail + " " + @debug.to_string(tags))
+      }
+    }
     if !ordered {
       rows.sort()
       expected.sort()
@@ -301,11 +331,51 @@ async fn installed_acquisition_rows(
     PinnedJournal,
     execution=physical,
   ).unwrap()
-  let (entry, rows) = journal
+  let (entry, rows, store) = journal
     .with_original_read_async(async fn(host) noraise {
       route.activate().unwrap()
+      let directory = @host.client_local_publication_results_directory()
+      let parent = host.session.parent
+      let ownership = match parent.inspect_directory(directory).unwrap() {
+        Some(original) => original
+        None => parent.create_directory(directory).unwrap()
+      }
+      let store = @publication_store.open_original_local_store_with_custody(
+        CombinedJournal(route.combined_journal_original().unwrap()),
+        Some(route.sqlite_original().unwrap()),
+        host.session.parent_path + "/" + directory,
+        host.session.settings.manifest_cid,
+        536870912L,
+        2048L,
+        4194304L,
+        root_ownership=Some(ownership),
+        root_primitives=@node_filesystem.node_local_filesystem(),
+      ).unwrap()
+      host.journal
+      .validate_prepared_run_binding(identity, prepared, compiled, definition)
+      .unwrap()
+      let plan = capture_native_run_plan_original(
+        prepared, compiled, definition,
+      ).unwrap()
+      let evidence = capture_native_run_observation_originals(
+        compiled, definition,
+      ).unwrap()
+      let original = captured_native_run_stored_observation(
+        plan,
+        evidence,
+        definition,
+        @host.client_request_program_cid(identity),
+      ).unwrap()
       let record = host.journal
-        .bind_run(identity, prepared, compiled, definition, true)
+        .transaction(() => {
+          host.journal.bind_run_locked(
+            identity,
+            definition,
+            run_observation_originals=Some(original.wire),
+            observation_original=Some(original),
+            operations=standalone_journal_access(host.database),
+          )
+        })
         .unwrap()
       if prepare_evidence {
         journal
@@ -342,6 +412,7 @@ async fn installed_acquisition_rows(
         100000,
         () => "1970-01-01T00:00:01.002Z",
         scheduled_content=None,
+        decision_store=store,
       )
       let rows = match work {
         Ok(work) => {
@@ -390,7 +461,7 @@ async fn installed_acquisition_rows(
           abort("the cancelled original published a Result")
         }
       }
-      (entry, rows)
+      (entry, rows, store)
     })
     .unwrap()
   request.enter().unwrap()
@@ -399,6 +470,7 @@ async fn installed_acquisition_rows(
     managed = None
   }).unwrap()
   request.leave().unwrap()
+  assert_true(store.close(recover_private_results=false).unwrap())
   route.close_checked().unwrap()
   let file = NativeLocalFileRun::new()
   file.entry = Some(entry)

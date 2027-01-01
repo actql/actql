@@ -106,24 +106,30 @@ pub fn start_installed_effect_keyed_capture_input(
     retirement.holder is Some(holder) &&
     @resources.preparation_body_borrow_value(holder) is Some(body) &&
     physical_equal(body, plan) &&
-    captures.length() == plan.whole_sources.length() &&
     owner.source_free_captured is Some(dag) &&
     physical_equal(dag, @strategy.captured_effect_run_dag(host)) &&
-    @publication_host.client_keyed_acquisition_coordinates(keyed)
-    is Some((_, task, _)) &&
-    plan.sequences.get(task) is Some(sequence) &&
+    @publication_host.bound_client_keyed_source_port(
+      keyed, @strategy.captured_dag_graph(dag),
+    )
+    is Some((lookup, port, decisions)) &&
+    decisions.lookup_left_acquisitions(lookup) is Some(left_sources) &&
+    captures.length() == left_sources.length() &&
+    plan.sequences.get(port.consumer) is Some(sequence) &&
     @row_source_host.borrow_row_captured_input_originals(
       captures, ledger, max_entries,
     )
     is Some(loan) else {
     return Err(ForeignOriginal)
   }
-  for index in 0..<captures.length() {
-    guard @row_source_host.row_captured_inputs_source_at(loan, index)
-      is Some(source) else {
+  for rank, acquisition in left_sources {
+    guard @row_source_host.row_captured_inputs_source_at(loan, rank)
+      is Some(source) &&
+      decisions.at(acquisition) is Some(decision) &&
+      decision.direct_read_index() is Some(index) &&
+      plan.whole_sources.get(index) is Some(whole) else {
       return Err(ForeignOriginal)
     }
-    if plan.whole_sources[index] is Some((_, capacity)) {
+    if whole is Some((_, capacity)) {
       guard @query.captured_source_matches_input_acquisition(
         source,
         capacity.original,
@@ -131,7 +137,7 @@ pub fn start_installed_effect_keyed_capture_input(
         return Err(ForeignOriginal)
       }
     } else {
-      guard @row_source_host.row_captured_input_requirement_at(loan, index)
+      guard @row_source_host.row_captured_input_requirement_at(loan, rank)
         is Some(requirement) &&
         prepared_installed_effect_managed_query_requirement(plan, index)
         is Ok(original_requirement) &&

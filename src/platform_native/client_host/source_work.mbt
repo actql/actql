@@ -76,9 +76,38 @@ fn NativeClientWorkFirstStart::target_claim(
   self : Self,
 ) -> NativeLocalTargetReadClaim? {
   match self.origin {
-    TargetReadContinuation(claim) => Some(claim)
+    TargetReadContinuation(claim) if !(claim.source_handoff
+      is SourceHandoffRecorded) => Some(claim)
     _ => None
   }
+}
+
+///|
+fn NativeClientWorkFirstStart::recorded_source_handoff(self : Self) -> Bool {
+  self.origin
+  is TargetReadContinuation({ source_handoff: SourceHandoffRecorded, .. })
+}
+
+///|
+fn NativeClientWorkFirstStart::pending_source_handoff(
+  self : Self,
+) -> (NativeLocalTargetReadClaim, NativePendingSourceReadHandoff)? {
+  match self.origin {
+    TargetReadContinuation(
+      { source_handoff: ReadySourceHandoff(original), .. } as claim,
+    ) => Some((claim, original))
+    _ => None
+  }
+}
+
+///|
+fn NativeClientWorkFirstStart::acknowledge_source_handoff(
+  self : Self,
+  claim : NativeLocalTargetReadClaim,
+  revision : Int64,
+) -> Unit {
+  claim.source_handoff = SourceHandoffRecorded
+  self.observed_revision = revision
 }
 
 ///|
@@ -91,6 +120,7 @@ pub fn claim_native_client_retained_work_first_start(
     journal,
     request,
     () => native_source_work_authorization(current_authorization()),
+    NoPendingSourceInventory,
     operations=standalone_journal_access(journal.database),
   )
 }
@@ -142,6 +172,7 @@ fn claim_native_client_retained_work_first_start_with_operations(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current_authorization : () -> Result[Unit, NativeClientSourceWorkIssue],
+  sources : NativeFirstStartSources,
   operations~ : NativeClientJournalOperationAccess,
   debug_start~ : (NativeDebugEntry, Int64, @host.ClientJournalPhysicalMutation)? = None,
 ) -> Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue] {
@@ -166,6 +197,7 @@ fn claim_native_client_retained_work_first_start_with_operations(
     journal.claim_physical_start_action(
       request,
       true,
+      sources,
       operations~,
       debug_start~,
     ) {
@@ -237,14 +269,22 @@ fn NativeClientWorkFirstStart::observe_original_claim(
     Ok(_) => return Err(NeedsOriginalReconciliation)
     Err(issue) => return Err(Journal(issue))
   }
-  if record.physical_start_claimed &&
-    self.owns_execution(record) &&
-    @publication.publication_contract_identity(record.definition) ==
-    self.definition_cid {
+  if self.matches_original_claim(record) {
     Ok(record)
   } else {
     Err(NeedsOriginalReconciliation)
   }
+}
+
+///|
+fn NativeClientWorkFirstStart::matches_original_claim(
+  self : Self,
+  record : NativeClientRunRecord,
+) -> Bool {
+  record.physical_start_claimed &&
+  self.owns_execution(record) &&
+  @publication.publication_contract_identity(record.definition) ==
+  self.definition_cid
 }
 
 ///|

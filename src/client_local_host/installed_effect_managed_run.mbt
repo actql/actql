@@ -266,15 +266,14 @@ fn prepare_planned_installed_effect_ledger(
     capacities.length() != plan.captures.length() {
     return Err(ForeignOriginal)
   }
-  // Both arrays are packed in Query order. Reads instead use the original
-  // occurrence number, including Whole inputs; validate them on the common
-  // ledger path before lending that ledger.
+  // These capacities are packed in Query order. The receiving Task checks
+  // the corresponding Read when it actually needs that Source.
   for index, capacity in capacities {
     if !physical_equal(capacity, plan.captures[index]) {
       return Err(ForeignOriginal)
     }
   }
-  installed_effect_managed_sources_ledger(value, plan.prepared, plan.request)
+  installed_effect_source_acquisition_ledger(value, plan.prepared, plan.request)
 }
 
 ///|

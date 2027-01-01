@@ -8,16 +8,21 @@ pub struct NativeLocalModelReadOwnership {
   scopes : Array[@host.ClientModelReadScope]
   reads : Array[@host.ClientModelReadPreparation?]
   priv mut whole_inputs : NativeLocalWholeModelInputs?
+  priv mut whole_results : (@strategy.CapturedDAG, Int32, NativeWholeModelResultInputs)?
   priv mut terminal_content : NativeLocalScheduledContent?
   mut returned : Bool
 }
 
 ///|
 priv struct NativeLocalWholeModelInputs {
-  sources : Array[@host.ClientInferComposedSources]
+  sources : Array[NativeFileModelSourceBinding]
   file_work : NativeClientRelationFileWork
-  mut pending : (Int32, NativeWholeModelResultInputs)?
-  source_settlement : Ref[NativeModelSourceSettlement[@publication_store.Store]]
+}
+
+///|
+priv enum NativeFileModelSourceBinding {
+  AwaitingFileModelSources
+  PreparedFileModelSources(@host.ClientInferComposedSources?)
 }
 
 ///|
@@ -34,6 +39,7 @@ pub fn native_local_model_read_ownership(
     scopes,
     reads: Array::make(scopes.length(), None),
     whole_inputs: None,
+    whole_results: None,
     terminal_content: None,
     returned: false,
   }
@@ -69,29 +75,38 @@ pub fn NativeLocalModelReadOwnership::scope(
 }
 
 ///|
-/// Retain each Whole Source on its exact checked Model occurrence.
-pub fn NativeLocalModelReadOwnership::retain_whole_sources(
+// Keep the original File Work from admission through the last Model Read.
+fn NativeLocalModelReadOwnership::bind_file_work(
   self : Self,
-  sources : Array[@host.ClientInferComposedSources],
   file_work : NativeClientRelationFileWork,
 ) -> Bool {
-  guard self.whole_inputs is None && sources.length() == self.graphs.length() else {
+  guard self.whole_inputs is None &&
+    physical_equal(self.compiled, file_work.compiled) &&
+    physical_equal(self.definition, file_work.definition) else {
     return false
   }
-  for index, source in sources {
-    if !@host.client_infer_composed_sources_matches(
-        source,
-        self.graphs[index].occurrence,
-      ) {
-      return false
-    }
-  }
   self.whole_inputs = Some({
-    sources,
+    sources: Array::make(self.graphs.length(), AwaitingFileModelSources),
     file_work,
-    pending: None,
-    source_settlement: Ref(UnselectedModelSource),
   })
+  true
+}
+
+///|
+fn NativeLocalModelReadOwnership::retain_file_model_sources(
+  self : Self,
+  index : Int32,
+  sources : @host.ClientInferComposedSources?,
+) -> Bool {
+  guard self.whole_inputs is Some(original) &&
+    original.sources.get(index) is Some(AwaitingFileModelSources) &&
+    self.graphs.get(index) is Some(graph) &&
+    sources.map_or(true, source => {
+      @host.client_infer_composed_sources_matches(source, graph.occurrence)
+    }) else {
+    return false
+  }
+  original.sources[index] = PreparedFileModelSources(sources)
   true
 }
 
@@ -110,25 +125,30 @@ fn NativeLocalModelReadOwnership::file_children_closed(self : Self) -> Bool? {
 ///|
 pub fn NativeLocalModelReadOwnership::retire_whole_sources(self : Self) -> Unit {
   self.whole_inputs = None
+  self.whole_results = None
 }
 
 ///|
 /// Retain the checked producer Reads only after their own preparation finishes.
-pub fn NativeLocalModelReadOwnership::retain_whole_result_inputs(
+fn NativeLocalModelReadOwnership::retain_whole_result_inputs(
   self : Self,
+  run : @strategy.CapturedDAG,
   task : Int32,
   results : NativeWholeModelResultInputs,
   prepare : () -> Bool,
 ) -> Bool {
-  guard self.whole_inputs is Some(inputs) && inputs.pending is None else {
+  guard !self.returned &&
+    self.whole_results is None &&
+    @strategy.next_captured_task(run) == Some(task) else {
     return false
   }
   if !prepare() ||
-    !(self.whole_inputs is Some(current) && physical_equal(current, inputs)) ||
-    inputs.pending is Some(_) {
+    self.returned ||
+    @strategy.next_captured_task(run) != Some(task) ||
+    self.whole_results is Some(_) {
     return false
   }
-  inputs.pending = Some((task, results))
+  self.whole_results = Some((run, task, results))
   true
 }
 
@@ -146,18 +166,22 @@ fn NativeLocalModelReadOwnership::open(
   guard self.scopes.get(index) is Some(scope) && self.reads[index] is None else {
     return Err(ForeignOriginal)
   }
-  let sources = self.whole_inputs.bind(values => values.sources.get(index))
+  let sources = match self.whole_inputs {
+    None => None
+    Some(values) =>
+      match values.sources.get(index) {
+        Some(PreparedFileModelSources(sources)) => sources
+        _ => return Err(ForeignOriginal)
+      }
+  }
   let graph = self.graphs[index]
   let (task, _, _) = @host.client_infer_occurrence_coordinates(graph.occurrence)
   let count = @host.client_infer_occurrence_result_import_count(
     graph.occurrence,
   )
-  let bindings = if sources is Some(_) &&
-    (count > 0 || self.whole_inputs.bind(input => input.pending) is Some(_)) {
-    guard self.whole_inputs is Some(original) &&
-      original.pending is Some((selected, bindings)) &&
-      selected == task &&
-      original.file_work.run is Some(dag) else {
+  let bindings = if count > 0 || self.whole_results is Some(_) {
+    guard self.whole_results is Some((dag, selected, bindings)) &&
+      selected == task else {
       return Err(ForeignOriginal)
     }
     match
@@ -191,11 +215,10 @@ fn NativeLocalModelReadOwnership::open(
         direct += 1
       }
     }
-    if direct != count ||
-      !self.whole_result_inputs_current(original, task, bindings) {
+    if direct != count || !self.whole_result_inputs_current(dag, task, bindings) {
       return Err(ForeignOriginal)
     }
-    Some((original, bindings))
+    Some((dag, bindings))
   } else {
     None
   }
@@ -229,7 +252,7 @@ fn NativeLocalModelReadOwnership::open(
     sources~,
   )
   .bind(active => {
-    if bindings is Some((original, bindings)) {
+    if bindings is Some((dag, bindings)) {
       for binding in bindings {
         let reader = match work.model_output_dependency_reader(binding.index) {
           Some(reader) => Some(reader)
@@ -252,10 +275,10 @@ fn NativeLocalModelReadOwnership::open(
           Ok(_) => ()
         }
       }
-      if !self.whole_result_inputs_current(original, task, bindings) {
+      if !self.whole_result_inputs_current(dag, task, bindings) {
         return Err(ForeignOriginal)
       }
-      original.pending = None
+      self.whole_results = None
     }
     Ok(active)
   })
@@ -264,13 +287,13 @@ fn NativeLocalModelReadOwnership::open(
 ///|
 fn NativeLocalModelReadOwnership::whole_result_inputs_current(
   self : Self,
-  original : NativeLocalWholeModelInputs,
+  original : @strategy.CapturedDAG,
   task : Int32,
   bindings : NativeWholeModelResultInputs,
 ) -> Bool {
-  self.whole_inputs is Some(current) &&
-  physical_equal(current, original) &&
-  current.pending is Some((selected, retained)) &&
+  !self.returned &&
+  self.whole_results is Some((run, selected, retained)) &&
+  physical_equal(run, original) &&
   selected == task &&
   physical_equal(retained, bindings)
 }
@@ -335,6 +358,16 @@ pub async fn NativeLocalModelReadOwnership::retain_values_input_refusal(
     _ => return Ok(NoModelInputRefusal)
   }
   if refused is None {
+    // The scheduler observes the original HTTP terminal before returning
+    // the Values failure. Let that Model owner finish with its live proof.
+    // Unsent dispatch refusals still use the returned-work writer below.
+    if works.any(work => {
+        work.matches_model_publisher(publisher) &&
+        work.terminal_evidence()
+        is Some(SettledFailure(_) | UnknownResponse | AwaitingStop)
+      }) {
+      return Ok(NoModelInputRefusal)
+    }
     // A suspension, stale fence, or unacknowledged Journal operation is
     // not a terminal failure. A scheduled Content refusal additionally
     // needs the original unpublished holding returned before saving.
@@ -440,6 +473,9 @@ pub fn NativeLocalModelReadOwnership::close(
     true,
   ).map(returned => {
     self.returned = returned
+    if returned {
+      self.whole_results = None
+    }
     returned
   })
 }

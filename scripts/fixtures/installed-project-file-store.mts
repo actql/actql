@@ -14,8 +14,8 @@ import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest, nativeSource
   from './native-local-adoption.mjs';
 import {
   projectCsvStoreInitialRefusal, projectFileStoreInventoryAcceptance, projectFileStoreListedRows, projectFileStoreMember1, projectFileStoreMembers2,
-  projectFileStoreOrdinaryCases, projectFileStorePriorResult, projectFileStoreReviewBoundary, projectFileStoreRows101,
-  projectFileStoreThreeCsvCases,
+  projectFileStoreLookupBeforeSourceReview, projectFileStoreOrdinaryCases, projectFileStorePriorResult, projectFileStoreReviewBoundary, projectFileStoreRows101,
+  projectFileStoreLargeCsv, projectFileStoreThreeCsvCases,
   projectFileStoreWideEnvironmentCases,
 } from './project-file-store-inventory-cases.mjs';
 import {
@@ -26,7 +26,10 @@ import {
 } from './project-file-store-ledger-observation.mjs';
 import {projectFileStorePermissions, projectFileStoreReviewer, writeProjectFileStoreReviewer}
   from './project-file-store-reviewer.mjs';
+import {assertProjectCsvSourcesHaveNoBodies, readRunSourceCustody} from './committed-model-settlement.fixture.mjs';
 import {readCommittedRunSourceEvidence} from './two-source-public-query.mjs';
+import {writeDeclaredQuerySource} from './native-file-query-adoption.mjs';
+import {adoptedSourcePolicy} from './native-file-model-effect-policy.mjs';
 
 const sdkStorePhase = String.raw`
 import assert from 'node:assert/strict';
@@ -118,10 +121,19 @@ try {
     }
   } else {
     await assert.rejects(readFile(input), {code: 'ENOENT'});
-    const {ref, runId, checkpoint, conflict, capacityRefusal} = JSON.parse(await readFile(handoff, 'utf8'));
+    const {ref, runId, checkpoint, checkpointCid, checkpointKind, conflict, capacityRefusal,
+      readDecision = 'approved', nextReadCheckpoint = 'effect_set'} =
+      JSON.parse(await readFile(handoff, 'utf8'));
     const run = await client.attach(ref);
     const current = await run.status();
     assert.equal(current.run_id, runId);
+    if (checkpointKind !== undefined) {
+      assert.deepEqual(run.ref, ref);
+      assert.equal(current.status, 'waiting_checkpoint');
+      assert.equal(current.control?.physical_stop, 'confirmed');
+      assert.deepEqual([current.checkpoint?.checkpoint_id, current.checkpoint?.checkpoint_cid, current.checkpoint?.kind],
+        [checkpoint, checkpointCid, checkpointKind]);
+    }
     if (phase === 'waiting-review') {
       const {checkpointLimits} = await import('@actql/client-wire');
       assert.equal(current.status, 'waiting_checkpoint');
@@ -137,26 +149,49 @@ try {
       answer = {ref: run.ref, state: current, starts, reviewBytes: review.bytes.length,
         reviewCid: review.artifactCid, reviewRows: body.displayed_rows.length};
     } else {
-      if (phase === 'approve' || approveCut) {
+      const approveSource = phase === 'approve-source';
+      if (phase === 'approve' || approveSource || approveCut) {
         const {items} = await client.checkpoints({checkpointId: checkpoint});
         assert.equal(items.length, 1);
+        if (checkpointKind !== undefined) {
+          assert.equal(checkpointKind, approveSource ? 'read_access' : 'effect_set');
+          assert.deepEqual([items[0].checkpointId, items[0].checkpointCid, items[0].kind],
+            [checkpoint, checkpointCid, checkpointKind]);
+        }
         const signingKey = createPrivateKey(await readFile(key));
-        const signed = await signCheckpointAnswer(items[0], 'approved', {
+        const decision = approveSource ? readDecision : 'approved';
+        const signed = await signCheckpointAnswer(items[0], decision, {
           keyId: ${JSON.stringify(projectFileStoreReviewer.keyId)}, reviewerId: ${JSON.stringify(projectFileStoreReviewer.id)},
           authorityScopeCid: ref.authorityScopeCid, sign: bytes => sign(null, bytes, signingKey),
         });
         if (approveCut) cutRef = ref;
         const response = await client.resolveCheckpoints([signed]);
         assert(!approveCut, 'Expected the original COMMIT before approval returns');
-        assert.deepEqual(response.results.map(result => [result.status, result.decision]), [['committed', 'approved']]);
+        assert.deepEqual(response.results.map(result => [result.status, result.decision]), [['committed', decision]]);
+        if (checkpointKind !== undefined) {
+          assert.equal(response.results[0].checkpointCid, checkpointCid);
+          assert.deepEqual(response.signed, [signed]);
+        }
       }
       const signal = AbortSignal.timeout(Number(timeout));
       const observeAvailability = phase === 'reconciled-status';
       const state = observeAvailability ? current
         : phase === 'reconcile' ? await run.reconcile({signal}) : await run.wait({signal});
-      assert.equal(state.status, conflict || capacityRefusal ? 'failed' : 'succeeded', JSON.stringify(state));
+      const coldSourceRefusal = phase === 'cold-source-refusal';
+      const expectedStatus = approveSource || coldSourceRefusal
+        ? readDecision === 'rejected' ? 'cancelled' : 'waiting_checkpoint'
+        : conflict || capacityRefusal ? 'failed' : 'succeeded';
+      assert.equal(state.status, expectedStatus, JSON.stringify(state));
       assert.equal(state.run_id, runId);
-      const rows = observeAvailability || conflict || capacityRefusal ? undefined : (await run.result('answer').all()).map(row => {
+      if (approveSource) {
+        assert.equal(state.control?.physical_stop, 'confirmed');
+        if (readDecision === 'approved') {
+          assert.equal(state.checkpoint?.kind, nextReadCheckpoint);
+          assert.notEqual(state.checkpoint.checkpoint_cid, checkpointCid);
+        }
+      }
+      const rows = approveSource || coldSourceRefusal || observeAvailability || conflict || capacityRefusal
+        ? undefined : (await run.result('answer').all()).map(row => {
         const contentCid = row.content.metadata.content_cid;
         const size_bytes = Number(row.size_bytes);
         return 'path' in row
@@ -254,8 +289,11 @@ type FixtureOptions = {
   platformPackage: string;
   writeAuthorized: boolean;
   sourceFiles?: readonly {path: string; body: string}[];
+  delegatedLookupKey?: string;
+  delegateListingRead?: boolean;
   wideEnvironment: boolean;
-  declaredSource?: ReturnType<typeof projectFileStoreThreeCsvCases>[number]['declaredSource'];
+  declaredSource?: (ReturnType<typeof projectFileStoreThreeCsvCases>[number] |
+    ReturnType<typeof projectFileStoreLargeCsv>)['declaredSource'];
   splitListing: boolean;
   standardStore: boolean;
   resultBytes?: number;
@@ -264,7 +302,7 @@ type FixtureOptions = {
 
 async function prepareInstalledStore(
   {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing, standardStore, wideEnvironment,
-    declaredSource}: FixtureOptions,
+    declaredSource, delegatedLookupKey, delegateListingRead}: FixtureOptions,
 ) {
   const directory = join(root, 'installation');
   const home = join(root, 'home');
@@ -330,10 +368,32 @@ async function prepareInstalledStore(
   const csvReads = declaredSource ? Object.keys(declaredSource.tables) : wideEnvironment ? ['events'] : [];
   if (sourceFiles?.length) account.entries.push(...csvReads.map(resource =>
     ({...permission('read-csv-' + resource, resource, 'read'), connection: {any_of: [sourceConnection]}})));
+  if (delegatedLookupKey !== undefined) {
+    const {sourceRef} = adoptedSourcePolicy('records', 'later', 'declared_file/0.1', 'internal');
+    await writeDeclaredQuerySource({source: configuration, directory, connection: 'records',
+      sources: [{resource: 'later', alias: 'records.later', schema: {key: {type: 'string', nullable: false}},
+        rows: [{key: delegatedLookupKey}], facts: {relation_keys: {candidate_keys: [['key']]}}}],
+      local: nativeLocal, account});
+    const later = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'read-file-later');
+    assert(later);
+    later.outcome = 'delegate';
+    const sourceReviewer = entry === 'sdk' ? projectFileStoreReviewer.id : 'operator';
+    const reviewed = [sourceRef];
+    if (delegateListingRead) {
+      const listing = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'read-source-files');
+      assert(listing);
+      listing.outcome = 'delegate';
+      reviewed.push(`connector://${sourceConnection}/files#records`);
+    }
+    nativeLocal.source_acquisition_answering_authorities = reviewed.map(source_ref => ({
+      source_ref, answering_authorities: [sourceReviewer],
+    }));
+  }
   const key = join(operator, projectFileStoreReviewer.privateKeyFile);
   const host = join(operator, 'host.json');
   if (entry === 'sdk') {
-    await writeProjectFileStoreReviewer(configuration, operator, 'operator', 'cli');
+    await writeProjectFileStoreReviewer(configuration, operator, 'operator', 'cli',
+      delegatedLookupKey === undefined ? ['effect_set'] : ['read_access', 'effect_set']);
     nativeLocal.reviewer_file = projectFileStoreReviewer.selectionFile;
     nativeLocal.installation_files.push('host.json', projectFileStoreReviewer.selectionFile);
   } else {
@@ -371,9 +431,12 @@ async function observeFile(root: string, name: string) {
 
 export type InstalledProjectFileStoreCase = {entry: 'cli' | 'sdk'} & (
   {kind: 'initial-refusal'; boundary: 'rows' | 'bytes'} |
+  {kind: 'lookup-before-source-review'} |
+  {kind: 'lookup-two-source-reviews'; secondDecision: 'approved' | 'rejected'} |
   {kind: 'capacity'; boundary: 'exact' | 'one-byte-over' | 'claim-cut'} |
   {kind: 'ordinary'; authored: ReturnType<typeof projectFileStoreOrdinaryCases | typeof projectFileStoreWideEnvironmentCases>[number] |
-    ReturnType<typeof projectFileStorePriorResult> | ReturnType<typeof projectFileStoreThreeCsvCases>[number]} |
+    ReturnType<typeof projectFileStorePriorResult | typeof projectFileStoreLargeCsv> |
+    ReturnType<typeof projectFileStoreThreeCsvCases>[number]} |
   {kind: 'split-listing'; observeFirstFailure?: boolean} |
   {kind: 'review-boundary'; count: 135 | 136} |
   {kind: 'single-listing'; count: 82 | 101 | 256; publicationLimit?: '64-kib'} |
@@ -407,20 +470,27 @@ export async function checkInstalledProjectFileStore(
   const initialRefusal = selected.kind === 'initial-refusal' ? selected.boundary : undefined;
   const initialFailureCode = initialRefusal ? 'ACTQL_E_EXECUTION_LIMIT'
     : recordRefusal ? 'ACTQL_E_UNPUBLISHED_RUN' : undefined;
+  const twoSourceReviews = selected.kind === 'lookup-two-source-reviews' ? selected : undefined;
+  const lookupBeforeSourceReview = selected.kind === 'lookup-before-source-review' || twoSourceReviews !== undefined;
   const authored = initialRefusal ? projectCsvStoreInitialRefusal(initialRefusal)
     : reviewBoundary !== undefined ? projectFileStoreReviewBoundary(reviewBoundary)
     : selected.kind === 'ordinary' ? selected.authored
     : selected.kind === 'single-listing' ? projectFileStoreListedRows(selected.count)
+    : lookupBeforeSourceReview ? projectFileStoreLookupBeforeSourceReview()
     : splitListing ? projectFileStoreRows101(true) : receiptCut ? projectFileStoreMembers2() : one;
   const timeout = projectFileStoreInventoryAcceptance.captureTimeoutMs;
   const wideEnvironment = 'wideEnvironment' in authored && authored.wideEnvironment;
   const declaredSource = 'declaredSource' in authored ? authored.declaredSource : undefined;
   const conflict = 'conflict' in authored;
   const refuse = 'refuse' in authored;
-  const root = join(options.root, entry, authored.name);
+  const root = twoSourceReviews
+    ? join(options.root, entry, twoSourceReviews.secondDecision, authored.name)
+    : join(options.root, entry, authored.name);
   const {directory, configuration, destination, sourceDirectory, env, key} =
     await prepareInstalledStore({...options, root, entry, writeAuthorized: !refuse,
       sourceFiles: authored.inputs, splitListing: usesSplitListing, standardStore, wideEnvironment, declaredSource,
+      ...(lookupBeforeSourceReview ? {delegatedLookupKey: authored.inputs[0].path,
+        delegateListingRead: twoSourceReviews !== undefined} : {}),
       resultBytes: resultBytes ?? (standardStore || declaredSource ? nativeSourceResultStore.capacityBytes : undefined)});
   const sql = authored.format === 'sql';
   const input = join(root, sql ? 'store.sql' : 'store.json');
@@ -469,7 +539,7 @@ export async function checkInstalledProjectFileStore(
     assert.equal(saved.controlRevision, String(state.control.revision));
     return {pid: child.pid, state};
   };
-  const sdk = (phase: 'submit' | 'approve' | 'cold' | 'refuse' | 'approve-claim-cut' | 'approve-receipt-cut' |
+  const sdk = (phase: 'submit' | 'approve-source' | 'approve' | 'cold-source-refusal' | 'cold' | 'refuse' | 'approve-claim-cut' | 'approve-receipt-cut' |
     'reconcile' | 'reconciled-status' | 'waiting-review') =>
     run(phase, [
       ...(splitListing && selected.observeFirstFailure && phase === 'submit'
@@ -495,7 +565,8 @@ export async function checkInstalledProjectFileStore(
     const reference = join(root, submissionReferenceFile);
     await writeFile(reference, cli('new-submission', 'new-submission', '--request-id',
       'project-file-store').stdout, {flag: 'wx'});
-    const argumentsForRun = ['run', basename(input), '--format', sql ? 'sql' : 'aql-json', '--stop-before', 'commit',
+    const argumentsForRun = ['run', basename(input), '--format', sql ? 'sql' : 'aql-json',
+      ...(lookupBeforeSourceReview ? ['--json'] : ['--stop-before', 'commit']),
       '--submission-ref-file', basename(reference), '--operation-attempt-id', 'project-file-store'];
     const started = initialFailureCode
       ? run('run', cliArguments(...argumentsForRun, '--json'), root, true)
@@ -521,6 +592,8 @@ export async function checkInstalledProjectFileStore(
         assert.equal(state.result_available, false);
         assert.equal(state.terminal_error?.code, initialFailureCode);
         runId = state.run_id;
+      } else if (lookupBeforeSourceReview) {
+        runId = (JSON.parse(started.stdout) as RunState).run_id;
       } else {
         const line = started.stdout.split('\n').find(line => line.startsWith('Run: '));
         assert(line);
@@ -567,6 +640,215 @@ export async function checkInstalledProjectFileStore(
     }
   }
   const {ref, state: waiting} = submitted;
+  if (lookupBeforeSourceReview) {
+    const observeAcquisition = () => {
+      const database = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+      try {
+        const modelLookupRows = database.prepare(`SELECT count(*) AS count FROM actql_records
+          WHERE namespace IN ('client_lookup_activation_originals', 'client_lookup_page_originals')`).get()?.count;
+        assert.equal(modelLookupRows, 0, 'A Model-free STORE must use the original Source receipt');
+        const runs = database.prepare(`SELECT revision, json_extract(CAST(body AS TEXT), '$.source_progress') AS wire
+          FROM actql_records WHERE namespace = 'client_runs' AND
+          json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
+          .all(ref.runDefinitionCid);
+        assert.equal(runs.length, 1);
+        const {wire, revision} = runs[0];
+        assert(typeof revision === 'number' && Number.isSafeInteger(revision));
+        const sources: unknown[][] | null = wire === null ? null : JSON.parse(String(wire));
+        const models = database.prepare(`SELECT count(*) AS observed FROM actql_records
+          WHERE namespace IN ('client_model_call_originals', 'client_model_call_settlements')`).get()?.observed;
+        const writes = database.prepare(`SELECT count(*) AS observed FROM actql_records
+          WHERE namespace = 'client_effect_row_receipt'`).get()?.observed;
+        const custody = sources === null ? [] : readRunSourceCustody(database, ref.runDefinitionCid);
+        assert.equal(custody.length, sources?.length ?? 0);
+        return {revision, sources, custody, modelLookupRows, models, writes};
+      } finally { database.close(); }
+    };
+    const before = observeAcquisition();
+    options.report.push({case: authored.name, entry, phase: 'first-checkpoint', pid: startPid,
+      runId: waiting.run_id, status: waiting.status, kind: waiting.checkpoint?.kind, ...before});
+    assert.equal(waiting.status, 'waiting_checkpoint');
+    assert.equal(waiting.control?.physical_stop, 'confirmed');
+    assert.equal(waiting.checkpoint?.kind, 'read_access');
+    const program = JSON.parse(authored.source) as {stages: {id: string; steps: object[]}[]};
+    const listingStage = program.stages.findIndex(stage => stage.id === 'listing');
+    const lookupStage = program.stages.findIndex(stage => stage.id === 'lookup');
+    const laterStage = program.stages.findIndex(stage => stage.id === 'save');
+    assert(listingStage >= 0 && listingStage < lookupStage && lookupStage < laterStage);
+    const lookupStep = program.stages[lookupStage].steps.findIndex(step => 'join' in step);
+    assert(lookupStep >= 0);
+    const coordinates = (sources: unknown[][]) => sources.map(source => source.slice(0, 3));
+    const requiredSlots = (sources: unknown[][] | null) => {
+      assert(sources, 'The same Run must already own the checked Source inventory');
+      const listing = sources.filter(source => source[0] === listingStage && source[2] === null);
+      const lookup = sources.filter(source => source[0] === lookupStage && source[2] === lookupStep);
+      const later = sources.filter(source => source[0] === laterStage && source[2] === null);
+      assert.equal(sources.length, 3);
+      assert.equal(listing.length, 1, 'One original listing occurrence');
+      assert.equal(lookup.length, 1, 'One original versioned Lookup occurrence');
+      assert.equal(later.length, 1, 'One original delegated Direct occurrence');
+      return {sources, listing: listing[0], lookup: lookup[0], later: later[0]};
+    };
+    const waitingSources = requiredSlots(before.sources);
+    assert(waitingSources.sources.every(source => source.length === 4 && source[3] === 'not_started'));
+    const requireReturnedCustody = (custody: ReturnType<typeof readRunSourceCustody>) => {
+      for (const {holding, capacity} of custody) {
+        assert.equal(holding, undefined);
+        assert.equal(capacity, undefined);
+      }
+    };
+    requireReturnedCustody(before.custody);
+    assert.deepEqual([before.models, before.writes], [0, 0]);
+    assert.deepEqual(await readdir(destination), ['existing.txt']);
+
+    const approve = async (
+      phase: 'approve-source' | 'approve',
+      checkpoint: NonNullable<RunState['checkpoint']>,
+      readDecision: 'approved' | 'rejected' = 'approved',
+      nextReadCheckpoint: 'read_access' | 'effect_set' = 'effect_set',
+    ) => {
+      if (entry === 'cli') {
+        const label = twoSourceReviews ? phase + '-' + checkpoint.checkpoint_id
+          : phase === 'approve-source' ? 'approve-later-source' : 'approve-store';
+        const child = cli(label,
+          readDecision === 'approved' ? 'approve' : 'reject', checkpoint.checkpoint_id,
+          ...(readDecision === 'approved' ? ['--wait'] : []), '--json');
+        return {pid: child.pid, state: JSON.parse(child.stdout) as RunState};
+      }
+      await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id, checkpoint: checkpoint.checkpoint_id,
+        checkpointCid: checkpoint.checkpoint_cid, checkpointKind: checkpoint.kind, readDecision, nextReadCheckpoint}));
+      const child = sdk(phase);
+      const answered: StorePhase = JSON.parse(child.stdout);
+      assert.deepEqual(answered.ref, ref);
+      return {pid: child.pid, state: answered.state};
+    };
+    if (entry === 'sdk') await rename(input, input + '.withheld');
+    const approvalPids: number[] = [];
+    let checkpoint = waiting.checkpoint;
+    if (twoSourceReviews) {
+      const firstReview = await approve('approve-source', checkpoint, 'approved', 'read_access');
+      approvalPids.push(firstReview.pid);
+      const pending = entry === 'cli'
+        ? JSON.parse(cli('after-first-source-approval', 'status', waiting.run_id, '--json').stdout) as RunState
+        : firstReview.state;
+      assert.equal(pending.run_id, waiting.run_id);
+      assert.equal(pending.status, 'waiting_checkpoint');
+      assert.equal(pending.control?.physical_stop, 'confirmed');
+      assert.equal(pending.checkpoint?.kind, 'read_access');
+      assert.notEqual(pending.checkpoint.checkpoint_cid, checkpoint.checkpoint_cid);
+      const held = observeAcquisition();
+      const positions = requiredSlots(held.sources);
+      assert(positions.sources.every(source => source[3] === 'not_started'));
+      assert.deepEqual(positions.listing.slice(4), [checkpoint.checkpoint_id, checkpoint.checkpoint_cid]);
+      assert.equal(positions.lookup.length, 4);
+      assert.equal(positions.later.length, 4);
+      requireReturnedCustody(held.custody);
+      assert.deepEqual([held.modelLookupRows, held.models, held.writes], [0, 0]);
+      checkpoint = pending.checkpoint;
+    }
+    const sourceReview = await approve('approve-source', checkpoint, twoSourceReviews?.secondDecision);
+    const afterSource = entry === 'cli'
+      ? JSON.parse(cli('after-source', 'status', waiting.run_id, '--json').stdout) as RunState
+      : sourceReview.state;
+    assert.equal(afterSource.run_id, waiting.run_id);
+    if (twoSourceReviews?.secondDecision === 'rejected') {
+      assert.equal(afterSource.status, 'cancelled');
+      assert.equal(afterSource.control?.physical_stop, 'confirmed');
+      const stopped = observeAcquisition();
+      assert(requiredSlots(stopped.sources).sources.every(source => source[3] === 'not_started'));
+      requireReturnedCustody(stopped.custody);
+      assert.deepEqual([stopped.modelLookupRows, stopped.models, stopped.writes], [0, 0]);
+      assert.deepEqual(await readdir(destination), ['existing.txt']);
+      assert.equal(new Set([startPid, ...approvalPids, sourceReview.pid]).size, 3);
+      let coldPid: number;
+      if (entry === 'sdk') {
+        await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id, readDecision: 'rejected'}));
+        const cold = sdk('cold-source-refusal');
+        const repeated = JSON.parse(cold.stdout);
+        assert.deepEqual(repeated.ref, ref);
+        assert.deepEqual([repeated.state.run_id, repeated.state.status,
+          repeated.state.control?.physical_stop, repeated.starts], [waiting.run_id, 'cancelled', 'confirmed', 0]);
+        coldPid = cold.pid;
+      } else {
+        const cold = cli('cold-source-refusal', 'status', waiting.run_id, '--json');
+        const repeated: RunState = JSON.parse(cold.stdout);
+        assert.deepEqual([repeated.run_id, repeated.status, repeated.control?.physical_stop],
+          [waiting.run_id, 'cancelled', 'confirmed']);
+        coldPid = cold.pid;
+      }
+      const pids = [startPid, ...approvalPids, sourceReview.pid, coldPid];
+      assert.equal(new Set(pids).size, pids.length);
+      const afterCold = observeAcquisition();
+      assert.deepEqual(afterCold, {...stopped, revision: afterCold.revision});
+      options.report.push({case: authored.name, entry, phase: 'second-source-refused',
+        runId: waiting.run_id, pids, ...stopped});
+      return;
+    }
+    assert.equal(afterSource.status, 'waiting_checkpoint');
+    assert.equal(afterSource.checkpoint?.kind, 'effect_set');
+    assert.notEqual(afterSource.checkpoint.checkpoint_cid, checkpoint.checkpoint_cid);
+    const acquired = observeAcquisition();
+    const acquiredSlots = requiredSlots(acquired.sources);
+    assert.deepEqual(coordinates(acquiredSlots.sources), coordinates(waitingSources.sources));
+    for (const source of [acquiredSlots.listing, acquiredSlots.lookup, acquiredSlots.later]) {
+      assert.equal(source[3], 'received');
+      const revision = source.at(-1);
+      assert(typeof revision === 'string' && /^[1-9][0-9]*$/u.test(revision));
+      assert(BigInt(revision) > BigInt(before.revision) && BigInt(revision) <= BigInt(acquired.revision));
+    }
+    const lookup = acquiredSlots.lookup;
+    assert.equal(lookup.length, 6, 'The original Lookup receipt owns a sealed body');
+    assert.match(String(lookup[4]), /^sha256:[0-9a-f]{64}$/u);
+    const ordinal = acquiredSlots.sources.indexOf(lookup);
+    const held = acquired.custody[ordinal];
+    assert(held && held.slot === ordinal && held.holding && held.capacity);
+    assert(typeof held.holding.bytes === 'number' && held.holding.bytes > 0);
+    assert.equal(held.capacity.bytes, held.holding.bytes);
+    assert.equal(held.capacity.objects, 1);
+    assert.deepEqual([acquired.models, acquired.writes], [0, 0]);
+
+    const effectReview = await approve('approve', afterSource.checkpoint);
+    if (entry === 'sdk') {
+      assert.deepEqual([effectReview.state.run_id, effectReview.state.status, effectReview.state.control?.physical_stop],
+        [waiting.run_id, 'succeeded', 'confirmed']);
+    }
+    const stored = observeAcquisition();
+    assert(stored.revision >= acquired.revision);
+    assert.deepEqual(stored.sources, acquired.sources);
+    assert.deepEqual([stored.models, stored.writes], [0, 1]);
+    requireReturnedCustody(stored.custody);
+    const expected = authored.expectedFiles[0];
+    assert.deepEqual(await readdir(destination).then(files => files.sort()), ['existing.txt', expected.path].sort());
+    assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
+    const original = await observeFile(destination, expected.path);
+    assert.equal(original.body, expected.body);
+    await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id,
+      checkpoint: afterSource.checkpoint.checkpoint_id}));
+    if (entry === 'cli') await rename(input, input + '.withheld');
+    for (const path of [join(sourceDirectory, expected.path), join(directory, 'query-source.json')]) {
+      await rename(path, path + '.withheld');
+    }
+    const cold = sdk('cold');
+    const readback = JSON.parse(cold.stdout);
+    assert.deepEqual(readback.ref, ref);
+    assert.equal(readback.state.run_id, waiting.run_id);
+    assert.deepEqual([readback.state.status, readback.state.control?.physical_stop, readback.starts], ['succeeded', 'confirmed', 0]);
+    assert.deepEqual(readback.rows, [{...authored.expectedProjection[0],
+      contentCid: 'sha256:' + createHash('sha256').update(expected.body).digest('hex')}]);
+    const reread = observeAcquisition();
+    assert(reread.revision >= stored.revision);
+    assert.deepEqual(reread, {...stored, revision: reread.revision});
+    assert.deepEqual(await observeFile(destination, expected.path), original);
+    const pids = [startPid, ...approvalPids, sourceReview.pid, effectReview.pid, cold.pid];
+    assert.equal(new Set(pids).size, pids.length);
+    options.report.push({case: authored.name, entry, phase: 'cold', runId: waiting.run_id,
+      approvalEntry: entry, submitPid: startPid, sourceApprovalPid: sourceReview.pid, effectApprovalPid: effectReview.pid,
+      coldPid: cold.pid, coldAddedStarts: readback.starts, modelLookupRows: stored.modelLookupRows,
+      lookupReceipt: {ordinal, bodyCid: lookup[4], heldBytes: held.holding.bytes, reservedObjects: held.capacity.objects},
+      laterSourceReceipt: acquiredSlots.later, sourceReceiptRevisions: acquiredSlots.sources.map(source => source.at(-1)),
+      modelCalls: stored.models, writes: stored.writes, rows: readback.rows});
+    return;
+  }
   if (initialFailureCode) {
     assert.equal(waiting.status, 'failed');
     assert.equal(waiting.control?.physical_stop, 'confirmed');
@@ -653,6 +935,16 @@ export async function checkInstalledProjectFileStore(
       db.close();
     }
   }
+  const verifySourceCustody = () => {
+    if (!('bodylessSourceCount' in authored)) return;
+    const database = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+    try {
+      const positions = assertProjectCsvSourcesHaveNoBodies(database, ref.runDefinitionCid);
+      assert.equal(positions.length, authored.bodylessSourceCount);
+      assert(positions.every(position => position[3] === 'received'));
+    } finally {database.close();}
+  };
+  verifySourceCustody();
   const attempts = observeProjectFileStoreAttempts(directory, ref);
   assert.deepEqual(attempts.sources.map(source => source.contentCid).sort(),
     ('capturedContents' in authored ? authored.capturedContents : authored.inputs).map(file => 'sha256:' + createHash('sha256').update(file.body).digest('hex')).sort());
@@ -1023,6 +1315,7 @@ export async function checkInstalledProjectFileStore(
     assert.deepEqual(observeProjectFileStoreSealedPayloadBytes(directory), [resultBytes],
       'A cold delivery keeps the original published payload and creates no private replacement');
   }
+  verifySourceCustody();
   options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
     ...(capacityBoundary ? {publicationCapacityCase: capacityBoundary, resultBytes} : {}),
     ...(splitListing || reviewBoundary === 135 ? {resultRows: rows?.length} : {}),

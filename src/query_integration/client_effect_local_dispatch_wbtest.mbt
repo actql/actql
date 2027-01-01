@@ -145,7 +145,7 @@ test "source-free Effect retains its exact Run while the normal Local dispatcher
         64,
         1000,
         () => true,
-        acquire_input=(_, _) => None,
+        receive_input=(_, _, _, _) => Err(@client_local_host.UnsupportedGraph),
       )
       .bind(@client_local_host.drive_local_task_execution_scope)
       .unwrap()
@@ -523,7 +523,7 @@ test "source-free Effect configurations share one Run and honor its original man
     64,
     1000,
     () => false,
-    acquire_input=(_, _) => None,
+    receive_input=(_, _, _, _) => Err(@client_local_host.UnsupportedGraph),
   ).bind(@client_local_host.drive_local_task_execution_scope)
   guard failed is Err(failure) else { fail("current fence was ignored") }
   assert_true(
@@ -540,7 +540,7 @@ test "source-free Effect configurations share one Run and honor its original man
     64,
     1000,
     () => true,
-    acquire_input=(_, _) => None,
+    receive_input=(_, _, _, _) => Err(@client_local_host.UnsupportedGraph),
   ).bind(@client_local_host.drive_local_task_execution_scope)
   guard replay is Err(refused) else { fail("stopped Run was replayed") }
   assert_true(

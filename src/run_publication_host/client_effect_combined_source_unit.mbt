@@ -3,11 +3,7 @@
 // owner. Retaining them issues no completed Unit or right to read again.
 priv struct ClientDirectSourceInputs {
   occurrences : ClientDirectAcquisitionOccurrences
-  captures : Array[@query.CapturedInputSource]
-  identities : Array[@query.CapturedSourceRelationIdentity]
-  originals : Array[ClientDirectSourceOriginal]
-  sources : Array[@publication.RunEvidenceValue]
-  inputs : Array[@publication.RunEvidenceValue]
+  receipts : Map[Int32, ClientInferSourceReceipt]
   data_policy_cid : String
 }
 
@@ -126,7 +122,7 @@ pub fn ClientEffectSourceUnitCatalog::dependencies_at(
       }
       let { original, slot, .. } = source.custody
       @publication.source_effect_catalog_dependencies(
-        original.source.sources[slot],
+        original.source.receipts[slot].evidence,
       ).map_err(_ => Dependency(MissingDependency))
     }
   }
@@ -230,7 +226,7 @@ pub fn prepare_client_effect_source_unit(
 // retention, acquisition scope, ordering and Relation from that observation.
 fn prepare_client_local_source_unit_contribution(
   slot : Int32,
-  original : ClientDirectSourceOriginal,
+  original : ClientInferSourceOriginal,
   input : @publication.RunEvidenceValue,
   evidence : @publication.RunEvidenceValue,
   identity : @query.CapturedSourceRelationIdentity,
@@ -243,7 +239,7 @@ fn prepare_client_local_source_unit_contribution(
   ClientEffectAcquiredEvidenceIssue,
 ] {
   let material = match original {
-    QuerySourceOriginal(requirement) => {
+    Query(requirement) => {
       let material = @planning.query_requirement_material(requirement)
       Ok(
         (
@@ -252,7 +248,7 @@ fn prepare_client_local_source_unit_contribution(
         ),
       )
     }
-    WholeSourceOriginal(acquisition) =>
+    Whole(acquisition) =>
       client_effect_whole_source_request_material(
         acquisition, max_bytes, max_nodes, max_depth,
       )
@@ -262,9 +258,9 @@ fn prepare_client_local_source_unit_contribution(
     Err(issue) => return Err(Invocation(issue))
   }
   let facts = match original {
-    QuerySourceOriginal(requirement) =>
+    Query(requirement) =>
       @planning.query_requirement_source_evidence_facts(requirement)
-    WholeSourceOriginal(acquisition) =>
+    Whole(acquisition) =>
       @planning.source_acquisition_evidence_facts(acquisition)
   }
   guard facts is Some(facts) else {
@@ -319,11 +315,13 @@ fn prepare_imported_client_effect_direct_source(
   ClientEffectAcquiredEvidenceIssue,
 ] {
   let { original, slot, .. } = custody
-  let source = original.source
+  guard original.source.receipts.get(slot) is Some(receipt) else {
+    return Err(Invocation(ForeignSourceObservation))
+  }
   let bodies = []
   match
     client_effect_source_unit_request_geometry(
-      source.originals[slot],
+      receipt.original,
       max_bytes,
       max_nodes,
       max_depth,
@@ -334,9 +332,9 @@ fn prepare_imported_client_effect_direct_source(
   }
   match
     @publication.source_unit_metadata_construction_geometry(
-      [source.sources[slot]],
-      [source.inputs[slot]],
-      [@query.captured_source_relation_row_count(source.identities[slot])],
+      [receipt.evidence],
+      [receipt.logical],
+      [@query.captured_source_relation_row_count(receipt.identity)],
       retention,
       max_bytes,
       max_nodes,
@@ -357,10 +355,10 @@ fn prepare_imported_client_effect_direct_source(
   }
   prepare_client_local_source_unit_contribution(
     slot,
-    source.originals[slot],
-    source.inputs[slot],
-    source.sources[slot],
-    source.identities[slot],
+    receipt.original,
+    receipt.logical,
+    receipt.evidence,
+    receipt.identity,
     retention,
     max_bytes,
     max_nodes,
@@ -402,10 +400,10 @@ fn prepare_client_effect_source_unit_body(
     let part = match
       prepare_client_local_source_unit_contribution(
         slot,
-        source.originals[slot],
-        source.inputs[slot],
-        source.sources[slot],
-        source.identities[slot],
+        source.receipts[slot].original,
+        source.receipts[slot].logical,
+        source.receipts[slot].evidence,
+        source.receipts[slot].identity,
         retention,
         max_bytes,
         max_nodes,
@@ -419,7 +417,7 @@ fn prepare_client_effect_source_unit_body(
     let relation = part.relation
     scopes.push(scope)
     observations.push(
-      @publication.run_evidence_value_identity(source.sources[slot]),
+      @publication.run_evidence_value_identity(source.receipts[slot].evidence),
     )
     if !relations.any(original => {
         @publication.publication_contract_identity(original) ==
@@ -468,7 +466,7 @@ fn prepare_client_effect_source_unit_body(
     Err(issue) => return Err(Invocation(issue))
   }
   if !contributions.all(part => {
-      @query.captured_source_available(source.captures[part.slot])
+      @query.captured_source_available(source.receipts[part.slot].source)
     }) {
     return Err(Invocation(ForeignCapturedInput))
   }
@@ -519,7 +517,7 @@ pub fn client_effect_combined_source_unit_dependency_bodies(
     ),
   ]
   for part in value.contributions {
-    append_effect_source_contribution_bodies(bodies, source, part)
+    append_effect_source_contribution_bodies(bodies, source.receipts[part.slot], part)
   }
   bodies
 }
@@ -527,11 +525,11 @@ pub fn client_effect_combined_source_unit_dependency_bodies(
 ///|
 fn append_effect_source_contribution_bodies(
   bodies : Array[(String, String, String)],
-  source : ClientDirectSourceInputs,
+  receipt : ClientInferSourceReceipt,
   part : ClientLocalSourceUnitContribution,
 ) -> Unit {
-  let input = source.inputs[part.slot]
-  let observation = source.sources[part.slot]
+  let input = receipt.logical
+  let observation = receipt.evidence
   bodies.push(
     (
       "source_input_logical",
@@ -588,7 +586,7 @@ fn client_effect_combined_source_unit_catalog_dependencies_at(
     return Err(Dependency(MissingDependency))
   }
   @publication.source_effect_catalog_dependencies(
-    value.original.source.sources[part.slot],
+    value.original.source.receipts[part.slot].evidence,
   ).map_err(_ => Dependency(MissingDependency))
 }
 
@@ -750,18 +748,18 @@ fn build_combined_source_client_effect_result_artifact(
         )
     }) ||
     !combined.contributions.all(part => {
-      @query.captured_source_available(source.captures[part.slot]) &&
+      @query.captured_source_available(source.receipts[part.slot].source) &&
       (match custody {
         EffectInputs(inputs) =>
           @strategy.captured_effect_inputs_acquired_source_matches(
             inputs,
             combined.invocation.unit,
-            source.identities[part.slot],
+            source.receipts[part.slot].identity,
           )
         AcquiredUnit(inputs) =>
           @strategy.captured_effect_local_unit_acquired_source_matches(
             inputs,
-            source.identities[part.slot],
+            source.receipts[part.slot].identity,
           )
       })
     }) {
@@ -782,20 +780,20 @@ fn build_combined_source_client_effect_result_artifact(
   let captured_query_result = combined.contributions is [part] &&
     @strategy.captured_effect_local_result_stage(result) ==
     combined.invocation.unit &&
-    source.originals[part.slot] is QuerySourceOriginal(_) &&
+    source.receipts[part.slot].original is Query(_) &&
     (match custody {
       EffectInputs(inputs) if combined.final_context is Some(_) =>
         @strategy.captured_effect_local_result_matches_source(
           inputs,
           result,
-          source.identities[part.slot],
+          source.receipts[part.slot].identity,
         )
       AcquiredUnit(inputs) if combined.final_context is None &&
         final_context is None =>
         @strategy.captured_effect_local_unit_result_matches_source(
           inputs,
           result,
-          source.identities[part.slot],
+          source.receipts[part.slot].identity,
         )
       _ => false
     })
@@ -952,6 +950,20 @@ pub fn issue_preconsumer_client_effect_unit_result_artifact(
 }
 
 ///|
+pub fn client_source_unit_slots(
+  occurrences : ClientDirectAcquisitionOccurrences,
+  unit : Int32,
+) -> Array[Int32] {
+  let slots = []
+  for slot, check in occurrences.checks {
+    if @checked.source_execution_subject(check).stage == unit {
+      slots.push(slot)
+    }
+  }
+  slots
+}
+
+///|
 fn client_effect_source_unit_definition(
   value : ClientEffectSourceUnitInputs,
   unit : Int32,
@@ -968,6 +980,9 @@ fn client_effect_source_unit_definition(
     @checked.unit_definition_cid(program, unit) is Some(definition) &&
     @checked.unit_used_values_cid(program, unit) is Some(values) &&
     @checked.unit_contracts_cid(program, unit) is Some(contracts) &&
+    client_source_unit_slots(source.occurrences, unit).all(slot => {
+      source.receipts.contains(slot)
+    }) &&
     @checked.unit_pipeline(program, unit) is Some(pipeline) &&
     client_effect_source_unit_without_model(pipeline) &&
     @checked.unit_result_import_count(program, unit) == Some(0) &&
@@ -1014,7 +1029,7 @@ fn client_effect_source_unit_has_models(
 
 ///|
 fn client_effect_source_unit_request_geometry(
-  original : ClientDirectSourceOriginal,
+  original : ClientInferSourceOriginal,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -1023,8 +1038,8 @@ fn client_effect_source_unit_request_geometry(
   ClientEffectAcquiredEvidenceIssue,
 ] {
   match original {
-    QuerySourceOriginal(_) => Ok(None) // The admitted Query document is borrowed.
-    WholeSourceOriginal(acquisition) =>
+    Query(_) => Ok(None) // The admitted Query document is borrowed.
+    Whole(acquisition) =>
       @acquisition.parameterized_request_canonical_geometry(
         @acquisition.source_acquisition_request(acquisition),
         max_bytes,
@@ -1066,7 +1081,7 @@ fn measure_client_effect_source_unit(
     }
     match
       client_effect_source_unit_request_geometry(
-        source.originals[slot],
+        source.receipts[slot].original,
         max_bytes,
         max_nodes,
         max_depth,
@@ -1075,13 +1090,13 @@ fn measure_client_effect_source_unit(
       Ok(None) => ()
       Err(issue) => return Err(issue)
     }
-    sources.push(source.sources[slot])
-    inputs.push(source.inputs[slot])
+    sources.push(source.receipts[slot].evidence)
+    inputs.push(source.receipts[slot].logical)
     rows.push(
-      @query.captured_source_relation_row_count(source.identities[slot]),
+      @query.captured_source_relation_row_count(source.receipts[slot].identity),
     )
     observations.push(
-      @publication.run_evidence_value_identity(source.sources[slot]),
+      @publication.run_evidence_value_identity(source.receipts[slot].evidence),
     )
   }
   let singleton = allow_single_source && sources.length() == 1

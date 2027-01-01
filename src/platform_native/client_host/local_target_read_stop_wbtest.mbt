@@ -37,6 +37,7 @@ fn entered_target_read_test(
       operations~,
       target=Some(target),
       stage_review=Some(() => Ok(())),
+      source_update=None,
     )
     .unwrap()
   let checkpoint = waiting.checkpoint.unwrap()
@@ -162,9 +163,11 @@ fn entered_target_read_test(
       },
       review,
       permit,
+      answer_origin: AdoptedLocalCheckpointAnswer,
       current,
       clock: () => now.val,
       entered: true,
+      source_handoff: WaitingSourceHandoff,
       ledger_revision: None,
       replaced_wait: None,
     }),
@@ -395,6 +398,7 @@ test "signed Target rejection observes the stopped producer in a Journal read sn
       operations~,
       target=Some(target),
       stage_review=Some(() => Ok(())),
+      source_update=None,
     )
     .unwrap()
   let checkpoint = waiting.checkpoint.unwrap()

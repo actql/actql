@@ -6,13 +6,30 @@ pub fn graph_result_input_port(
   graph : CheckedDAG,
   edge_index : Int32,
 ) -> Result[@ports.ResultPort?, GraphIssue] {
+  graph_result_input_binding(graph, edge_index).map(binding => {
+    binding.map(value => value.1)
+  })
+}
+
+///|
+/// Resolve the authored interface and the concrete producer from the same
+/// checked edge. Neither value alone identifies the original receiving port.
+pub fn graph_result_input_binding(
+  graph : CheckedDAG,
+  edge_index : Int32,
+) -> Result[(@checked.BuiltResultInterface, @ports.ResultPort)?, GraphIssue] {
   guard graph_data_at(graph, edge_index) is Some(edge) else {
     return Err(ForeignPort(-1, edge_index))
   }
   guard graph_task_unit_index(graph, edge.consumer) is Some(unit) else {
     return Err(ForeignPort(edge.consumer, edge.input))
   }
-  checked_graph_result_input_port(graph, edge, unit)
+  checked_graph_data_input_binding(graph, edge, unit).map(binding => {
+    match binding {
+      ResultImport(interface, port) => Some((interface, port))
+      UnitStep(_) | DeclaredData => None
+    }
+  })
 }
 
 ///|

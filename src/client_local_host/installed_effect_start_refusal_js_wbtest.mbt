@@ -29,10 +29,17 @@ test "captured JOIN start refusal retires the same original Whole Sources and Le
     plan.request,
     plan,
   ).unwrap()
-  assert_true(
-    installed_effect_managed_sources_ledger(owner, plan.prepared, plan.request)
-    is Err(ForeignOriginal),
-  )
+  for occurrence in 0..<plan.whole_sources.length() {
+    assert_true(
+      installed_effect_received_source_ledger(
+        owner,
+        plan.prepared,
+        plan.request,
+        occurrence,
+      )
+      is Err(ForeignOriginal),
+    )
+  }
   let sources = []
   let reads = []
   let rows = []
@@ -111,16 +118,15 @@ test "captured JOIN start refusal retires the same original Whole Sources and Le
     reads.push(read)
     rows.push(capture)
   }
-  assert_true(
-    physical_equal(
-      installed_effect_managed_sources_ledger(
-        owner,
-        plan.prepared,
-        plan.request,
-      ).unwrap(),
-      ledger,
-    ),
-  )
+  for occurrence in 0..<plan.whole_sources.length() {
+    let source_ledger = installed_effect_received_source_ledger(
+      owner,
+      plan.prepared,
+      plan.request,
+      occurrence,
+    ).unwrap()
+    assert_true(physical_equal(source_ledger, ledger))
+  }
   let bound = effect_parent_bound_run(plan.prepared)
   assert_true(
     open_installed_effect_managed_host(owner, bound, [sources[1], sources[0]])

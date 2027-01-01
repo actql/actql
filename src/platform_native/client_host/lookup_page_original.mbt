@@ -24,23 +24,15 @@ fn native_lookup_page_body(
 }
 
 ///|
-/// Persist ONE captured page under the SAME original activation, Run and
-/// captured Journal Read. Only the actual Native Source can retain/match this
-/// page original; a separately sealed JSON envelope does not enter this path.
-pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
+// The batch ordinal is local to the acknowledged Source occurrence.
+fn NativeMockLookupJournalEntry::recorded_for(
   self : Self,
-  source : @row_file.NativeRelationFileCapture,
-  page : @host.ClientKeyedNativeCapturedPage,
-) -> Result[Unit, NativeClientMockModelIssue] {
-  self.persist_original_lookup_page(page, () => {
-    source.keyed_captured_page_matches(
-      page,
-      self.request,
-      self.compiled,
-      self.definition,
-      self.graph,
-    )
-  })
+  source : NativeBoundSourceStart,
+  batch_index : Int32,
+) -> Bool {
+  physical_equal(self.source, source) &&
+  self.activation is Recorded(index) &&
+  index == batch_index
 }
 
 ///|
@@ -49,12 +41,12 @@ pub fn NativeClientMockModelWork::persist_lookup_page_in_original_read(
 fn recorded_lookup_page_entry(
   entries : Array[NativeMockLookupJournalEntry],
   slot_cid : String,
+  source : NativeBoundSourceStart,
   batch_index : Int32,
 ) -> NativeMockLookupJournalEntry? {
   guard entries.iter().find_first(entry => entry.slot_cid == slot_cid)
     is Some(entry) &&
-    entry.activation is Recorded(index) &&
-    index == batch_index &&
+    entry.recorded_for(source, batch_index) &&
     !entry.page_attempted &&
     !entry.page_recorded &&
     entry._retained_page is None else {
@@ -67,14 +59,16 @@ fn recorded_lookup_page_entry(
 fn NativeClientMockModelWork::persist_original_lookup_page(
   self : Self,
   page : @host.ClientKeyedNativeCapturedPage,
+  source : NativeLookupSourceWrite,
   matches : () -> Bool,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   guard !self.closing &&
     !self.closed &&
     !self.advancing &&
-    self.first_start is Some(_) &&
     self.lookup_entries is Some(entries) &&
-    recorded_lookup_page_entry(entries, page.call_slot_cid, page.batch_index)
+    recorded_lookup_page_entry(
+      entries, page.call_slot_cid, source.entry, page.batch_index,
+    )
     is Some(entry) &&
     entry.activation_body is Some(activation_body) &&
     entry.activation_revision is Some(activation_revision) else {
@@ -170,7 +164,14 @@ fn NativeClientMockModelWork::persist_original_lookup_page(
     let reads = Some(operations.reads)
     let result = host.journal.transaction_with_reads(
       () => {
-        if self.require_lookup_original_write(host.journal, operations.reads)
+        if source.require_original(
+            self.capture,
+            self.request,
+            self.definition,
+            self.compiled,
+            host.journal,
+            operations.reads,
+          )
           is Err(issue) {
           return Err(issue)
         }

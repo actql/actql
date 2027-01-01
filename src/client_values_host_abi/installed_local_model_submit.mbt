@@ -399,9 +399,13 @@ async fn InstalledLocalSubmission::run_original_model(
           assets.ordered,
           requirements,
           content=Some(
-            @installed_host.ModelContentRun(reads, self.model.work, publisher, stage => {
-              self.retain_publication_stage(stage)
-            }),
+            @installed_host.ModelContentRun(
+              reads,
+              self.model.work,
+              publisher,
+              run.retention,
+              stage => self.retain_publication_stage(stage),
+            ),
           ),
           managed=Some(managed),
           decision_store=Some(store),

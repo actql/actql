@@ -5,10 +5,52 @@ priv struct NativeModelCheckpointResumeInput {
   request : @host.ClientRequestIdentity
   grant : @checkpoint.ModelInvocationGrant
   input : @host.ClientModelResumeInputOriginal
-  source_captures : Array[Bytes]
-  source_checkpoint : (@checkpoint.SealedCheckpoint, ArrayView[String])
+  source_captures : NativeModelSourceInventory
   inventory : NativeModelRecoveryInventory
   preceding : Array[NativeCompletedModelScope]
+}
+
+///|
+priv struct NativeModelSourceBody {
+  ordinal : Int32
+  source : NativeRunSourceReference
+  body : Bytes
+}
+
+///|
+/// Keep the authenticated inventory beside its materialized bodies. An
+/// absent body does not by itself prove that the Source never started.
+priv struct NativeModelSourceInventory {
+  progress : @host.ClientRunSourceProgress
+  received : Array[NativeModelSourceBody]
+}
+
+///|
+priv enum NativeRestoredSourceOccurrence {
+  UnopenedSource
+  SavedSourceBody(NativeModelSourceBody)
+}
+
+///|
+fn NativeModelSourceInventory::observe_source(
+  self : Self,
+  address : @strategy_view.SourceOccurrenceAddress,
+) -> Result[NativeRestoredSourceOccurrence, NativeClientRunJournalIssue] {
+  match self.progress.observe(address) {
+    Ok(@host.NotStarted) => Ok(UnopenedSource)
+    Ok(@host.Received(cid)) => {
+      guard self.received
+        .iter()
+        .find_first(capture => {
+          capture.source.address == address && capture.source.cid == cid
+        })
+        is Some(original) else {
+        return Err(CustodyLost)
+      }
+      Ok(SavedSourceBody(original))
+    }
+    _ => Err(CustodyLost)
+  }
 }
 
 ///|
@@ -79,6 +121,23 @@ fn read_native_model_checkpoint_resume_input(
   if !current() {
     return Err(AuthorizationDenied)
   }
+  guard original.source_run() is Some(run) &&
+    original.source_run_revisions() is Some(source_revisions) &&
+    @publication.publication_contract_identity(run.definition) == definition_cid &&
+    run.source_progress is Some(wire) else {
+    return Err(CustodyLost)
+  }
+  let progress = match
+    @host.read_client_run_source_progress_from_graph(
+      wire,
+      @host.prepared_client_graph(compiled.owner),
+      @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+      @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+      fund,
+    ).map_err(native_source_progress_issue) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let operations = queries.operation_access()
   original
   .read_approved_input(
@@ -91,12 +150,23 @@ fn read_native_model_checkpoint_resume_input(
       read_key().bind(key => {
         with_saved_model_read(store, operations.publication_read, read => {
           read_native_model_checkpoint_holding(
-            read, artifact, limits, crypto, key, at, current, fund, fund_physical,
+            read,
+            artifact,
+            run.definition,
+            progress,
+            source_revisions,
+            limits,
+            crypto,
+            key,
+            at,
+            current,
+            fund,
+            fund_physical,
           ).bind(holding => {
             guard holding is Some(pair) else {
               return Err(PublicationObservation(Database(@sqlite.NotFound)))
             }
-            Ok((pair.0, (pair.1.0, pair.1.1, pair.1.2, key)))
+            Ok((pair.0, (pair.1.0, pair.1.1, key)))
           })
         })
       })
@@ -111,10 +181,28 @@ fn read_native_model_checkpoint_resume_input(
     },
   )
   .bind(pair => {
-    let (grant, (input, source_captures, source_checkpoint, key)) = pair
+    let (grant, (input, source_captures, key)) = pair
     guard current() &&
       original.model_recovery_authority_cid(grant, compiled) is Ok(authority) else {
       return Err(CustodyLost)
+    }
+    let boundary = @publication.model_invocation_scope_boundary(input.scope)
+    guard @host.client_compiled_run_infers(compiled)
+      .iter()
+      .find_first(graph => {
+        @host.client_infer_occurrence_coordinates(graph.occurrence).0.to_int64() ==
+        boundary.task_index &&
+        @host.client_infer_plan_graph_barrier_cid(graph) ==
+        boundary.inference_barrier_cid
+      })
+      is Some(graph) &&
+      @host.client_infer_occurrence_source_receipts(graph.occurrence)
+      is Ok(required) else {
+      return Err(CustodyLost)
+    }
+    match progress.verify_receipts(required) {
+      Ok(_) => ()
+      Err(issue) => return Err(native_source_progress_issue(issue))
     }
     read_native_model_recovery_inventory(
       input.scope,
@@ -134,7 +222,6 @@ fn read_native_model_checkpoint_resume_input(
             grant,
             input,
             source_captures,
-            source_checkpoint,
             inventory,
             preceding,
           })
@@ -348,6 +435,9 @@ fn read_completed_model_scopes(
 fn read_native_model_checkpoint_holding(
   read : @publication_store.NativePublicationRead,
   artifact : @checkpoint.SealedCheckpoint,
+  definition : @publication.PublicationContract,
+  progress : @host.ClientRunSourceProgress,
+  source_revisions : (Int64, Int64),
   limits : @checkpoint.WireLimits,
   crypto : @crypto.Library,
   key : Bytes,
@@ -358,11 +448,7 @@ fn read_native_model_checkpoint_holding(
 ) -> Result[
   (
     @checkpoint.ModelCheckpointBinding,
-    (
-      @host.ClientModelResumeInputOriginal,
-      Array[Bytes],
-      (@checkpoint.SealedCheckpoint, ArrayView[String]),
-    ),
+    (@host.ClientModelResumeInputOriginal, NativeModelSourceInventory),
   )?,
   NativeClientRunJournalIssue,
 ] {
@@ -392,28 +478,17 @@ fn read_native_model_checkpoint_holding(
           }
         },
       ) {
-      Ok((binding, input, source_original)) => {
-        let mut retained = 0L
-        let source_captures = []
-        for occurrence in 0..<source_original.source_captures().length() {
-          match
-            read.read_model_waiting_source_capture(
-              source_original,
-              occurrence,
-              crypto,
-              key,
-              bytes => fund_physical(retained + bytes),
-            ) {
-            Ok(body) => {
-              retained += body.length().to_int64()
-              source_captures.push(body)
-            }
-            Err(issue) => return Err(PublicationObservation(issue))
-          }
-        }
-        let source_checkpoint = (artifact, source_original.source_captures())
-        Ok(Some((binding, (input, source_captures, source_checkpoint))))
-      }
+      Ok((binding, input, source_original)) =>
+        read_native_waiting_source_bodies(
+          read,
+          definition,
+          progress,
+          source_revisions,
+          source_original.source_captures(),
+          crypto,
+          key,
+          fund_physical,
+        ).map(bodies => Some((binding, (input, bodies))))
       // Only the captured input named by this waiting continuation may be absent.
       Err(_) if failed is Some(Database(@sqlite.NotFound)) => Ok(None)
       Err(_) =>
@@ -424,6 +499,78 @@ fn read_native_model_checkpoint_holding(
         )
     }
   })
+}
+
+///|
+/// The continuation commits to exactly the receipts at the original waiting
+/// cut, in checked order. Later committed Sources still need their own bodies.
+fn read_native_waiting_source_bodies(
+  read : @publication_store.NativePublicationRead,
+  definition : @publication.PublicationContract,
+  progress : @host.ClientRunSourceProgress,
+  revisions : (Int64, Int64),
+  signed : ArrayView[String],
+  crypto : @crypto.Library,
+  key : Bytes,
+  fund_physical : (Int64) -> Bool,
+) -> Result[NativeModelSourceInventory, NativeClientRunJournalIssue] {
+  let (waiting_revision, current_revision) = revisions
+  guard progress.checkpoint_source_captures(waiting_revision, current_revision)
+    is Ok(original) &&
+    signed == original[:] else {
+    return Err(CustodyLost)
+  }
+  read_native_run_source_bodies(
+    read, definition, progress, crypto, key, fund_physical,
+  )
+}
+
+///|
+/// Restore the exact original positions. An unopened position cannot have
+/// acquired a body or a reservation, and uncertainty never opens a reader.
+fn read_native_run_source_bodies(
+  read : @publication_store.NativePublicationRead,
+  definition : @publication.PublicationContract,
+  progress : @host.ClientRunSourceProgress,
+  crypto : @crypto.Library,
+  key : Bytes,
+  fund_physical : (Int64) -> Bool,
+) -> Result[NativeModelSourceInventory, NativeClientRunJournalIssue] {
+  let mut retained = 0L
+  let bodies = []
+  for ordinal, entry in progress.occurrences() {
+    let (address, position) = entry
+    match position {
+      @host.NotStarted | @host.ReceivedWithoutBody =>
+        match read.require_unopened_source_slot(definition, ordinal) {
+          Ok(_) => ()
+          Err(issue) => return Err(PublicationObservation(issue))
+        }
+      @host.StartedUnconfirmed(_) => return Err(CustodyLost)
+      @host.Received(cid) =>
+        match
+          read.read_captured_model_source(
+            definition,
+            ordinal,
+            cid,
+            crypto,
+            key,
+            bytes => fund_physical(retained + bytes),
+          ) {
+          Ok(body) => {
+            retained += body.length().to_int64()
+            bodies.push({ ordinal, source: { address, cid, }, body, })
+          }
+          Err(issue) => return Err(PublicationObservation(issue))
+        }
+    }
+  }
+  progress
+  .verify_receipt_bodies(
+    bodies.iter().map(capture => (capture.source.address, capture.source.cid)),
+  )
+  .map_err(native_source_progress_issue)
+  .map(_ => { progress, received: bodies, })
 }
 
 ///|

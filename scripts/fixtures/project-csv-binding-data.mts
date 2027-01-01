@@ -41,3 +41,10 @@ export function projectCsvBindingInputs(layout: Readonly<Record<string, readonly
   }]));
   return {files, connectors: {version: 'actql-connectors/0.1', connections}};
 }
+
+export function generatedProjectCsvRows(count: number, payloadBytes: number) {
+  const payload = 'x'.repeat(payloadBytes);
+  const rows = Array.from({length: count}, (_, id) => ({id, payload}));
+  const body = ['id,payload,tag', ...rows.map(row => `${row.id},${row.payload},${row.id % 3}`)].join('\n') + '\n';
+  return {rows, body, payload};
+}

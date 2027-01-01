@@ -1275,7 +1275,9 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
       write : NativeClientBorrowedJournalWrite?,
     ) -> Result[NativeWorkFailureObservation, NativeLocalAdoptionIssue] {
       let journal = host.journal
-      let operations = queries.operation_access()
+      let operations = queries
+        .operation_access()
+        .with_terminal_source_owner(self, publisher, write)
       let reads = Some(operations.reads)
       // A cleanup Read has its own admitted material. Keep the same publisher,
       // request and Store while using the material from this Read.
@@ -1760,10 +1762,10 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
         write,
       ) => retain(host, material, queries, Some(write)))
     } else {
-      self.with_original_journal_queries((host, queries) => {
+      self.with_original_journal_loan((host, queries, write) => {
         self
         .current_original_adoption_material(host, queries)
-        .bind(material => retain(host, material, queries, None))
+        .bind(material => retain(host, material, queries, write))
       })
     }
   })

@@ -48,7 +48,7 @@ fn saved_model_imported_scope_test_fixture(
     plan: scope.plan,
     artifact: scope.artifact,
     effective: scope.effective,
-    named_sources: scope.named_sources.copy(),
+    named_sources: scope.named_sources.to_owned(),
     result_inputs: [],
     available,
   }

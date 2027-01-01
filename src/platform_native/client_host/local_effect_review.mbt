@@ -150,10 +150,7 @@ priv struct NativeEffectPreviewMaterial {
 ///|
 priv enum NativeEffectWaitingMaterial {
   Computed(NativeEffectPreviewMaterial)
-  BeforeRead(
-    @host.ClientEffectReadWaiting,
-    Array[@publication_store.NativeModelWaitingSourceCapture],
-  )
+  BeforeRead(@host.ClientEffectReadWaiting, NativeEffectSourceReviewBodies?)
 }
 
 ///|
@@ -300,6 +297,11 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       ),
     )
     saved._retained_display_constructor_bytes = retained_construction
+    let source_bodies = match material {
+      BeforeRead(_, bodies) => bodies
+      Computed(_) => None
+    }
+    let source_update = source_bodies.map(value => value.update)
     let selected = material
     let result = self.with_borrowed_journal_queries(
       () => Err(OriginalResourceScopePending),
@@ -441,17 +443,68 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
             if !current() {
               return Err(AuthorizationDenied)
             }
-            let previous = match origin {
-              StartedEffectReview(first) if first.target_claim() is Some(claim) &&
-                claim.review.source_prefix() is Some(_) => {
-                guard claim.entered &&
-                  record.checkpoint is Some(prior) &&
-                  prior.artifact.checkpoint_cid == claim.lease.checkpoint_cid else {
+            if origin is StartedEffectReview(first) &&
+              first.target_claim() is Some(claim) &&
+              claim.review.source_continuation() is Some(_) {
+              guard record.checkpoint is Some(prior) &&
+                prior.artifact.checkpoint_cid == claim.lease.checkpoint_cid &&
+                (
+                  claim.entered ||
+                  (
+                    source_update is Some(update) &&
+                    update.retains_pending_answer(prior.artifact)
+                  )
+                ) else {
+                return Err(CustodyLost)
+              }
+            }
+            if review is ReadAccess(waiting) &&
+              waiting.review.source_reference() is Some(_) {
+              let original = @host.client_effect_compilation_owner(
+                allowed.compilation,
+              )
+              let graph = @strategy.checked_effect_computation_graph(
+                @host.prepared_client_effect_computation_graph(original),
+              )
+              let (fund, _) = self.model_review_funding()
+              guard waiting.review.source_continuation() is Some(prefix) &&
+                record.source_progress is Some(wire) else {
+                return Err(CustodyLost)
+              }
+              if source_bodies is Some(bodies) {
+                guard bodies.update.matches_before(wire) &&
+                  prefix.matches_body_update(bodies.update) else {
                   return Err(CustodyLost)
                 }
-                Some((prior.artifact, claim.review))
+                for (ordinal, body) in bodies.bodies {
+                  match
+                    store.stage_captured_model_source_in_journal_write(
+                      write,
+                      record.definition,
+                      ordinal,
+                      body,
+                      self.crypto,
+                      key,
+                      bytes => self.fund_model_captured_input_store(bytes),
+                    ) {
+                    Ok(_) => ()
+                    Err(issue) => return Err(PublicationObservation(issue))
+                  }
+                }
+              } else {
+                match
+                  @host.read_client_run_source_progress_from_graph(
+                    wire,
+                    graph,
+                    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+                    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+                    (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+                  ) {
+                  Ok(progress) if prefix.matches_source_progress(progress) => ()
+                  Ok(_) => return Err(CustodyLost)
+                  Err(issue) => return Err(native_source_progress_issue(issue))
+                }
               }
-              _ => None
             }
             store
             .stage_effect_checkpoint_review_in_journal_write(
@@ -471,47 +524,15 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
                 )
                 is Ok(_)
               },
-              match selected {
-                BeforeRead(_, captures) => captures[:]
-                Computed(_) => []
-              },
-              previous,
             )
             .map_err(issue => PublicationObservation(issue))
-            .bind(holdings => {
-              // The Store has already staged these rows and their allocations
-              // in this Write. Bind the exact successors to the waiting plan.
-              let guards = FixedArray::makei(holdings.length(), index => {
-                let holding = holdings[index]
-                @host.ClientJournalPhysicalExactRow::{
-                  namespace_name: holding.target.namespace_name,
-                  row: {
-                    key: holding.target.key,
-                    revision: holding.successor_revision(),
-                    body: holding.body,
-                  },
-                }
-              })
-              queries
-              .stage_journal_write_plan({
-                guards,
-                mutations: [],
-                exact_replacement: None,
-              })
-              .map_err(issue => {
-                match issue {
-                  JournalStageConflict(issue) | JournalStageFailed(issue) =>
-                    issue
-                }
-              })
-            })
           }
           let waiting = match
             (match origin {
               StartedEffectReview(first) if first.target_claim() is Some(claim) =>
                 self.wait_after_target_read(
                   host, queries, namespace_id, store_binding, first, claim, persisted,
-                  resume_binding, target, current, stage,
+                  resume_binding, target, current, stage, source_update,
                 )
               StartedEffectReview(_)
               | RecoveredModelEffectReview(SettledOwner(_), _, _) =>
@@ -527,6 +548,7 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
                   operations~,
                   target~,
                   stage_review=Some(stage),
+                  source_update~,
                 )
               RecoveredModelEffectReview(
                 CheckpointOwner(claim),
@@ -756,6 +778,7 @@ fn NativeLocalJournalCapture::wait_after_effect_model(
           model_lease=Some(claim.lease),
           next_binding=Some(next_binding),
           target_capture=Some((capture, [])),
+          source_update=None,
         ) {
         Ok(replacement) => replacement
         Err(ReplacementCapacityExceeded) if construction_unavailable.val =>

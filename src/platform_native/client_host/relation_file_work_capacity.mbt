@@ -70,8 +70,7 @@
 // closed callback or GC success is treated as reusable capacity.
 fn relation_file_work_control_bytes() -> Int64? {
   @execution.preparation_representation_cost({
-    // The existing source field now retains its RestoredWhole/Managed tag:
-    // H1/R1/W1, without another physical Source owner.
+    // The Source record retains count, capture and close on one Work.
     // The completion Some (H1/R1/S1) overlaps the Work and its Whole evidence slot (R1).
     record_headers: 6L +
     2L +
@@ -130,7 +129,7 @@ fn relation_file_work_control_bytes() -> Int64? {
     95L +
     23L +
     12L +
-    1L,
+    3L,
     scalar_words: 4L +
     3L +
     1L +

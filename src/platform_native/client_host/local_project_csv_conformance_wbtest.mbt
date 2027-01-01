@@ -762,7 +762,8 @@ async fn check_project_csv_acquisition(
         right +
         " b ON a.id = b.id"
       let owner = prepare(sql)
-      let (binding, readers) = saved.recovered_model_inputs(owner).unwrap()
+      let binding = saved.recovered_model_inputs(owner).unwrap()
+      let readers = fixture_received_model_readers(binding, owner)
       assert_true(binding.declarations is Some(_) && binding.project is Some(_))
       let live = catalog.model_inputs(owner).unwrap()
       for
@@ -867,10 +868,11 @@ async fn check_project_csv_acquisition(
             registered_request_reader(original, Ok(None), None)
           }),
         )
-        let (stored, restored) = NativeLocalFileRun::new()
+        let stored = NativeLocalFileRun::new()
           .input_catalog(files, http, registered)
           .recovered_model_inputs(owner)
           .unwrap()
+        let restored = fixture_received_model_readers(stored, owner)
         assert_true(
           stored.declarations is Some(_) &&
           (stored.site is Some(_)) == (http is Some(_)) &&

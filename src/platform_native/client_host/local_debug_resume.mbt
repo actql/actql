@@ -266,6 +266,7 @@ fn NativeLocalDebugStart::claim(
         access.host.journal,
         request,
         () => current().map_err(issue => OriginalOperation(issue)),
+        NoPendingSourceInventory,
         operations~,
         debug_start=Some((entry, expected, sample)),
       ) {

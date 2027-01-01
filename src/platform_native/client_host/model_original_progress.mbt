@@ -577,7 +577,6 @@ fn NativeClientMockModelWork::original_model_execution_driver(
               submitted: pair.0,
               authority: ModelPublisher(pair.1),
             }),
-            file_reads,
           )
         },
         operation_issue,
@@ -1168,7 +1167,6 @@ pub fn[Issue] NativeClientMockModelWork::settle_original_model_step(
     issue,
     export_issue,
     None,
-    None,
   )
 }
 
@@ -1181,9 +1179,7 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
   issue : (NativeClientMockModelIssue) -> Issue,
   export_issue : (NativeClientMockModelIssue) -> Issue,
   initial_input : NativeInitialModelSettlementInput?,
-  file_reads : NativeLocalModelReadOwnership?,
 ) -> Result[Unit, Issue] {
-  let mut first_source = None
   self
   .fund_settlement_export_in_original_read()
   .map_err(issue)
@@ -1204,89 +1200,11 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
     self.persist_settlement_evidence_in_original_read(store).map_err(issue)
   })
   .bind(_ => {
-    let mut sources = NoSourceReceipt
-    let previous = self.model_source_after_empty_predecessors()
-    let initial_file = initial_input
-      is Some({ authority: ModelPublisher(_), .. }) &&
-      self.resumption is None
-    let file_owner = if initial_file || previous is Some(_) {
-      file_reads
-    } else {
-      None
-    }
-    if self.settlement is Some(saved) && saved.slot == 0 {
-      if file_owner is None && previous is Some(_) {
-        return Err(issue(ForeignOriginal))
-      }
-      if file_owner is Some(reads) {
-        guard reads.whole_inputs is Some(inputs) &&
-          !(initial_input is Some({ authority: ModelPublisher(publisher), .. }) &&
-          !physical_equal(store, publisher.store)) else {
-          return Err(issue(ForeignOriginal))
-        }
-        if in_request(() => {
-            reads
-            .settlement_sources(self, store, previous)
-            .map_err(issue)
-            .map(captured => {
-              sources = captured
-              if captured is FirstSourceReceipt(_) {
-                first_source = Some(inputs.source_settlement)
-              }
-              true
-            })
-          })
-          is Err(failure) {
-          return Err(failure)
-        }
-      }
-      if initial_input is Some({ authority: EffectFirstStart(original), .. }) {
-        // The Effect Source receipts are still owned by this entered Read.
-        // The Business turn for exporting the response has already returned.
-        match original.settlement_sources(self, store) {
-          Ok(captured) => {
-            sources = captured
-            if captured is FirstSourceReceipt(_) {
-              first_source = Some(original.source_settlement)
-            }
-          }
-          Err(cause) => return Err(issue(cause))
-        }
-      }
-    }
-    self.commit_original_model_settlement(initial_input, sources).map_err(issue)
+    self.commit_original_model_settlement(initial_input).map_err(issue)
   })
-  .bind(input_retained => {
+  .bind(_ => {
     in_request(() => {
       self.acknowledge_saved_settlement().map(_ => true).map_err(issue)
-    }).bind(_ => {
-      if input_retained &&
-        first_source is Some(inputs) &&
-        !acknowledge_model_source_settlement(inputs, store) {
-        return Err(issue(ForeignOriginal))
-      }
-      Ok(())
-    })
+    }).map(_ => ())
   })
-}
-
-///|
-/// A resumed checked Source has only the Checkpoint's holding when every
-/// preceding Work completed without a call. Its first real settlement can
-/// retain the Run-level receipt from that already authenticated snapshot.
-fn NativeClientMockModelWork::model_source_after_empty_predecessors(
-  self : Self,
-) -> NativeClaimedModelResume? {
-  guard self.resumption
-    is Some({ mode: ClaimedModel, owner: CheckpointOwner(claim), .. }) &&
-    @host.prepared_client_has_checked_sources(self.compiled.owner) &&
-    !claim.original.preceding.is_empty() &&
-    claim.original.preceding
-    .iter()
-    .all(scope => {
-      @publication.model_invocation_scope_slot_count(scope.input.scope) == 0
-    }) else {
-    return None
-  }
-  Some(claim)
 }

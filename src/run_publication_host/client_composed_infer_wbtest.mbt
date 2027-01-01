@@ -760,6 +760,7 @@ fn client_composed_whole_sibling_test_program(
   authored~ : String? = None,
   project_second_model~ : Bool = false,
   filter_source_with_literal~ : Bool = false,
+  later_source~ : String? = None,
 ) -> PreparedClientProgram raise {
   let base =
     #|{"version":"actql/0.1","id":"model-whole-egress","stages":[{"id":"source","inputs":{"left":{"connector":"crm/main","resource":"r","view":"v"},"right":{"connector":"crm/right","resource":"r","view":"v"}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":100,"select":{"id":"left.id","amount":"right.amount"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","amount"]}}},{"id":"first","inputs":{"rows":{"result":{"stage":"source","result":"rows"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}},{"id":"second","inputs":{"rows":{"result":{"stage":"source","result":"rows"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}}],"results":{"a":{"from":{"stage":"first","result":"rows"}},"b":{"from":{"stage":"second","result":"rows"}}}}
@@ -783,6 +784,16 @@ fn client_composed_whole_sibling_test_program(
     )
   } else {
     base
+  }
+  let document = match later_source {
+    Some(source) =>
+      document.replace(
+        old="}],\"results\":{\"a\":",
+        new="}," +
+          source +
+          "],\"results\":{\"late\":{\"from\":{\"stage\":\"later\",\"result\":\"rows\"}},\"a\":",
+      )
+    None => document
   }
   // The original right View and its Catalog are independently sealed with a
   // Confidential policy. Both controls keep the exact same Program and Tasks.
@@ -1155,7 +1166,7 @@ test "Whole sibling INFER prefixes receive the same original declared Result por
 
   let port = previous.unwrap()
   let program = @strategy.graph_program(graph)
-  let policy = @checked.prepare_local_result_source_policy(
+  let (policy, _) = @checked.prepare_local_result_source_policy(
     program, 0, port, 100000, 65536, 8192, 64,
   ).unwrap()
   assert_false(policy.unknown_provenance)
@@ -1221,6 +1232,10 @@ test "composed egress refuses unattested prior Model output without acquisitions
   let first = occurrences[0]
   let second = occurrences[1]
   let program = @strategy.graph_program(graph)
+  assert_true(
+    client_infer_input_custody(first, None) is Ok(PendingWholeOutcome),
+  )
+  assert_true(client_infer_input_custody(second, None) is Ok(OrdinaryInput))
   guard @checked.prepare_infer_input_policy(
       program,
       second.stage,
@@ -1250,6 +1265,20 @@ test "composed egress refuses unattested prior Model output without acquisitions
     ),
   )
   let foreign = client_composed_infer_test_program(authored=Some(document))
+  let ledger = @resources.create_ledger({
+    planning_work: 1000000,
+    attempts: 16,
+    holdings: 16,
+    transfer_bytes: 1000000L,
+    retained_bytes: 1000000L,
+    execution_bytes: 1000000L,
+  }).unwrap()
+  let run = @strategy.open_source_free_dag(graph, ledger).unwrap()
+  defer @strategy.stop_captured_dag(run)
+  assert_true(client_whole_local_unit_source_free_original(first, run))
+  assert_true(client_whole_local_unit_source_free_original(second, run))
+  let foreign_first = prepared_client_composed_infer_occurrences(foreign).unwrap()[0]
+  assert_false(client_whole_local_unit_source_free_original(foreign_first, run))
   assert_true(
     !@checked.checked_infer_model_inputs_match(
       waiting,
@@ -2630,6 +2659,29 @@ test "the second Model retains its checked receiving edge in the same Unit" {
     fail("the actual checked receiving edge must be internal")
   }
   assert_eq(@strategy.data_edge_operation_input(edge), Some((4, 0)))
+  assert_true(physical_equal(edge, @strategy.graph_data_at(graph, 1).unwrap()))
+  let foreign = client_composed_infer_test_program(authored=Some(authored))
+  let foreign_occurrence = prepared_client_composed_infer_occurrences(foreign).unwrap()[0]
+  let foreign_producer = issue_installed_client_composed_infer_plan_graph(
+    foreign_occurrence,
+    client_infer_graph_test_execution(
+      foreign,
+      occurrence=Some(foreign_occurrence),
+    ),
+    bounds.sequence,
+    bounds.max_evidence_bytes,
+    bounds.max_evidence_nodes,
+    bounds.max_evidence_depth,
+  ).unwrap()
+  assert_true(
+    client_infer_pending_egress_dependency_edge(
+      pending,
+      components[1],
+      0,
+      foreign_producer,
+    )
+    is None,
+  )
   assert_true(
     client_infer_pending_egress_dependency_edge(
       pending,

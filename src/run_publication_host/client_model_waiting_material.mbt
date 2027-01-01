@@ -58,14 +58,12 @@ pub fn prepare_client_model_waiting_material(
       @encode.key(writer, key)
       @encode.string_value(writer, value)
     }
-    if !source_captures.is_empty() {
-      @encode.key(writer, "source_captures")
-      @encode.begin_array(writer)
-      for cid in source_captures {
-        @encode.string_value(writer, cid)
-      }
-      @encode.end_array(writer)
+    @encode.key(writer, "source_captures")
+    @encode.begin_array(writer)
+    for cid in source_captures {
+      @encode.string_value(writer, cid)
     }
+    @encode.end_array(writer)
     @encode.key(writer, "version")
     @encode.string_value(writer, "actql-installed-model-checkpoint-storage/0.1")
     @encode.end_object(writer)
@@ -73,7 +71,7 @@ pub fn prepare_client_model_waiting_material(
   let wire = try {
     // Measure the escaped continuation before allocating and hashing the wire.
     let nodes = if source_captures.is_empty() { 16 } else { 4096 }
-    let depth = if source_captures.is_empty() { 2 } else { 3 }
+    let depth = 3
     let meter = @encode.measuring_writer(max_evidence_bytes, nodes, depth)
     emit(meter)
     let (bytes, observed_nodes, observed_depth) = @encode.observed_writer_usage(

@@ -7,7 +7,7 @@ priv struct NativeModelWaitingOriginal {
   input : @infer.CapturedModelInput
   submitted : NativeClientSubmittedIntentRecord
   checkpoint : @host.ClientPreparedModelWaitingMaterial
-  source_captures : Array[@publication_store.NativeModelWaitingSourceCapture]
+  source_progress : String
 }
 
 ///|
@@ -43,7 +43,7 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
   authorities : Array[@checkpoint.ReviewerAuthority],
   installed_limits : @host.ClientModelCheckpointLimits,
   fund : (Int32, Int32, Int32) -> Bool,
-  source_captures : Array[@publication_store.NativeModelWaitingSourceCapture],
+
 ) -> Result[NativeModelWaitingOriginal, NativeClientMockModelIssue] {
   if !self.awaiting_model_approval() {
     return Err(ForeignOriginal)
@@ -92,7 +92,47 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
       Ok(value) => value
       Err(issue) => return Err(model_captured_input_issue(issue))
     }
-    let cids = source_captures.map(source => source.cid)
+    let (wire, cids) = match
+      self.capture.with_original_journal_queries((host, queries) => {
+        let reads = queries.access()
+        host.journal
+        .retained(self.request, reads=Some(reads), observe_fresh_run=true)
+        .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+        .bind(run => {
+          guard run is Some(run) &&
+            !run.cancellation_requested() &&
+            self.matches_model_call_journal_run(run) &&
+            submitted.owns_model_run(run) &&
+            run.source_progress is Some(wire) &&
+            @host.client_infer_occurrence_source_receipts(self.graph.occurrence)
+            is Ok(required) else {
+            return Err(Journal(CustodyLost))
+          }
+          @host.read_client_run_source_progress_from_graph(
+            wire,
+            @host.prepared_client_graph(self.compiled.owner),
+            @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+            @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+            fund,
+          )
+          .bind(progress => {
+            progress
+            .verify_receipts(required)
+            .bind(_ => {
+              progress.checkpoint_source_captures(run.revision, run.revision)
+            })
+          })
+          .map_err(issue => {
+            NativeLocalAdoptionIssue::Journal(
+              native_source_progress_issue(issue),
+            )
+          })
+          .map(sources => (wire, sources))
+        })
+      }) {
+      Ok(value) => value
+      Err(issue) => return Err(Original(issue))
+    }
     @host.prepare_client_model_waiting_material(
       scope,
       review,
@@ -110,7 +150,7 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
       input: fixed,
       submitted,
       checkpoint,
-      source_captures,
+      source_progress: wire,
     })
   })
 }

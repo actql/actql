@@ -18,7 +18,7 @@ pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read
       Err(issue) => return Err(issue)
     }
     guard physical_equal(policy.host, host) &&
-      policy.sdk_publication_store() is Some(installation) else {
+      policy.submission_namespace() is Some(namespace_id) else {
       return Err(CustodyLost)
     }
     let (principal, connection) = policy.subjects()
@@ -38,7 +38,7 @@ pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read
     }
     let (key, index) = match
       native_client_submitted_name_index(
-        installation.namespace_id,
+        namespace_id,
         principal,
         name,
         scope,
@@ -87,7 +87,7 @@ pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read
       now,
       current,
       operations,
-      preparing_attempt=attempt_id.map(id => (installation.namespace_id, id)),
+      preparing_attempt=attempt_id.map(id => (namespace_id, id)),
     )
     .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
     .bind(value => {

@@ -1,7 +1,22 @@
 ///|
 test "ordinary Whole Local Unit issues its complete Manifest from the actual managed export" {
+  check_ordinary_whole_local_unit_handoff()
+}
+
+///|
+test "an unopened later Source does not prevent the first Result loan" {
+  let later_source =
+    #|{"id":"later","inputs":{"fresh":{"connector":"crm/main","resource":"r","view":"v"}},"steps":[{"from":"fresh","select":["id"],"as":"chosen"}],"results":{"rows":{"from":"chosen","fields":["id"]}}}
+  check_ordinary_whole_local_unit_handoff(later_source=Some(later_source))
+}
+
+///|
+fn check_ordinary_whole_local_unit_handoff(
+  later_source~ : String? = None,
+) -> Unit raise {
   let prepared = client_composed_whole_sibling_test_program(
     project_second_model=true,
+    later_source~,
   )
   let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
   let plans = occurrences.map(occurrence => {
@@ -47,14 +62,23 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   ).unwrap()
   let left = mixed_whole_infer_capture(prepared, 0, Ref(true))
   let right = mixed_whole_infer_capture(prepared, 1, Ref(true))
-  let captures = [left.0, right.0]
-  let sources = admit_client_infer_composed_whole_sources(
+  let first : ClientInferSourceReceipt = {
+    source: left.0,
+    identity: left.1,
+    original: Whole(left.2),
+    logical: left.3,
+    evidence: left.4,
+  }
+  let second : ClientInferSourceReceipt = {
+    source: right.0,
+    identity: right.1,
+    original: Whole(right.2),
+    logical: right.3,
+    evidence: right.4,
+  }
+  let sources = admit_client_infer_source_receipts(
     occurrences[0],
-    captures,
-    [left.1, right.1],
-    [left.2, right.2],
-    [left.3, right.3],
-    [left.4, right.4],
+    { 0: first, 1: second },
     client_request_authority_scope_cid(request),
     "2026-11-12T00:00:00.000Z",
     "2026-11-12T00:00:02.000Z",
@@ -78,15 +102,49 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     32,
     8,
   ).unwrap()
-  let graph = @strategy.prepare_source_inputs_dag(prepared.graph, [
-    left.2,
-    right.2,
-  ]).unwrap()
-  let run = @strategy.open_source_inputs_dag(graph, captures, ledger).unwrap()
+  let acquisitions = [left.2, right.2]
+  if later_source is Some(_) {
+    acquisitions.push(
+      prepare_client_source_acquisition(prepared, 3, 0).unwrap(),
+    )
+  }
+  let graph = @strategy.prepare_source_inputs_dag(prepared.graph, acquisitions).unwrap()
+  let run = @strategy.open_pending_source_inputs_dag(graph, ledger).unwrap()
+  let decisions = graph.bound_source_decisions().unwrap()
+  for slot, source in [left.0, right.0] {
+    let (ordinal, _) = decisions.direct_entry(slot).unwrap()
+    @strategy.complete_planned_captured_source(
+      run,
+      0,
+      ordinal,
+      source,
+      order_residual=None,
+    ).unwrap()
+  }
+  let later_task = if later_source is Some(_) {
+    let (ordinal, decision) = decisions.direct_entry(2).unwrap()
+    assert_eq(
+      decision.occurrence_address(),
+      @strategy_view.DirectInput(stage=3, input=0),
+    )
+    let task = @strategy.graph_stage_operation_task(graph, 3, 0).unwrap()
+    assert_true(
+      graph
+      .task_source_decisions(task)
+      .unwrap()
+      .iter()
+      .any(value => value == ordinal),
+    )
+    assert_false(
+      @strategy.captured_task_has_prepared_supplied_input(run, task, 0),
+    )
+    Some(task)
+  } else {
+    None
+  }
   let fragment = Some(product_test_fragment_wire())
   let ordered = Some(compiler_registered_ordered_wire())
   assert_true(client_infer_composed_whole_sources_match_run(sources, run))
-  assert_false(client_infer_composed_unit_sources_match_run(sources, run, 0))
   assert_false(
     client_infer_composed_whole_sources_match_run(
       sources,
@@ -211,7 +269,6 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     client_model_read_scope_live(scope, compiled, definition, plans[0]),
   )
   assert_false(client_infer_composed_whole_sources_match_run(sources, run))
-  assert_true(client_infer_composed_unit_sources_match_run(sources, run, 0))
   assert_true(
     client_infer_composed_whole_sources_match_run(
       sources,
@@ -220,18 +277,16 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     ),
   )
   assert_true(
-    client_whole_local_unit_owners_match(
-      scope, definition, run, 0, results, sources,
-    ),
+    client_whole_local_unit_owners_match(scope, definition, run, 0, results),
   )
-  let invocation = match
+  fn issue(receipts) {
     prepare_client_whole_local_unit_invocation(
       scope,
       definition,
       request,
       run,
       results,
-      sources,
+      Some((receipts, ("2026-11-12T00:00:00.000Z", "2026-11-12T00:00:02.000Z"))),
       0,
       65536,
       8192,
@@ -239,7 +294,11 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
       count => count == 2,
       (label, geometry) => label == "local_computation" && geometry.bytes > 0,
       imports=[],
-    ) {
+    )
+  }
+  assert_true(issue({ 0: first }) is Err(ForeignCapturedInput))
+  assert_true(issue({ 0: first, 1: first }) is Err(ForeignCapturedInput))
+  let invocation = match issue({ 0: first, 1: second }) {
     Ok(value) => value
     Err(issue) => fail("Whole producer Invocation: " + @debug.to_string(issue))
   }
@@ -360,7 +419,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
   let (checked_port, _) = @strategy.captured_completed_unit_result_export_original(
     handoff, results, 0,
   ).unwrap()
-  let producer_policy = @checked.prepare_local_result_source_policy(
+  let (producer_policy, _) = @checked.prepare_local_result_source_policy(
     @strategy.graph_program(prepared.graph),
     0,
     checked_port,
@@ -485,6 +544,12 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     10000,
     20000,
   ).unwrap()
+  if later_task is Some(task) {
+    assert_false(@strategy.captured_task_completed(run, task))
+    assert_false(
+      @strategy.captured_task_has_prepared_supplied_input(run, task, 0),
+    )
+  }
   let imported = prepare_client_whole_unit_result_input(
     receiver, 0, artifact, manifest, current_read,
   ).unwrap()
@@ -599,6 +664,32 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     occurrence, imported,
   ).unwrap()
   assert_true(client_infer_whole_result_reader_retained(reader_original))
+  assert_true(
+    client_infer_whole_result_sources_match(
+      artifact, manifest, reader_original, Some(sources),
+    ),
+  )
+  let only_left : Map[Int32, ClientInferSourceInput] = Map([])
+  only_left[0] = sources.inputs[0]
+  assert_false(
+    client_infer_whole_result_sources_match(
+      artifact,
+      manifest,
+      reader_original,
+      Some({ ..sources, inputs: only_left }),
+    ),
+  )
+  let swapped : Map[Int32, ClientInferSourceInput] = Map([])
+  swapped[0] = sources.inputs[1]
+  swapped[1] = sources.inputs[0]
+  assert_false(
+    client_infer_whole_result_sources_match(
+      artifact,
+      manifest,
+      reader_original,
+      Some({ ..sources, inputs: swapped }),
+    ),
+  )
   let (prefix, suffix) = @local_query_time.select_installed_model_component(
     sequences[occurrence.task],
     occurrence,
@@ -733,6 +824,11 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     ),
   )
   call_scope.result_inputs[0] = original
+  let first_observation = call_scope.sources[0]
+  call_scope.sources[0] = call_scope.sources[1]
+  assert_false(client_infer_call_scope_generation_available(call_scope))
+  call_scope.sources[0] = first_observation
+  assert_true(client_infer_call_scope_generation_available(call_scope))
   whole_model_recorded_outcome_control(
     compiled,
     definition,
@@ -813,15 +909,32 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
       64,
     ).unwrap()
   }
-  let policy = modeled_policy(occurrence.stage)
+  let (policy, remaining_work) = modeled_policy(occurrence.stage)
   assert_eq(
     client_whole_local_imported_result_policy(
       Some(call_scope),
       occurrence.stage,
-      sources,
+      sources.inputs,
       imported,
       policy,
       program,
+      remaining_work,
+    ).unwrap(),
+    (policy.cid, true),
+  )
+  // This Unit has no direct Source slot. The exact imported Result proves
+  // both upstream Source observations through the original Artifact.
+  assert_eq(@checked.publication_policy_source_count(policy), 2)
+  assert_eq(@checked.publication_policy_import_count(policy), 1)
+  assert_eq(
+    client_whole_local_imported_result_policy(
+      Some(call_scope),
+      occurrence.stage,
+      Map([]),
+      imported,
+      policy,
+      program,
+      2,
     ).unwrap(),
     (policy.cid, true),
   )
@@ -829,10 +942,11 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     client_whole_local_imported_result_policy(
       Some(call_scope),
       occurrence.stage,
-      sources,
-      [],
+      Map([]),
+      imported,
       policy,
       program,
+      1,
     )
     is Err(ForeignDefinition),
   )
@@ -840,10 +954,54 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
     client_whole_local_imported_result_policy(
       Some(call_scope),
       occurrence.stage,
-      sources,
-      imported,
-      modeled_policy(sibling.stage),
+      Map([]),
+      [],
+      policy,
       program,
+      remaining_work,
+    )
+    is Err(ForeignDefinition),
+  )
+  assert_true(
+    client_whole_local_imported_result_policy(
+      Some(call_scope),
+      occurrence.stage,
+      Map([]),
+      [(sibling_edge.interface, artifact, manifest)],
+      policy,
+      program,
+      remaining_work,
+    )
+    is Err(ForeignDefinition),
+  )
+  let foreign_definition = {
+    ..artifact,
+    invocation: {
+      ..artifact.invocation,
+      unit_definition_cid: @checked.unit_definition_cid(program, occurrence.stage).unwrap(),
+    },
+  }
+  assert_true(
+    client_whole_local_imported_result_policy(
+      Some(call_scope),
+      occurrence.stage,
+      Map([]),
+      [(original.interface, foreign_definition, manifest)],
+      policy,
+      program,
+      remaining_work,
+    )
+    is Err(ForeignDefinition),
+  )
+  assert_true(
+    client_whole_local_imported_result_policy(
+      Some(call_scope),
+      occurrence.stage,
+      sources.inputs,
+      imported,
+      modeled_policy(sibling.stage).0,
+      program,
+      remaining_work,
     )
     is Err(ForeignDefinition),
   )
@@ -977,7 +1135,7 @@ test "ordinary Whole Local Unit issues its complete Manifest from the actual man
       saved,
       input,
       model_receipt,
-      sources=Some({ ..sources, inputs: sources.inputs.rev(), }),
+      sources=Some(swap_infer_source_receipt_slots(sources)),
       result_inputs=[rebind],
     )
     is Err(ForeignInput),
@@ -1333,4 +1491,32 @@ fn whole_model_recorded_outcome_control(
   assert_true(
     finish_client_model_read_scope(read_scope, compiled, definition, plan, true).unwrap(),
   )
+}
+
+///|
+test "one of two same-schema Unit Results requires only its checked Source receipt" {
+  let program =
+    #|{"version":"actql/0.1","id":"model-one-selected-unit-result","stages":[{"id":"source","inputs":{"left":{"connector":"crm/main","resource":"r","view":"v"},"right":{"connector":"crm/right","resource":"r","view":"v"}},"steps":[{"from":"left","select":["id","amount"],"as":"left_projection"},{"from":"right","select":["id","amount"],"as":"right_projection"}],"results":{"a_right":{"from":"right_projection","fields":["id","amount"]},"z_left":{"from":"left_projection","fields":["id","amount"]}}},{"id":"model","inputs":{"rows":{"result":{"stage":"source","result":"z_left"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"model","result":"rows"}}}}
+  let prepared = client_composed_whole_sibling_test_program(authored=Some(program))
+  let graph = prepared_client_graph(prepared)
+  let selected = prepared_client_composed_infer_occurrences(prepared).unwrap()
+  assert_eq(selected.length(), 1)
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  assert_eq(direct.checks.length(), 2)
+  let left_address = @strategy_view.checked_source_occurrence_address(direct.checks[0]).unwrap()
+  let right_address = @strategy_view.checked_source_occurrence_address(direct.checks[1]).unwrap()
+  assert_true(left_address != right_address)
+  for (name, expected) in [("z_left", left_address), ("a_right", right_address)] {
+    let port = @strategy_view.checked_unit_result_port(graph, 0, name).unwrap()
+    let task = @strategy.graph_stage_target_task(graph, 0, @results.port_target(port)).unwrap()
+    let owner = @strategy.graph_task_owner(graph, task).unwrap()
+    let result = @execution.bind_managed_result_occurrence(owner, name, port).unwrap()
+    let provenance = @strategy_view.checked_result_provenance(graph, task, result).unwrap()
+    let receipts = @strategy_view.checked_operand_source_receipts(provenance).unwrap()
+    assert_eq(receipts.length(), 1)
+    assert_true(receipts.contains(expected))
+  }
+  let model_receipts = client_infer_occurrence_source_receipts(selected[0]).unwrap()
+  assert_eq(model_receipts.length(), 1)
+  assert_true(model_receipts.contains(left_address))
 }

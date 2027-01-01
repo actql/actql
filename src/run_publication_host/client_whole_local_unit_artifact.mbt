@@ -25,11 +25,9 @@ fn client_whole_local_unit_publication_current(
   (match owner.model {
     Some(model) => (model.current)()
     None =>
-      client_infer_composed_unit_sources_match_run(
-        owner.sources,
-        owner.run,
-        owner.unit,
-      )
+      owner.sources
+      .iter()
+      .all(entry => entry.1.matches_run(owner.run, entry.0, true))
   })
 }
 
@@ -180,19 +178,19 @@ pub fn prepare_client_whole_local_unit_publication(
   fund_body : (String, @encode.EncodingConstructionGeometry) -> Bool,
 ) -> Result[ClientWholeLocalUnitPublication, ClientEffectAcquiredEvidenceIssue] {
   let owner = invocation.owner
-  let sources = owner.sources.inputs
+  let sources = owner.sources
   let imports = match client_whole_local_unit_import_artifacts(owner) {
     Ok(values) => values
     Err(issue) => return Err(issue)
   }
   let import_count = imports.length()
   let count = sources.length().to_int64() + import_count.to_int64()
+  let controls = Int64::max(1L, count)
   if !client_whole_local_unit_original_live(owner) ||
-    count <= 0 ||
-    count > max_nodes.to_int64() {
+    controls > max_nodes.to_int64() {
     return Err(Invocation(ForeignCapturedInput))
   }
-  if !fund_controls(count.to_int()) ||
+  if !fund_controls(controls.to_int()) ||
     !client_whole_local_unit_publication_current(owner) {
     return Err(Invocation(ForeignCapturedInput))
   }
@@ -207,7 +205,7 @@ pub fn prepare_client_whole_local_unit_publication(
       client_whole_local_unit_publication_current(owner)
     )
   }
-  for input in sources {
+  for _, input in sources {
     guard input.original_stage() is Some(stage) else {
       return Err(Invocation(ForeignSourceObservation))
     }
@@ -286,14 +284,10 @@ pub fn prepare_client_whole_local_unit_publication(
       continue
     }
     let index = contributions.length()
-    let original = match input.original {
-      Query(requirement) => QuerySourceOriginal(requirement)
-      Whole(acquisition) => WholeSourceOriginal(acquisition)
-    }
     let part = match
       prepare_client_local_source_unit_contribution(
         slot,
-        original,
+        input.original,
         inputs[index],
         observations[index],
         input.identity,
@@ -334,7 +328,8 @@ pub fn prepare_client_whole_local_unit_publication(
     Some(bodies)
   }
   relations.sort_by(@canonical_value.compare_utf16)
-  let scope = if literal {
+  let scope = if literal ||
+    (owner.model is Some(_) && owner.sources.is_empty() && scopes.is_empty()) {
     match
       @publication.issue_empty_acquisition_scope(
         max_bytes,
@@ -390,7 +385,7 @@ fn client_whole_local_result_policy_cid(
     original.scope.origin.compiled.owner.graph,
   )
   let count = value.contributions.length().to_int64()
-  let sources = original.sources.inputs.length().to_int64()
+  let sources = original.sources.length().to_int64()
   let imports = original.model
     .map(model => model.imports.length())
     .unwrap_or(original.imports.length())
@@ -414,7 +409,9 @@ fn client_whole_local_result_policy_cid(
   ) catch {
     _ => return Err(ForeignDefinition)
   }
-  guard selected is Some(policy) else { return Err(ForeignDefinition) }
+  guard selected is Some((policy, remaining_work)) else {
+    return Err(ForeignDefinition)
+  }
   if value.imported_relations is Some(relations) {
     let imports = match client_whole_local_unit_import_artifacts(original) {
       Ok(values) => values
@@ -430,6 +427,7 @@ fn client_whole_local_result_policy_cid(
       imports,
       policy,
       program,
+      remaining_work,
     )
   }
   guard @checked.publication_policy_source_count(policy) ==
@@ -438,7 +436,7 @@ fn client_whole_local_result_policy_cid(
     return Err(ForeignDefinition)
   }
   for part in value.contributions {
-    let input = original.sources.inputs[part.slot]
+    let input = original.sources[part.slot]
     let mut matches = 0
     for index in 0..<value.contributions.length() {
       let source = @checked.publication_policy_source_at(policy, index).unwrap()
@@ -457,7 +455,7 @@ fn client_whole_local_result_policy_cid(
 fn client_whole_local_imported_result_policy(
   call : ClientInferCallScope?,
   unit : Int32,
-  sources : ClientInferComposedSources,
+  sources : Map[Int32, ClientInferSourceInput],
   imports : Array[
     (
       @checked.BuiltResultInterface,
@@ -467,11 +465,14 @@ fn client_whole_local_imported_result_policy(
   ],
   policy : @checked.PublicationSourcePolicy,
   program : @checked.CheckedProgram,
+  remaining_work : Int32,
 ) -> Result[(String, Bool), ClientEffectLocalResultArtifactIssue] {
   let source_count = @checked.publication_policy_source_count(policy)
   let import_count = @checked.publication_policy_import_count(policy)
-  guard source_count <= sources.inputs.length() &&
+  guard source_count <= remaining_work &&
     import_count <= imports.length() &&
+    @context.program_identity_stage_at(@checked.source_identity(program), unit)
+    is Some(consumer) &&
     @checked.unit_pipeline(program, unit) is Some(pipeline) else {
     return Err(ForeignDefinition)
   }
@@ -495,10 +496,25 @@ fn client_whole_local_imported_result_policy(
     }
     _ => return Err(ForeignDefinition)
   }
+  // The caller has already set aside sources.length() squared for receipt
+  // comparisons. Charge each classification to the work left by the checker.
+  let mut remaining_local_sources = sources.length()
   for index in 0..<source_count {
     let checked = @checked.publication_policy_source_at(policy, index).unwrap()
+    let stage = @checked.source_execution_subject(checked).stage
+    if stage != unit {
+      // The Checked Result policy carries the upstream Sources of its
+      // selected imports. Their live Artifacts and Manifests have already
+      // been admitted as derived inputs; match the exact checked import below.
+      guard stage < unit && import_count > 0 else {
+        return Err(ForeignDefinition)
+      }
+      continue
+    }
+    guard remaining_local_sources > 0 else { return Err(ForeignDefinition) }
+    remaining_local_sources -= 1
     let mut matches = 0
-    for input in sources.inputs {
+    for _, input in sources {
       if model_effect_source_original_matches_check(input.original, checked) {
         matches += 1
       }
@@ -517,8 +533,18 @@ fn client_whole_local_imported_result_policy(
     }
     let mut matches = 0
     for (interface, artifact, _) in imports {
+      let site = @context.result_import_type_site(interface.row)
       if interface.input_name == name &&
+        site.stage == unit &&
+        physical_equal(site.consumer, consumer) &&
         artifact.invocation.unit == selected.stage &&
+        artifact.invocation.unit_definition_cid ==
+        interface.producer_unit_definition_cid &&
+        site.requirement is @context.Result(_, _, original) &&
+        physical_equal(
+          @results.port_result(@stage_results.input_port(original)),
+          @results.port_result(selected.port),
+        ) &&
         artifact.source.result_name ==
         @checked.publication_result_name(checked.publication) {
         matches += 1

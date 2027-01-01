@@ -197,7 +197,7 @@ pub fn execute(
       64,
       1000,
       () => true,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(@client_local_host.UnsupportedGraph),
     )
     .bind(@client_local_host.drive_local_task_execution_scope)
     .unwrap()

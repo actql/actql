@@ -279,7 +279,6 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
       () => {
         current().bind(_ => {
           let funding = Ref(None)
-          let source_read = Ref(None)
           let fund = (bytes, nodes, depth, held : Int32) => {
             guard direct_effect_ledger_construction_working(bytes, nodes, depth)
               is Some((r, e, raw)) else {
@@ -324,16 +323,14 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
                   fund,
                 )
               }
-              TargetReadContinuation(claim) => {
+              TargetReadContinuation(claim) if !(claim.source_handoff
+                is SourceHandoffRecorded) => {
                 let (locator, prior) = match
                   self.target_resume_in_write(
                     host, queries, namespace_id, binding, first, claim,
                   ) {
                   Ok(value) => value
                   Err(issue) => return Err(issue)
-                }
-                if claim.entered && claim.review.source_prefix() is Some(_) {
-                  source_read.val = Some((prior.checkpoint(), claim.review))
                 }
                 prior.prepare_direct_ledger(
                   locator,
@@ -343,14 +340,14 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
                   fund,
                 )
               }
-              FirstPhysicalStart(start_revision, _) => {
+              FirstPhysicalStart(_, _) | TargetReadContinuation(_) => {
                 let start = match
                   (read.read_bounded)(
                     "client_runs",
                     scope,
                     @host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64(),
                   ) {
-                  Ok(row) if row.revision == start_revision => row
+                  Ok(row) if row.revision == first.observed_revision => row
                   Ok(_) => return Err(ForeignRun)
                   Err(issue) => return Err(Physical(issue))
                 }
@@ -424,30 +421,15 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
             key,
           )
           .map_err(issue => PublicationObservation(issue))
-          .bind(_ => {
-            match source_read.val {
-              Some((artifact, review)) =>
-                store
-                .retire_advanced_effect_source_captures_in_journal_write(
-                  write.rows,
-                  artifact,
-                  review,
-                  self.crypto,
-                  key,
-                  bytes => self.fund_saved_result_read_metadata(bytes, bytes),
-                )
-                .map_err(issue => PublicationObservation(issue))
-              None => Ok(())
-            }
-          })
           // Account revocation can race the Write without changing the Run.
           .bind(_ => current())
           .bind(_ => {
             match first.origin {
               ModelEffectContinuation(owner) =>
                 owner.require_current().map(_ => prepared)
-              TargetReadContinuation(claim) if !claim.current_before_commit() =>
-                Err(Checkpoint(StaleRevision))
+              TargetReadContinuation(claim) if !(claim.source_handoff
+                is SourceHandoffRecorded) &&
+                !claim.current_before_commit() => Err(Checkpoint(StaleRevision))
               _ => Ok(prepared)
             }
           })
@@ -458,8 +440,8 @@ fn NativeLocalJournalCapture::stage_direct_effect_prepared_in_original_read(
     match prepared {
       Err(issue) => Err(Journal(issue))
       Ok(ledger) => {
-        if first.origin
-          is (TargetReadContinuation(_) | ModelEffectContinuation(_)) {
+        if first.target_claim() is Some(_) ||
+          first.origin is ModelEffectContinuation(_) {
           let revision = first.observed_revision + 1L
           guard ledger.matches_first_start(
             first.request,
@@ -1281,11 +1263,12 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
       limits.max_depth,
     )
     .bind(_ => {
-      capture.with_current_adoption_material_in_original_read((
-        host,
-        material,
-        operations,
-      ) => {
+      capture.with_original_journal_loan((host, queries, write) => {
+        let material = match
+          capture.current_original_adoption_material(host, queries) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
         let journal = host.journal
         guard physical_equal(journal, first.journal) else {
           return Err(Journal(ForeignRun))
@@ -1294,6 +1277,9 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
           ..publisher,
           authority: { ..publisher.authority, material: Some(material), },
         }
+        let operations = queries
+          .operation_access()
+          .with_terminal_source_owner(capture, publisher, write)
         let current = () => publisher.current_in_owned_transaction()
         journal
         .transaction_with_reads(

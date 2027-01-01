@@ -20,12 +20,10 @@ fn[T] require_model_effect_step(
 
 ///|
 priv struct NativePreparedEffectModelInput {
-  started_at : String
   sequence : @execution.GeneratedSequence
   sources : @host.ClientInferComposedSources?
   consumer : @host.ClientModelReadConsumer
   held : NativeLocalEffectModelRead
-  plan : @local.ClientInstalledEffectManagedPlan
 }
 
 ///|
@@ -47,51 +45,70 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
   scope : @host.ClientModelReadScope,
   work : NativeClientMockModelWork,
   started_at : String,
-  source_completed_at : String,
   entered_at : String,
 ) -> NativePreparedEffectModelInput raise Error {
   let first = self.first
   let limits = work._retained_limits
-  let compiled = first.model_compiled.unwrap_or_else(() => {
+  let graph = work.graph
+  let occurrence = graph.occurrence
+  guard first.model_compiled is Some(compiled) &&
+    physical_equal(compiled, work.compiled) &&
+    physical_equal(first.definition, work.definition) &&
+    @host.client_infer_required_direct_source_slots(occurrence) is Ok(slots) &&
+    !self.model_reads.any(held => physical_equal(held.work, work)) else {
     refuse_model_effect_input("LocalOriginalModelInvocationUnavailable")
-  })
-  guard effect_model_capture_completion(
-      source_completed_at,
-      self.model_lookups
-      .last()
-      .bind(item => item.holding.val)
-      .bind(@host.client_model_lookup_replayed_at)
-      .unwrap_or(entered_at),
-      keyed=!self.model_lookups.is_empty(),
+  }
+  let mut latest = started_at
+  for slot in slots {
+    guard self.acquisition.direct_receipts.get(slot) is Some(receipt) else {
+      refuse_model_effect_input("LocalOriginalModelSourceUnavailable")
+    }
+    let completed = receipt.completed()
+    if completed > latest {
+      latest = completed
+    }
+    if receipt is RestoredEffectSource(saved) && saved.started != started_at {
+      refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
+    }
+  }
+  let own_lookup = self.model_lookup(graph).bind(item => item.holding.val)
+  let replayed_at = own_lookup
+    .bind(@host.client_model_lookup_replayed_at)
+    .unwrap_or(entered_at)
+  guard latest <= entered_at &&
+    replayed_at <= entered_at &&
+    effect_model_capture_completion(
+      latest,
+      if replayed_at >= latest {
+        replayed_at
+      } else {
+        latest
+      },
+      keyed=own_lookup is Some(_),
     )
     is Some(completed_at) else {
     refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
   }
   let (base_retained, base_execution) = model_effect_initial_read_extent(
     limits,
-    self.acquisition.captured_inputs.length() +
-    self.acquisition.restored_queries.length(),
-  ).unwrap_or_else(() => {
-    refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
-  })
-  let graph = self.model_graph()
-  let (_, consumer) = @host.prepare_claimed_client_model_read(
+    slots.length(),
+  ).require_original_effect_model_source_input()
+  let (read, consumer) = @host.prepare_claimed_client_model_read(
       scope,
       compiled,
-      first.definition,
+      work.definition,
       graph,
       base_retained,
       base_execution,
       read => {
-        self.model_read = Some({
+        self.model_reads.push({
           read,
-          completed_at,
+          scope,
+          work,
+          sources: None,
           consumer: None,
           scan: None,
-          captures: [],
-          identities: [],
-          logicals: [],
-          observations: [],
+          receipts: Map([]),
           retained: base_retained,
           execution: base_execution,
           retained_source_metadata: 0L,
@@ -100,7 +117,9 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
     )
     .map_err(issue => NativeLocalEffectSourceIdentityIssue::Read(issue))
     .require_model_effect_source_identity()
-  let held = self.model_read.unwrap()
+  guard self.model_reads.last() is Some(held) && physical_equal(held.read, read) else {
+    refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+  }
   held.consumer = Some(consumer)
   let plan = @local.installed_effect_managed_operation_plan(
     run,
@@ -110,24 +129,17 @@ fn NativeLocalFileEffectWork::prepare_effect_model_input_in_request(
     refuse_model_effect_input("LocalOriginalModelSequenceUnavailable")
   })
   let authority = @host.client_request_authority_scope_cid(first.request)
-  let occurrence = graph.occurrence
-  // The resume driver lends the interval of the first holding. Every
-  // remaining holding must attest that same interval before any dispatch.
-  guard self.acquisition.restored_queries.all(query => {
-    query.started == started_at && query.completed == source_completed_at
-  }) else {
-    refuse_model_effect_input("LocalOriginalModelCaptureClockUnavailable")
-  }
   let sources = self.prepare_model_effect_sources(
-    held, run, plan, authority, occurrence, started_at, completed_at,
+    held, run, plan, authority, occurrence, slots, own_lookup, started_at, completed_at,
   )
+  held.sources = sources
   let sequence = @local.prepared_installed_effect_model_sequence(plan, graph).unwrap_or_else(() => {
       refuse_model_effect_input("LocalOriginalModelSequenceUnavailable")
     },
   )
   // Enter this SAME late Read once. Both source metadata and the actual
   // producer-read vector stay on its grown original extent through input.
-  { sequence, sources, consumer, held, plan, started_at, }
+  { sequence, sources, consumer, held, }
 }
 
 ///|
@@ -138,25 +150,25 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   plan : @local.ClientInstalledEffectManagedPlan,
   authority : String,
   occurrence : @host.ClientInferOccurrence,
+  slots : Array[Int32],
+  own_lookup : @host.ClientKeyedLookupInput?,
   started_at : String,
   completed_at : String,
 ) -> @host.ClientInferComposedSources? raise NativeLocalFileEffectModelIssue {
-  let own_lookup = self
-    .model_lookup(self.model_graph())
-    .bind(item => item.holding.val)
-  let captures = self.acquisition.captured_inputs
-  let restored = self.acquisition.restored_queries
-  let count = captures.length() + restored.length()
-  if count == 0 &&
-    !@host.client_infer_occurrence_has_checked_sources(occurrence) {
+  let receipts = self.acquisition.direct_receipts
+  guard @host.client_infer_occurrence_source_receipts(occurrence)
+    is Ok(required) else {
+    refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+  }
+  if required.is_empty() {
     return None
   }
   let prepared = self._retained_prepared
   let request = self.first.request
-  guard captures.length() == self.acquisition.input_originals.length() &&
-    @local.prepared_installed_effect_source_occurrences(plan, prepared, request)
-    is Ok(Some(direct)) &&
-    @host.client_direct_acquisition_occurrence_count(direct) == count else {
+  guard @local.prepared_installed_effect_source_occurrences(
+      plan, prepared, request,
+    )
+    is Ok(Some(direct)) else {
     refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
   }
   let ledger = @local.installed_effect_source_acquisition_ledger(
@@ -167,133 +179,158 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   let graph = @strategy.checked_effect_computation_graph(
     @host.prepared_client_effect_computation_graph(prepared),
   )
-  let originals : Array[@host.ClientInferSourceOriginal] = []
-  let limits = self.first._retained_models[0]._retained_limits.identity.wire
-  for index in 0..<count {
-    guard @host.client_direct_acquisition_occurrence_at(direct, index)
+  let limits = held.work._retained_limits.identity.wire
+  let new_metadata : Array[@publication.RunEvidenceValue] = []
+  for index in slots {
+    guard receipts.get(index) is Some(receipt) &&
+      @host.client_direct_acquisition_occurrence_at(direct, index)
       is Some((_, _, task)) else {
       refuse_model_effect_input("LocalOriginalModelSourceUnavailable")
     }
-    if restored.get(index) is Some(saved) {
-      guard saved.task == task &&
-        physical_equal(saved.ledger, ledger) &&
-        saved.matches_plan(plan, index) &&
-        @local.accounted_client_source_capture_source(saved.capture)
-        is Some(source) else {
-        refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
-      }
-      held.captures.push(source)
-      if own_lookup is Some(lookup) {
-        guard @host.client_keyed_native_source_evidence(lookup, index)
-          is Some(evidence) &&
-          saved.logical ==
-          @publication.run_evidence_value_json(evidence.logical) &&
-          saved.evidence ==
-          @publication.run_evidence_value_json(evidence.observation) else {
-          refuse_model_effect_input(
-            "LocalOriginalModelSourceEvidenceUnavailable",
-          )
-        }
-        held.identities.push(evidence.identity)
-        held.logicals.push(evidence.logical)
-        held.observations.push(evidence.observation)
-        originals.push(saved.original)
-        continue
-      }
-      let identity = self.identify_model_effect_capture(held, source, index)
-      held.identities.push(identity)
-      let (logical, observation) = saved
-        .restore_evidence(
-          graph,
-          source,
-          identity,
-          task,
-          limits.max_bytes,
-          limits.max_nodes,
-          limits.max_depth,
-          fn(extra) raise NativeLocalFileEffectModelIssue {
-            held.reserve_source_metadata(self, extra)
-            true
-          },
-        )
-        .require_model_effect_source_identity()
-      held.logicals.push(logical)
-      held.observations.push(observation)
-      originals.push(saved.original)
-      continue
-    }
-    let live_index = index - restored.length()
-    guard captures.get(live_index) is Some(input) &&
-      @rows.row_captured_input_source(input) is Some(source) else {
-      refuse_model_effect_input("LocalOriginalModelSourceUnavailable")
-    }
-    let original = self.acquisition.input_originals[live_index]
-    match original {
-      BorrowedQueryEffectInput(_, requirement) => {
-        guard @rows.row_captured_query_matches(input, ledger, task, requirement) else {
+    let (source, original) = match receipt {
+      RestoredEffectSource(saved) => {
+        guard saved.task == task &&
+          physical_equal(saved.ledger, ledger) &&
+          saved.matches_plan(plan, index) &&
+          @local.accounted_client_source_capture_source(saved.capture)
+          is Some(source) else {
           refuse_model_effect_input(
             "LocalOriginalModelSourceIdentityUnavailable",
           )
         }
-        guard @local.prepared_installed_effect_managed_query_requirement(
-            plan, index,
-          )
-          is Ok(selected) &&
-          physical_equal(selected, requirement) &&
-          @planning.query_requirement_source_evidence_facts(requirement)
-          is Some(_) else {
-          refuse_model_effect_input(
-            "LocalOriginalModelSourceIdentityUnavailable",
-          )
-        }
-        originals.push(Query(requirement))
+        (source, saved.original)
       }
-      WholeEffectInput(acquisition, _) => originals.push(Whole(acquisition))
-      QueryEffectInput(acquisition, _) => {
-        let requirement = @rows.row_acquisition_requirement(acquisition)
-        guard @local.prepared_installed_effect_managed_query_requirement(
-            plan, index,
-          )
-          is Ok(selected) &&
-          physical_equal(selected, requirement) else {
-          refuse_model_effect_input(
-            "LocalOriginalModelSourceEvidenceUnavailable",
-          )
+      LiveEffectSource(input, opened, _) => {
+        guard @rows.row_captured_input_source(input) is Some(source) else {
+          refuse_model_effect_input("LocalOriginalModelSourceUnavailable")
         }
-        originals.push(Query(requirement))
-      }
-    }
-    match own_lookup {
-      Some(lookup) => {
-        // The keyed path retains its existing identities and backing.
-        let evidence = @host.client_keyed_native_source_evidence(lookup, index).unwrap_or_else(() => {
+        let original : @host.ClientInferSourceOriginal = match opened {
+          WholeEffectInput(acquisition, _) => Whole(acquisition)
+          BorrowedQueryEffectInput(_, requirement) => {
+            guard @rows.row_captured_query_matches(
+              input, ledger, task, requirement,
+            ) else {
+              refuse_model_effect_input(
+                "LocalOriginalModelSourceIdentityUnavailable",
+              )
+            }
+            Query(requirement)
+          }
+          QueryEffectInput(acquisition, _) =>
+            Query(@rows.row_acquisition_requirement(acquisition))
+        }
+        if original is Query(requirement) {
+          guard @local.prepared_installed_effect_managed_query_requirement(
+              plan, index,
+            )
+            is Ok(selected) &&
+            physical_equal(selected, requirement) &&
+            @planning.query_requirement_source_evidence_facts(requirement)
+            is Some(_) else {
             refuse_model_effect_input(
               "LocalOriginalModelSourceEvidenceUnavailable",
             )
-          },
-        )
-        held.identities.push(evidence.identity)
-        held.logicals.push(evidence.logical)
-        held.observations.push(evidence.observation)
+          }
+        }
+        (source, original)
       }
-      None =>
-        self.prepare_model_effect_row_source(
-          held, graph, source, input, original, index, task, authority, completed_at,
+    }
+    let cached = match own_lookup {
+      None => None
+      Some(lookup) =>
+        match
+          @host.client_keyed_native_source_evidence_at_occurrence(lookup, index) {
+          Ok(value) => value
+          Err(_) =>
+            refuse_model_effect_input(
+              "LocalOriginalModelSourceEvidenceUnavailable",
+            )
+        }
+    }
+    let earlier = self.model_reads
+      .iter()
+      .find_first(previous => {
+        !physical_equal(previous, held) && previous.receipts.contains(index)
+      })
+      .bind(previous => previous.receipts.get(index))
+    if cached is None && earlier is Some(original_receipt) {
+      guard physical_equal(original_receipt.source, source) else {
+        refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
+      }
+      held.receipts[index] = original_receipt
+      continue
+    }
+    let (identity, logical, evidence) = match (cached, receipt) {
+      (Some(evidence), _) => {
+        if receipt is RestoredEffectSource(saved) {
+          guard saved.logical ==
+            @publication.run_evidence_value_json(evidence.logical) &&
+            saved.evidence ==
+            @publication.run_evidence_value_json(evidence.observation) else {
+            refuse_model_effect_input(
+              "LocalOriginalModelSourceEvidenceUnavailable",
+            )
+          }
+        }
+        (evidence.identity, evidence.logical, evidence.observation)
+      }
+      (None, RestoredEffectSource(saved)) => {
+        let identity = self.identify_model_effect_capture(
+          held,
+          source,
+          held.receipts.length(),
         )
+        let (logical, observation) = saved
+          .restore_evidence(
+            graph,
+            source,
+            identity,
+            task,
+            limits.max_bytes,
+            limits.max_nodes,
+            limits.max_depth,
+            fn(extra) raise NativeLocalFileEffectModelIssue {
+              held.reserve_source_metadata(self, extra)
+              true
+            },
+          )
+          .require_model_effect_source_identity()
+        (identity, logical, observation)
+      }
+      (None, LiveEffectSource(input, opened, received_at)) => {
+        let issued = self.prepare_model_effect_row_source(
+          held,
+          graph,
+          source,
+          input,
+          opened,
+          held.receipts.length(),
+          task,
+          authority,
+          received_at,
+        )
+        new_metadata.push(issued.2)
+        issued
+      }
     }
-    held.captures.push(source)
+    held.receipts[index] = { source, identity, original, logical, evidence, }
   }
-  if restored.is_empty() || own_lookup is Some(_) {
-    guard @host.client_invocation_source_metadata_growth(
-        held.observations,
-        limits.max_bytes,
-        limits.max_nodes,
-      )
-      is Some(extra) else {
-      refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
-    }
-    held.reserve_source_metadata(self, extra)
+  guard @host.client_invocation_source_metadata_growth(
+      new_metadata,
+      limits.max_bytes,
+      limits.max_nodes,
+    )
+    is Some(additional) &&
+    @host.client_invocation_source_metadata_growth(
+      held.receipts.iter().map(entry => entry.1.evidence).collect(),
+      limits.max_bytes,
+      limits.max_nodes,
+    )
+    is Some(covered) else {
+    refuse_model_effect_input("LocalOriginalModelSourceIdentityUnavailable")
   }
+  held.reserve_source_metadata(self, additional)
+  held.retained_source_metadata = covered
   let keyed = own_lookup.map(lookup => {
     @host.issue_client_keyed_lookup_observation(lookup, authority, completed_at).unwrap_or_else(() => {
         refuse_model_effect_input(
@@ -302,13 +339,23 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
       },
     )
   })
-  let admitted = @host.admit_client_infer_composed_sources_owned(
+  if keyed is None {
+    for previous in self.model_reads {
+      guard previous.sources is Some(original) &&
+        @host.borrow_client_infer_inherited_source_scope(
+          original,
+          occurrence,
+          held.receipts,
+        )
+        is Some(inherited) else {
+        continue
+      }
+      return Some(inherited)
+    }
+  }
+  let admitted = @host.admit_client_infer_source_receipts(
     occurrence,
-    held.captures,
-    held.identities,
-    originals,
-    held.logicals,
-    held.observations,
+    held.receipts,
     authority,
     started_at,
     completed_at,
@@ -357,7 +404,6 @@ fn[ScopeIssue] NativeClientMockModelWork::settle_file_effect_model_in_original_r
       )
     },
     initial_input,
-    None,
   )
   match settled {
     Ok(_) => ()

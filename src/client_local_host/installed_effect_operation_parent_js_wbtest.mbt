@@ -572,7 +572,7 @@ test "planned Effect Compute executes retained sequence on the original managed 
       64,
       10000,
       () => true,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(UnsupportedGraph),
     )
     .bind(drive_local_task_execution_scope)
     .unwrap()
@@ -715,7 +715,7 @@ fn assert_mapped_create_values_unit_with_earlier_result(
       64,
       10000,
       () => true,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(UnsupportedGraph),
     )
     .bind(drive_local_task_execution_scope)
     .unwrap()
@@ -980,7 +980,7 @@ test "Effect Debug rejects a foreign physical start during an actual later Compu
       }
       true
     },
-    acquire_input=(_, _) => None,
+    receive_input=(_, _, _, _) => Err(UnsupportedGraph),
   ).bind(drive_local_task_execution_scope)
   guard later_pause.val
     is Some(
@@ -1765,7 +1765,7 @@ test "planned Effect Compute rejects foreign bound Run and fences same-parent ca
       64,
       10000,
       () => true,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(UnsupportedGraph),
     )
     .bind(drive_local_task_execution_scope)
     .unwrap()
@@ -1945,7 +1945,7 @@ test "temporal planned Effect executes the original sampled timestamp on the sam
       64,
       10000,
       () => true,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(UnsupportedGraph),
     )
     .bind(drive_local_task_execution_scope)
     .unwrap()

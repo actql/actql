@@ -45,7 +45,8 @@ priv struct ClientEffectImportedDirectCustody {
 fn ClientEffectImportedDirectCustody::current(self : Self) -> Bool {
   let run = @strategy.captured_effect_run_dag(self.captured)
   let source = self.original.source
-  let capture = source.captures[self.slot]
+  guard source.receipts.get(self.slot) is Some(receipt) else { return false }
+  let capture = receipt.source
   match source.occurrences.bindings[self.slot] {
     CaptureTask(task) =>
       @strategy.captured_task_source_matches(run, task, capture)
@@ -112,7 +113,7 @@ fn ClientEffectImportedLookupCustody::current(self : Self) -> Bool {
         slot,
         completed,
         plan.occurrence,
-        original.sources,
+        slot => client_keyed_source_at(original, original.sources, slot),
       )
     }
   }
@@ -358,7 +359,7 @@ pub fn client_effect_imported_direct_source_bodies(
   for source in value.direct_sources {
     append_effect_source_contribution_bodies(
       bodies,
-      source.custody.original.source,
+      source.custody.original.source.receipts[source.custody.slot],
       source.contribution,
     )
   }
@@ -444,8 +445,8 @@ pub fn client_effect_imported_evidence_retained_bytes(
       }
       retained = total
     }
-    if direct.custody.original.source.originals[direct.custody.slot]
-      is WholeSourceOriginal(_) {
+    if direct.custody.original.source.receipts[direct.custody.slot].original
+      is Whole(_) {
       let request = direct.contribution.request
       let units = @encode.document_text(request).length().to_int64() +
         direct.contribution.request_cid.length().to_int64()

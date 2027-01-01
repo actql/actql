@@ -332,6 +332,7 @@ test "reconciliation reports an unobserved physical start without changing the R
     journal,
     request,
     () => Ok(()),
+    NoPendingSourceInventory,
     operations~,
   ).unwrap()
   let run_key = @host.client_request_scope_cid(request)

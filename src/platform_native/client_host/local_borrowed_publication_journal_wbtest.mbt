@@ -878,8 +878,19 @@ test "an Effect Preview and its Checkpoint are confirmed in the same Store Read"
 
 ///|
 #cfg(target="native")
+fn borrowed_publication_test_crypto() -> @crypto.Library {
+  epoch_test_crypto()
+}
+
+///|
+#cfg(target="js")
+fn borrowed_publication_test_crypto() -> @crypto.Library {
+  @crypto.bind_local_crypto(@node_filesystem.node_local_crypto()).unwrap()
+}
+
+///|
 test "combined Journal commits captured Model Source occurrences for cold read" {
-  let (top, parent, _, _) = borrowed_publication_test_root()
+  let (top, parent, root_primitives, _) = borrowed_publication_test_root()
   let name = "captured-model-source-" + @env.now().to_string()
   parent.create_directory(name).unwrap() |> ignore
   let root = parent.open_child(name).unwrap()
@@ -892,11 +903,13 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     .unwrap()
   let path = top + "/" + name
   let authority = "sha256:" + "c".repeat(64)
-  let crypto = @crypto.load_library(
-    @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
-  ).unwrap()
+  let crypto = borrowed_publication_test_crypto()
   let key = Bytes::makei(32, index => index.to_byte())
-  let (_, _, _, run) = journal_test_run("captured-request", "captured-run")
+  let (request, prepared, compiled, run) = journal_test_prepared_run(
+    whole_publication_task_fixture(true),
+    "captured-request",
+    "captured-run",
+  )
   let (_, _, _, other) = journal_test_run("other-request", "other-run")
   let captures = [
     @publication_store.prepare_native_model_waiting_source_capture(
@@ -986,12 +999,13 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     .unwrap()
     .to_int64()
   }
-  // Both Checkpoints retain their own continuation and Review. The two
-  // custody roles for each Source remain, while its checkpoint copy moves.
-  let payload_capacity = 2L * (source_bytes + continuation_bytes) +
+  // Each Checkpoint owns its Review and continuation. The Run owns each
+  // Source exactly once, even when the next Checkpoint reuses the same CIDs.
+  let payload_capacity = source_bytes +
+    2L * continuation_bytes +
     review_extent(artifact) +
     review_extent(next)
-  let open_store = (database, existing) => {
+  let open_store_with_route = (database, existing, route) => {
     @publication_store.open_original_local_store_with_custody(
       @publication_store.CombinedJournal(
         (
@@ -1001,15 +1015,19 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
           @host.ClientPublicationClockConfirmation::new(),
         ),
       ),
-      None,
+      route,
       path + "/results",
       authority,
       payload_capacity,
-      8L,
+      6L,
       65536L,
       existing~,
       root_ownership=Some(results),
+      root_primitives?,
     ).unwrap()
+  }
+  let open_store = (database, existing) => {
+    open_store_with_route(database, existing, None)
   }
   let database = @local_journal.open_host_journal(
     path + "/" + journal_name,
@@ -1018,26 +1036,443 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   ).unwrap()
   initialize_test_pinned_journal_catalog(database)
   let store = open_store(database, false)
+  initialize_native_client_run_journal(database).unwrap()
+  let journal = open_native_client_run_journal(database, 8).unwrap()
+  journal.bind_run(request, prepared, compiled, run, true).unwrap() |> ignore
+  let decisions = journal_test_two_source_decisions(prepared)
+  let operations = standalone_journal_access(database)
+  let start = claim_native_client_retained_work_first_start_with_operations(
+    journal,
+    request,
+    () => Ok(()),
+    FirstStartSourceInventory(request, run, decisions),
+    operations~,
+  ).unwrap()
   let write = database.enter_store_operation(None).unwrap()
-  let stage = fund => {
-    store.stage_captured_model_sources_in_journal_write(
-      write, run, captures, crypto, key, fund,
+  let scope = @host.client_request_scope_cid(request)
+  let enter = ordinal => {
+    let entry = journal
+      .enter_bound_source_acquisition(
+        FirstValuesStart(start),
+        decisions,
+        ordinal,
+        NoSourceReadGrant,
+        operations,
+        () => Ok(()),
+      )
+      .unwrap()
+    start.observed_revision = entry.revision
+    { entry, capture: Some(captures[ordinal]), }
+  }
+  let authorized = () => Ok(())
+  let stage = (receipt, fund, current) => {
+    journal.stage_bound_source_receipt(
+      FirstValuesStart(start),
+      decisions,
+      receipt,
+      store,
+      write,
+      crypto,
+      Some(key),
+      operations,
+      fund,
+      current,
     )
   }
-  assert_true(stage(_ => true) is Err(InvalidConfiguration))
-  database.begin_immediate().unwrap()
-  assert_true(stage(_ => false) is Err(Database(@sqlite.CapacityExceeded)))
-  stage(_ => true).unwrap()
-  database.rollback().unwrap()
+  // Deliberately acknowledge the second occurrence while the first one stays
+  // unopened. A rejected or rolled back body cannot publish its Run status.
+  guard journal.lookup(request, true).unwrap() is Retained(unopened) &&
+    unopened.source_progress is Some(unopened_wire) else {
+    fail("missing original Source inventory")
+  }
+  let slots = @host.read_client_run_source_progress(
+    unopened_wire,
+    decisions,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    64,
+    (_, _, _) => true,
+  ).unwrap()
+  let unopened_sources = store
+    .with_publication_read(read => {
+      Ok(
+        read_native_run_source_bodies(read, run, slots, crypto, key, _ => true).unwrap(),
+      )
+    })
+    .unwrap()
+  let address = decisions.at(0).unwrap().occurrence_address()
+  assert_true(unopened_sources.observe_source(address) is Ok(UnopenedSource))
+  assert_true(
+    unopened_sources.observe_source(
+      @strategy_view.DirectInput(stage=99, input=0),
+    )
+    is Err(CustodyLost),
+  )
+  let second = enter(1)
+  let before = database.read("client_runs", scope).unwrap()
+  assert_true(stage(second, _ => true, authorized) is Err(ForeignRun))
+  assert_true(
+    journal.transaction(() => stage(second, _ => false, authorized))
+    is Err(PublicationObservation(Database(@sqlite.CapacityExceeded))),
+  )
+  let (_, _, _, foreign_run) = journal_test_run(
+    "foreign-receipt-source-request", "foreign-receipt-source-run",
+  )
+  assert_true(
+    journal.transaction(() => {
+      stage(
+        {
+          ..second,
+          entry: {
+            ..second.entry,
+            run_definition_cid: @publication.publication_contract_identity(
+              foreign_run,
+            ),
+          },
+        },
+        _ => true,
+        authorized,
+      )
+    })
+    is Err(ForeignRun),
+  )
+  assert_true(
+    journal.transaction(() => {
+      stage(
+        { ..second, entry: { ..second.entry, ordinal: 0, }, },
+        _ => true,
+        authorized,
+      )
+    })
+    is Err(ForeignRun),
+  )
+  match
+    journal.transaction(() => {
+      stage(second, _ => true, () => Err(AuthorizationDenied))
+    }) {
+    Err(AuthorizationDenied) => ()
+    Err(issue) => {
+      let tags = []
+      test_observe_run(issue, tag => tags.push(tag), 4)
+      fail("Source receipt refusal: " + @debug.to_string(tags))
+    }
+    Ok(_) => fail("a Source receipt committed after authorization was refused")
+  }
+  let unchanged = database.read("client_runs", scope).unwrap()
+  assert_eq(
+    (unchanged.revision, unchanged.body),
+    (before.revision, before.body),
+  )
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 0L)
-  database.begin_immediate().unwrap()
-  stage(_ => true).unwrap()
-  database.commit().unwrap()
+  assert_true(
+    store.with_publication_read(read => {
+      read.require_unopened_source_slot(run, 0)
+    })
+    is Ok(_),
+  )
+  let checked = Ref(None)
+  let sparse_write : Result[Unit, NativeClientRunJournalIssue] = journal.transaction(() => {
+      let _ = match stage(second, _ => true, authorized) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      guard journal.retained(request, reads=Some(operations.reads))
+        is Ok(Some(sparse)) &&
+        sparse.source_progress is Some(sparse_wire) else {
+        return Err(CustodyLost)
+      }
+      let sparse_progress = @host.read_client_run_source_progress(
+        sparse_wire,
+        decisions,
+        @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+        64,
+        (_, _, _) => true,
+      ).unwrap()
+      let inventory = match
+        with_saved_model_read(store, operations.publication_read, read => {
+          read_native_run_source_bodies(
+            read,
+            run,
+            sparse_progress,
+            crypto,
+            key,
+            _ => true,
+          )
+        }) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      checked.val = Some(inventory)
+      Err(ForeignRun)
+    },
+  )
+  assert_true(sparse_write is Err(ForeignRun))
+  let sparse_receipts = checked.val.unwrap()
+  assert_true(sparse_receipts.observe_source(address) is Ok(UnopenedSource))
+  guard sparse_receipts.observe_source(second.entry.address)
+    is Ok(SavedSourceBody(receipt)) else {
+    fail("the sole receipt lost its original slot")
+  }
+  assert_eq(receipt.ordinal, 1)
+  assert_eq(receipt.body, captures[1].body)
+  assert_true(
+    native_lookup_source_receipt_binding(run, receipt.ordinal) !=
+    native_lookup_source_receipt_binding(run, 0),
+  )
+  let first = enter(0)
+  assert_true(
+    journal.transaction(() => {
+      stage(
+        {
+          ..second,
+          entry: { ..second.entry, revision: start.observed_revision, },
+        },
+        _ => true,
+        authorized,
+      )
+    })
+    is Err(CustodyLost),
+  )
+  start.observed_revision = journal
+    .transaction(() => stage(second, _ => true, authorized))
+    .unwrap()
+  guard journal.lookup(request, true).unwrap() is Retained(saved) &&
+    saved.source_progress is Some(wire) else {
+    fail("the Source body and Run receipt must both commit")
+  }
+  let positions = @host.read_client_run_source_progress(
+    wire,
+    decisions,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    64,
+    (_, _, _) => true,
+  ).unwrap()
+  assert_eq(
+    positions.observe(decisions.at(0).unwrap().occurrence_address()),
+    Ok(@host.StartedUnconfirmed(first.entry.revision)),
+  )
+  assert_eq(
+    positions.observe(decisions.at(1).unwrap().occurrence_address()),
+    Ok(@host.Received(captures[1].cid)),
+  )
+  start.observed_revision = journal
+    .transaction(() => stage(first, _ => true, authorized))
+    .unwrap()
+  guard journal.lookup(request, true).unwrap() is Retained(received_run) &&
+    received_run.source_progress is Some(source_progress) else {
+    fail("the Run must own both Source receipts")
+  }
+  assert_eq(
+    original_run_source_body_inventory(received_run.source_progress, (_, _, _) => {
+      true
+    }).unwrap(),
+    Some(source_progress),
+  )
+  assert_true(
+    original_run_source_body_inventory(received_run.source_progress, (_, _, _) => {
+      false
+    })
+    is Err(CapacityExceeded),
+  )
+  let progress = @host.read_client_run_source_progress(
+    source_progress,
+    decisions,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    64,
+    (_, _, _) => true,
+  ).unwrap()
+  let absent = source_progress.replace(
+    old="\"received\",\"" +
+      captures[0].cid +
+      "\",\"" +
+      received_run.revision.to_string() +
+      "\"",
+    new="\"not_started\"",
+  )
+  let mismatched = @host.read_client_run_source_progress(
+    absent,
+    decisions,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    64,
+    (_, _, _) => true,
+  ).unwrap()
+  let failed = store
+    .with_publication_read(read => {
+      Ok(
+        read_native_run_source_bodies(read, run, mismatched, crypto, key, _ => {
+          true
+        }),
+      )
+    })
+    .unwrap()
+  assert_true(failed is Err(PublicationObservation(StateCollision)))
   let usage = store.capacity_usage().unwrap()
   assert_eq(usage.reserved_objects, 2L)
   assert_eq(
     usage.reserved_bytes,
     captures[0].extent.to_int64() + captures[1].extent.to_int64(),
+  )
+  let (cancel_request, cancel_prepared, cancel_compiled, cancel_run) = journal_test_prepared_run(
+    whole_publication_task_fixture(true),
+    "cancel-source-request",
+    "cancel-source-run",
+  )
+  journal
+  .bind_run(cancel_request, cancel_prepared, cancel_compiled, cancel_run, true)
+  .unwrap()
+  |> ignore
+  let cancel_decisions = journal_test_two_source_decisions(cancel_prepared)
+  let cancel_start = claim_native_client_retained_work_first_start_with_operations(
+    journal,
+    cancel_request,
+    () => Ok(()),
+    FirstStartSourceInventory(cancel_request, cancel_run, cancel_decisions),
+    operations~,
+  ).unwrap()
+  let state_only_entry = journal
+    .enter_bound_source_acquisition(
+      FirstValuesStart(cancel_start),
+      cancel_decisions,
+      0,
+      NoSourceReadGrant,
+      operations,
+      authorized,
+    )
+    .unwrap()
+  cancel_start.observed_revision = state_only_entry.revision
+  let body_quotes = Ref(0)
+  let stage_state_only = current => {
+    journal.stage_bound_source_receipt(
+      FirstValuesStart(cancel_start),
+      cancel_decisions,
+      { entry: state_only_entry, capture: None, },
+      store,
+      write,
+      crypto,
+      None,
+      operations,
+      _ => {
+        body_quotes.val += 1
+        false
+      },
+      current,
+    )
+  }
+  assert_true(
+    journal.transaction(() => stage_state_only(() => Err(AuthorizationDenied)))
+    is Err(AuthorizationDenied),
+  )
+  guard journal.lookup(cancel_request, true).unwrap() is Retained(still_entered) else {
+    fail("the failed receipt must leave the original Run")
+  }
+  assert_eq(still_entered.revision, state_only_entry.revision)
+  cancel_start.observed_revision = journal
+    .transaction(() => stage_state_only(authorized))
+    .unwrap()
+  assert_eq(body_quotes.val, 0)
+  guard journal.lookup(cancel_request, true).unwrap()
+    is Retained(committed_state) &&
+    committed_state.source_progress is Some(state_only_wire) else {
+    fail("the acknowledged receipt must survive without a body")
+  }
+  let state_only = @host.read_client_run_source_progress(
+    state_only_wire,
+    cancel_decisions,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    64,
+    (_, _, _) => true,
+  ).unwrap()
+  assert_eq(
+    state_only.observe(state_only_entry.address),
+    Ok(@host.ReceivedWithoutBody),
+  )
+  assert_eq(
+    original_run_source_body_inventory(committed_state.source_progress, (
+      _,
+      _,
+      _,
+    ) => true).unwrap(),
+    None,
+  )
+  assert_true(
+    store.with_publication_read(read => {
+      read.require_unopened_source_slot(cancel_run, 0)
+    })
+    is Ok(_),
+  )
+  let restored_state = store
+    .with_publication_read(read => {
+      Ok(
+        read_native_run_source_bodies(
+          read,
+          cancel_run,
+          state_only,
+          crypto,
+          key,
+          _ => true,
+        ).unwrap(),
+      )
+    })
+    .unwrap()
+  assert_true(
+    restored_state.observe_source(state_only_entry.address) is Err(CustodyLost),
+  )
+  assert_true(
+    restored_state.observe_source(
+      cancel_decisions.at(1).unwrap().occurrence_address(),
+    )
+    is Ok(UnopenedSource),
+  )
+  let cancelled_entry = journal
+    .enter_bound_source_acquisition(
+      FirstValuesStart(cancel_start),
+      cancel_decisions,
+      1,
+      NoSourceReadGrant,
+      operations,
+      () => Ok(()),
+    )
+    .unwrap()
+  cancel_start.observed_revision = cancelled_entry.revision
+  guard journal.lookup(cancel_request, true).unwrap() is Retained(entered) else {
+    fail("the cancelled Source must have a recorded entry")
+  }
+  journal.accept_fixture_cancellation(entered)
+  assert_true(
+    journal.transaction(() => {
+      journal.stage_bound_source_receipt(
+        FirstValuesStart(cancel_start),
+        cancel_decisions,
+        { entry: cancelled_entry, capture: Some(captures[1]), },
+        store,
+        write,
+        crypto,
+        Some(key),
+        operations,
+        _ => true,
+        authorized,
+      )
+    })
+    is Err(ForeignRun),
+  )
+  guard journal.lookup(cancel_request, true).unwrap() is Retained(cancelled) &&
+    cancelled.cancellation_requested() &&
+    cancelled.source_progress is Some(unconfirmed) else {
+    fail("the original cancellation must leave the Source entry unconfirmed")
+  }
+  let stopped = @host.read_client_run_source_progress(
+    unconfirmed,
+    cancel_decisions,
+    @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+    64,
+    (_, _, _) => true,
+  ).unwrap()
+  assert_eq(
+    stopped.observe(cancelled_entry.address),
+    Ok(@host.StartedUnconfirmed(cancelled_entry.revision)),
+  )
+  assert_eq(
+    store.capacity_usage().unwrap().reserved_objects,
+    usage.reserved_objects,
   )
   assert_true(store.close(recover_private_results=false).unwrap())
   database.close_checked().unwrap()
@@ -1078,25 +1513,38 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   }
   let database = open_pinned()
   let store = open_store(database, true)
-  let read = (definition, occurrence, fund) => {
+  let read = (definition, occurrence, cid, fund) => {
     store.with_publication_read(original => {
       original.read_captured_model_source(
-        definition, occurrence, crypto, key, fund,
+        definition, occurrence, cid, crypto, key, fund,
       )
     })
   }
-  assert_eq(read(run, 0, _ => true).unwrap(), b"first captured Source")
-  assert_eq(read(run, 1, _ => true).unwrap(), b"second captured Source")
-  assert_true(read(other, 0, _ => true) is Err(Database(@sqlite.NotFound)))
-  assert_true(read(run, 2, _ => true) is Err(Database(@sqlite.NotFound)))
-  let read_work = 7L * captures[0].extent.to_int64() + 512L
-  assert_true(
-    read(run, 0, work => work < read_work) is Err(InvalidConfiguration),
-  )
   assert_eq(
-    read(run, 0, work => work == read_work).unwrap(),
+    read(run, 0, captures[0].cid, _ => true).unwrap(),
     b"first captured Source",
   )
+  assert_eq(
+    read(run, 1, captures[1].cid, _ => true).unwrap(),
+    b"second captured Source",
+  )
+  assert_true(
+    read(other, 0, captures[0].cid, _ => true)
+    is Err(Database(@sqlite.NotFound)),
+  )
+  assert_true(
+    read(run, 2, captures[0].cid, _ => true) is Err(Database(@sqlite.NotFound)),
+  )
+  let read_work = 7L * captures[0].extent.to_int64() + 512L
+  assert_true(
+    read(run, 0, captures[0].cid, work => work < read_work)
+    is Err(InvalidConfiguration),
+  )
+  assert_eq(
+    read(run, 0, captures[0].cid, work => work == read_work).unwrap(),
+    b"first captured Source",
+  )
+  assert_true(read(run, 0, captures[1].cid, _ => true) is Err(StateCollision))
 
   let write = database.enter_store_operation(None).unwrap()
   database.begin_immediate().unwrap()
@@ -1109,11 +1557,9 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
       crypto,
       key,
       _ => true,
-      sources=captures[:],
-      previous=None,
     )
     .unwrap()
-  assert_eq(holdings.length(), 4)
+  assert_eq(holdings.length(), 2)
   let plan : @host.ClientJournalPhysicalWritePlan = {
     guards: [],
     mutations: FixedArray::from_array(holdings),
@@ -1134,7 +1580,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
   assert_true(database.transaction_fenced())
   assert_true(store.observe_journal_plan_commit(database, plan).unwrap())
 
-  let (reference, bodies) = store
+  let (signed, bodies, wrong_order, missing, late_bodies, wrong_cut) = store
     .with_publication_read(read => {
       let (body, _) = read
         .read_invocation_waiting_holdings(artifact, crypto, key, _ => true)
@@ -1147,43 +1593,88 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
         "2026-10-10T00:30:00.000Z",
         () => true,
       ).unwrap()
-      let originals = Array::makei(reference.source_captures().length(), index => {
-        read
-        .read_model_waiting_source_capture(reference, index, crypto, key, _ => {
-          true
-        })
-        .unwrap()
-      })
-      Ok((reference, originals))
+      let bodies = read_native_waiting_source_bodies(
+        read,
+        run,
+        progress,
+        (received_run.revision, received_run.revision),
+        reference.source_captures(),
+        crypto,
+        key,
+        _ => true,
+      ).unwrap()
+      let after_late_receipt = read_native_waiting_source_bodies(
+        read,
+        run,
+        progress,
+        (saved.revision, received_run.revision),
+        [inherited[1]],
+        crypto,
+        key,
+        _ => true,
+      ).unwrap()
+      let wrong_cut = read_native_waiting_source_bodies(
+        read,
+        run,
+        progress,
+        (saved.revision, received_run.revision),
+        [inherited[0]],
+        crypto,
+        key,
+        _ => true,
+      )
+      let wrong_order = read_native_waiting_source_bodies(
+        read,
+        run,
+        progress,
+        (received_run.revision, received_run.revision),
+        [inherited[1], inherited[0]],
+        crypto,
+        key,
+        _ => true,
+      )
+      let missing = read_native_waiting_source_bodies(
+        read,
+        run,
+        progress,
+        (received_run.revision, received_run.revision),
+        inherited[:1],
+        crypto,
+        key,
+        _ => true,
+      )
+      Ok(
+        (
+          reference.source_captures(),
+          bodies,
+          wrong_order,
+          missing,
+          after_late_receipt,
+          wrong_cut,
+        ),
+      )
     })
     .unwrap()
-  assert_eq(reference.source_captures(), inherited[:])
-  let restored = prepare_restored_model_waiting_source_captures(
-    bodies[:],
-    captures.length(),
-  ).unwrap()
-  assert_eq(restored.map(capture => capture.cid), inherited)
-  assert_true(
-    prepare_restored_model_waiting_source_captures(
-      bodies[:],
-      captures.length() + 1,
-    )
-    is Err(ForeignOriginal),
+  assert_eq(signed, inherited[:])
+  assert_eq(bodies.received.map(item => item.source.cid), inherited)
+  assert_eq(
+    bodies.received.map(item => item.body),
+    captures.map(capture => capture.body),
   )
-  assert_true(
-    prepare_restored_model_waiting_source_captures(
-      bodies[:1],
-      captures.length(),
-    )
-    is Err(ForeignOriginal),
+  assert_true(wrong_order is Err(CustodyLost))
+  assert_true(missing is Err(CustodyLost))
+  assert_eq(
+    late_bodies.received.map(item => item.body),
+    captures.map(item => item.body),
   )
+  assert_true(wrong_cut is Err(CustodyLost))
   // Confirming the original Commit does not lift its write fence.
   assert_true(database.transaction_fenced())
   assert_true(store.close(recover_private_results=false).unwrap())
   database.close_checked().unwrap()
   let database = open_pinned()
   let store = open_store(database, true)
-  let stage_next = (write, sources) => {
+  let stage_next = write => {
     store.stage_invocation_waiting_holdings_in_journal_write(
       write,
       next,
@@ -1192,21 +1683,13 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
       crypto,
       key,
       _ => true,
-      sources~,
-      previous=Some((reference.artifact, reference.source_captures())),
     )
   }
-  let write = database.enter_store_operation(None).unwrap()
-  database.begin_immediate().unwrap()
-  assert_true(
-    stage_next(write, [captures[1], captures[0]]) is Err(DigestMismatch),
-  )
-  database.rollback().unwrap()
   let before = store.capacity_usage().unwrap()
   for commit in [false, true] {
     let write = database.enter_store_operation(None).unwrap()
     database.begin_immediate().unwrap()
-    let successors = match stage_next(write, restored[:]) {
+    let successors = match stage_next(write) {
       Ok(value) => value
       Err(Database(@sqlite.CapacityExceeded)) =>
         fail("Model Source transfer: Store capacity exceeded")
@@ -1218,10 +1701,7 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
         fail("Model Source transfer: invalid geometry")
       Err(_) => fail("Model Source transfer: original write refused")
     }
-    assert_eq(successors.length(), 4)
-    for index in 2..<4 {
-      assert_eq(successors[index].body, holdings[index].body)
-    }
+    assert_eq(successors.length(), 2)
     if commit {
       let successor_plan : @host.ClientJournalPhysicalWritePlan = {
         guards: [],
@@ -1239,36 +1719,6 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
       )
     } else {
       database.rollback().unwrap()
-    }
-    for index in 2..<4 {
-      let (present, absent) = if commit {
-        (successors[index].target, holdings[index].target)
-      } else {
-        (holdings[index].target, successors[index].target)
-      }
-      assert_eq(
-        database.read(present.namespace_name, present.key).unwrap().body,
-        holdings[index].body,
-      )
-      assert_true(
-        database.read(absent.namespace_name, absent.key)
-        is Err(@sqlite.NotFound),
-      )
-      assert_true(
-        database.read_capacity(
-          "publication_payload",
-          "model-checkpoint:" + absent.key,
-        )
-        is Err(@sqlite.NotFound),
-      )
-      let reservation = database
-        .read_capacity("publication_payload", "model-checkpoint:" + present.key)
-        .unwrap()
-      assert_eq(reservation.reserved_objects, 1L)
-      assert_eq(
-        reservation.reserved_bytes,
-        holdings[index].body.length().to_int64(),
-      )
     }
     if commit {
       assert_true(database.transaction_fenced())
@@ -1301,25 +1751,201 @@ test "combined Journal commits captured Model Source occurrences for cold read" 
     assert_eq(exact.revision, holding.successor_revision())
     assert_eq(exact.body, holding.body)
   }
-  for index in 2..<4 {
-    let old = holdings[index].target
-    let next_key = next.checkpoint_cid + "/source/" + (index - 2).to_string()
-    assert_eq(
-      database.read(old.namespace_name, next_key).unwrap().body,
-      holdings[index].body,
-    )
-    assert_true(
-      database.read(old.namespace_name, old.key) is Err(@sqlite.NotFound),
-    )
+  let write = database.enter_store_operation(None).unwrap()
+  for checkpoint in [artifact, next] {
+    for ordinal in 0..<captures.length() {
+      assert_true(
+        write
+        .read_access()
+        .observe_body_extent(
+          "model_evidence_custody",
+          checkpoint.checkpoint_cid + "/source/" + ordinal.to_string(),
+        )
+        is Err(@sqlite.NotFound),
+      )
+    }
   }
+  let original = store
+    .with_publication_read(read => {
+      Ok(
+        read_native_waiting_source_bodies(
+          read,
+          run,
+          progress,
+          (received_run.revision, received_run.revision),
+          inherited[:],
+          crypto,
+          key,
+          _ => true,
+        ).unwrap(),
+      )
+    })
+    .unwrap()
+  assert_eq(
+    original.received.map(item => item.body),
+    captures.map(capture => capture.body),
+  )
   let usage = store.capacity_usage().unwrap()
-  assert_eq(usage.reserved_objects, 8L)
+  assert_eq(usage.reserved_objects, 6L)
   assert_eq(usage.reserved_objects, before.reserved_objects + 2L)
   assert_eq(
     usage.reserved_bytes,
     before.reserved_bytes + continuation_bytes + review_extent(next),
   )
   assert_eq(usage.reserved_bytes, payload_capacity)
+  let retire = (definition, source_wire) => {
+    store.retire_run_source_receipts_in_journal_write(
+      write,
+      definition,
+      source_wire,
+      crypto,
+      () => Some(key),
+      _ => true,
+      (_, _, _) => true,
+    )
+  }
+  database.begin_immediate().unwrap()
+  assert_true(retire(other, source_progress) is Err(Database(@sqlite.NotFound)))
+  assert_true(retire(run, absent) is Err(StateCollision))
+  retire(run, source_progress).unwrap()
+  database.rollback().unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 6L)
+  assert_false(
+    store
+    .with_publication_read(read => {
+      read.run_source_retirement_confirmed(run, source_progress, _ => false)
+    })
+    .unwrap(),
+  )
+  assert_true(store.close(recover_private_results=false).unwrap())
+  let pending = Ref(false)
+  let route = database
+    .managed_store_operation({
+      route: step => {
+        match step {
+          0 | 4 => pending.val = true
+          3 => pending.val = false
+          _ => ()
+        }
+        0
+      },
+      read_current: () => true,
+      pending: () => pending.val,
+      cleanup_only: () => false,
+      prepare_publication: (_, _, _, _) => 0,
+      prepare_delivery: _ => 0,
+      prepare_workspace: (_, _, _, _) => 0,
+    })
+    .unwrap()
+  let original_store = open_store_with_route(database, true, Some(route))
+  assert_true(original_store.close(recover_private_results=false).unwrap())
+  database.return_pinned_store_operation(route).unwrap()
+  assert_false(pending.val)
+  let returned = write => {
+    original_store.retire_run_source_receipts_in_journal_write(
+      write,
+      run,
+      source_progress,
+      crypto,
+      () => Some(key),
+      _ => true,
+      (_, _, _) => true,
+    )
+  }
+  assert_true(returned(write) is Err(InvalidConfiguration))
+  let foreign = open_pinned()
+  let foreign_write = foreign.enter_store_operation(None).unwrap()
+  foreign.begin_immediate().unwrap()
+  assert_true(returned(foreign_write) is Err(InvalidConfiguration))
+  foreign.rollback().unwrap()
+  foreign.close_checked().unwrap()
+  database.begin_immediate().unwrap()
+  returned(write).unwrap()
+  database.commit().unwrap()
+  let store = open_store(database, true)
+  let remaining = store.capacity_usage().unwrap()
+  assert_eq(remaining.reserved_objects, 4L)
+  assert_eq(
+    remaining.reserved_bytes,
+    usage.reserved_bytes -
+    captures[0].extent.to_int64() -
+    captures[1].extent.to_int64(),
+  )
+  assert_true(store.close(recover_private_results=false).unwrap())
+  database.close_checked().unwrap()
+
+  let database = @local_journal.open_host_journal(
+    path + "/" + journal_name,
+    false,
+    65536L,
+  ).unwrap()
+  let store = open_store(database, true)
+  let writer = @local_journal.open_host_journal(
+    path + "/" + journal_name,
+    false,
+    65536L,
+  ).unwrap()
+  // The cold observer cannot acquire a writer. It can still read the one
+  // retirement marker, without the key or a budget for any Source body.
+  writer.begin_immediate().unwrap()
+  let quotes = []
+  assert_true(
+    store
+    .with_publication_read(read => {
+      read.run_source_retirement_confirmed(run, source_progress, bytes => {
+        quotes.push(bytes)
+        quotes.length() == 1
+      })
+    })
+    .unwrap(),
+  )
+  assert_eq(quotes, [3L * source_progress.length().to_int64() + 256L])
+  assert_true(
+    database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
+  )
+  assert_true(
+    store.with_publication_read(read => {
+      read.run_source_retirement_confirmed(run, absent, _ => true)
+    })
+    is Err(StateCollision),
+  )
+  writer.rollback().unwrap()
+  writer.close_checked().unwrap()
+  let write = database.enter_store_operation(None).unwrap()
+  database.begin_immediate().unwrap()
+  assert_true(
+    store.retire_run_source_receipts_in_journal_write(
+      write,
+      run,
+      absent,
+      crypto,
+      () => Some(key),
+      _ => true,
+      (_, _, _) => true,
+    )
+    is Err(StateCollision),
+  )
+  store
+  .retire_run_source_receipts_in_journal_write(
+    write,
+    run,
+    source_progress,
+    crypto,
+    () => Some(key),
+    _ => true,
+    (_, _, _) => true,
+  )
+  .unwrap()
+  database.commit().unwrap()
+  assert_eq(store.capacity_usage().unwrap().reserved_objects, 4L)
+  store
+  .with_publication_read(read => {
+    for ordinal in 0..<captures.length() {
+      read.require_unopened_source_slot(run, ordinal).unwrap()
+    }
+    Ok(())
+  })
+  .unwrap()
   assert_true(store.close(recover_private_results=false).unwrap())
   database.close_checked().unwrap()
   crypto.close_checked().unwrap()

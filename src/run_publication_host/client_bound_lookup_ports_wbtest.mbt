@@ -50,8 +50,10 @@ test "checked Lookups in one task preserve separate source originals and input s
   assert_true(
     @strategy_view.graph_bound_source_lookup_ports(graph, 0).next() is None,
   )
+  let decisions = graph.bound_source_decisions().unwrap()
+  let (left, _) = decisions.direct_entry(0).unwrap()
   for step, (decision, slot) in ports {
-    let bound = graph.bound_source_decisions().unwrap().at(decision).unwrap()
+    let bound = decisions.at(decision).unwrap()
     guard bound.delivery is @strategy_view.Lookup(_, binding, _) else {
       fail("the receiving port must borrow a Lookup decision")
     }
@@ -64,9 +66,16 @@ test "checked Lookups in one task preserve separate source originals and input s
       1000000,
       join_step=Some(step),
     ).unwrap()
-    let (selected, exact, _) = bound_client_keyed_source_port(lookup, graph).unwrap()
+    let (selected, exact, original_decisions) = bound_client_keyed_source_port(
+      lookup, graph,
+    ).unwrap()
     assert_eq(selected, decision)
     assert_true(physical_equal(exact, slot))
+    assert_true(physical_equal(original_decisions, decisions))
+    assert_eq(
+      original_decisions.lookup_left_acquisitions(selected).unwrap().to_owned(),
+      [left],
+    )
     assert_eq(
       @strategy.graph_task_input_origin_at(graph, task, slot.input),
       Some(@execution.DeclaredInput(slot.source_input)),

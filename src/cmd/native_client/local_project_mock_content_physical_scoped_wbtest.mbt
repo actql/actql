@@ -792,7 +792,7 @@ async fn native_mock_readme_content_join_adopt(
     .unwrap()
   let run = @strategy.captured_effect_run_dag(captured)
   let checked = @strategy.captured_dag_graph(run)
-  let (_, lookup_slot, _) = @run_host.bound_client_keyed_source_port(
+  let (lookup_acquisition, lookup_slot, _) = @run_host.bound_client_keyed_source_port(
     keyed, checked,
   ).unwrap()
   let left_ready = @async.Semaphore::Semaphore(1, initial_value=0)
@@ -805,37 +805,35 @@ async fn native_mock_readme_content_join_adopt(
     31,
     100000,
     () => true,
-    acquire_input=(task, borrow) => {
-      if task != lookup_slot.consumer {
-        return None
+    receive_input=async fn(task, acquisition, _, borrow) noraise {
+      guard task == lookup_slot.consumer && acquisition == lookup_acquisition else {
+        return Err(@local_values.UnsupportedGraph)
       }
-      Some(async fn() noraise {
-        let left = @local_values.prepare_installed_original_composed_keyed_host_input_left(
-          owner,
-          scope,
-          compiled,
-          first.definition,
-          graph,
-          keyed,
-          captures,
-          captured,
-          10000,
-          4096,
-          Some(borrow),
-        )
-        guard left is Ok(original) else {
-          return Err(@local_values.UnsupportedGraph)
-        }
-        held_left.val = Some(original)
-        left_ready.release()
-        response_ready.acquire()
-        guard accepted_lookup.val is Some(lookup) else {
-          return Err(@local_values.Fenced)
-        }
-        @local_values.bind_installed_effect_managed_keyed_host(
-          owner, captured, lookup, graph,
-        ).map_err(_ => @local_values.UnsupportedGraph)
-      })
+      let left = @local_values.prepare_installed_original_composed_keyed_host_input_left(
+        owner,
+        scope,
+        compiled,
+        first.definition,
+        graph,
+        keyed,
+        index => captures.get(index),
+        captured,
+        10000,
+        4096,
+        Some(borrow),
+      )
+      guard left is Ok(original) else {
+        return Err(@local_values.UnsupportedGraph)
+      }
+      held_left.val = Some(original)
+      left_ready.release()
+      response_ready.acquire()
+      guard accepted_lookup.val is Some(lookup) else {
+        return Err(@local_values.Fenced)
+      }
+      @local_values.bind_installed_effect_managed_keyed_host(
+        owner, captured, lookup, graph,
+      ).map_err(_ => @local_values.UnsupportedGraph)
     },
   ).unwrap()
   let drive = group.spawn(async fn() {

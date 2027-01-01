@@ -5,6 +5,7 @@ pub(all) struct InstalledLocalCheckpointPorts {
   site : NodeConfiguredHttpsSite
   engine : NodeInstalledEngineLoader
   decide : NodeConfiguredSourceDecision
+  reviewerAccount : ((String) -> Bytes?)?
 }
 
 ///|

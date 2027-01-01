@@ -46,6 +46,7 @@ pub fn original_model_observation_requirements(
   owners : Array[Execution],
   plans : Array[@publication_host.ClientInferPlanGraph],
   generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
+  completed_sources~ : Array[@publication.ModelSourceObservation]? = None,
 ) -> (ObservationIssuanceLimits, Int64)? {
   guard owners.get(0) is Some(first) &&
     first.run_binding is Some(original) &&
@@ -77,7 +78,7 @@ pub fn original_model_observation_requirements(
     }
     count += slots
   }
-  let source_inventory = original_observation_sources(owners)
+  let source_inventory = original_observation_sources(owners, completed_sources)
   guard @publication_host.client_compiled_run_infer_observation_policy(
       original.compiled,
     )
@@ -166,19 +167,6 @@ fn model_observation_projection_bytes(
     return None
   }
   @relation.checked_preparation_add_product(issuer, projection, 1L)
-}
-
-///|
-// Count the existing originals before allocating any array. The single
-// Source route keeps its existing precedence over the composed Source list.
-fn observation_scope_source_count(
-  scope : @publication_host.ClientInferCallScope,
-) -> Int32 {
-  if scope.source is Some(_) {
-    1
-  } else {
-    scope.sources.length()
-  }
 }
 
 ///|
@@ -339,6 +327,19 @@ fn charge_observation_issuance_step(
 }
 
 ///|
+fn original_observation_source_matches(
+  left : @publication.ModelSourceObservation,
+  right : @publication.ModelSourceObservation,
+) -> Bool {
+  @publication.run_evidence_value_identity(left.source) ==
+    @publication.run_evidence_value_identity(right.source) &&
+  @publication.run_evidence_value_identity(left.input) ==
+    @publication.run_evidence_value_identity(right.input) &&
+  left.started_at == right.started_at &&
+  left.completed_at == right.completed_at
+}
+
+///|
 /// All compiler-retained original Model occurrences share ONE existing
 /// publication borrow on their SAME parent Ledger. Original execution/Scope,
 /// ordered Plan membership and complete Run inventory remain mandatory.
@@ -348,6 +349,7 @@ pub fn start_complete_original_observation_issuance(
   capacity : @model.OriginalModelPublicationCapacity,
   limits : ObservationIssuanceLimits,
   generations~ : Array[@publication_host.ClientSerializationGeneration] = [],
+  completed_sources~ : Array[@publication.ModelSourceObservation]? = None,
 ) -> Result[ObservationIssuance, Issue] {
   if !complete_original_observation_funding_current(owners, capacity) {
     return Err(Model(@model.OutputIdentity))
@@ -433,7 +435,13 @@ pub fn start_complete_original_observation_issuance(
     }
     count += calls
   }
-  let source_inventory = original_observation_sources(owners)
+  if completed_sources is Some(originals) &&
+    !observation_source_candidates(owners, None).all(source => {
+      originals.iter().any(original => original_observation_source_matches(original, source))
+    }) {
+    return Err(Model(@model.OutputIdentity))
+  }
+  let source_inventory = original_observation_sources(owners, completed_sources)
   guard @publication_host.client_compiled_run_infer_observation_policy(
       bound.compiled,
     )
@@ -521,33 +529,29 @@ pub fn start_complete_original_observation_issuance(
     capacity=source_inventory.references.to_int(),
   )
   let slots : Array[(@model.VerifiedModelCapture, Int32)] = []
+  for source in observation_source_candidates(owners, completed_sources) {
+    let cid = @publication.run_evidence_value_identity(source.source)
+    let mut seen = false
+    for candidate in sources {
+      if @publication.run_evidence_value_identity(candidate.source) != cid {
+        continue
+      }
+      if completed_sources is Some(_) ||
+        !original_observation_source_matches(candidate, source) {
+        @encode.cancel_writer(writer)
+        release()
+        return Err(Model(@model.OutputIdentity))
+      }
+      seen = true
+      break
+    }
+    if !seen {
+      sources.push(source)
+    }
+  }
   for index in 0..<owners.length() {
     let scope = owners[index].call_scope.unwrap()
     artifacts.push(@publication_host.client_infer_call_scope_artifact(scope))
-    for source_index in 0..<observation_scope_source_count(scope) {
-      let source = match scope.source {
-        Some(single) => single
-        None => scope.sources[source_index]
-      }
-      let cid = @publication.run_evidence_value_identity(source.source)
-      let mut seen = false
-      for candidate in sources {
-        if @publication.run_evidence_value_identity(candidate.source) != cid {
-          continue
-        }
-        if candidate.started_at != source.started_at ||
-          candidate.completed_at != source.completed_at {
-          @encode.cancel_writer(writer)
-          release()
-          return Err(Model(@model.OutputIdentity))
-        }
-        seen = true
-        break
-      }
-      if !seen {
-        sources.push(source)
-      }
-    }
     let capture = captures[index]
     for slot in 0..<@model.verified_model_capture_call_count(capture).unwrap() {
       slots.push((capture, slot))
@@ -850,6 +854,17 @@ pub fn observation_issuance_source_originals(
     return None
   }
   Some(active.state.sources.map(source => source.source))
+}
+
+///|
+/// The same interval the completed issuer encoded with these Source receipts.
+pub fn observation_issuance_source_interval(
+  active : ObservationIssuance,
+) -> (String, String)? {
+  if !active.accepted || active.reclaimed {
+    return None
+  }
+  active.state.source_interval
 }
 
 ///|

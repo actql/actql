@@ -21,8 +21,13 @@ fn ClientInferCallScope::check_composed_sources(
     ) {
     return Err(Invocation(ForeignCapturedInput))
   }
+  if !sources.ports.all(port => sources.inputs.contains(port.0)) {
+    return Err(Invocation(ForeignSourceObservation))
+  }
   for (slot, name) in sources.observation_ports {
-    let input = sources.inputs[slot]
+    guard sources.inputs.get(slot) is Some(input) else {
+      return Err(Invocation(ForeignSourceObservation))
+    }
     if !self.named_sources.any(entry => {
         entry.0 == name && physical_equal(entry.1, input.observation)
       }) {

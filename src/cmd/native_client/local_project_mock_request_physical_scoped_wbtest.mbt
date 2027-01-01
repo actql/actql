@@ -2583,7 +2583,7 @@ async fn native_shared_file_effect_observes_and_previews(
   assert_true(progress >= source_rows.length())
   for index, rows in source_rows {
     let source = @row_host.row_captured_input_source(
-      state.acquisition.captured_inputs[index],
+      state.acquisition.direct_receipts[index].row_input().unwrap(),
     ).unwrap()
     assert_eq(@query.captured_source_row_count(source), Some(rows))
   }
@@ -2670,7 +2670,7 @@ async fn native_shared_file_effect_observes_and_previews(
     256,
     100000,
     current,
-    acquire_input=(_, _) => None,
+    receive_input=(_, _, _, _) => Err(@local_values.UnsupportedGraph),
   ).native_file_route_value("open the original file Effect task scope")
   let outcome : Result[
     (@local_values.LocalValuesExecution, Array[(Int32, Double)]),
@@ -2702,8 +2702,7 @@ async fn native_shared_file_effect_observes_and_previews(
     )
     assert_true(state.acquisition.sources.is_empty())
     assert_true(state.acquisition.site_returns.is_empty())
-    assert_true(state.acquisition.captured_inputs.is_empty())
-    assert_true(state.acquisition.input_originals.is_empty())
+    assert_true(state.acquisition.direct_receipts.is_empty())
     // Release the logical holder in the original frame first. Its final ACK
     // becomes available only after the same native execution closes.
     match @local_values.retire_installed_managed_run(run) {
@@ -3446,7 +3445,8 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     original.request,
   ).unwrap()
   capture_original_mock_effect_fixture(state, run)
-  guard state.acquisition.input_originals[0] is QueryEffectInput(acquisition, _) else {
+  guard state.acquisition.direct_receipts[0]
+    is LiveEffectSource(_, QueryEffectInput(acquisition, _), _) else {
     fail("expected the admitted Query acquisition")
   }
   assert_true(
@@ -3456,7 +3456,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     ),
   )
   let source = @row_host.row_captured_input_source(
-    state.acquisition.captured_inputs[0],
+    state.acquisition.direct_receipts[0].row_input().unwrap(),
   ).unwrap()
   assert_eq(@query.captured_source_row_count(source), Some(1))
   let source_started_at = "2026-10-10T00:00:01.000Z"
@@ -3513,7 +3513,7 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
           local_utc_now(),
         )
       },
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(@local_values.UnsupportedGraph),
     ).bind(@local_values.drive_local_task_execution_scope) {
     Err(failure) => {
       let issue = @local_values.local_values_execution_failure_issue(failure)
@@ -4010,7 +4010,7 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
       256,
       100000,
       () => true,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(@local_values.UnsupportedGraph),
     )
     .bind(@local_values.drive_local_task_execution_scope)
     .unwrap()
@@ -4645,16 +4645,22 @@ fn LocalNativeMockEffectPlan::open_mock_effect_source_host(
   guard self.effect_host is None && self.effect_capture is None else {
     return Err(ForeignOriginal)
   }
-  self.first
-  .open_file_effect_source_host(
-    run,
-    bound,
-    self.acquisition.captured_inputs,
-    restored=self.acquisition.restored_queries,
-  )
-  .map(opened => {
-    self.effect_host = Some(opened.0)
-    self.effect_capture = Some(opened.1)
+  let inputs = []
+  for slot in 0..<self.acquisition.direct_receipts.length() {
+    guard self.acquisition.direct_receipts
+      .get(slot)
+      .bind(receipt => receipt.row_input())
+      is Some(input) &&
+      @row_host.row_captured_input_source(input) is Some(source) else {
+      return Err(ForeignOriginal)
+    }
+    inputs.push(source)
+  }
+  @local_values.open_installed_effect_managed_host(run, bound, inputs).bind(opened => {
+    guard opened is Some((host, capture, _)) else { return Err(Unsupported) }
+    self.effect_host = Some(host)
+    self.effect_capture = Some(capture)
+    Ok(())
   })
 }
 
@@ -4855,8 +4861,11 @@ fn capture_original_mock_effect_fixture(
     )
     authorize(resource)
     holder.site_returns.push(() => close() is Ok(_))
-    holder.input_originals.push(original)
-    holder.captured_inputs.push(@row_host.row_capture_input(capture).unwrap())
+    holder.direct_receipts[input._retained_slot] = @local_host.LiveEffectSource(
+      @row_host.row_capture_input(capture).unwrap(),
+      original,
+      "2026-10-10T00:00:02.000Z",
+    )
   }
 }
 

@@ -168,16 +168,15 @@ test "Effect mixed Read owners retain the supplied port and packed Query on the 
         _ => fail("wrong Read owner")
       }
     }
-    assert_true(
-      physical_equal(
-        installed_effect_managed_sources_ledger(
-          owner,
-          plan.prepared,
-          plan.request,
-        ).unwrap(),
-        ledger,
-      ),
-    )
+    for occurrence in 0..<plan.whole_sources.length() {
+      let source_ledger = installed_effect_received_source_ledger(
+        owner,
+        plan.prepared,
+        plan.request,
+        occurrence,
+      ).unwrap()
+      assert_true(physical_equal(source_ledger, ledger))
+    }
     for read in reads {
       retire_installed_source_read(read).unwrap()
     }

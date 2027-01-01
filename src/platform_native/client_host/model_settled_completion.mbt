@@ -6,12 +6,20 @@ struct NativeSettledModelCompletion {
   request : @host.ClientRequestIdentity
   definition_cid : String
   revision : Int64
+  mut continuation : NativeSettledModelContinuation
   binding : String
   saved : NativeCompletedModelScope
   preceding : Array[NativeCompletedModelScope]
   preflight_input : @host.ClientModelResumeInputOriginal?
   overrun : @publication.BoundModelHttpFailure?
   submitted : NativeClientSubmittedIntentRecord
+}
+
+///|
+priv enum NativeSettledModelContinuation {
+  ReplayRecordedModel
+  ResumeValuesModel
+  ResumeFileModel(Int64)
 }
 
 ///|
@@ -29,7 +37,11 @@ fn NativeSettledModelCompletion::matches_run(
   self : Self,
   run : NativeClientRunRecord,
 ) -> Bool {
-  !run.cancellation_requested() && self.matches_initial_cut(run)
+  let revision = match self.continuation {
+    ResumeFileModel(revision) => revision
+    ReplayRecordedModel | ResumeValuesModel => self.revision
+  }
+  !run.cancellation_requested() && self.matches_run_cut(run, revision)
 }
 
 ///|
@@ -37,8 +49,17 @@ fn NativeSettledModelCompletion::matches_initial_cut(
   self : Self,
   run : NativeClientRunRecord,
 ) -> Bool {
+  self.matches_run_cut(run, self.revision)
+}
+
+///|
+fn NativeSettledModelCompletion::matches_run_cut(
+  self : Self,
+  run : NativeClientRunRecord,
+  revision : Int64,
+) -> Bool {
   run.initial_model_completion_claimed() &&
-  run.revision == self.revision &&
+  run.revision == revision &&
   run.publication_binding == Some(self.binding) &&
   @host.client_request_identity_relation(run.request, self.request) ==
   @host.SameRequest &&
@@ -764,6 +785,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             request: identity,
             definition_cid,
             revision: run.revision,
+            continuation: ReplayRecordedModel,
             binding,
             saved,
             preceding: scopes,
@@ -1063,6 +1085,22 @@ fn NativeModelCompletionOwner::request(
 }
 
 ///|
+fn NativeModelCompletionOwner::definition_cid(self : Self) -> String {
+  match self {
+    CheckpointOwner(claim) => claim.selected.run_definition_cid()
+    SettledOwner(settled) => settled.definition_cid
+  }
+}
+
+///|
+fn NativeModelCompletionOwner::permits_source_entry(self : Self) -> Bool {
+  match self {
+    CheckpointOwner(claim) => claim.permits_entry
+    SettledOwner(settled) => settled.continuation is ResumeFileModel(_)
+  }
+}
+
+///|
 fn NativeModelCompletionOwner::checkpoint_claim(
   self : Self,
 ) -> NativeClaimedModelResume? {
@@ -1228,10 +1266,6 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         return Err(issue(ResumeJournal(CustodyLost)))
       }
       let successor = graphs.get(captured)
-      if outline.materials is EffectMaterials(_) &&
-        (successor is Some(_) || !settled.saved.inventory.is_complete()) {
-        return Ok(ModelUnchanged)
-      }
       if settled.preflight_input is Some(input) {
         let boundary = @publication.model_invocation_scope_boundary(input.scope)
         guard successor is Some(next) &&
@@ -1277,17 +1311,24 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       if file && file_admission is None {
         return Ok(ModelUnchanged)
       }
-      if successor is Some(_) {
-        if file {
-          guard cancellation is None &&
-            settled.overrun is None &&
-            settled.saved.provider_failure is None &&
-            settled.saved.inventory.can_enter_file_successor(settled_only~) else {
-            return Ok(ModelUnchanged)
-          }
-        } else if settled_only {
-          return Ok(ModelUnchanged)
+      // The same File continuation can open a downstream Source or a Model
+      // Entry. A terminal relation can still need a Source after its last Model.
+      let continuation = if file {
+        if cancellation is None &&
+          settled.overrun is None &&
+          settled.saved.provider_failure is None &&
+          settled.saved.inventory.can_enter_file_successor(settled_only~) {
+          ResumeFileModel(settled.revision)
+        } else {
+          ReplayRecordedModel
         }
+      } else if successor is Some(_) && !settled_only {
+        ResumeValuesModel
+      } else {
+        ReplayRecordedModel
+      }
+      if successor is Some(_) && continuation is ReplayRecordedModel {
+        return Ok(ModelUnchanged)
       }
       if cancellation is Some(_) {
         guard settled_only &&
@@ -1437,37 +1478,50 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       if !settled.matches_recorded_model_providers(plan.providers.1) {
         return Err(issue(ResumeJournal(CustodyLost)))
       }
-      if plan.materials is EffectMaterials(materials) {
-        guard effect_model_resume_inputs_match(materials, plan.compiled) &&
-          effect_source_occurrences(materials.prepared) is Ok(direct) &&
-          effect_model_lookup_material(materials) is Ok(lookup) else {
-          return Err(issue(ResumeFileUnavailable))
-        }
-        let count = @host.client_direct_acquisition_occurrence_count(direct)
-        guard count <= 2147483647 - lookup.length() else {
-          return Err(issue(ResumeFileUnavailable))
-        }
-        let original = SettledOwner(settled)
-        let bodies = if count + lookup.length() == 0 {
-          Ok([])
-        } else {
-          original.read_recorded_model_sources(request, count + lookup.length())
-        }
-        return bodies
-          .map_err(cause => {
-            issue(classify_recovered_file_model_resume(WholeModelFile(cause)))
-          })
-          .bind(captures => {
-            self.prepare_original_effect_model_completion(
-              runtime,
-              request,
-              plan,
-              saved,
-              SettledEffectModel(settled, captures),
-              retain_work,
-              issue,
+      if plan.materials is EffectMaterials(materials) &&
+        !effect_model_resume_inputs_match(materials, plan.compiled) {
+        return Err(issue(ResumeFileUnavailable))
+      }
+      settled.continuation = continuation
+      let owner = SettledOwner(settled)
+      let sources = if file || plan.materials is EffectMaterials(_) {
+        let captures = match
+          owner.read_recorded_model_sources(
+            request,
+            @host.prepared_client_graph(plan.compiled.owner),
+          ) {
+          Ok(captures) => captures
+          Err(cause) =>
+            return Err(
+              issue(classify_recovered_file_model_resume(WholeModelFile(cause))),
             )
-          })
+        }
+        // An observation may only finish with the sources already acquired.
+        // The same checked inventory is passed through to either receiver.
+        if settled_only &&
+          captures.progress
+          .occurrences()
+          .any(entry => entry.1 is @host.NotStarted) {
+          return Ok(ModelUnchanged)
+        }
+        RecordedCompletionSources(captures)
+      } else {
+        NoCompletionSources
+      }
+      if plan.materials is EffectMaterials(materials) {
+        guard sources is RecordedCompletionSources(captures) else {
+          return Err(issue(ResumeFileUnavailable))
+        }
+        return self
+          .prepare_original_effect_model_completion(
+            runtime,
+            request,
+            plan,
+            saved,
+            SettledEffectModel(settled, captures),
+            retain_work,
+            issue,
+          )
           .bind(model => adopt_effect(saved, materials, model))
           .map(_ => ContinueEffectModelWork)
       }
@@ -1477,8 +1531,7 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         request,
         plan,
         saved,
-        SettledOwner(settled),
-        None,
+        CompleteSettledModel(settled, sources),
         provider,
         retain_reads,
         retain_managed,
@@ -1564,12 +1617,18 @@ fn NativeSettledModelCompletion::matches_recorded_model_providers(
 }
 
 ///|
-/// A later Values task uses its own bound provider and Allow decision. The
+/// A later Model task uses its own bound provider and Allow decision. The
 /// earlier scope only fences the original Run, Account, and expiry.
 fn NativeModelWorkResumption::direct_successor(self : Self) -> Bool {
-  (self.mode is WaitingSuccessor || self.mode is DirectSuccessor(_, _)) &&
-  self.owner is SettledOwner(original) &&
-  original.saved.inventory.can_resume_direct_group()
+  guard (self.mode is WaitingSuccessor || self.mode is DirectSuccessor(_, _)) &&
+    self.owner is SettledOwner(original) else {
+    return false
+  }
+  match original.continuation {
+    ReplayRecordedModel => false
+    ResumeValuesModel => original.saved.inventory.can_resume_direct_group()
+    ResumeFileModel(_) => true
+  }
 }
 
 ///|

@@ -1040,15 +1040,16 @@ pub fn reserve_effect_unit_publication_capacity(
 }
 
 ///|
-/// Retain the existing original Unit pins before opening its Model consumer.
+/// Borrow the original completed Unit's pins for Effect publication.
 /// The checked Program supplies the finite variable descriptor-array bound;
 /// fixed per-Result/control records remain in Common preparation overhead.
-pub fn pin_installed_effect_model_unit_results(
+pub fn borrow_installed_effect_model_unit_results(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   run : @strategy.CapturedEffectRunDAG,
   unit : Int32,
+  pins : @strategy.CapturedCompletedUnitResults,
 ) -> Result[
   @strategy.CapturedEffectLocalUnitInputs,
   ClientEffectUnitPreparationIssue,
@@ -1118,8 +1119,8 @@ pub fn pin_installed_effect_model_unit_results(
     Err(issue) => return Err(Run(issue))
   }
   let inputs = match
-    @strategy.pin_captured_effect_acquired_unit_results(
-      run, unit, selected_count,
+    @strategy.borrow_captured_effect_acquired_unit_results(
+      run, unit, pins, selected_count,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Pin(issue))

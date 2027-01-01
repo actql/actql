@@ -45,7 +45,7 @@ fn open_values_effect_export_fixture(
       64,
       1000,
       require_current,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(@client_local_host.UnsupportedGraph),
     )
     .bind(@client_local_host.drive_local_task_execution_scope)
     .unwrap()

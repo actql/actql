@@ -176,6 +176,7 @@ fn check_registered_effect_run_envelope(
       publication_policy_originals: run.publication_policy_originals,
       effect_material_originals: run.effect_material_originals,
       task_materials_cid: run.task_materials_cid,
+      source_progress: run.source_progress,
       checkpoint: None,
       debug_park: run.debug_park,
     }

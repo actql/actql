@@ -1,16 +1,22 @@
 ///|
 fn NativeLocalStoreOperation::registered_effect_original_access(
   self : Self,
-  start : NativeClientWorkFirstStart,
+  start : NativeValuesWorkStart,
   policy : NativeLocalRunPolicyBinding,
   definition : @publication.PublicationContract,
 ) -> NativeLocalValuesOriginalAccess? {
+  let definition_cid = @publication.publication_contract_identity(definition)
+  let owned = match start {
+    FirstValuesStart(original) => original.definition_cid
+    ResumedModelValuesStart(original) => original.owner.definition_cid()
+    _ => return None
+  }
+  let request = start.request()
   guard self.receiver.originals(self.receiver.library, false) is Ok((host, _)) &&
     physical_equal(host, policy.host) &&
-    physical_equal(host.journal, start.journal) &&
-    policy.scope == @host.client_request_authority_scope_cid(start.request) &&
-    start.definition_cid ==
-    @publication.publication_contract_identity(definition) else {
+    physical_equal(host.journal, start.journal()) &&
+    policy.scope == @host.client_request_authority_scope_cid(request) &&
+    owned == definition_cid else {
     return None
   }
   Some({
@@ -18,7 +24,7 @@ fn NativeLocalStoreOperation::registered_effect_original_access(
     host,
     principal: policy.principal,
     connection: policy.connection,
-    request: start.request,
+    request,
     configured_https: policy.https_write.map(write => write.authority),
     source_read_grant: NoSourceReadGrant,
     primary: None,
@@ -32,21 +38,19 @@ fn NativeLocalStoreOperation::install_registered_effect_execution_decision_recor
   policy : NativeLocalRunPolicyBinding,
   run : @strategy.CapturedDAG,
   definition : @publication.PublicationContract,
-  sources : Array[NativeLocalEffectSiteSource],
   owner_current : () -> Bool,
 ) -> Bool {
-  guard self.registered_effect_original_access(start, policy, definition)
+  guard self.registered_effect_original_access(
+      FirstValuesStart(start),
+      policy,
+      definition,
+    )
     is Some(access) else {
     return false
   }
   access.install_execution_decision_recorder(
     run,
     definition,
-    source=if sources.is_empty() {
-      SourceFree
-    } else {
-      RegisteredEffectSources(sources)
-    },
     first_start=Some((start, owner_current)),
   )
 }

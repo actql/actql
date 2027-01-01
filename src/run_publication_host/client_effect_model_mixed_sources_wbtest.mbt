@@ -164,8 +164,8 @@ fn prepare_model_source_fixture(
 
 ///|
 // Exercise the inventory projection on real issued Relation bodies. The
-// imported producer is held fixed while a checked inline read changes. An
-// inline Source has its own Relation and cannot satisfy the import proof.
+// imported producer is held fixed while a checked inline read changes. The
+// selected Direct keeps its acquisition ordinal even when issued on its own.
 fn assert_mixed_model_acquisition_relations(
   imported : ClientEffectModelAcquiredEvidence,
 ) -> Unit raise {
@@ -189,17 +189,19 @@ fn assert_mixed_model_acquisition_relations(
         "2026-11-11T00:00:01.000Z",
         "2026-11-11T00:00:02.000Z",
       ).unwrap()
-      let inline = sources.inputs[sources.ports
+      let inline_slot = sources.ports
         .iter()
         .find_first(port => port.1 == "inline")
-        .unwrap().0]
+        .unwrap().0
+      let inline = sources.inputs[inline_slot]
       let program = @checked.effect_program_static_checked_computation(
         prepared.candidate,
       )
-      let ancestor = sources.inputs[sources.ports
+      let ancestor_slot = sources.ports
         .iter()
         .find_first(port => port.1 == "rows")
-        .unwrap().0]
+        .unwrap().0
+      let ancestor = sources.inputs[ancestor_slot]
       let unit = occurrence.stage
       let calls = Ref(0)
       let selected = saved_model_direct_source_inputs(program, unit, sources, input => {
@@ -208,12 +210,25 @@ fn assert_mixed_model_acquisition_relations(
       }).unwrap()
       assert_eq(calls.val, 1)
       assert_eq(selected.length(), 1)
+      if !reversed {
+        assert_true(inline_slot > 0)
+      }
       assert_true(physical_equal(selected[0], inline))
       assert_true(
         saved_model_direct_source_inputs(program, unit, sources, input => {
           physical_equal(input, inline)
         })
         is Err(Invocation(ForeignResultImport)),
+      )
+      let missing_inline = {
+        ..sources,
+        inputs: Map([(ancestor_slot, ancestor)]),
+      }
+      assert_true(
+        saved_model_direct_source_inputs(program, unit, missing_inline, input => {
+          physical_equal(input, ancestor)
+        })
+        is Err(Invocation(ForeignSourceObservation)),
       )
       let source = @publication.model_source_observation_originals(
           inline.observation,
@@ -240,6 +255,7 @@ fn assert_mixed_model_acquisition_relations(
         100,
       ).unwrap()
       assert_eq(direct.length(), 1)
+      assert_true(physical_equal(direct[0].identity, inline.identity))
       let direct_cid = @publication.publication_contract_identity(
         direct[0].relation,
       )
@@ -534,7 +550,7 @@ test "a restored inline Source retains the live Model evidence before and after 
       plan,
       artifact: scope.artifact,
       effective: scope.effective,
-      named_sources: scope.named_sources.copy(),
+      named_sources: scope.named_sources.to_owned(),
       result_inputs: [],
       available: () => current.val,
     }

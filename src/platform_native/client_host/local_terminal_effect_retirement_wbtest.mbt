@@ -60,6 +60,7 @@ test "acknowledged waiting Effect cancellation selects only its stopped terminal
         "2026-10-10T00:00:30.000Z",
         () => true,
         operations~,
+        source_update=None,
       ) {
       Ok(value) => value
       Err(Checkpoint(EffectBinding(OriginalLifetime))) =>

@@ -1163,7 +1163,9 @@ async fn check_whole_source_publication_fixture(
   }
   if pending && !pushed {
     assert_eq(
-      installed_source_captures_match_model_run(capture_plan, dag, [captured]),
+      installed_source_captures_match_receipts(capture_plan, dag, [captured], task => {
+        @strategy.captured_task_completed(dag, task)
+      }),
       already_supplied,
     )
   }
@@ -1188,12 +1190,13 @@ async fn check_whole_source_publication_fixture(
           return Err(UnsupportedGraph)
         }
         acquired.push((task, occurrence, subject.stage, subject.input))
-        Ok(OriginalRows(capture))
+        Ok((OriginalRows(capture), ()))
       },
       issue => {
         refused.push(issue)
         MissingOutput
       },
+      capture_received=(_, _) => Ok(()),
       keyed=None,
       scheduled_model=None,
       prepare_task=None,
@@ -1272,7 +1275,9 @@ async fn check_whole_source_publication_fixture(
       ),
     )
     assert_true(
-      installed_source_captures_match_model_run(capture_plan, dag, [captured]),
+      installed_source_captures_match_receipts(capture_plan, dag, [captured], task => {
+        @strategy.captured_task_completed(dag, task)
+      }),
     )
     if ordered {
       assert_eq(observed, [if pushed { "ordered" } else { "residual" }])

@@ -52,6 +52,7 @@ test "Model resume reads input only for the selected original persisted approval
     request,
     checkpoint,
     approval: None,
+    waiting_revision: 1L,
     current: None,
   }
   let run_cid = @publication.publication_contract_identity(definition)
@@ -196,6 +197,7 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    source_progress: Some("[]"),
     checkpoint: None,
     debug_park: None,
   }
@@ -208,6 +210,7 @@ test "a renewed Model claim crosses its original sixty-second lease without exte
     request,
     checkpoint,
     approval: Some(approval),
+    waiting_revision: 2L,
     current: Some((before, (run, None, None))),
   }
   let fund = (_, _, _) => Ok(())

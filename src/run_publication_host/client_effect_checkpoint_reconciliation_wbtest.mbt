@@ -269,6 +269,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     ..run,
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
     checkpoint: Some(
       client_checkpoint_journal_companion_row_body(revoked_checkpoint).unwrap(),
     ),
@@ -346,6 +347,7 @@ test "Effect settlement retains the receipt and terminal head in the same origin
     ..run,
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
     checkpoint: Some(
       client_checkpoint_journal_companion_row_body(checkpoint).unwrap(),
     ),

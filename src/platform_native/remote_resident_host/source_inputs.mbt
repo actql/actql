@@ -972,13 +972,13 @@ pub fn ResidentPhysicalSourceInput::acquisition(
   ledger : @resources.Ledger,
   nonce : String,
   current : () -> Bool,
-  authorize_start~ : (() -> Bool)? = None,
+  authorize_start~ : () -> Bool,
 ) -> ResidentSourceAcquisitionTask {
   {
     input: self,
     ledger,
     nonce,
-    may_open: authorize_start.unwrap_or(current),
+    may_open: authorize_start,
     current,
     transport: None,
   }

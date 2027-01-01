@@ -82,7 +82,7 @@ pub fn prepare_installed_original_composed_keyed_host_input_left(
   definition : @publication.PublicationContract,
   plan : @publication_host.ClientInferPlanGraph,
   keyed : @publication_host.ClientKeyedAcquisition,
-  rows : Array[@row_source_host.RowCapturedInput],
+  row_at : (Int32) -> @row_source_host.RowCapturedInput?,
   host : @strategy.CapturedEffectRunDAG,
   max_entries : Int32,
   max_name_bytes : Int32,
@@ -109,7 +109,7 @@ pub fn prepare_installed_original_composed_keyed_host_input_left(
     return Err(@publication_host.LeftInstalledOwner)
   }
   @publication_host.prepare_client_original_composed_keyed_host_input_left(
-    scope, compiled, definition, plan, keyed, rows, host, sequence, max_entries,
+    scope, compiled, definition, plan, keyed, row_at, host, sequence, max_entries,
     max_name_bytes, borrow_managed,
   )
 }

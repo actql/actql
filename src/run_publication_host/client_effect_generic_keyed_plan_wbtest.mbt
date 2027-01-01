@@ -319,6 +319,46 @@ fn generic_file_effect_fixture(
 }
 
 ///|
+test "a Model-free Effect rejects two checked Lookup occurrences before selecting any transport" {
+  let (document, environment, _) = generic_file_keyed_fixture_source(
+    whole=true,
+    lookup_decoded_bytes=None,
+  )
+  guard @json.parse(document) is Object(program) &&
+    program["stages"] is Array([Object(original)]) else {
+    fail("the installed fixture must have one Source and Effect unit")
+  }
+  let first = Map::from_iter(original.iter())
+  first["id"] = "earlier"
+  first.remove("effects")
+  program["stages"] = Json::array([Json::object(first), Json::object(original)])
+  let prepared = prepare_client_effect_computation(
+    Unsubmitted,
+    Json::object(program).stringify(),
+    Json,
+    environment,
+    None,
+    [],
+    client_standard_effect_computation_limits(),
+  ).unwrap()
+  assert_true(prepared_client_effect_infer_occurrences(prepared) is Some([]))
+  let graph = @strategy.checked_effect_computation_graph(prepared.graph)
+  let checked = @strategy.graph_program(graph)
+  let keyed = []
+  for ordinal in 0..<@checked.source_execution_count(checked) {
+    let original = @checked.source_execution_at(checked, ordinal).unwrap()
+    if @checked.source_execution_kind(original) is @checked.KeyedRequest(_) {
+      keyed.push(@checked.source_execution_subject(original).stage)
+    }
+  }
+  assert_eq(keyed, [0, 1])
+  assert_true(
+    select_client_effect_single_keyed_acquisition(prepared)
+    is Err(AmbiguousKeyedJoin),
+  )
+}
+
+///|
 fn keyed_listing_read_fixture() -> (
   Map[String, Json],
   Map[String, Json],

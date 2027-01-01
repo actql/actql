@@ -95,6 +95,7 @@ struct ClientEffectSourceReadOccurrence {
   allowed : ClientEffectAllowedRun
   definition : @publication.PublicationContract
   ordinal : Int32
+  address : @strategy_view.SourceOccurrenceAddress
   source_ref : String
   account_tuple : @authorization.AccessTuple
   run_id : String
@@ -194,6 +195,7 @@ pub fn prepare_client_effect_source_read_occurrence(
     allowed,
     definition,
     ordinal,
+    address: @strategy_view.DirectInput(stage~, input~),
     source_ref: source.source_ref,
     account_tuple,
     run_id,
@@ -259,7 +261,7 @@ pub fn ClientEffectSourceReadOccurrence::review(
 pub fn ClientEffectReadReview::source_occurrence(
   self : Self,
 ) -> ClientEffectSourceReadOccurrence? {
-  self.source_prefix().map(original => original.active)
+  self.source_continuation().map(original => original.active)
 }
 
 ///|
@@ -278,7 +280,7 @@ pub fn ClientEffectReadPermit::current_for_source(
   at : String,
 ) -> Bool {
   guard tuple == occurrence.account_tuple &&
-    self.review.source_prefix() is Some(original) &&
+    self.review.source_continuation() is Some(original) &&
     self.approval is Some(_) &&
     original.active.matches(occurrence) else {
     return false
@@ -300,22 +302,171 @@ fn ClientEffectSourceReadOccurrence::matches(self : Self, other : Self) -> Bool 
 const EFFECT_BOUND_SOURCE_CONTINUATION_VERSION = "actql-acquired-effect-bound-continuation/0.1"
 
 ///|
-/// Saved acquisition prefix. The pending occurrence is the first one without
-/// a capture. Neither this value nor the encrypted bodies grant a read.
+/// The Run's checked acquisition inventory and the identity of the bytes
+/// read from its authenticated journal row. The Review saves only the CID.
+pub struct ClientEffectSourceReadProgress {
+  inventory : ClientRunSourceProgress
+  priv original_cid : String
+}
+
+///|
+pub fn read_client_effect_source_read_progress(
+  wire : String,
+  decisions : @strategy_view.BoundSourceDecisions,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[ClientEffectSourceReadProgress, ClientRunSourceProgressIssue] {
+  read_client_run_source_progress(wire, decisions, max_bytes, max_nodes, fund).bind(inventory => {
+      effect_source_read_progress(wire, inventory)
+    },
+  )
+}
+
+///|
+fn effect_source_read_progress(
+  wire : String,
+  inventory : ClientRunSourceProgress,
+) -> Result[ClientEffectSourceReadProgress, ClientRunSourceProgressIssue] {
+  guard @sha.text_hex(wire) is Ok(digest) else { return Err(InvalidOriginal) }
+  Ok({ inventory, original_cid: "sha256:" + digest, })
+}
+
+///|
+/// The actual Source read Review may need the body of an already received
+/// occurrence. Its authenticated inventory advances in the same waiting
+/// transaction that stores those bodies.
+pub struct ClientSourceReviewProgressUpdate {
+  priv before_cid : String
+  priv after : ClientEffectSourceReadProgress
+  priv approved : ClientRunSourceReadApproval?
+  wire : String
+}
+
+///|
+pub fn ClientEffectSourceReadProgress::retain_review_bodies(
+  self : Self,
+  bodies : Array[(@strategy_view.SourceOccurrenceAddress, String)],
+  max_bytes : Int32,
+  max_nodes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[
+  (ClientEffectSourceReadProgress, ClientSourceReviewProgressUpdate?),
+  ClientRunSourceProgressIssue,
+] {
+  guard !bodies.is_empty() else { return Ok((self, None)) }
+  self.inventory
+  .retain_received_bodies(bodies)
+  .bind(inventory => {
+    inventory
+    .journal_wire(max_bytes, max_nodes, fund)
+    .bind(wire => {
+      effect_source_read_progress(wire, inventory).map(after => {
+        (
+          after,
+          Some({ before_cid: self.original_cid, after, approved: None, wire, }),
+        )
+      })
+    })
+  })
+}
+
+///|
+/// Preserve an approval before advancing to another Source question. This
+/// update is valid only in the Write archiving that same signed checkpoint.
+pub fn ClientEffectSourceReadProgress::retain_pending_review_answer(
+  self : Self,
+  previous : ClientEffectReadReview,
+  checkpoint_cid : String,
+  max_bytes : Int32,
+  max_nodes : Int32,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[
+  (ClientEffectSourceReadProgress, ClientSourceReviewProgressUpdate),
+  ClientRunSourceProgressIssue,
+] {
+  guard previous.source_occurrence() is Some(occurrence) &&
+    valid_client_request_cid(checkpoint_cid) else {
+    return Err(ForeignStart)
+  }
+  let approval : ClientRunSourceReadApproval = {
+    checkpoint_id: previous.checkpoint_id,
+    checkpoint_cid,
+  }
+  self.inventory
+  .retain_read_approval(occurrence.address, approval)
+  .bind(inventory => {
+    inventory
+    .journal_wire(max_bytes, max_nodes, fund)
+    .bind(wire => {
+      effect_source_read_progress(wire, inventory).map(after => {
+        (
+          after,
+          {
+            before_cid: self.original_cid,
+            after,
+            approved: Some(approval),
+            wire,
+          },
+        )
+      })
+    })
+  })
+}
+
+///|
+pub fn ClientSourceReviewProgressUpdate::retains_pending_answer(
+  self : Self,
+  artifact : @checkpoint.SealedCheckpoint,
+) -> Bool {
+  self.approved is Some(approval) &&
+  approval.checkpoint_id == artifact.checkpoint.checkpoint_id &&
+  approval.checkpoint_cid == artifact.checkpoint_cid
+}
+
+///|
+pub fn ClientSourceReviewProgressUpdate::matches_before(
+  self : Self,
+  wire : String,
+) -> Bool {
+  @sha.text_hex(wire) is Ok(digest) && "sha256:" + digest == self.before_cid
+}
+
+///|
+pub fn ClientEffectSourceReadContinuation::matches_body_update(
+  self : Self,
+  update : ClientSourceReviewProgressUpdate,
+) -> Bool {
+  self.matches_source_progress(update.after.inventory)
+}
+
+///|
+/// This Review authorizes one original acquisition. It commits to the Run's
+/// current Source inventory without storing a second list of Sources.
 pub struct ClientEffectSourceReadContinuation {
   priv active : ClientEffectSourceReadOccurrence
-  priv occurrences : ArrayView[ClientEffectSourceReadOccurrence]
   priv submission_cid : String
+  priv progress : ClientRunSourceProgress
   wire : String
-  priv capture_cids : Array[String]
   interval : (String, String)?
 }
 
 ///|
-pub fn ClientEffectSourceReadContinuation::captures(
+pub fn ClientEffectSourceReadOccurrence::ordinal(self : Self) -> Int32 {
+  self.ordinal
+}
+
+///|
+/// Compare with the authenticated inventory in the Write that saves the
+/// Review, or in the original Read that lends the received bodies.
+pub fn ClientEffectSourceReadContinuation::matches_source_progress(
   self : Self,
-) -> ArrayView[String] {
-  self.capture_cids[:]
+  original : ClientRunSourceProgress,
+) -> Bool {
+  self.progress.positions.length() == original.positions.length() &&
+  self.progress.positions
+  .iter()
+  .all(item => original.positions.get(item.0) == Some(item.1))
 }
 
 ///|
@@ -324,10 +475,20 @@ fn ClientEffectSourceReadContinuation::advances(
   previous : Self?,
 ) -> Bool {
   guard previous is Some(original) else { return true }
-  guard self.active.ordinal > original.active.ordinal &&
+  guard self.active.request == original.active.request &&
+    physical_equal(self.active.definition, original.active.definition) &&
+    physical_equal(
+      self.active.allowed.compilation,
+      original.active.allowed.compilation,
+    ) &&
+    self.active.account_tuple.principal ==
+    original.active.account_tuple.principal &&
     self.submission_cid == original.submission_cid &&
-    self.capture_cids[:original.capture_cids.length()] ==
-    original.capture_cids[:] else {
+    self.progress.positions.length() == original.progress.positions.length() &&
+    (
+      self.progress.observe(original.active.address) is Ok(Received(_)) ||
+      self.progress.pending_read_approval(original.active.address) is Some(_)
+    ) else {
     return false
   }
   if original.interval is Some((start, completed)) {
@@ -337,9 +498,14 @@ fn ClientEffectSourceReadContinuation::advances(
       return false
     }
   }
-  for index in 0..<=original.active.ordinal {
-    if !self.occurrences[index].matches(original.occurrences[index]) {
+  for (address, position) in original.progress.positions {
+    guard self.progress.positions.get(address) is Some(actual) else {
       return false
+    }
+    match (position, actual) {
+      (UnopenedSource, _) => ()
+      _ if actual == position => ()
+      _ => return false
     }
   }
   true
@@ -347,46 +513,35 @@ fn ClientEffectSourceReadContinuation::advances(
 
 ///|
 pub fn issue_client_effect_source_read_continuation(
-  occurrences : Array[ClientEffectSourceReadOccurrence],
+  active : ClientEffectSourceReadOccurrence,
   submission_cid : String,
-  capture_cids : Array[String],
+  snapshot : ClientEffectSourceReadProgress,
   interval : (String, String)?,
 ) -> Result[ClientEffectSourceReadContinuation, ClientEffectReadIssue] {
-  let pending = capture_cids.length()
-  guard occurrences.get(pending) is Some(active) &&
-    valid_client_request_cid(submission_cid) &&
-    capture_cids.all(valid_client_request_cid) else {
+  let progress = snapshot.inventory
+  guard progress.observe(active.address) is Ok(NotStarted) &&
+    progress.pending_read_approval(active.address) is None &&
+    !progress
+    .occurrences()
+    .any(item => {
+      item.1 is StartedUnconfirmed(_) || item.1 is ReceivedWithoutBody
+    }) &&
+    valid_client_request_cid(submission_cid) else {
     return Err(InvalidMaterial)
   }
+  let has_receipts = progress
+    .occurrences()
+    .any(item => {
+      item.0 is @strategy_view.DirectInput(_) && item.1 is Received(_)
+    })
   match interval {
-    None if pending != 0 => return Err(InvalidMaterial)
-    Some((start, end)) if pending == 0 ||
+    None if has_receipts => return Err(InvalidMaterial)
+    Some((start, end)) if !has_receipts ||
       !@publication.trusted_clock_not_before(Some(start), end) =>
       return Err(InvalidMaterial)
     _ => ()
   }
   let limits = client_checkpoint_journal_limits()
-  // Each occurrence has an object, the checked Source, the tuple and two
-  // physical bindings even before any variable data is encoded.
-  guard occurrences.length() <= limits.max_nodes / 5 else {
-    return Err(CapacityExceeded)
-  }
-  let entries = []
-  let request = active.request
-  for index, occurrence in occurrences {
-    guard occurrence.ordinal == index &&
-      occurrence.request == request &&
-      physical_equal(occurrence.definition, active.definition) &&
-      physical_equal(occurrence.allowed.compilation, active.allowed.compilation) &&
-      occurrence.account_tuple.principal == active.account_tuple.principal else {
-      return Err(InvalidMaterial)
-    }
-    let item : Map[String, Json] = { "scope": occurrence.descriptor }
-    if capture_cids.get(index) is Some(cid) {
-      item["capture_cid"] = Json(cid)
-    }
-    entries.push(Json::object(item))
-  }
   guard client_effect_read_value({
       "version": Json(EFFECT_BOUND_SOURCE_CONTINUATION_VERSION),
       "run_definition_cid": Json(
@@ -396,14 +551,14 @@ pub fn issue_client_effect_source_read_continuation(
         client_effect_compilation_unit_id(active.allowed.compilation),
       ),
       "submission": effect_read_submission(
-        request,
+        active.request,
         submission_cid,
         active.account_tuple.principal,
       ),
-      "pending_task": Json(pending),
+      "occurrence": active.descriptor,
+      "source_progress_cid": Json(snapshot.original_cid),
       "capture_started_at": interval.map_or(Json::null(), pair => Json(pair.0)),
       "capture_completed_at": interval.map_or(Json::null(), pair => Json(pair.1)),
-      "sources": Json::array(entries),
     })
     is Some(body) else {
     return Err(CapacityExceeded)
@@ -416,34 +571,15 @@ pub fn issue_client_effect_source_read_continuation(
   ) catch {
     _ => return Err(CapacityExceeded)
   }
-  Ok({
-    active,
-    occurrences: occurrences[:],
-    submission_cid,
-    wire,
-    capture_cids: capture_cids.copy(),
-    interval,
-  })
+  Ok({ active, submission_cid, progress, wire, interval, })
 }
 
 ///|
-/// Read the sealed prefix for custody operations which need no permission to
-/// reacquire a Source. Execution also rebinds it to the checked occurrences.
-pub fn read_client_effect_source_capture_prefix(
-  artifact : @checkpoint.SealedCheckpoint,
-  wire : String,
-) -> Result[(Array[String], (String, String)?), ClientEffectReadIssue] {
-  read_client_effect_source_prefix(artifact, wire).map(value => {
-    (value.0, value.1)
-  })
-}
-
-///|
-fn read_client_effect_source_prefix(
+fn read_client_effect_source_continuation(
   artifact : @checkpoint.SealedCheckpoint,
   wire : String,
 ) -> Result[
-  (Array[String], (String, String)?, @canonical.CanonicalValue),
+  (Int32, (String, String)?, @canonical.CanonicalValue),
   ClientEffectReadIssue,
 ] {
   let limits = client_checkpoint_journal_limits()
@@ -458,53 +594,48 @@ fn read_client_effect_source_prefix(
     @canonical.object_field(saved, "run_definition_cid")
     is Some(String(definition)) &&
     artifact.checkpoint.run_definition_cid() == Some(definition) &&
-    @canonical.object_field(saved, "pending_task") is Some(Number(pending)) &&
-    pending >= 0.0 &&
-    @canonical.object_field(saved, "sources") is Some(Array(rows)) &&
-    pending < @canonical.array_count(rows).to_double() &&
-    pending == pending.to_int().to_double() &&
-    @canonical.array_at(rows, pending.to_int()) is Some(next) &&
-    @canonical.object_field(next, "scope") is Some(next_scope) &&
-    @canonical.object_field(next, "capture_cid") is None else {
+    @canonical.object_field(saved, "source_progress_cid") is Some(String(cid)) &&
+    valid_client_request_cid(cid) &&
+    @canonical.object_field(saved, "occurrence") is Some(scope) &&
+    @canonical.object_field(scope, "task") is Some(Number(ordinal)) &&
+    ordinal >= 0.0 &&
+    ordinal <= 2147483647.0 &&
+    ordinal == ordinal.to_int().to_double() else {
     return Err(InvalidMaterial)
-  }
-  let captures = []
-  for index in 0..<pending.to_int() {
-    guard @canonical.array_at(rows, index) is Some(entry) &&
-      @canonical.object_field(entry, "capture_cid") is Some(String(cid)) &&
-      valid_client_request_cid(cid) else {
-      return Err(InvalidMaterial)
-    }
-    captures.push(cid)
   }
   let interval = match
     (
       @canonical.object_field(saved, "capture_started_at"),
       @canonical.object_field(saved, "capture_completed_at"),
     ) {
-    (Some(String(start)), Some(String(end))) => Some((start, end))
+    (Some(String(start)), Some(String(end))) if @publication.trusted_clock_not_before(
+        Some(start),
+        end,
+      ) => Some((start, end))
     (Some(Null), Some(Null)) => None
     _ => return Err(InvalidMaterial)
   }
-  Ok((captures, interval, next_scope))
+  Ok((ordinal.to_int(), interval, scope))
 }
 
 ///|
-/// Rebuild the prefix binding with the currently adopted checked occurrences
-/// and the original submitted intent. Capture CIDs only come from the saved
-/// continuation. Its Checkpoint seals the complete original bytes.
+/// Select the authenticated occurrence from current adoption, and verify its
+/// exact original Run inventory against the saved commitment.
 pub fn restore_client_effect_source_read_continuation(
-  occurrences : Array[ClientEffectSourceReadOccurrence],
+  select_occurrence : (Int32) -> ClientEffectSourceReadOccurrence?,
   submission_cid : String,
+  progress : ClientEffectSourceReadProgress,
   artifact : @checkpoint.SealedCheckpoint,
   wire : String,
 ) -> Result[ClientEffectSourceReadContinuation, ClientEffectReadIssue] {
-  guard read_client_effect_source_capture_prefix(artifact, wire)
-    is Ok((captures, interval)) else {
+  guard read_client_effect_source_continuation(artifact, wire)
+    is Ok((ordinal, interval, _)) &&
+    select_occurrence(ordinal) is Some(active) &&
+    active.ordinal == ordinal else {
     return Err(InvalidMaterial)
   }
   issue_client_effect_source_read_continuation(
-    occurrences, submission_cid, captures, interval,
+    active, submission_cid, progress, interval,
   ).bind(restored => {
     if restored.wire == wire {
       Ok(restored)
@@ -515,9 +646,17 @@ pub fn restore_client_effect_source_read_continuation(
 }
 
 ///|
+pub fn ClientEffectSourceReadContinuation::occurrence(
+  self : Self,
+) -> ClientEffectSourceReadOccurrence {
+  self.active
+}
+
+///|
 pub fn ClientEffectReadReview::source_reference(self : Self) -> String? {
   match self.owner.subject {
-    SourceReadSubject(reference, _) => Some(reference)
+    SourceReadSubject(reference, _) | ParkedSourceReadSubject(reference, _) =>
+      Some(reference)
     TargetReadSubject(_) => None
   }
 }
@@ -554,9 +693,9 @@ pub fn restore_client_effect_source_signing_review(
     is Some({ authorities: [reviewer], .. } as gate) &&
     admit_client_effect_source_read_scope(request, artifact, gate, wire, limits)
     is Some({ ordinal: slot, principal, occurrence, }) &&
-    read_client_effect_source_prefix(artifact, continuation)
-    is Ok((prefix, _, pending_scope)) &&
-    prefix.length() == slot &&
+    read_client_effect_source_continuation(artifact, continuation)
+    is Ok((pending, _, pending_scope)) &&
+    pending == slot &&
     checkpoint.subject
     is @checkpoint.RunUnit(run_id~, unit_id~, run_definition_cid~) &&
     client_effect_source_review_matches_run(materials, artifact, slot) &&
@@ -633,6 +772,64 @@ pub fn restore_client_effect_source_signing_review(
   review
   .signing_subject(original, reviewer, continuation, wire)
   .map(_ => review)
+}
+
+///|
+/// A parked grant must address this exact checked occurrence and the signed
+/// checkpoint archived by the same Run's progress transition.
+pub fn ClientEffectSourceReadOccurrence::restore_parked_review(
+  self : Self,
+  approval : ClientRunSourceReadApproval,
+  materials : ClientEffectRunMaterials,
+  closed : ClientEffectClosedOriginal,
+  continuation : String,
+  wire : String,
+) -> Result[ClientEffectReadReview, ClientEffectReadIssue] {
+  let original = closed.checkpoint
+  guard closed.request == self.request &&
+    closed.current is None &&
+    approval.checkpoint_id == original.artifact.checkpoint.checkpoint_id &&
+    approval.checkpoint_cid == original.artifact.checkpoint_cid &&
+    read_client_effect_source_continuation(original.artifact, continuation)
+    is Ok((ordinal, _, saved)) &&
+    ordinal == self.ordinal &&
+    client_effect_read_value(self.descriptor) is Some(proposed) &&
+    canonical_effect_source_scope_equal(
+      saved,
+      proposed,
+      client_checkpoint_journal_limits(),
+    ) else {
+    return Err(InvalidMaterial)
+  }
+  restore_client_effect_source_signing_review(
+    self.request,
+    materials,
+    original,
+    continuation,
+    wire,
+    _ => Some(self.account_tuple),
+  ).map(review => {
+    ..review,
+    owner: {
+      ..review.owner,
+      subject: ParkedSourceReadSubject(self.source_ref, approval),
+    },
+  })
+}
+
+///|
+/// The parked review has already been bound to the checked occurrence.
+/// No active resume owner is supplied by this retained signed answer.
+pub fn ClientEffectReadPermit::current_for_parked_source(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  tuple : @authorization.AccessTuple,
+  at : String,
+) -> Bool {
+  self.review.owner.subject is ParkedSourceReadSubject(_, _) &&
+  self.approval is Some(_) &&
+  tuple == self.review.tuple &&
+  self.current_for_bound_read(account, tuple, at)
 }
 
 ///|

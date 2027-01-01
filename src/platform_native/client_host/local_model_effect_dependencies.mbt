@@ -204,20 +204,23 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
     retain(model)
     append_originals(dependencies)
   }
-  // The first Read also owns the relations used by an inline Model. Its
-  // dependency closure needs those originals even without a producer Unit.
-  let captured_source = self.model_read.map_or(false, read => {
-    !read.captures.is_empty()
-  })
+  // Each original Model Read retains its source aliases until publication.
+  // An already observed receipt can feed several Models with one body.
+  let captured_source = self.model_reads.any(read => !read.receipts.is_empty())
   if captured_source || !self.model_source_units.is_empty() {
-    guard self.model_read is Some(read) &&
-      read.identities.length() == read.captures.length() else {
-      raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
-    }
-    for index, identity in read.identities {
+    for
+      slot in 0..<self.acquisition.bound_inputs
+      .map(inputs => inputs.ordered.length())
+      .unwrap_or(0) {
+      let receipt = self.model_reads
+        .iter()
+        .find_first(read => read.receipts.contains(slot))
+        .bind(read => read.receipts.get(slot))
+      guard receipt is Some(receipt) else { continue }
+      let identity = receipt.identity
       guard @execution_query.captured_source_relation_dependency_bodies(
           identity,
-          read.captures[index],
+          receipt.source,
         )
         is Some((relation, schema)) else {
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable

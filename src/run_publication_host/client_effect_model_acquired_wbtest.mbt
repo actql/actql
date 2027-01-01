@@ -41,7 +41,7 @@ test "Model acquired closure refuses foreign originals and missing acquisition p
   let occurrence = scope.plan.occurrence
   let sources : ClientInferComposedSources = {
     occurrence,
-    inputs: [],
+    inputs: Map([]),
     ports: [],
     observation_ports: [],
     keyed: None,

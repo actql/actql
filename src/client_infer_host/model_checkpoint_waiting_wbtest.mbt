@@ -116,6 +116,7 @@ test "Model waiting requires the exact original Run and commits the scoped index
         "review_projection_cid": Json::string(review_cid),
         "review_storage_cid": Json::string(review_storage_cid),
         "continuation_wire": Json::string(continuation_wire),
+        "source_captures": Json::array([]),
       }),
     ),
   )
@@ -169,6 +170,7 @@ test "Model waiting requires the exact original Run and commits the scoped index
         publication_policy_originals: None,
         effect_material_originals: None,
         task_materials_cid: None,
+        source_progress: Some("[]"),
         checkpoint: None,
         debug_park: None,
       },

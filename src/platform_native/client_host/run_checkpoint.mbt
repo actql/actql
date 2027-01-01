@@ -103,6 +103,7 @@ pub fn NativeClientRunJournal::wait_checkpoint(
       Ok(@host.client_compiled_run_result_names(compiled))
     },
     operations=standalone_journal_access(self.database),
+    source_update=None,
   )
 }
 
@@ -132,6 +133,7 @@ pub fn NativeClientRunJournal::wait_effect_checkpoint(
     updated_at,
     current,
     operations=standalone_journal_access(self.database),
+    source_update=None,
   )
 }
 
@@ -150,6 +152,7 @@ fn NativeClientRunJournal::wait_effect_checkpoint_with_operations(
   operations~ : NativeClientJournalOperationAccess,
   target~ : @host.ClientEffectReadWaiting? = None,
   stage_review~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
+  source_update~ : @host.ClientSourceReviewProgressUpdate?,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   self.wait_original_checkpoint(
     request,
@@ -211,6 +214,7 @@ fn NativeClientRunJournal::wait_effect_checkpoint_with_operations(
     },
     operations~,
     stage_review~,
+    source_update~,
     target~,
   )
 }
@@ -234,6 +238,7 @@ fn NativeClientRunJournal::wait_original_checkpoint(
   operations~ : NativeClientJournalOperationAccess,
   target~ : @host.ClientEffectReadWaiting? = None,
   stage_review~ : (() -> Result[Unit, NativeClientRunJournalIssue])? = None,
+  source_update~ : @host.ClientSourceReviewProgressUpdate?,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   if unknown_effects.length() > 128 ||
     unknown_effects.any(value => value.length() > 65536) {
@@ -288,7 +293,20 @@ fn NativeClientRunJournal::wait_original_checkpoint(
       if stage_review is Some(stage) && stage() is Err(issue) {
         return Err(issue)
       }
-      let next = { ..record, checkpoint: Some(checkpoint), }
+      let source_progress = match source_update {
+        None => record.source_progress
+        Some(update) => {
+          guard target is Some(waiting) &&
+            waiting.review.source_continuation() is Some(continuation) &&
+            continuation.matches_body_update(update) &&
+            record.source_progress is Some(original) &&
+            update.matches_before(original) else {
+            return Err(CustodyLost)
+          }
+          Some(update.wire)
+        }
+      }
+      let next = { ..record, checkpoint: Some(checkpoint), source_progress, }
       if target is None {
         match
           insert_client_journal_value(

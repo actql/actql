@@ -42,6 +42,7 @@ pub fn[Output] open_local_cooperative_task_scope(
       Ok(
         Some({
           index,
+          prepare_predecessors: None,
           await_inputs: None,
           start_original: () => {
             let selected : Ref[

@@ -22,6 +22,7 @@ export function projectFileStorePermissions(principal: string, writeAuthorized: 
 
 export async function writeProjectFileStoreReviewer(
   configuration: string, operator: string, principal: string, connection: string,
+  checkpointKinds: readonly ('read_access' | 'effect_set')[] = ['effect_set'],
 ) {
   const reviewer = projectFileStoreReviewer;
   const {privateKey, publicKey} = generateKeyPairSync('ed25519');
@@ -32,7 +33,7 @@ export async function writeProjectFileStoreReviewer(
     writeFile(join(operator, reviewer.publicKeyFile), publicKeyPem, {mode: 0o600, flag: 'wx'}),
     writeFile(join(operator, 'host.json'), canonicalText({version: 'actql-host/0.1', signers: {
       [reviewer.id]: {principal, key_id: reviewer.keyId, private_key: './' + reviewer.privateKeyFile,
-        public_key: './' + reviewer.publicKeyFile, checkpoint_kinds: ['effect_set']},
+        public_key: './' + reviewer.publicKeyFile, checkpoint_kinds: checkpointKinds},
     }}), {mode: 0o600, flag: 'wx'}),
     writeFile(join(configuration, reviewer.selectionFile), canonicalText({
       version: 'actql-config/0.1', native: {effect_reviewer: {

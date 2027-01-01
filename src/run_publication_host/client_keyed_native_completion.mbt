@@ -55,7 +55,7 @@ pub fn client_model_keyed_lookup_publication_original(
     client_composed_keyed_retained_observation_sources_match(
       lookup,
       plan.occurrence,
-      original.sources,
+      slot => client_keyed_source_at(original, original.sources, slot),
     ) else {
     return None
   }

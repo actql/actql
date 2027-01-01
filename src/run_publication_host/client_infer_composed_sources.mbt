@@ -5,6 +5,39 @@ pub(all) enum ClientInferSourceOriginal {
 }
 
 ///|
+pub(all) struct ClientInferSourceReceipt {
+  source : @query.CapturedInputSource
+  identity : @query.CapturedSourceRelationIdentity
+  original : ClientInferSourceOriginal
+  logical : @publication.RunEvidenceValue
+  evidence : @publication.RunEvidenceValue
+}
+
+///|
+/// A growing ordinal index of Source receipts or admitted Source inputs.
+/// The constructor borrows the original reader and evidence instead of
+/// counting their body bytes again.
+pub fn client_source_receipt_inventory_controls(
+  count : Int64,
+) -> @execution.PreparationRepresentationUnits? {
+  guard @shape.map_construction_extent(1L, count) is Some(map) &&
+    @execution.preparation_array_representation(3L, 3L * count, true)
+    is Some(projections) else {
+    return None
+  }
+  @execution.compose_preparation_representation([
+    projections,
+    {
+      record_headers: map.record_headers + count,
+      reference_slots: map.reference_slots + 5L * count,
+      scalar_words: map.scalar_words,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    },
+  ])
+}
+
+///|
 struct ClientInferSourceInput {
   source : @query.CapturedInputSource
   identity : @query.CapturedSourceRelationIdentity
@@ -20,7 +53,7 @@ struct ClientInferSourceInput {
 /// dispatch and does not own a separate execution or authorization path.
 pub struct ClientInferComposedSources {
   occurrence : ClientInferOccurrence
-  inputs : Array[ClientInferSourceInput]
+  inputs : Map[Int32, ClientInferSourceInput]
   ports : Array[(Int32, String)]
   observation_ports : Array[(Int32, String)]
   keyed : (
@@ -94,27 +127,24 @@ fn client_infer_direct_source_ports(
   direct : ClientDirectAcquisitionOccurrences,
 ) -> Result[Array[(Int32, String)], ClientInferCallScopeIssue] {
   let owner = occurrence.owner
-  let graph = owner.graph
   let pipeline = @lower.pipeline(
     @lower.bound_preparation(occurrence.preparation),
   )
+  let provenance = occurrence.input.provenance
   guard client_infer_occurrence_matches(occurrence, owner) &&
     client_direct_acquisition_occurrences_match_program(direct, owner) &&
-    graph.checked_source_lineage(
-      occurrence.stage,
-      @pipeline.Step(occurrence.step),
-      1000000,
-    )
-    is Ok(lineage) else {
+    client_infer_occurrence_source_receipts(occurrence) is Ok(required) else {
     return Err(ForeignInput)
   }
   let ports : Array[(Int32, String)] = []
   let receivers : Array[ClientInferSourceReceiver] = []
   for slot, check in direct.checks {
-    match lineage.contains(check) {
-      Ok(true) => ()
-      Ok(false) => continue
-      Err(_) => return Err(ForeignInput)
+    guard @strategy_view.checked_source_occurrence_address(check)
+      is Some(address) else {
+      return Err(ForeignInput)
+    }
+    if !required.contains(address) {
+      continue
     }
     guard client_infer_checked_source_receiver(occurrence, check)
       is Some(receiver) else {
@@ -122,7 +152,7 @@ fn client_infer_direct_source_ports(
     }
     let name = receiver.name()
     guard @pipeline.lookup(pipeline, name) is Some(@pipeline.Input(input)) &&
-      lineage.receives(occurrence.stage, input) else {
+      provenance.receives_input(occurrence.stage, input) else {
       return Err(ForeignInput)
     }
     for index, previous in ports {
@@ -140,6 +170,19 @@ fn client_infer_direct_source_ports(
     receivers.push(receiver)
   }
   Ok(ports)
+}
+
+///|
+pub fn client_infer_required_direct_source_slots(
+  occurrence : ClientInferOccurrence,
+) -> Result[Array[Int32], ClientInferCallScopeIssue] {
+  guard select_client_direct_acquisition_occurrences(occurrence.owner, 1000000)
+    is Ok(direct) else {
+    return Err(ForeignInput)
+  }
+  client_infer_direct_source_ports(occurrence, direct).map(ports => {
+    ports.map(port => port.0)
+  })
 }
 
 ///|
@@ -166,103 +209,92 @@ pub fn admit_client_infer_composed_sources_owned(
   completed_at : String,
   keyed~ : ClientKeyedLookupObservation? = None,
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
-  let owner = occurrence.owner
-  guard select_client_direct_acquisition_occurrences(owner, 1000000)
-    is Ok(direct) else {
+  let count = captures.length()
+  guard identities.length() == count &&
+    originals.length() == count &&
+    logicals.length() == count &&
+    evidence.length() == count else {
     return Err(ForeignInput)
   }
-  let count = client_direct_acquisition_occurrence_count(direct)
-  if !client_infer_occurrence_matches(occurrence, owner) ||
-    count < 1 ||
-    captures.length() != count ||
-    identities.length() != count ||
-    originals.length() != count ||
-    logicals.length() != count ||
-    evidence.length() != count {
-    return Err(ForeignInput)
-  }
-  guard client_infer_direct_source_ports(occurrence, direct) is Ok(ports) &&
-    !ports.is_empty() else {
-    return Err(ForeignInput)
-  }
-  if keyed is Some(_) && ports.length() != count {
-    return Err(ForeignInput)
-  }
-  for (slot, _) in ports {
-    if direct.bindings[slot] is CaptureTask(task) && task >= occurrence.task {
-      return Err(ForeignInput)
+  let receipts : Map[Int32, ClientInferSourceReceipt] = Map([])
+  for slot in 0..<count {
+    receipts[slot] = {
+      source: captures[slot],
+      identity: identities[slot],
+      original: originals[slot],
+      logical: logicals[slot],
+      evidence: evidence[slot],
     }
   }
-  let inputs : Array[ClientInferSourceInput] = []
-  for slot in 0..<count {
-    let original = originals[slot]
+  admit_client_infer_source_receipts(
+    occurrence,
+    receipts,
+    authority_scope_cid,
+    started_at,
+    completed_at,
+    keyed~,
+  )
+}
+
+///|
+/// Admit only the acquired ports that feed the checked occurrence. The Run can
+/// retain receipts for other Tasks, and later Tasks can still need new sources.
+pub fn admit_client_infer_source_receipts(
+  occurrence : ClientInferOccurrence,
+  receipts : Map[Int32, ClientInferSourceReceipt],
+  authority_scope_cid : String,
+  started_at : String,
+  completed_at : String,
+  keyed~ : ClientKeyedLookupObservation? = None,
+) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
+  let owner = occurrence.owner
+  guard select_client_direct_acquisition_occurrences(owner, 1000000)
+    is Ok(direct) &&
+    client_infer_direct_source_ports(occurrence, direct) is Ok(ports) &&
+    !ports.is_empty() &&
+    ports.all(port => receipts.contains(port.0)) &&
+    receipts
+    .iter()
+    .all(entry => entry.0 >= 0 && entry.0 < direct.bindings.length()) else {
+    return Err(ForeignInput)
+  }
+  let inputs : Map[Int32, ClientInferSourceInput] = Map([])
+  let captured_at = slot => receipts.get(slot).map(receipt => receipt.source)
+  for slot in 0..<direct.bindings.length() {
+    guard receipts.get(slot) is Some(receipt) else { continue }
     let binding = direct.bindings[slot]
+    let used = ports.any(port => port.0 == slot)
+    if used && binding is CaptureTask(task) && task >= occurrence.task {
+      return Err(ForeignInput)
+    }
+    let { source, identity, original, .. } = receipt
     guard client_infer_source_tuple_matches(
-      owner,
-      captures[slot],
-      identities[slot],
-      original,
-      slot,
-      direct,
+      owner, source, identity, original, slot, direct,
     ) else {
       return Err(ForeignInput)
     }
     // Across Units, a Whole source under a keyed observation must also own
     // the original lookup producer. Its receiving Result is a separate proof.
-    if original is Whole(_) &&
+    if used &&
+      original is Whole(_) &&
       binding.task() != occurrence.task &&
       keyed is Some(observed) &&
+      client_keyed_left_uses_source_slot(observed.lookup, slot) &&
       !client_composed_keyed_lookup_has_source_producer(
         observed.lookup,
         occurrence,
-        captures,
+        captured_at,
         slot,
       ) {
       return Err(ForeignInput)
     }
-    let facts = match original {
-      Query(requirement) =>
-        @planning.query_requirement_source_evidence_facts(requirement)
-      Whole(acquisition) =>
-        @planning.source_acquisition_evidence_facts(acquisition)
-    }
-    guard facts is Some(facts) else { return Err(ForeignInput) }
-    let source_ref = facts.source_ref
-    let source_contract = facts.source_contract_cid
-    if @publication.admit_completed_source_input_logical(
-        logicals[slot],
-        @query.captured_source_relation_logical_cid(identities[slot]),
-        @query.captured_source_relation_schema_cid(identities[slot]),
-        source_contract,
-        "{\"stable\":false,\"keys\":[]}",
-        100000,
-        10000,
-        100,
-      )
-      is Err(_) {
-      return Err(ForeignInput)
-    }
-    let observation = match
-      @publication.admit_model_source_observation(
-        evidence[slot],
-        logicals[slot],
-        source_ref,
-        source_contract,
-        authority_scope_cid,
-        facts.source_data_policy_cid,
-        started_at,
-        completed_at,
+    match
+      admit_original_file_source_observation(
+        receipt, authority_scope_cid, started_at, completed_at,
       ) {
-      Ok(value) => value
-      Err(issue) => return Err(Evidence(issue))
+      Ok(value) => inputs[slot] = value
+      Err(issue) => return Err(issue)
     }
-    inputs.push({
-      source: captures[slot],
-      identity: identities[slot],
-      original,
-      logical: logicals[slot],
-      observation,
-    })
   }
   let expected_keyed = match client_infer_checked_keyed_source(occurrence) {
     Ok(value) => value
@@ -273,29 +305,21 @@ pub fn admit_client_infer_composed_sources_owned(
     (Some(value), Some((expected, _))) => {
       let acquisition = value.lookup.left.acquisition
       guard physical_equal(acquisition.check, expected) &&
-        client_model_keyed_observation_sources_match(
+        client_model_keyed_observation_source_ports_match(
           value.lookup,
           occurrence,
-          captures,
+          captured_at,
         ) &&
         client_infer_keyed_receiving_input(occurrence, acquisition, ports)
-        is Some(name) &&
-        @planning.keyed_source_evidence_facts(acquisition.facts) is Some(facts) else {
+        is Some(name) else {
         return Err(ForeignInput)
       }
       let observation = match
-        @publication.admit_model_source_observation(
-          value.source,
-          value.input,
-          facts.source_ref,
-          facts.source_contract_cid,
-          authority_scope_cid,
-          facts.source_data_policy_cid,
-          started_at,
-          completed_at,
+        admit_client_keyed_source_observation(
+          value, authority_scope_cid, started_at, completed_at,
         ) {
         Ok(observation) => observation
-        Err(issue) => return Err(Evidence(issue))
+        Err(issue) => return Err(issue)
       }
       Some((name, value, observation))
     }
@@ -353,14 +377,9 @@ fn client_infer_source_origin(
   ClientInferCallScopeIssue,
 ] {
   let owner = occurrence.owner
+  let provenance = occurrence.input.provenance
   guard !receiving.is_empty() &&
     client_infer_occurrence_matches(occurrence, owner) &&
-    owner.graph.checked_source_lineage(
-      occurrence.stage,
-      @pipeline.Step(occurrence.step),
-      1000000,
-    )
-    is Ok(lineage) &&
     prepared_client_composed_infer_occurrences(owner) is Some(models) else {
     return Err(ForeignInput)
   }
@@ -368,7 +387,7 @@ fn client_infer_source_origin(
   for previous in models {
     if client_infer_occurrence_coordinates(previous) ==
       client_infer_occurrence_coordinates(occurrence) ||
-      !lineage.reaches_step(previous.stage, previous.step) {
+      !provenance.reaches_step(previous.stage, previous.step) {
       continue
     }
     guard client_infer_direct_source_ports(previous, direct) is Ok(ports) else {
@@ -378,16 +397,9 @@ fn client_infer_source_origin(
       !ports.iter().zip(receiving.iter()).all(pair => pair.0.0 == pair.1.0) {
       continue
     }
-    guard owner.graph.checked_source_lineage(
-        previous.stage,
-        @pipeline.Step(previous.step),
-        1000000,
-      )
-      is Ok(previous_lineage) else {
-      return Err(ForeignInput)
-    }
+    let previous_provenance = previous.input.provenance
     if !roots.any(root => {
-        previous_lineage.reaches_step(root.0.stage, root.0.step)
+        previous_provenance.reaches_step(root.0.stage, root.0.step)
       }) {
       roots.push((previous, ports))
     }
@@ -445,17 +457,18 @@ pub fn client_infer_composed_sources_matches(
   }
   guard select_client_direct_acquisition_occurrences(occurrence.owner, 1000000)
     is Ok(direct) &&
-    client_direct_acquisition_occurrence_count(direct) == value.inputs.length() else {
+    client_infer_direct_source_ports(original, direct) is Ok(ports) &&
+    ports == value.ports &&
+    ports.all(port => value.inputs.contains(port.0)) else {
     return false
   }
-  for task in 0..<value.inputs.length() {
-    let input = value.inputs[task]
+  for slot, input in value.inputs {
     if !client_infer_source_tuple_matches(
         occurrence.owner,
         input.source,
         input.identity,
         input.original,
-        task,
+        slot,
         direct,
       ) {
       return false
@@ -468,10 +481,10 @@ pub fn client_infer_composed_sources_matches(
         _ => return false
       }
     Some((_, keyed, _)) =>
-      if !client_model_keyed_observation_sources_match(
+      if !client_model_keyed_observation_source_ports_match(
           keyed.lookup,
           original,
-          value.inputs.map(input => input.source),
+          slot => value.inputs.get(slot).map(input => input.source),
         ) {
         return false
       }
@@ -480,40 +493,29 @@ pub fn client_infer_composed_sources_matches(
 }
 
 ///|
-/// Bind a Lookup already selected by the Effect owner, or borrow the original
-/// Source observations through the same sibling entry used by File Model Work.
-pub fn bind_client_infer_effect_sibling(
+/// Only a consuming Result edge can reuse an earlier Model's Lookup scope.
+/// The receiving Model must also own every Direct receipt that the scope lent.
+pub fn borrow_client_infer_inherited_source_scope(
   original : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,
-  captures : Array[@query.CapturedInputSource],
-  identities : Array[@query.CapturedSourceRelationIdentity],
-  logicals : Array[@publication.RunEvidenceValue],
-  evidence : Array[@publication.RunEvidenceValue],
-  authority : String,
-  started : String,
-  completed : String,
-  keyed : ClientKeyedLookupObservation?,
-) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
-  guard keyed is Some(observed) else {
-    return bind_client_infer_composed_sibling(original, occurrence)
+  receipts : Map[Int32, ClientInferSourceReceipt],
+) -> ClientInferComposedSources? {
+  guard original.keyed is Some((_, observed, _)) &&
+    client_infer_required_direct_source_slots(occurrence) is Ok(required) &&
+    required.all(slot => {
+      original.inputs.get(slot) is Some(input) &&
+      receipts.get(slot) is Some(receipt) &&
+      physical_equal(input.source, receipt.source)
+    }) &&
+    client_infer_composed_sources_matches(original, occurrence) &&
+    model_effect_keyed_sibling_import_matches(
+      original.occurrence,
+      occurrence,
+      observed.lookup.left.acquisition,
+    ) else {
+    return None
   }
-  guard physical_equal(original.occurrence.owner, occurrence.owner) &&
-    client_infer_occurrence_coordinates(original.occurrence) !=
-    client_infer_occurrence_coordinates(occurrence) else {
-    return Err(ForeignInput)
-  }
-  admit_client_infer_composed_sources_owned(
-    occurrence,
-    captures,
-    identities,
-    original.inputs.map(input => input.original),
-    logicals,
-    evidence,
-    authority,
-    started,
-    completed,
-    keyed=Some(observed),
-  )
+  Some(original)
 }
 
 ///|
@@ -554,10 +556,9 @@ pub fn bind_client_infer_composed_sibling(
   }
   guard select_client_direct_acquisition_occurrences(occurrence.owner, 1000000)
     is Ok(direct) &&
-    client_direct_acquisition_occurrence_count(direct) ==
-    original.inputs.length() &&
     client_infer_direct_source_ports(occurrence, direct) is Ok(ports) &&
     !ports.is_empty() &&
+    ports.all(port => original.inputs.contains(port.0)) &&
     client_infer_source_observation_ports(occurrence, direct, ports)
     is Ok(observation_ports) else {
     return Err(ForeignInput)
@@ -570,11 +571,9 @@ pub fn bind_client_infer_composed_sibling(
       // Lookup separately checks the entire original Source inventory.
       guard physical_equal(check, lookup.left.acquisition.check) &&
         client_keyed_lookup_task_completed(lookup) &&
-        client_model_keyed_observation_sources_match(
-          lookup,
-          occurrence,
-          original.inputs.map(input => input.source),
-        ) &&
+        client_model_keyed_observation_source_ports_match(lookup, occurrence, slot => {
+          original.inputs.get(slot).map(input => input.source)
+        }) &&
         client_infer_keyed_receiving_input(
           occurrence,
           lookup.left.acquisition,
@@ -616,7 +615,7 @@ pub fn client_infer_composed_whole_sources_original(
   if !client_infer_composed_unkeyed_sources_original(value, occurrence) {
     return false
   }
-  for input in value.inputs {
+  for _, input in value.inputs {
     if input.original is Query(_) {
       return false
     }
@@ -726,26 +725,6 @@ pub fn client_infer_composed_whole_sources_match_run(
 }
 
 ///|
-/// Only the producer's own Source receipts are attached to its invocation.
-/// Other Original receipts remain with the Run and its actual consumers.
-fn client_infer_composed_unit_sources_match_run(
-  value : ClientInferComposedSources,
-  run : @strategy.CapturedDAG,
-  unit : Int32,
-) -> Bool {
-  guard client_infer_composed_sources_match_graph(value, run) else {
-    return false
-  }
-  for slot, input in value.inputs {
-    guard input.original_stage() is Some(stage) else { return false }
-    if stage == unit && !input.matches_run(run, slot, true) {
-      return false
-    }
-  }
-  true
-}
-
-///|
 pub fn client_infer_composed_source_observations(
   value : ClientInferComposedSources,
 ) -> Array[@publication.ModelSourceObservation] {
@@ -789,6 +768,94 @@ fn client_infer_composed_named_source_observations(
     inputs.push((name, observation))
   }
   inputs
+}
+
+///|
+/// Borrow the original keyed proof for an INFER or the complete Run issuer.
+pub fn admit_client_keyed_source_observation(
+  value : ClientKeyedLookupObservation,
+  authority_scope_cid : String,
+  started_at : String,
+  latest : String,
+) -> Result[@publication.ModelSourceObservation, ClientInferCallScopeIssue] {
+  guard @planning.keyed_source_evidence_facts(
+      value.lookup.left.acquisition.facts,
+    )
+    is Some(facts) else {
+    return Err(ForeignInput)
+  }
+  @publication.admit_recorded_model_source_observation(
+    value.source,
+    value.input,
+    facts.source_ref,
+    facts.source_contract_cid,
+    authority_scope_cid,
+    facts.source_data_policy_cid,
+    started_at,
+    latest,
+  ).map_err(issue => Evidence(issue))
+}
+
+///|
+/// The complete Run borrows the same Direct Source proof as an INFER.
+pub fn admit_client_run_source_receipt_observation(
+  receipt : ClientInferSourceReceipt,
+  authority_scope_cid : String,
+  started_at : String,
+  latest : String,
+) -> Result[@publication.ModelSourceObservation, ClientInferCallScopeIssue] {
+  admit_original_file_source_observation(
+    receipt, authority_scope_cid, started_at, latest,
+  ).map(value => value.observation)
+}
+
+///|
+/// Bind the evidence from the original Source receiver once. Model and
+/// publication can each check their own lifetime of the admitted input.
+fn admit_original_file_source_observation(
+  receipt : ClientInferSourceReceipt,
+  authority_scope_cid : String,
+  started_at : String,
+  completed_at : String,
+) -> Result[ClientInferSourceInput, ClientInferCallScopeIssue] {
+  let { source, identity, original, logical, evidence, } = receipt
+  let facts = match original {
+    Query(requirement) =>
+      @planning.query_requirement_source_evidence_facts(requirement)
+    Whole(acquisition) =>
+      @planning.source_acquisition_evidence_facts(acquisition)
+  }
+  guard facts is Some(facts) else { return Err(ForeignInput) }
+  let source_ref = facts.source_ref
+  let source_contract = facts.source_contract_cid
+  if @publication.admit_completed_source_input_logical(
+      logical,
+      @query.captured_source_relation_logical_cid(identity),
+      @query.captured_source_relation_schema_cid(identity),
+      source_contract,
+      "{\"stable\":false,\"keys\":[]}",
+      100000,
+      10000,
+      100,
+    )
+    is Err(_) {
+    return Err(ForeignInput)
+  }
+  let observation = match
+    @publication.admit_recorded_model_source_observation(
+      evidence,
+      logical,
+      source_ref,
+      source_contract,
+      authority_scope_cid,
+      facts.source_data_policy_cid,
+      started_at,
+      completed_at,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Evidence(issue))
+  }
+  Ok({ source, identity, original, logical, observation, })
 }
 
 ///|

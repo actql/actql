@@ -91,6 +91,7 @@ type SourceProviderOptions = Pick<Parameters<typeof openSalesforceEffectSiteFixt
   | 'numberFields' | 'numberNativeType' | 'temporalFields' | 'patchFields' | 'writeReplies' | 'multiPicklistFields'
   | 'geolocationFields' | 'addressFields' | 'addressCustom'>;
 type DeclaredFile = Pick<Parameters<typeof writeDeclaredQuerySource>[0], 'connection' | 'sources'>;
+type ProjectCsv = {csv: string};
 type UpdateOptions = Readonly<{
   requestMemory?: RequestMemory;
   valuesIds?: readonly string[];
@@ -115,7 +116,7 @@ type UpdateOptions = Readonly<{
   selectedUpdateResource?: string;
   conflictingCatalog?: boolean; conflictingSite?: boolean; otherSourceFirst?: boolean;
   withSource?: boolean; catalogDatabase?: string; loseWriteReplyOnce?: boolean; initialTransport?: Transport;
-  inferQuery?: boolean; declaredFile?: DeclaredFile;
+  inferQuery?: boolean; declaredFile?: DeclaredFile | ProjectCsv;
   sourceProgram?: Parameters<typeof readComputeEffectProgram>[1];
 }>;
 
@@ -172,10 +173,30 @@ async function installAdoptedSalesforceUpdate(t: TestContext, {withSource, catal
   const config = JSON.parse(await readFile(configPath, 'utf8'));
   if (declaredFile) {
     assert(!catalogDatabase);
-    await writeDeclaredQuerySource({
-      source, directory, local: config.native.local, account, ...declaredFile,
-    });
-    account.entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== 'read-answer');
+    if ('sources' in declaredFile) {
+      await writeDeclaredQuerySource({
+        source, directory, local: config.native.local, account, ...declaredFile,
+      });
+      account.entries = account.entries.filter((entry: {entry_id: string}) => entry.entry_id !== 'read-answer');
+    } else {
+      const data = join(directory, 'project-data');
+      await mkdir(data, {mode: 0o700});
+      const connectors = {version: 'actql-connectors/0.1', connections: {
+        local: {connector: 'local', root: '../project-data', tables: {orders: {
+          path: 'orders.csv', columns: {id: 'int64', payload: 'string', tag: 'int64'}, key: ['id'],
+        }}},
+      }};
+      await Promise.all([
+        writeFile(join(data, 'orders.csv'), declaredFile.csv, {flag: 'wx'}),
+        writeFile(join(source, 'actql.config.json'), canonicalJson({
+          version: 'actql-config/0.1', connectors: 'connectors.json',
+        }), {flag: 'wx'}),
+        writeFile(join(source, 'connectors.json'), canonicalJson(connectors), {flag: 'wx'}),
+      ]);
+      config.native.local.installation_files.push('actql.config.json', 'connectors.json');
+      account.entries.push({...residentSourceFixturePermission('read-project-csv-orders', 'orders', 'read'),
+        connection: {any_of: ['local']}});
+    }
   }
   const permission = residentSourceFixturePermission;
   const readSigner = namedReadReviewer ? await stageReadReviewer(source, operatorConfig) : undefined;

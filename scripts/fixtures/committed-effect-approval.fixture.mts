@@ -4,6 +4,7 @@ import {readFile, unlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {isDeepStrictEqual} from 'node:util';
+import {readRunSourceCustody} from './committed-model-settlement.fixture.mjs';
 import {localSqliteCombinedFormat, localSqlitePublicationFormat} from '../../adapters/store-local/local-sqlite-format.generated.mjs';
 
 export function readApprovalWork(db: DatabaseSync) {
@@ -108,24 +109,11 @@ export function readCommittedEffectReceipts(directory: string, runDefinitionCid:
   return observeJournal(directory, db => readEffectReceipts(db, runDefinitionCid));
 }
 
-export function readModelApprovalSourceReservations(directory: string, checkpointCid: string) {
-  return observeJournal(directory, db => db.prepare(`
-    SELECT original.record_key AS key, length(original.body) AS heldBytes,
-      capacity.reserved_bytes AS reservedBytes, capacity.reserved_objects AS reservedObjects
-    FROM actql_records AS original
-    LEFT JOIN actql_capacity AS capacity ON capacity.namespace = 'publication_payload'
-      AND capacity.reservation_key = 'model-checkpoint:' || original.record_key
-    WHERE original.namespace = 'model_evidence_custody' AND original.record_key GLOB ?
-    UNION ALL
-    SELECT substr(capacity.reservation_key, length('model-checkpoint:') + 1), NULL,
-      capacity.reserved_bytes, capacity.reserved_objects
-    FROM actql_capacity AS capacity
-    WHERE capacity.namespace = 'publication_payload' AND capacity.reservation_key GLOB ?
-      AND NOT EXISTS (SELECT 1 FROM actql_records AS original
-        WHERE original.namespace = 'model_evidence_custody'
-          AND capacity.reservation_key = 'model-checkpoint:' || original.record_key)
-    ORDER BY key
-  `).all(checkpointCid + '/source/*', 'model-checkpoint:' + checkpointCid + '/source/*'));
+export function readModelApprovalSourceReservations(directory: string, runDefinitionCid: string) {
+  return observeJournal(directory, db => readRunSourceCustody(db, runDefinitionCid)
+    .filter(({holding, capacity}) => holding !== undefined || capacity !== undefined)
+    .map(({slot, key, holding, capacity}) => ({slot, key, heldBytes: holding?.bytes ?? null,
+      reservedBytes: capacity?.bytes ?? null, reservedObjects: capacity?.objects ?? null})));
 }
 
 const custodyKinds = ['capture', 'preview', 'checkpoint', 'continuation'] as const;

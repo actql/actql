@@ -40,6 +40,7 @@ fn exercise_generic_keyed_dependency_collection(
   work_limit~ : Int32 = 1000000,
   borrowed_responses~ : Bool = false,
   versions? : Array[Int32],
+  saved_capture~ : Ref[String?]? = None,
 ) -> (String, Int64)? raise {
   let rows = versions.unwrap_or_else(() => Array::makei(count, index => index))
   assert_eq(rows.length(), count)
@@ -96,6 +97,62 @@ fn exercise_generic_keyed_dependency_collection(
     original.origin is SourceEffectOrigin(parent) else {
     fail("original parent")
   }
+  let binding = @publication.publication_contract_identity(parent.definition) +
+    "/1"
+  if saved_capture.bind(slot => slot.val) is Some(saved) {
+    let attempts = @resources.ledger_usage(lookup.ledger).attempts
+    let decode : @execution.RetainedRowDecodeLimits = {
+      max_bytes: 1000000,
+      max_nodes: 100000,
+      max_depth: 100,
+      max_text_bytes: 1000000,
+    }
+    let restore = (received_binding, left_completed) => {
+      restore_client_effect_keyed_source_capture(
+        lookup,
+        received_binding,
+        saved,
+        parent.request,
+        left_completed,
+        "2026-11-15T00:00:03.000Z",
+        decode,
+        issuer,
+        () => true,
+        (_, _, _) => true,
+      )
+    }
+    let left_completed = "2026-11-15T00:00:01.000Z"
+    assert_true(
+      restore(binding + "-foreign", left_completed) is Err(ForeignLeft),
+    )
+    assert_true(
+      restore(binding, "2026-11-15T00:00:02.001Z") is Err(ForeignLeft),
+    )
+    match restore(binding, left_completed) {
+      Ok(_) => ()
+      Err(Assembly(reason)) => fail("restored keyed completion: " + reason)
+      Err(LookupLimit(reason)) => fail("restored keyed limit: " + reason)
+      Err(ForeignLeft) => fail("restored keyed original mismatch")
+      Err(_) => fail("could not admit the stored keyed rows")
+    }
+    let read = finish_client_keyed_lookup_input(lookup).unwrap()
+    assert_eq(
+      @execution.supplied_relation_read_row_count(read),
+      expected_responses,
+    )
+    assert_eq(lookup.accepted, count)
+    assert_eq(@resources.ledger_usage(lookup.ledger).attempts, attempts)
+    return Some((client_keyed_lookup_input_identity(lookup).unwrap(), 0L))
+  }
+  if saved_capture is Some(_) {
+    start_client_keyed_lookup_request_plan(lookup).unwrap()
+    for row in 0..<count {
+      prepare_client_keyed_lookup_planned_request(lookup, row).unwrap()
+    }
+    finish_client_keyed_capture_request_plan(lookup, 1000000, 100000, 100).unwrap()
+    // The received right rows are reordered by the original key set.
+    assert_eq(lookup.planned_order, Some([1, 0]))
+  }
   let visits = Ref(0)
   let loans = Ref(0)
   let active = Ref(false)
@@ -123,7 +180,11 @@ fn exercise_generic_keyed_dependency_collection(
     },
   }
   for row, version in rows {
-    let request = keyed_work_request(lookup, row)
+    let request = if saved_capture is Some(_) {
+      client_keyed_lookup_planned_request(lookup, row).unwrap()
+    } else {
+      keyed_work_request(lookup, row)
+    }
     let existing = find_client_keyed_lookup_response(lookup, request).unwrap()
     if existing >= 0 {
       let usage = client_keyed_lookup_usage(lookup.left)
@@ -367,6 +428,13 @@ fn exercise_generic_keyed_dependency_collection(
     client_keyed_lookup_input_identity(lookup).unwrap(),
     client_keyed_lookup_input_work(lookup),
   )
+  if saved_capture is Some(slot) {
+    let writer = @encode.writer(1000000, 100000, 100)
+    assert_true(
+      emit_client_effect_keyed_source_capture(lookup, binding, writer),
+    )
+    slot.val = Some(@encode.finish(writer))
+  }
   let state = parent.generic.unwrap()
   assert_true(physical_equal(state.lookup, lookup))
   assert_true(state.bodies is Some(bodies) && !bodies.is_empty())
@@ -431,6 +499,22 @@ test "generic captured lookup borrows a repeated exact Resource version without 
   // The first and third left occurrences must share one right input.
   exercise_generic_keyed_dependency_collection(3, versions=[0, 1, 0]).unwrap()
   |> ignore
+}
+
+///|
+test "Effect Lookup replays distinct admitted rows for repeated original keys without opening a response" {
+  let saved : Ref[String?] = Ref(None)
+  let live = exercise_generic_keyed_dependency_collection(
+    3,
+    versions=[1, 0, 1],
+    saved_capture=Some(saved),
+  ).unwrap()
+  let restored = exercise_generic_keyed_dependency_collection(
+    3,
+    versions=[1, 0, 1],
+    saved_capture=Some(saved),
+  ).unwrap()
+  assert_eq(restored.0, live.0)
 }
 
 ///|

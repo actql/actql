@@ -22,6 +22,7 @@ pub(all) struct ClientRunJournalEncoding {
   publication_policy_originals : String?
   effect_material_originals : String?
   task_materials_cid : String?
+  source_progress : String?
   checkpoint : String?
   debug_park : ClientDebugPark?
 }
@@ -92,6 +93,11 @@ fn client_run_journal_row_body_from_wires(
   if record.task_materials_cid is Some(cid) && !valid_client_request_cid(cid) {
     return Err(Encoding)
   }
+  match (record.physical_start_claimed, record.source_progress) {
+    (false, None) => ()
+    (true, Some(progress)) if !progress.is_empty() => ()
+    _ => return Err(Encoding)
+  }
   if record.debug_park is Some(park) && !park.valid() {
     return Err(Encoding)
   }
@@ -107,6 +113,11 @@ fn client_run_journal_row_body_from_wires(
     .to_int64() +
     version.length().to_int64() +
     record.debug_park.map(ClientDebugPark::row_member_bound).unwrap_or(0L) +
+    (if record.source_progress is Some(_) {
+      "source_progress".length().to_int64() + 6L
+    } else {
+      0L
+    }) +
     (if legacy_cancellation is Some(_) {
       // Bound the canonical old field by its longer Bool spelling.
       "\"cancellation_requested\":false".length().to_int64() -
@@ -136,6 +147,7 @@ fn client_run_journal_row_body_from_wires(
     record.task_materials_cid
     .map(value => value.length().to_int64())
     .unwrap_or(0L) +
+    record.source_progress.map(value => value.length().to_int64()).unwrap_or(0L) +
     local_run_policy_originals
     .map(value => value.length().to_int64())
     .unwrap_or(0L)
@@ -356,6 +368,10 @@ fn write_original_client_run_journal_row(
     }
     let (after_field, _, _) = @encode.writer_progress(writer)
     observed_field_bytes = after_field - before_field
+  }
+  if record.source_progress is Some(progress) {
+    @encode.key(writer, "source_progress")
+    @encode.string_value(writer, progress)
   }
   if record.task_materials_cid is Some(cid) {
     @encode.key(writer, "task_materials_cid")

@@ -1648,10 +1648,10 @@ jobs:
           evidence="$RUNNER_TEMP/phase2-salesforce-file.tap"
           node --max-old-space-size=6144 --import ./scripts/fixtures/packed-salesforce-query-model-imports.mjs \
             --test --test-concurrency=1 \
-            --test-name-pattern '^adopted File supplies one signed Salesforce UPDATE and its cold Result( from the Native CLI)?$' \
+            --test-name-pattern '^(adopted File supplies one signed Salesforce UPDATE and its cold Result|large Project CSV supplies one signed Salesforce UPDATE without a retained Source body)( from the Native CLI)?$' \
             adapters/connectors/salesforce/test/adopted-salesforce-file-update.test.mjs 2>&1 | tee "$evidence"
-          grep -Fx '# tests 2' "$evidence"
-          grep -Fx '# pass 2' "$evidence"
+          grep -Fx '# tests 4' "$evidence"
+          grep -Fx '# pass 4' "$evidence"
           grep -Fx '# skipped 0' "$evidence"
       - name: Exercise composed File and Site Salesforce UPDATE through the installed CLI and SDK
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'connectors') }}
@@ -1831,7 +1831,7 @@ jobs:
               status=1
             fi
           done
-          for selection in empty-result-consumers project-shared-lookup-two-direct-inputs model-send-cancellation model-http-check-parity serialized-csv-model-refusal static-source-explanation project-file-model-approval effect-mapping-refusal; do
+          for selection in empty-result-consumers project-shared-lookup-two-direct-inputs model-send-cancellation model-http-check-parity serialized-csv-model-refusal static-source-explanation project-file-model-approval effect-mapping-refusal engine-later-source project-model-source-retirement project-listing-source-receipts; do
             case_root="$scratch/$selection"
             mkdir -p "$case_root"
             if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \

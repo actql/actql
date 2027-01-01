@@ -527,10 +527,10 @@ fn NativeClientRunJournal::retain_run_state_locked(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  if !returned_source_credentials.is_empty() &&
-    !(run.physical_start_claimed &&
+  let returned_terminal = run.physical_start_claimed &&
     control is Some({ physical_close_confirmed: true, .. }) &&
-    (state.original_manifest() is Some(_) || state.is_unpublished_terminal())) {
+    (state.original_manifest() is Some(_) || state.is_unpublished_terminal())
+  if !returned_source_credentials.is_empty() && !returned_terminal {
     return Err(CustodyLost)
   }
   let wire = state.wire()
@@ -590,6 +590,20 @@ fn NativeClientRunJournal::retain_run_state_locked(
   if state.is_unpublished_terminal() &&
     self.retire_cancellable_save_entry_locked(run.definition, operations)
     is Err(issue) {
+    return Err(issue)
+  }
+  // A checkpoint projects its own status over the saved producer observation.
+  let returned_failed_checkpoint = run.physical_start_claimed &&
+    run.checkpoint is Some(checkpoint) &&
+    checkpoint.state.status == @publication.Failed &&
+    checkpoint.resume_intent is Some({ state: @checkpoint.ResumeCompleted, .. }) &&
+    !state.needs_physical_reconciliation() &&
+    control
+    is Some({ revision: stopped_revision, physical_close_confirmed: true, .. }) &&
+    stopped_revision.to_int64() == run.revision
+  if (returned_terminal || returned_failed_checkpoint) &&
+    operations.terminal_source_owner is Some((owner, write)) &&
+    owner.retire(run, operations, write, current) is Err(issue) {
     return Err(issue)
   }
   if self.retire_returned_source_credentials_in_write(

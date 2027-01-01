@@ -93,17 +93,32 @@ fn NativeLocalJournalCapture::read_registered_model_review(
               bytes => fund_task_read(bytes) is Ok(_),
             )
           } else {
-            read_native_model_checkpoint_holding(
-              read,
-              waiting.checkpoint.artifact,
-              limits,
-              self.crypto,
-              key,
-              at,
-              current,
+            guard waiting.run.source_progress is Some(wire) else {
+              return Err(CustodyLost)
+            }
+            @host.decode_authenticated_run_source_progress(
+              wire,
+              @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+              @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
               (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
-              bytes => fund_task_read(bytes) is Ok(_),
-            ).map(value => value.map(pair => pair.0))
+            )
+            .map_err(native_source_progress_issue)
+            .bind(progress => {
+              read_native_model_checkpoint_holding(
+                read,
+                waiting.checkpoint.artifact,
+                waiting.run.definition,
+                progress,
+                (waiting.waiting_revision, waiting.waiting_revision),
+                limits,
+                self.crypto,
+                key,
+                at,
+                current,
+                (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
+                bytes => fund_task_read(bytes) is Ok(_),
+              ).map(value => value.map(pair => pair.0))
+            })
           }
           binding.bind(result => {
             guard current() else { return Err(AuthorizationDenied) }
@@ -1050,10 +1065,10 @@ fn NativeLocalRegisteredModelReviewerAnswer::commit_model_answer(
                 artifact.checkpoint_cid == checkpoint_cid else {
                 return Err(CustodyLost)
               }
-              let checkpoint = match
+              let (run, checkpoint) = match
                 host.journal.retained(reviewer.request, reads~) {
                 Ok(Some(run)) if run.checkpoint is Some(checkpoint) =>
-                  checkpoint
+                  (run, checkpoint)
                 Ok(_) => return Err(CustodyLost)
                 Err(issue) => return Err(issue)
               }
@@ -1063,6 +1078,7 @@ fn NativeLocalRegisteredModelReviewerAnswer::commit_model_answer(
                   store,
                   borrowed.rows,
                   operations,
+                  run,
                   checkpoint,
                   at,
                   fund,
@@ -2027,6 +2043,7 @@ fn stage_expired_model_review(
   store : @publication_store.Store,
   write : @sqlite.NativeStoreWrite,
   operations : NativeClientJournalOperationAccess,
+  run : NativeClientRunRecord,
   checkpoint : NativeClientCheckpointRecord,
   at : String,
   fund : (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
@@ -2059,10 +2076,22 @@ fn stage_expired_model_review(
           cancelled_source~,
         ).to_option()
       },
-      repeatable_sources=cancelled_source is Some(_),
     ) {
     Ok(value) => value
     Err(issue) => return Err(PublicationObservation(issue))
+  }
+  match
+    retire_proven_run_sources(
+      capture,
+      store,
+      Some(write),
+      operations.reads,
+      run,
+      () => Ok(key),
+      current,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   match apply_client_journal_mutation(host.database, marker, operations) {
     Ok(0L) => ()

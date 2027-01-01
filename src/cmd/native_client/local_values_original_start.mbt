@@ -20,7 +20,7 @@ fn local_compiled_run_failure(
         original,
       )
       try {
-        local_business_policy_result(selection, failed) |> ignore
+        local_business_policy_result(selection.original, failed) |> ignore
         ClientStop(message)
       } catch {
         ClientStop(_) as failure => failure

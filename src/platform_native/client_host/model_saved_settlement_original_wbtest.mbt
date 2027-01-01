@@ -149,6 +149,7 @@ test "saved Model failure Journal points bind the original Entry and selected se
     ..journal.retained(request).unwrap().unwrap(),
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
     publication_binding: Some(binding),
   }
   let first = saved_model_journal_rows(run, store, binding, 0)
@@ -300,6 +301,7 @@ test "dependent Model success Journal points select the exact originating slot a
     ..journal.retained(request).unwrap().unwrap(),
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
     publication_binding: Some(binding),
   }
   let first = saved_model_journal_rows(
@@ -979,6 +981,7 @@ test "A second Model settlement capacity refusal keeps the first settlement and 
     ..journal.retained(request).unwrap().unwrap(),
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
     publication_binding: Some(binding),
   }
   let store = "sha256:" + "f".repeat(64)
@@ -1155,6 +1158,7 @@ test "an Effect with a confirmed Store refusal keeps only the original unsettled
     ..journal.retained(request).unwrap().unwrap(),
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
     publication_binding: Some(binding),
   }
   let scope = "sha256:" + "d".repeat(64)
@@ -1233,6 +1237,7 @@ test "upstream policy is part of the immutable private Entry and exact settlemen
     ..journal.retained(request).unwrap().unwrap(),
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
     publication_binding: Some(binding),
   }
   let observation = "sha256:" + "1".repeat(64)

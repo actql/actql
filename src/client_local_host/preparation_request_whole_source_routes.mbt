@@ -192,18 +192,40 @@ fn[I] select_funded_request_source_routes(
       }
     }
   }
-  let select_query = phase == ProgramPlanReserved
   let count = @publication_host.client_direct_acquisition_occurrence_count(
     direct,
   )
-  guard count > 0 &&
-    count <= bound &&
-    request_whole_source_route_scan_count(prepared, direct) is Some(scans) &&
-    request_whole_source_route_frontier_bytes(count, scans, select_query~)
-    is Some(bytes) else {
+  guard count > 0 && count <= bound else {
     raise Preparation(Policy)
   }
-  reserve_request_domain_graph_construction(owner, input, prepared, bytes)
+  let sources = prepare_request_source_routes(
+    prepared, direct, demand, requirement_for, phase,
+    bytes => reserve_request_domain_graph_construction(owner, input, prepared, bytes),
+  )
+  (direct, sources)
+}
+
+///|
+fn prepare_request_source_routes(
+  prepared : @publication_host.PreparedClientProgram,
+  direct : @publication_host.ClientDirectAcquisitionOccurrences,
+  demand : ModelSourceRequirement,
+  requirement_for : ((
+    @checked.SourceExecutionSubject,
+    @planning.QuerySourceEvidenceFacts,
+  ) -> ModelSourceRequirement?)?,
+  phase : ClientRequestPreparationPhase,
+  reserve : (Int64) -> Unit raise ClientRequestProgramPlanIssue,
+) -> Array[@sourceviews.SourceAcquisitionRoute] raise ClientRequestProgramPlanIssue {
+  let count = @publication_host.client_direct_acquisition_occurrence_count(direct)
+  let select_query = phase == ProgramPlanReserved
+  guard request_whole_source_route_scan_count(prepared, direct) is Some(scans) &&
+    request_whole_source_route_frontier_bytes(
+      count, scans, select_query~,
+    ) is Some(bytes) else {
+    raise Preparation(Policy)
+  }
+  reserve(bytes)
   let mut query_backed = select_query
   let fund_selection = fn(requirement) raise ClientRequestProgramPlanIssue {
     if requirement_for is Some(_) &&
@@ -218,12 +240,7 @@ fn[I] select_funded_request_source_routes(
         with_query >= bytes else {
         raise Preparation(Policy)
       }
-      reserve_request_domain_graph_construction(
-        owner,
-        input,
-        prepared,
-        with_query - bytes,
-      )
+      reserve(with_query - bytes)
       query_backed = true
     }
   }
@@ -235,7 +252,7 @@ fn[I] select_funded_request_source_routes(
       ),
     )
   }
-  (direct, sources)
+  sources
 }
 
 ///|

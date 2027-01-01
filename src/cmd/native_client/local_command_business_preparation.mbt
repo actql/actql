@@ -20,7 +20,7 @@ priv struct LocalCommandBusinessPreparation {
   preparation : @local_host.NativeClientSubmittedPreparation
   profile : @local_host.NativeLocalSubmissionProfile?
   requirements : @local_values.ClientLocalRequirements?
-  input_refusal : @local_values.ClientLocalInitialRequirementsRefusal?
+  input_refusal : (String, String)?
   model_compilation : Result[
     LocalCommandModelCompilation?,
     @local_host.NativeLocalPureModelPreparationIssue[
@@ -262,12 +262,12 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
       ) else {
         stop("LocalSubmissionAuthorizationDenied")
       }
-      if original_input is Some((selected, _)) &&
-        configuration.adopted_sdk() is Some(adopted) {
+      if original_input is Some((selected, _)) {
         self.return_refused_business_preparation(capture)
+        let policy = local_run_policy_binding(self, capture, configuration)
         let record = match
           capture.record_rejected_local_submission_in_original_read(
-            adopted.policy,
+            policy,
             scope,
             selected.reference,
             intent,
@@ -365,7 +365,8 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         ) {
         Ok((selected, model)) => (Some(selected), None, Ok(model))
         Err(InputsRefused(InitialRefusal(_, refusal))) if resumed_input is None =>
-          (None, Some(refusal), Ok(None))
+          (None, Some(refusal.problem()), Ok(None))
+        Err(ConfirmedInputRefusal(problem)) => (None, Some(problem), Ok(None))
         Err(InputsRefused(issue)) => self.stop_original_pure_inputs(issue)
         Err(ModelPreparation(issue)) => (None, None, Err(issue))
       }
@@ -670,7 +671,8 @@ fn[T] LocalCommandPreparationOriginal::stop_original_pure_inputs(
 ) -> T raise ClientStop {
   self.retain_primary(CommandBusinessPureInputs(issue))
   match issue {
-    ModelSourceUnavailable(_) => stop("LocalModelHttpSourcePlanUnavailable")
+    ModelSourceUnavailable(_) | KeyedSourceNotInstalled =>
+      stop("LocalModelHttpSourcePlanUnavailable")
     ModelUnavailable | ValuesProfile =>
       stop("LocalValuesExecutionProfileNotSupported")
     SourceUnavailable => stop("LocalBusinessProgramUnavailable")

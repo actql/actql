@@ -21,6 +21,33 @@ export function projectFileStoreKeyedSource() {
     expectedFiles:Object.freeze([original])});
 }
 
+export function projectFileStoreLookupBeforeSourceReview() {
+  const original = projectFileStoreKeyedSource();
+  const name = 'project-file-store-lookup-before-source-review';
+  const answer = {from: 'selected', fields: ['path', 'size_bytes', 'content']};
+  const program = {version: 'actql/0.1', id: name, stages: [
+    {id: 'listing', inputs: {files: {connector: 'source', resource: 'files', view: 'records',
+      request: {glob: null, paths: original.inputs.map(file => file.path)}}},
+    steps: [{from: 'files', select: ['path', 'size_bytes', 'resource', 'version'], as: 'listed'}],
+    results: {rows: {from: 'listed', fields: ['path', 'size_bytes', 'resource', 'version']}}},
+    {id: 'lookup', inputs: {listed: {result: {stage: 'listing', result: 'rows'}},
+      contents: {connector: 'source', resource: 'contents', view: 'records'}},
+    steps: [{from: 'listed', join: {with: 'contents', kind: 'inner',
+      on: [{left: 'resource', right: 'resource'}, {left: 'version', right: 'version'}],
+      select: {path: 'left.path', size_bytes: 'left.size_bytes', content: 'right.content'}}, as: 'selected'}],
+    results: {rows: answer}},
+    {id: 'save', inputs: {lookup_rows: {result: {stage: 'lookup', result: 'rows'}},
+      later: {connector: 'records', resource: 'later', view: 'records'}},
+    steps: [{from: 'lookup_rows', join: {with: 'later', kind: 'inner',
+      on: [{left: 'path', right: 'key'}], select: {path: 'left.path', size_bytes: 'left.size_bytes',
+        content: 'left.content'}, cardinality: 'one_to_one', max_output_rows: 1}, as: 'selected'}],
+    results: {answer}, effects: {save00: {command: {from: {result: 'answer'},
+      target: {published_store: {...store}}, contract: `command:${connection}.local.files.store.v1`,
+      input: {path: {field: 'path'}, content: {field: 'content'}}}}}},
+  ], results: {answer: {from: {stage: 'save', result: 'answer'}}}};
+  return {...original, name, format: 'json' as const, source: JSON.stringify(program)};
+}
+
 export function projectFileStoreRows101(split = false) {
   return projectFileStoreRows(101, split, split
     ? 'project-file-store-101rows-split' : 'project-file-store-101rows-one-definition');
@@ -171,6 +198,24 @@ export function projectCsvStoreInitialRefusal(boundary: 'rows' | 'bytes') {
       "|> SERIALIZE FORMAT CSV ORDER BY id OPTIONS (name = 'probe.csv', max_rows = " + rowLimit +
       ", max_bytes = " + byteLimit + ", header = TRUE, null_marker = '') " +
       "|> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)"};
+}
+
+export function projectFileStoreLargeCsv(body: string, payload: string) {
+  const name = 'project-file-store-large-csv-source-progress';
+  const inputs = [{path: 'orders.csv', body}];
+  const declaredSource = {connection: 'local', tables: {orders: {
+    format: 'csv', path: 'orders.csv', key: ['id'],
+    columns: {id: 'int64', payload: 'string', tag: 'int64'},
+  }}};
+  const jsonl = ['0', '1', '2'].map(tag => JSON.stringify({tag, payload, n: 2000})).join('\n') + '\n';
+  const expectedFiles = [{path: 'large-csv.jsonl', body: jsonl}];
+  const source = 'SELECT tag, payload, COUNT(*) AS n FROM local.orders GROUP BY tag, payload ' +
+    "|> SERIALIZE FORMAT JSONL ORDER BY tag OPTIONS (name = 'large-csv.jsonl', max_rows = 3, max_bytes = 4096) " +
+    '|> RESULT answer |> EFFECT STORE destination.files SET (path = name, content = content)';
+  return {name, format: 'sql' as const, source, declaredSource, inputs, capturedContents: [],
+    derivedContents: expectedFiles, expectedFiles, expectedWrites: 1, expectedDefinitions: 1,
+    resultName: 'answer', expectedTerminalStop: 'confirmed' as const, bodylessSourceCount: 1,
+    expectedProjection: [{name: 'large-csv.jsonl', size_bytes: Buffer.byteLength(jsonl), row_count: 3}]};
 }
 
 export function projectFileStoreThreeCsvCases() {

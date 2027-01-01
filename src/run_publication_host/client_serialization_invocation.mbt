@@ -15,6 +15,40 @@ pub fn issue_client_serialization_invocation(
   (@publication.RunEvidenceValue, @publication.PublicationContract),
   @publication.RunEvidenceValueIssue,
 ] {
+  let source_free = @strategy.graph_source_free_inputs_complete(run.owner.graph)
+  guard client_serialization_generation_source_observations_for(generation, run)
+    is Some(named) &&
+    source_free == named.is_empty() else {
+    return Err(
+      @publication.RunEvidenceReferenceMismatch("content_source_coverage"),
+    )
+  }
+  issue_client_serialization_invocation_with_sources(
+    run,
+    definition,
+    generation,
+    named.map(entry => entry.1),
+    max_wire_bytes,
+    max_nodes,
+    max_depth,
+  )
+}
+
+///|
+/// Close Content against the authenticated Source inventory selected by its
+/// caller. Effect completion passes the Run's full receipt inventory here.
+fn issue_client_serialization_invocation_with_sources(
+  run : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  generation : ClientSerializationGeneration,
+  acquired : Array[@publication.ModelSourceObservation],
+  max_wire_bytes : Int32,
+  max_nodes : Int32,
+  max_depth : Int32,
+) -> Result[
+  (@publication.RunEvidenceValue, @publication.PublicationContract),
+  @publication.RunEvidenceValueIssue,
+] {
   if check_client_compiled_run_definition(run, definition) is Err(_) ||
     @publication.publication_contract_identity(definition) !=
     @publication.publication_contract_identity(generation.definition) ||
@@ -30,14 +64,10 @@ pub fn issue_client_serialization_invocation(
     return Err(@publication.RunEvidenceReferenceMismatch("content_generation"))
   }
   let source_free = @strategy.graph_source_free_inputs_complete(run.owner.graph)
-  let acquired = match
-    client_serialization_generation_source_observations_for(generation, run) {
-    Some(named) if source_free == named.is_empty() =>
-      named.map(entry => entry.1)
-    _ =>
-      return Err(
-        @publication.RunEvidenceReferenceMismatch("content_source_coverage"),
-      )
+  if source_free != acquired.is_empty() {
+    return Err(
+      @publication.RunEvidenceReferenceMismatch("content_source_coverage"),
+    )
   }
   let capture_interval = @publication.model_source_observation_interval(
     acquired,

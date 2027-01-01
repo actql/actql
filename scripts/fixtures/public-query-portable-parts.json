@@ -10,14 +10,16 @@
     },
     "portable-3": {
       "receiptPrefixes": [
-        "time-series-primary",
-        "temporal-join",
-        "lag"
+        "sequence-source",
+        "lag",
+        "cte-value-table"
       ]
     },
     "portable-4": {
       "receiptPrefixes": [
+        "time-series-primary",
         "carrier-continuation",
+        "temporal-join",
         "ranking-fusion",
         "quoted-identifier",
         "window-group",
@@ -28,9 +30,7 @@
       ]
     },
     "portable-5": {
-      "receiptPrefixes": [
-        "quoted-identifier"
-      ]
+      "receiptPrefixes": []
     },
     "portable-6": {
       "receiptPrefixes": [

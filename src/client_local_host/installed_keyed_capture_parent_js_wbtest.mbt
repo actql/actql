@@ -579,9 +579,10 @@ async fn drive_keyed_capture_parent(computed_left~ : Bool) -> Unit {
       }
       opened.val = Some((value.0, value.1))
       events.push("direct")
-      Ok(OriginalRows(value.2))
+      Ok((OriginalRows(value.2), ()))
     },
     _ => Fenced,
+    capture_received=(_, _) => Ok(()),
     keyed=Some({
       acquisition: keyed,
       compiled,

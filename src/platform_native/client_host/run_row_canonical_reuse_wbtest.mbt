@@ -15,6 +15,7 @@ test "Native Run admission consumes the canonical Common row without rebuilding 
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    source_progress: None,
     debug_park: None,
     local_run_policy_originals: None,
     run_observation_originals: None,
@@ -66,6 +67,7 @@ test "Native Run admission consumes the canonical Common row without rebuilding 
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    source_progress: Some("[]"),
     debug_park: None,
     checkpoint: Some("{}"),
   }

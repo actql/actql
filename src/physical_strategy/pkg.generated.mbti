@@ -15,6 +15,7 @@ import {
   "actql/actql/sourceview_resolution",
   "actql/actql/stage_syntax",
   "moonbitlang/core/debug",
+  "moonbitlang/core/set",
 }
 
 // Values
@@ -48,7 +49,11 @@ pub fn checked_effect_table_input_task(CheckedEffectTableInputPort) -> Int32
 
 pub fn checked_operand_provenance(CheckedDAG, Int32, Int32, Int32) -> Result[CheckedOperandProvenance, GraphIssue]
 
+pub fn checked_operand_source_receipts(CheckedOperandProvenance) -> Result[@set.Set[SourceOccurrenceAddress], GraphIssue]
+
 pub fn checked_result_provenance(CheckedDAG, Int32, @execution_relation.ManagedResultOccurrence) -> Result[CheckedOperandProvenance, GraphIssue]
+
+pub fn checked_source_occurrence_address(@program_check.SourceExecution) -> SourceOccurrenceAddress?
 
 pub fn checked_task_identity(CheckedTaskReference) -> CheckedTaskIdentity
 
@@ -111,6 +116,8 @@ pub fn graph_program_definition_cid(CheckedDAG) -> String
 pub fn graph_program_has_effects(CheckedDAG) -> Bool
 
 pub fn graph_result_count(CheckedDAG) -> Int32
+
+pub fn graph_result_input_binding(CheckedDAG, Int32) -> Result[(@program_check.BuiltResultInterface, @relation_results.ResultPort)?, GraphIssue]
 
 pub fn graph_result_input_port(CheckedDAG, Int32) -> Result[@relation_results.ResultPort?, GraphIssue]
 
@@ -217,9 +224,11 @@ pub fn visit_graph_task_units(CheckedDAG, (Int32, Int32) -> Unit) -> Unit
 // Types and methods
 type BoundSourceDecisions
 pub fn BoundSourceDecisions::at(Self, Int32) -> SourceDecision?
-pub fn BoundSourceDecisions::direct_acquisitions(Self) -> Iter[Int32]
+pub fn BoundSourceDecisions::direct(Self, Int32) -> Result[SourceDecision, SourceDecisionIssue]
+pub fn BoundSourceDecisions::direct_entry(Self, Int32) -> Result[(Int32, SourceDecision), SourceDecisionIssue]
 pub fn BoundSourceDecisions::for_subject(Self, @program_check.SourceExecutionSubject) -> SourceDecision?
 pub fn BoundSourceDecisions::lookup_left_acquisitions(Self, Int32) -> ArrayView[Int32]?
+pub fn BoundSourceDecisions::occurrences(Self) -> Iter[SourceOccurrenceAddress]
 pub fn BoundSourceDecisions::receiving(Self, Int32) -> ArrayView[Int32]?
 
 type CheckedDAG
@@ -255,6 +264,8 @@ pub fn CheckedDAG::results_at(Self, Int32) -> CheckedResultOccurrence?
 pub fn CheckedDAG::results_count(Self) -> Int32
 pub fn CheckedDAG::results_iter(Self) -> Iter[CheckedResultOccurrence]
 pub fn CheckedDAG::source_free_root_value(Self) -> Bool
+pub fn CheckedDAG::source_occurrence_addresses(Self) -> Iter[SourceOccurrenceAddress]
+pub fn CheckedDAG::source_receipt_requires_body(Self, Int32) -> Result[Bool, SourceDecisionIssue]
 pub fn CheckedDAG::stage_tasks_count(Self) -> Int32
 pub fn CheckedDAG::stage_tasks_count_at(Self, Int32) -> Int32?
 pub fn CheckedDAG::stage_tasks_iter_at(Self, Int32) -> Iter[Int32]?
@@ -494,6 +505,7 @@ pub struct SourceDecision {
 pub fn SourceDecision::direct_read_index(Self) -> Int32?
 pub fn SourceDecision::matches_query_read(Self, @sourceview_resolution.QueryAcquisition) -> Bool
 pub fn SourceDecision::matches_whole_read(Self, @sourceview_resolution.SourceAcquisition) -> Bool
+pub fn SourceDecision::occurrence_address(Self) -> SourceOccurrenceAddress
 pub fn SourceDecision::prefilter_steps(Self) -> Iter[Int32]
 pub fn SourceDecision::pushdown_steps(Self) -> ArrayView[@check_environment.SourcePushdownStepDecision]
 pub fn SourceDecision::query_acquisition(Self) -> @sourceview_resolution.QueryAcquisition?
@@ -527,6 +539,12 @@ pub enum SourceDelivery {
   Supply(ArrayView[LocalInputSlot])
   OrderedCandidate(OrderedSourceCandidate)
   Lookup(LocalInputSlot, @program_check.KeyedExecution, @sourceview_resolution.KeyedSourceFacts)
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum SourceOccurrenceAddress {
+  DirectInput(stage~ : Int32, input~ : Int32)
+  LookupInput(stage~ : Int32, input~ : Int32, step~ : Int32)
 }
 
 pub struct TaskInterval {

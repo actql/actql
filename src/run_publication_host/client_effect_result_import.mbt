@@ -291,7 +291,7 @@ fn issue_imported_client_effect_local_invocation_body(
         let original = value.custody
         cids.push(
           @publication.run_evidence_value_identity(
-            original.original.source.sources[original.slot],
+            original.original.source.receipts[original.slot].evidence,
           ),
         )
         continue

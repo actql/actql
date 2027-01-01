@@ -482,7 +482,7 @@ fn dependency_boundary_execute_static(
       256,
       100000,
       () => true,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(UnsupportedGraph),
     ).bind(drive_local_task_execution_scope) {
     Ok(value) => value
     Err(failure) => {

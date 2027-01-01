@@ -1074,6 +1074,9 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
   )
   .bind(_ => {
     capture.with_original_model_settlement_journal((host, operations, borrowed) => {
+      let operations = operations.with_terminal_source_owner(
+        capture, publisher, borrowed,
+      )
       let authority = match
         native_local_policy_authority_for(
           host,

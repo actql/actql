@@ -1606,7 +1606,7 @@ fn check_file_named_result_outputs(
   assert_true(placement(current_task) is Err(Placement(NoEligibleRemoteSite)))
   assert_true(placement(current_task + 1) is Err(TaskNotCurrent))
   assert_eq(@strategy.next_captured_task(dag), first)
-  let execution = prepare_installed_whole_source_values_scope(
+  let execution = prepare_retained_file_fixture_scope(
       owner,
       prepared,
       request,

@@ -12,7 +12,7 @@ import {checkResolvedEvidence, checkModelCaptureCorrespondence} from '../../exam
 import {runEvaluatorProcess} from '../../examples/infer-evaluation/evaluator-process.mjs';
 import {compareSourceInstructions, sourceEvaluationCases} from '../../examples/infer-evaluation/compare-source-instructions.mjs';
 import {instructionCandidate, evaluationValueCid} from '../../examples/infer-evaluation/evaluate.mjs';
-import {readOriginalModelCalls} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
+import {readOriginalModelCalls, readRunSourceCustody} from '../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 
 const runtime = process.env.ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS === undefined ? undefined :
   JSON.parse(await readFile(process.env.ACTQL_INFER_EVIDENCE_ACCEPTANCE_INPUTS, 'utf8'));
@@ -96,8 +96,12 @@ function fileModelScopeOriginals(path, definitionCid, count = 2) {
         settlements: settlementsInScope.get(scope, definitionCid).count,
       });
     }
-    const sources = database.prepare(`SELECT count(*) AS count FROM actql_capacity
-      WHERE namespace = 'publication_payload' AND reservation_key LIKE 'model-source:%'`).get().count;
+    const sources = readRunSourceCustody(database, definitionCid).filter(({holding, capacity}) => {
+      if (holding === undefined && capacity === undefined) return false;
+      assert(typeof holding?.bytes === 'number' && holding.bytes > 0);
+      assert.deepEqual({...capacity}, {bytes: holding.bytes, objects: 1});
+      return true;
+    }).length;
     return {sources, scopes};
   } finally {database.close();}
 }
@@ -126,7 +130,7 @@ test('public File INFER retains the empty original and one Source receipt across
           assert.equal(stopped.sourceCalls, 1);
           assert.deepEqual(stopped.calls, []);
           waiting = fileModelScopeOriginals(journal, ref.runDefinitionCid);
-          assert.equal(waiting.sources, 0);
+          assert.equal(waiting.sources, 1);
           assert(waiting.scopes.every(scope => scope.entries === 0 && scope.settlements === 0));
           assert.equal(waiting.scopes.filter(scope => scope.empty).length, 1);
           restored = await execute('approve-second-adopted');
@@ -138,7 +142,6 @@ test('public File INFER retains the empty original and one Source receipt across
         assert.equal(completed.sourceCalls, 1);
         assert.equal(completed.calls.length, 2);
         const saved = fileModelScopeOriginals(journal, ref.runDefinitionCid);
-        assert.equal(saved.sources, 1);
         assert.deepEqual(saved.scopes.map(scope => [scope.entries, scope.settlements, scope.empty]).sort(),
           [[0, 0, true], [2, 2, false]]);
         if (waiting !== undefined) {
@@ -154,7 +157,8 @@ test('public File INFER retains the empty original and one Source receipt across
           assert.deepEqual(cold.ref, ref);
           assert.equal(cold.sourceCalls, 1);
           assert.deepEqual(cold.calls, completed.calls);
-          assert.deepEqual(fileModelScopeOriginals(journal, ref.runDefinitionCid), saved);
+          assert.equal(cold.physicalStop, 'confirmed');
+          assert.deepEqual(fileModelScopeOriginals(journal, ref.runDefinitionCid), {sources: 0, scopes: saved.scopes});
           return cold;
         };
         const cold = await readCold();
@@ -197,6 +201,8 @@ test('public HTTPS resumes both approvals through the same empty middle File INF
     assert.equal(second.sourceCalls, 1);
     assert.equal(second.calls.length, 2);
     const waiting = fileModelScopeOriginals(journal, ref.runDefinitionCid, 3);
+    assert.equal(initial.sources, 1);
+    assert.equal(waiting.sources, 1);
     const firstScope = initial.scopes[0];
     const expectedScopes = scopesByCid(waiting.scopes);
     assert.deepEqual(expectedScopes.get(firstScope.scope), {...firstScope, entries: 2, settlements: 2});
@@ -230,7 +236,9 @@ test('public HTTPS resumes both approvals through the same empty middle File INF
     assert.equal(observed.sourceCalls, 1);
     assert.deepEqual(observed.calls, result.calls);
     const coldOriginals = fileModelScopeOriginals(journal, ref.runDefinitionCid, 3);
-    assert.deepEqual({...coldOriginals, scopes: scopesByCid(coldOriginals.scopes)}, {...saved, scopes: savedScopes});
+    assert.equal(observed.physicalStop, 'confirmed');
+    assert.equal(coldOriginals.sources, 0);
+    assert.deepEqual(scopesByCid(coldOriginals.scopes), savedScopes);
     complete = true;
   });
 

@@ -7,6 +7,7 @@ struct ClientEffectInvocationOriginal {
   observation : @publication.RunEvidenceValue
   invocation : @publication.PublicationContract
   generated_content : ClientSerializationGeneration?
+  source_inputs : ClientEffectSourceUnitInputs?
 }
 
 ///|
@@ -23,7 +24,13 @@ pub fn issue_client_effect_source_free_invocation_original(
     ) {
     Err(issue) => Err(issue)
     Ok((observation, invocation)) =>
-      Ok({ compilation, observation, invocation, generated_content: None, })
+      Ok({
+        compilation,
+        observation,
+        invocation,
+        generated_content: None,
+        source_inputs: None,
+      })
   }
 }
 
@@ -35,6 +42,13 @@ pub fn issue_client_effect_content_invocation_original(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   generation : ClientSerializationGeneration,
+  complete : (
+    ClientEffectSourceUnitInputs,
+    ClientKeyedLookupObservation?,
+    String,
+    String,
+    String,
+  )?,
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
@@ -56,35 +70,106 @@ pub fn issue_client_effect_content_invocation_original(
       @publication.RunEvidenceReferenceMismatch("local_content_generation"),
     )
   }
-  let originals = generation.captured.bind(value => value.effect_inputs)
-  match originals {
-    None =>
-      if client_compiled_run_source_free_result_policy_body(compiled) is None {
-        return Err(
-          @publication.RunEvidenceReferenceMismatch("content_source_coverage"),
-        )
-      }
-    Some(units) =>
-      if !physical_equal(units.owner, compilation.owner) ||
-        units.run_definition_cid !=
-        @publication.publication_contract_identity(definition) ||
-        !units.source.captures.all(@query.captured_source_available) {
+  let scoped = generation.captured.bind(value => value.effect_inputs)
+  let originals = complete.map(value => value.0)
+  let issued = match (scoped, complete) {
+    (None, None) =>
+      issue_client_serialization_invocation(
+        compiled, definition, generation, max_bytes, max_nodes, max_depth,
+      )
+    (Some(prefix), Some((units, keyed, authority, started, completed))) => {
+      let checked = compiled.owner
+      let expected = client_direct_acquisition_occurrence_count(
+        units.source.occurrences,
+      )
+      guard physical_equal(units.owner, compilation.owner) &&
+        units.run_definition_cid ==
+        @publication.publication_contract_identity(definition) &&
+        prefix.source.occurrences.bindings == units.source.occurrences.bindings &&
+        units.source.receipts.length() == expected &&
+        prefix.source.receipts
+        .iter()
+        .all(entry => {
+          units.source.receipts
+          .get(entry.0)
+          .map_or(false, full => {
+            physical_equal(full.source, entry.1.source) &&
+            physical_equal(full.identity, entry.1.identity) &&
+            physical_equal(full.evidence, entry.1.evidence)
+          })
+        }) &&
+        generation.captured is Some(provenance) &&
+        (match (provenance.keyed, keyed) {
+          (None, None) => true
+          (Some(left), Some(right)) => physical_equal(left, right)
+          _ => false
+        }) &&
+        client_compiled_run_serialization(compiled) is Some(component) else {
         return Err(
           @publication.RunEvidenceReferenceMismatch("content_source_owner"),
         )
       }
+      if physical_equal(prefix, units) {
+        issue_client_serialization_invocation(
+          compiled, definition, generation, max_bytes, max_nodes, max_depth,
+        )
+      } else {
+        admit_serialization_source_originals(
+          checked,
+          component,
+          units.source,
+          units.source.occurrences,
+          authority,
+          started,
+          completed,
+          keyed,
+        ).bind(all => {
+          issue_client_serialization_invocation_with_sources(
+            compiled,
+            definition,
+            generation,
+            all.named_sources.map(entry => entry.1),
+            max_bytes,
+            max_nodes,
+            max_depth,
+          )
+        })
+      }
+    }
+    _ =>
+      Err(@publication.RunEvidenceReferenceMismatch("content_source_coverage"))
   }
-  issue_client_serialization_invocation(
-    compiled, definition, generation, max_bytes, max_nodes, max_depth,
-  ).map(pair => {
+  issued.map(pair => {
     let (observation, invocation) = pair
     {
       compilation,
       observation,
       invocation,
       generated_content: Some(generation),
+      source_inputs: originals,
     }
   })
+}
+
+///|
+/// Lend the Content's existing admitted originals when they already cover
+/// the entire Direct inventory. The later issuer still checks the Lookup.
+pub fn client_effect_content_complete_direct_sources(
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  generation : ClientSerializationGeneration,
+) -> ClientEffectSourceUnitInputs? {
+  guard client_serialization_generation_capture_for(
+      generation, compiled, definition,
+    )
+    is Some(_) &&
+    generation.captured is Some(capture) &&
+    capture.effect_inputs is Some(scope) &&
+    scope.source.receipts.length() ==
+    client_direct_acquisition_occurrence_count(scope.source.occurrences) else {
+    return None
+  }
+  Some(scope)
 }
 
 ///|
@@ -148,8 +233,7 @@ pub fn client_effect_invocation_direct_sources(
   value : ClientEffectInvocationOriginal,
 ) -> ClientEffectDirectSourcesPublication? {
   guard value.generated_content is Some(generation) &&
-    generation.captured is Some(captured) &&
-    captured.effect_inputs is Some(units) else {
+    value.source_inputs is Some(units) else {
     return None
   }
   Some({
@@ -170,6 +254,10 @@ pub fn client_effect_invocation_captures(
 ) -> Array[@query.CapturedInputSource] {
   match client_effect_invocation_direct_sources(value) {
     None => []
-    Some(publication) => publication.source.original.captures.copy()
+    Some(publication) =>
+      publication.source.original.receipts
+      .iter()
+      .map(entry => entry.1.source)
+      .collect()
   }
 }

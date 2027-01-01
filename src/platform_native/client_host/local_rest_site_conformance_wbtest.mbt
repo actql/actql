@@ -263,7 +263,7 @@ async fn check_registered_rest_pages(
       approval.approval_origin(selection) is Ok(ProjectModelSelection(actual)) &&
       actual == cid,
     )
-    let (binding, _) = catalog.recovered_model_inputs(owner).unwrap()
+    let binding = catalog.recovered_model_inputs(owner).unwrap()
     for input in [catalog.model_inputs(owner).unwrap(), binding] {
       assert_true(input.resident is None)
       let (environment, origin) = request

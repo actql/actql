@@ -46,13 +46,19 @@ fn client_effect_keyed_source_host_matches(
   let run = @strategy.captured_effect_run_dag(host)
   guard client_effect_keyed_source_completed(parent, lookup) &&
     lookup.read is Some(read) &&
-    bound_client_keyed_source_port(parent.keyed, @strategy.captured_dag_graph(run))
+    bound_client_keyed_source_port(
+      parent.keyed,
+      @strategy.captured_dag_graph(run),
+    )
     is Some((_, slot, _)) &&
     client_keyed_lookup_dag_matches(lookup, run) else {
     return false
   }
   @strategy.captured_effect_keyed_supplied_input_matches(
-    run, slot.consumer, slot.input, read,
+    run,
+    slot.consumer,
+    slot.input,
+    read,
   )
 }
 
@@ -275,7 +281,10 @@ fn client_effect_keyed_source_unit_current(
   let run = @strategy.captured_effect_run_dag(value.host)
   guard client_effect_keyed_source_completed(value.parent, value.lookup) &&
     value.lookup.read is Some(read) &&
-    bound_client_keyed_source_port(value.parent.keyed, @strategy.captured_dag_graph(run))
+    bound_client_keyed_source_port(
+      value.parent.keyed,
+      @strategy.captured_dag_graph(run),
+    )
     is Some((_, slot, _)) &&
     value.lookup.holding is Some(holding) &&
     client_keyed_lookup_dag_matches(value.lookup, run) else {

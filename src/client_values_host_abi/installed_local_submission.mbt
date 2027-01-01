@@ -1376,6 +1376,8 @@ async fn InstalledLocalSubmission::run_computation(
           None,
           Some(@installed_host.InitialInput(policy, refusal.problem())),
         )
+      Err(ConfirmedInputRefusal(problem)) =>
+        (None, None, Some(@installed_host.InitialInput(policy, problem)))
       Err(InputsRefused(issue)) => return Err(PureInputs(issue))
       Err(ModelPreparation(ConfirmedRefusal(_, problem))) =>
         (None, None, Some(@installed_host.PreparedInput(policy, problem)))
@@ -1983,6 +1985,7 @@ pub fn client_installed_local_submit(
       lease.original,
       lease.connection,
       AdoptedLocal,
+      @installed_host.AdoptedLocalCheckpointAnswer,
       pending_wire,
       now,
       signal,
@@ -2004,7 +2007,7 @@ pub fn client_installed_configured_https_submit(
   original : InstalledLocalRuntime,
   authenticated_principal : String,
   installed_realization : String,
-  current_account : () -> Bytes?,
+  current_account : (String) -> Bytes?,
   wire : String,
   now : () -> Double,
   signal : @js_async.AbortSignal,
@@ -2029,8 +2032,11 @@ pub fn client_installed_configured_https_submit(
     submit_installed_local(
       original,
       lease,
-      ConfiguredHttps(
-        authenticated_principal, installed_realization, current_account,
+      ConfiguredHttps(authenticated_principal, installed_realization, () => {
+        current_account(authenticated_principal)
+      }),
+      @installed_host.ConfiguredHttpsCheckpointAnswer(
+        authenticated_principal, current_account, installed_realization,
       ),
       pending_wire,
       now,
@@ -2100,6 +2106,7 @@ async fn submit_installed_local(
   original : InstalledLocalRuntime,
   lease : @host.ClientLocalConnectionLease,
   authority : InstalledLocalSubmitAuthority,
+  answer_origin : @installed_host.NativeLocalCheckpointAnswerOrigin,
   wire : Ref[String?],
   now : () -> Double,
   signal : @js_async.AbortSignal,
@@ -2188,7 +2195,7 @@ async fn submit_installed_local(
       run_installed_local_submission(
         original,
         lease,
-        SubmitOriginal(authority, wire, request_body),
+        SubmitOriginal(authority, wire, request_body, answer_origin),
         signal=Some(signal),
         now(),
         physical,
@@ -2209,6 +2216,7 @@ priv enum InstalledLocalSubmissionEntry {
     InstalledLocalSubmitAuthority,
     Ref[String?],
     ConfiguredHttpsRequestBody?,
+    @installed_host.NativeLocalCheckpointAnswerOrigin,
   )
   ResumeCheckpoint(
     InstalledLocalResumedSubmission,
@@ -2243,7 +2251,7 @@ async fn run_installed_local_submission(
     host => {
       try {
         let (authority, request_body) = match entry {
-          SubmitOriginal(authority, _, body) => (authority, body)
+          SubmitOriginal(authority, _, body, _) => (authority, body)
           ResumeCheckpoint(selected, realization, _) => {
             guard original.retained_carrier_cleanup() is None &&
               original.checkpoint_answer is None &&
@@ -2362,8 +2370,8 @@ async fn run_installed_local_submission(
         }
         submission.read_metadata = Some((journal, metadata))
         entered_slot.val = original.submission_slot(submission)
-        let wire = match entry {
-          SubmitOriginal(_, wire, _) => wire
+        let (wire, answer_origin) = match entry {
+          SubmitOriginal(_, wire, _, origin) => (wire, Some(origin))
           ResumeCheckpoint(selected, _, observe) =>
             return submission.resume_checkpoint_submission(
               original, journal, runtime, host, policy, installation, input, selected,
@@ -2438,6 +2446,7 @@ async fn run_installed_local_submission(
               admitted,
               submitted.reference,
               configured.unwrap_or([][:]),
+              answer_origin,
               physical,
               yield_turn,
             )
@@ -2688,7 +2697,10 @@ async fn run_installed_local_submission(
           _ => None
         }
         if prepared is Err(_) ||
-          prepared is Ok((_, _, Some(Err(InitialRefusal(_, _))))) {
+          prepared
+          is Ok(
+            (_, _, Some(Err(InitialRefusal(_, _) | KeyedSourceNotInstalled))),
+          ) {
           require_installed_local_submission(submission.close_request())
         }
         let resumed = journal

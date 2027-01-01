@@ -1381,11 +1381,11 @@ fn complete_selected_captured_acquisition(
     return Err(ForeignCapture)
   }
   if run.record_managed_strategy is Some(record) {
-    guard captured_query_receipt_decision(run, task, source)
-      is Ok(QuerySource(registration, operations)) else {
-      return Err(ForeignCapture)
+    let decision = match captured_query_receipt_decision(run, task, source) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
     }
-    match record(run, task, QuerySource(registration, operations)) {
+    match record(run, task, decision) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
@@ -3185,7 +3185,6 @@ fn source_inputs_original_reads(
     seen.push((slot.consumer, slot.input))
     reads.push((slot.consumer, slot.input, read))
   }
-  guard captures.length() == required else { return Err(ForeignCapture) }
   Ok((reads, seen, captures))
 }
 
@@ -3223,8 +3222,8 @@ fn source_input_original_read(
 }
 
 ///|
-/// Supply whole Source reads to the same checked Effect tasks. These input
-/// captures never enter completed task slots and keep their RowRun custody.
+/// Supply already retained Sources to their original Effect tasks. The same
+/// checked graph owns any remaining input ports until their receipt arrives.
 pub fn open_source_inputs_effect_run_dag(
   checked : CheckedEffectRunDAG,
   graph : CheckedDAG,
@@ -3249,9 +3248,6 @@ pub fn open_source_inputs_effect_run_dag(
     source_inputs_original_reads(graph, sources) {
     Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  if reads.length() != source_direct_supplied_port_count(graph) {
-    return Err(ForeignCapture)
   }
   if keyed is Some((acquisition, read)) {
     guard graph.bound_source_decisions() is Ok(decisions) &&
@@ -3300,6 +3296,7 @@ pub fn open_source_inputs_effect_run_dag(
       [],
       supplied_reads=reads,
       retained_source_tasks=completed_sources,
+      pending_acquisitions=captures.length() < graph.capture_count(),
       pending_source_inputs=true,
     ) {
     Ok(value) => value

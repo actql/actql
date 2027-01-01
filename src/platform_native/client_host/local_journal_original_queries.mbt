@@ -712,8 +712,10 @@ fn NativeLocalJournalReadQueries::operation_access(
   self : NativeLocalJournalReadQueries,
 ) -> NativeClientJournalOperationAccess {
   {
+    queries: Some(self),
     reads: self.access(),
     publication_read: self.publication_read,
+    terminal_source_owner: None,
     lookup_claim: (namespace_name, key) => {
       self
       .query(() => self.database.lookup_claim_ordinal(namespace_name, key))

@@ -129,6 +129,7 @@ fn selected_policy_fixture_record() -> NativeClientRunRecord raise {
     publication_policy_originals: Some(selected_policy_fixture_packet),
     effect_material_originals: None,
     task_materials_cid: None,
+    source_progress: None,
     local_run_policy_originals: None,
     run_observation_originals: None,
     observation_original: None,
@@ -317,6 +318,7 @@ test "wire-only lookup leaves cancellation start and revision facts unchanged" {
     ..selected_policy_fixture_record(),
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
     revision: 6L,
   }
   let append : Result[

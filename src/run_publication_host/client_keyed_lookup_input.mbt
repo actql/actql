@@ -14,6 +14,14 @@ priv struct ClientKeyedResponseHistory {
 }
 
 ///|
+/// The same checked receiver can replay Native pages or the authenticated
+/// completed capture of an installed Row reader. Neither is live I/O.
+priv enum ClientKeyedLookupReplay {
+  NativePages(Array[ClientLookupOriginalPage])
+  CapturedRows(Int32)
+}
+
+///|
 /// Bounded assembly owned by the original captured-left use site. Per-key
 /// RowRuns still own their physical readers and holdings. This continuation
 /// borrows them into the ordinary Relation input buffer; it creates neither
@@ -35,7 +43,7 @@ struct ClientKeyedLookupInput {
   mut native_left_receipt : @execution.CompletedRelationExportReceipt?
   mut native_left_identity : ClientKeyedNativeLeftIdentity?
   mut native_sources : ClientKeyedNativeSourceState?
-  mut replayed : (Array[ClientLookupOriginalPage], () -> Bool, String)?
+  mut replayed : (ClientKeyedLookupReplay, () -> Bool, String)?
   mut native_started_at : String?
   mut native_issuer : String?
   mut native_completion : ClientKeyedNativeCompletion?
@@ -1092,8 +1100,12 @@ pub fn bind_client_keyed_response_read(
 
 ///|
 fn keyed_lookup_responses_current(state : ClientKeyedLookupInput) -> Bool {
-  if state.replayed is Some((pages, current, _)) {
-    return pages.length() == state.known.length() && current()
+  if state.replayed is Some((proof, current, _)) {
+    let count = match proof {
+      NativePages(pages) => pages.length()
+      CapturedRows(count) => count
+    }
+    return count == state.known.length() && current()
   }
   let observe = () => {
     state.known.all(entry => {

@@ -28,10 +28,23 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
     plan.request,
     plan,
   ).unwrap()
-  assert_true(
-    installed_effect_managed_sources_ledger(owner, plan.prepared, plan.request)
-    is Err(ForeignOriginal),
-  )
+  for occurrence in 0..<plan.whole_sources.length() {
+    assert_true(
+      installed_effect_received_source_ledger(
+        owner,
+        plan.prepared,
+        plan.request,
+        occurrence,
+      )
+      is Err(ForeignOriginal),
+    )
+  }
+  let initial_ledger = installed_effect_source_acquisition_ledger(
+    owner,
+    plan.prepared,
+    plan.request,
+  ).unwrap()
+  assert_true(physical_equal(initial_ledger, ledger))
   let sibling = @resources.reserve_capacity(ledger, 0L, 1L).unwrap()
   let sources = []
   let reads = []
@@ -107,20 +120,109 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
     assert_true(
       @query.captured_source_matches_input_acquisition(actual, original),
     )
+    if occurrence == 0 {
+      assert_true(owner.reads[1] is None)
+      let run_ledger = installed_effect_source_acquisition_ledger(
+        owner,
+        plan.prepared,
+        plan.request,
+      ).unwrap()
+      assert_true(physical_equal(run_ledger, ledger))
+      let source_ledger = installed_effect_received_source_ledger(
+        owner,
+        plan.prepared,
+        plan.request,
+        0,
+      ).unwrap()
+      assert_true(physical_equal(source_ledger, ledger))
+      assert_true(
+        installed_effect_received_source_ledger(
+          owner,
+          plan.prepared,
+          plan.request,
+          1,
+        )
+        is Err(ForeignOriginal),
+      )
+      let limits = original_keyed_content_workspace().export_limits
+      let identity = @query.identify_captured_source_relation(
+        actual,
+        3,
+        limits.values,
+        limits.payload_wire,
+        limits.logical_wire,
+        limits.schema,
+        limits.max_batch_bytes,
+      ).unwrap()
+      let logical = @publication_host.issue_captured_whole_source_input_logical(
+        plan.graph,
+        actual,
+        identity,
+        original,
+        task=0,
+      ).unwrap()
+      let started = "2026-10-10T00:00:00.000Z"
+      let completed = "2026-10-10T00:00:01.000Z"
+      let evidence = @row_source_host.issue_row_input_source_evidence(
+        acquisition,
+        capture,
+        identity,
+        logical,
+        @publication_host.client_request_authority_scope_cid(plan.request),
+        @row_source_host.row_input_acquisition_facts(acquisition).source_data_policy_cid,
+        completed,
+      ).unwrap()
+      let scratch = @resources.reserve_capacity(source_ledger, 0L, 0L).unwrap()
+      let mut peak = 0L
+      let wire = capture_client_whole_source_snapshot(
+        actual,
+        source,
+        "first-checked-Effect-Source",
+        evidence,
+        logical,
+        started,
+        completed,
+        bytes => {
+          let next = if bytes > peak { bytes } else { peak }
+          if @resources.grow_capacity_reservation(
+              source_ledger, scratch, 0L, next,
+            )
+            is Ok(_) {
+            peak = next
+            true
+          } else {
+            false
+          }
+        },
+      ).unwrap()
+      assert_true(peak > 0L)
+      let saved = read_client_whole_source_snapshot(
+        wire,
+        source,
+        "first-checked-Effect-Source",
+        (_, _, _) => Ok(()),
+      ).unwrap()
+      assert_eq(saved.rows, ["{\"id\":3}"])
+      assert_eq(
+        saved.source_evidence,
+        @publication.run_evidence_value_json(evidence),
+      )
+      assert_true(owner.reads[1] is None)
+      @resources.settle_capacity(source_ledger, scratch).unwrap()
+    }
     sources.push(actual)
     reads.push(read)
     rows.push(capture)
   }
-  assert_true(
-    physical_equal(
-      installed_effect_managed_sources_ledger(
-        owner,
-        plan.prepared,
-        plan.request,
-      ).unwrap(),
-      ledger,
-    ),
-  )
+  for occurrence in 0..<plan.whole_sources.length() {
+    let source_ledger = installed_effect_received_source_ledger(
+      owner,
+      plan.prepared,
+      plan.request,
+      occurrence,
+    ).unwrap()
+    assert_true(physical_equal(source_ledger, ledger))
+  }
   let (compilation, allowed, definition, bound) = effect_publication_binding_materials(
     plan.prepared,
   )
@@ -580,10 +682,17 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
   for read in reads {
     retire_installed_source_read(read).unwrap()
   }
-  assert_true(
-    installed_effect_managed_sources_ledger(owner, plan.prepared, plan.request)
-    is Err(ForeignOriginal),
-  )
+  for occurrence in 0..<plan.whole_sources.length() {
+    assert_true(
+      installed_effect_received_source_ledger(
+        owner,
+        plan.prepared,
+        plan.request,
+        occurrence,
+      )
+      is Err(ForeignOriginal),
+    )
+  }
   @resources.settle_capacity(ledger, sibling).unwrap()
   retire_installed_managed_run(owner).unwrap()
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
@@ -591,7 +700,7 @@ test "Effect whole inputs keep distinct Source slots and execute their original 
 
 ///|
 #cfg(target="js")
-test "a local Effect root keeps a later Whole Source on its original task and port" {
+async test "a local Effect root keeps a later Whole Source on its original task and port" {
   let captured_stage =
     #|{"id":"acquire","inputs":{"remote":{"connector":"operation-source","resource":"r"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["id"]}}}
   let local_stage =
@@ -615,91 +724,135 @@ test "a local Effect root keeps a later Whole Source on its original task and po
     ),
     Some(@publication_host.SupplyPort(1, 0)),
   )
-  let (input, initial, ledger, capacity) = effect_parent_test_preparation(
-    plan,
-    prepared_installed_effect_managed_requirements(plan),
-  )
-  let owner = begin_preparation_owned_installed_effect_managed_run(
-    initial,
-    input,
-    capacity,
-    plan.prepared,
-    plan.request,
-    plan,
-  ).unwrap()
-  let (declaration, original) = plan.whole_sources[0].unwrap()
-  let (read, acquisition, material) = match
-    begin_installed_effect_original_source_read(
-      owner,
+  for permit_first_task in [false, true] {
+    let (input, initial, ledger, capacity) = effect_parent_test_preparation(
+      plan,
+      prepared_installed_effect_managed_requirements(plan),
+    )
+    let owner = begin_preparation_owned_installed_effect_managed_run(
+      initial,
+      input,
+      capacity,
       plan.prepared,
       plan.request,
-      declaration,
-      0,
-      (1, 0, 1),
-    ) {
-    Ok(OriginalWholeRead(read, selected, acquisition, material)) => {
-      assert_true(physical_equal(original.original, selected))
-      (read, acquisition, material)
+      plan,
+    ).unwrap()
+    let (_, _, _, bound) = effect_publication_binding_materials(plan.prepared)
+    let (host, captured, _) = open_installed_effect_managed_host(owner, bound, [])
+      .unwrap()
+      .unwrap()
+    let dag = @strategy.captured_effect_run_dag(captured)
+    let (declaration, original) = plan.whole_sources[0].unwrap()
+    let held = Ref(None)
+    let received = []
+    let scope = open_retained_effect_local_tasks_guarded(
+      host,
+      captured,
+      256,
+      10000,
+      () => true,
+      receive_input=(task, acquisition, decision, _) => {
+        guard task == 1 &&
+          decision.direct_read_index() == Some(0) &&
+          @strategy.captured_task_completed(dag, 0) &&
+          held.val is None else {
+          return Err(UnsupportedGraph)
+        }
+        received.push(task)
+        guard begin_installed_effect_original_source_read(
+            owner,
+            plan.prepared,
+            plan.request,
+            declaration,
+            0,
+            (1, 0, 1),
+          )
+          is Ok(OriginalWholeRead(read, selected, original_input, material)) &&
+          physical_equal(original.original, selected) &&
+          physical_equal(material, original) else {
+          return Err(UnsupportedGraph)
+        }
+        let row_run = start_installed_whole_source_read_rows(
+          read,
+          original_input,
+          "effect-whole-after-local",
+          _ => true,
+          1024L,
+          2048L,
+        ).unwrap()
+        @row_source_host.begin_row_run_with_page_limits(
+          row_run,
+          { max_bytes: 128, max_nodes: 1000, max_depth: 20, max_rows: 3, },
+          3,
+        ).unwrap()
+        let page = @utf8.encode("[{\"id\":3}]")
+        let charge = @row_source_host.charge_row_run_page(row_run, page).unwrap()
+        @row_source_host.accept_charged_row_run_page(row_run, charge, page).unwrap()
+        |> ignore
+        @row_source_host.finish_row_run(row_run).unwrap()
+        @row_source_host.begin_row_capture(row_run).unwrap()
+        let complete = for _ in 0..<10000 {
+          if @row_source_host.advance_row_capture(row_run, 256).unwrap().0 {
+            break true
+          }
+        } nobreak {
+          false
+        }
+        guard complete &&
+          @row_source_host.capture_row_run(row_run) is Ok(capture) &&
+          @row_source_host.row_capture_source(capture) is Ok(source) &&
+          @query.captured_source_original_input_read(source) is Some(supplied) else {
+          return Err(UnsupportedGraph)
+        }
+        held.val = Some((read, supplied))
+        guard @strategy.complete_planned_captured_source(
+            dag,
+            task,
+            acquisition,
+            source,
+            order_residual=None,
+          )
+          is Ok(_) &&
+          @strategy.source_input_dag_matches_read_at(dag, supplied, 1) &&
+          !@strategy.source_input_dag_matches_read_at(dag, supplied, 0) &&
+          @strategy.captured_source_input_original_matches(dag, 1, 0, source) &&
+          !@strategy.captured_source_input_original_matches(dag, 1, 1, source) &&
+          @row_source_host.check_row_input_compute_binding(capture, dag, 1)
+          is Ok(_) else {
+          return Err(UnsupportedGraph)
+        }
+        Ok(())
+      },
+    ).unwrap()
+    assert_eq(@strategy.next_captured_task(dag), Some(0))
+    assert_true(received.is_empty())
+    let authorize : async (Int32) -> Result[Unit, Unit] noraise = task => {
+      if task == 0 && !permit_first_task {
+        Err(())
+      } else {
+        Ok(())
+      }
     }
-    _ => fail("the checked later Source must open the existing Whole reader")
-  }
-  assert_true(physical_equal(material, original))
-  let row_run = start_installed_whole_source_read_rows(
-    read,
-    acquisition,
-    "effect-whole-after-local",
-    _ => true,
-    1024L,
-    2048L,
-  ).unwrap()
-  @row_source_host.begin_row_run_with_page_limits(
-    row_run,
-    { max_bytes: 128, max_nodes: 1000, max_depth: 20, max_rows: 3, },
-    3,
-  ).unwrap()
-  let page = @utf8.encode("[{\"id\":3}]")
-  let charge = @row_source_host.charge_row_run_page(row_run, page).unwrap()
-  @row_source_host.accept_charged_row_run_page(row_run, charge, page).unwrap()
-  |> ignore
-  @row_source_host.finish_row_run(row_run).unwrap()
-  @row_source_host.begin_row_capture(row_run).unwrap()
-  let complete = for _ in 0..<10000 {
-    if @row_source_host.advance_row_capture(row_run, 256).unwrap().0 {
-      break true
+    let execution = drive_scheduled_local_tasks(scope, authorize, () => 0.0, () => {
+      true
+    })
+    if permit_first_task {
+      let (finished, _) = execution.unwrap()
+      assert_eq(received, [1])
+      assert_true(@strategy.captured_task_completed(dag, 1))
+      assert_true(finished.close())
+      let (read, supplied) = held.val.unwrap()
+      assert_false(@strategy.source_input_dag_matches_read_at(dag, supplied, 1))
+      retire_installed_source_read(read).unwrap()
+    } else {
+      assert_true(execution is Err((_, Some(_))))
+      assert_true(received.is_empty())
+      assert_true(held.val is None)
     }
-  } nobreak {
-    false
+    assert_true(retire_installed_effect_captured_consumers(owner).unwrap())
+    retire_installed_managed_run(owner).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   }
-  assert_true(complete)
-  let capture = @row_source_host.capture_row_run(row_run).unwrap()
-  let source = @row_source_host.row_capture_source(capture).unwrap()
-  let (_, _, _, bound) = effect_publication_binding_materials(plan.prepared)
-  assert_true(
-    open_installed_effect_managed_host(owner, bound, []) is Err(ForeignOriginal),
-  )
-  let (_, captured, _) = open_installed_effect_managed_host(owner, bound, [
-      source,
-    ])
-    .unwrap()
-    .unwrap()
-  let dag = @strategy.captured_effect_run_dag(captured)
-  let supplied = @query.captured_source_original_input_read(source).unwrap()
-  assert_eq(@strategy.next_captured_task(dag), Some(0))
-  assert_true(@strategy.source_input_dag_matches_read_at(dag, supplied, 1))
-  assert_false(@strategy.source_input_dag_matches_read_at(dag, supplied, 0))
-  assert_true(
-    @strategy.captured_source_input_original_matches(dag, 1, 0, source),
-  )
-  assert_false(
-    @strategy.captured_source_input_original_matches(dag, 1, 1, source),
-  )
-  @row_source_host.check_row_input_compute_binding(capture, dag, 1).unwrap()
-  @strategy.stop_captured_dag(dag)
-  assert_false(@strategy.source_input_dag_matches_read_at(dag, supplied, 1))
-  assert_true(retire_installed_effect_captured_consumers(owner).unwrap())
-  retire_installed_source_read(read).unwrap()
-  retire_installed_managed_run(owner).unwrap()
-  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
 
 ///|
@@ -919,11 +1072,11 @@ test "Source and Compute attempt inventory refuses checked Int overflow" {
 // Actual checked Effect, two complete Direct Source inputs in one task, the
 // existing admitted managed parent, two RowRuns and the same physical host.
 #cfg(target="js")
-fn retained_effect_whole_source_export_control(
+async fn retained_effect_whole_source_export_control(
   export_results~ : Bool = false,
   export_public~ : Bool = false,
   verify_provenance~ : Bool = false,
-) -> Unit raise {
+) -> Unit {
   let plan = effect_operation_source_plan_fixture(whole_inputs=true)
   assert_eq(plan.captures.length(), 0)
   assert_eq(plan.whole_sources.length(), 2)
@@ -949,10 +1102,17 @@ fn retained_effect_whole_source_export_control(
     plan.request,
     plan,
   ).unwrap()
-  assert_true(
-    installed_effect_managed_sources_ledger(owner, plan.prepared, plan.request)
-    is Err(ForeignOriginal),
-  )
+  for occurrence in 0..<plan.whole_sources.length() {
+    assert_true(
+      installed_effect_received_source_ledger(
+        owner,
+        plan.prepared,
+        plan.request,
+        occurrence,
+      )
+      is Err(ForeignOriginal),
+    )
+  }
   let sibling = @resources.reserve_capacity(ledger, 0L, 1L).unwrap()
   let sources = []
   let identities : Array[@query.CapturedSourceRelationIdentity] = []
@@ -1066,42 +1226,70 @@ fn retained_effect_whole_source_export_control(
     reads.push(read)
     rows.push(capture)
   }
-  assert_true(
-    physical_equal(
-      installed_effect_managed_sources_ledger(
-        owner,
-        plan.prepared,
-        plan.request,
-      ).unwrap(),
-      ledger,
-    ),
-  )
+  for occurrence in 0..<plan.whole_sources.length() {
+    let source_ledger = installed_effect_received_source_ledger(
+      owner,
+      plan.prepared,
+      plan.request,
+      occurrence,
+    ).unwrap()
+    assert_true(physical_equal(source_ledger, ledger))
+  }
   let bound = effect_parent_bound_run(plan.prepared)
   assert_true(
     open_installed_effect_managed_host(owner, bound, [sources[1], sources[0]])
     is Err(ForeignOriginal),
   )
+  let admitted_sources = if verify_provenance { [] } else { sources }
   let (host, captured, _) = open_installed_effect_managed_host(
-      owner, bound, sources,
+      owner, bound, admitted_sources,
     )
     .unwrap()
     .unwrap()
   let dag = @strategy.captured_effect_run_dag(captured)
   assert_false(@strategy.captured_task_completed(dag, 0))
   assert_eq(@strategy.next_captured_task(dag), Some(0))
-  for capture in rows {
-    @row_source_host.check_row_input_compute_binding(capture, dag, 0).unwrap()
+  if !verify_provenance {
+    for capture in rows {
+      @row_source_host.check_row_input_compute_binding(capture, dag, 0).unwrap()
+    }
   }
-  let execution = open_retained_effect_local_tasks_guarded(
-      host,
-      captured,
-      256,
-      10000,
-      () => true,
-      acquire_input=(_, _) => None,
-    )
-    .bind(drive_local_task_execution_scope)
-    .unwrap()
+  let received = []
+  let scope = open_retained_effect_local_tasks_guarded(
+    host,
+    captured,
+    256,
+    10000,
+    () => true,
+    receive_input=(task, acquisition, decision, _) => {
+      guard task == 0 && decision.direct_read_index() is Some(slot) else {
+        return Err(UnsupportedGraph)
+      }
+      received.push(slot)
+      @strategy.complete_planned_captured_source(
+        dag,
+        task,
+        acquisition,
+        sources[slot],
+        order_residual=None,
+      )
+      .map_err(_ => UnsupportedGraph)
+      .bind(_ => {
+        @row_source_host.check_row_input_compute_binding(rows[slot], dag, task).map_err(_ => {
+            UnsupportedGraph
+          },
+        )
+      })
+    },
+  ).unwrap()
+  let authorize : async (Int32) -> Result[Unit, Unit] noraise = _ => Ok(())
+  let (execution, _) = drive_scheduled_local_tasks(
+    scope,
+    authorize,
+    () => 0.0,
+    () => true,
+  ).unwrap()
+  assert_eq(received, if verify_provenance { [0, 1] } else { [] })
   assert_true(@strategy.captured_task_completed(dag, 0))
   assert_true(@strategy.captured_task_completed(dag, 1))
   assert_true(@strategy.next_captured_task(dag) is None)
@@ -1346,10 +1534,17 @@ fn retained_effect_whole_source_export_control(
   for read in reads {
     retire_installed_source_read(read).unwrap()
   }
-  assert_true(
-    installed_effect_managed_sources_ledger(owner, plan.prepared, plan.request)
-    is Err(ForeignOriginal),
-  )
+  for occurrence in 0..<plan.whole_sources.length() {
+    assert_true(
+      installed_effect_received_source_ledger(
+        owner,
+        plan.prepared,
+        plan.request,
+        occurrence,
+      )
+      is Err(ForeignOriginal),
+    )
+  }
   @resources.settle_capacity(ledger, sibling).unwrap()
   retire_installed_managed_run(owner).unwrap()
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
@@ -1357,19 +1552,19 @@ fn retained_effect_whole_source_export_control(
 
 ///|
 #cfg(target="js")
-test "Retained Effect dispatcher preserves whole Source originals through managed Result completion" {
+async test "Retained Effect dispatcher preserves whole Source originals through managed Result completion" {
   retained_effect_whole_source_export_control()
 }
 
 ///|
 #cfg(target="js")
-test "managed Effect exports exact producer Results independently of the public Result task" {
+async test "managed Effect exports exact producer Results independently of the public Result task" {
   retained_effect_whole_source_export_control(export_results=true)
 }
 
 ///|
 #cfg(target="js")
-test "managed Effect public Result keeps its captured pin after a refused bridge row" {
+async test "managed Effect public Result keeps its captured pin after a refused bridge row" {
   retained_effect_whole_source_export_control(export_public=true)
 }
 
@@ -1576,7 +1771,7 @@ test "publication bridge funds a sparse row before copying its nested present Va
 
 ///|
 #cfg(target="js")
-test "whole Source Effect provenance keeps original supplied inputs outside completed Source slots" {
+async test "whole Source Effect provenance keeps original supplied inputs outside completed Source slots" {
   retained_effect_whole_source_export_control(verify_provenance=true)
 }
 

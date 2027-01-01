@@ -235,7 +235,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       account.entries.push(permit('ph1-listing', 'files', ['read'], 'drive'));
     }
     const csvSources = sources === 'csv' || sources === 'csv-file-store' ||
-      (sources === 'lookup-file-store' && fixture?.csvInputs !== undefined);
+      (sources === 'lookup-file-store' && fixture?.csvInputs !== undefined) ||
+      (resident && fixtureRows !== undefined);
     const resourceClassifications = {
       ...(csvSources ? {events: 'internal'} : {}),
       ...(sources === 'lookup-file-store' || resident

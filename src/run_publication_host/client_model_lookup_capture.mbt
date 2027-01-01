@@ -493,9 +493,6 @@ pub fn restore_client_model_lookup_capture(
   fund : (Int32, Int32, Int32) -> Bool,
 ) -> Result[Unit, ClientKeyedRequestIssue] {
   let { lookup, completed, done, values, shape, .. } = prepared
-  let max_bytes = limits.max_bytes
-  let max_nodes = limits.max_nodes
-  let max_depth = limits.max_depth
   guard !lookup.closed &&
     lookup.replayed is None &&
     lookup.native_completion is None &&
@@ -529,53 +526,20 @@ pub fn restore_client_model_lookup_capture(
   }
   let body = @publication.captured_effect_dependency_body_json(values)
   let schema = @publication.captured_effect_dependency_body_json(shape)
-  guard client_journal_nested_json_preflight(
+  match
+    restore_keyed_lookup_rows(
+      lookup,
+      input,
       body,
-      max_input_bytes=max_bytes,
-      max_nodes~,
-      max_depth~,
-      data_keys=true,
-    )
-    is Some((size, _, count, height)) &&
-    fund(size, count, height) else {
-    return Err(Assembly("lookup_response_capacity"))
+      limits,
+      WholeLookupIssuer(issuer),
+      current,
+      fund,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
-  guard @source.parse_json(body, {
-      max_input_bytes: max_bytes,
-      max_nodes,
-      max_depth,
-    })
-    is Ok(doc) &&
-    @decode.admit(doc, {
-      max_nodes,
-      max_depth,
-      max_string_bytes: max_bytes,
-      max_total_string_bytes: max_bytes,
-    })
-    is Ok(cursor) &&
-    @decode.lookup_original_field(cursor, "value") is Some(rows) &&
-    @decode.array_length(rows) == Some(lookup.rows) else {
-    return Err(ForeignLeft)
-  }
-  for index in 0..<lookup.rows {
-    guard @decode.element_at(rows, index) is Some(row) else {
-      return Err(ForeignLeft)
-    }
-    match @execution.append_retained_input_row(input, row, limits, issuer) {
-      Ok(_) => ()
-      Err(Admission(issue)) => return Err(InputCapture(issue))
-      Err(Wire(_)) => return Err(ForeignLeft)
-    }
-  }
-  guard current() && client_keyed_left_available(lookup.left) else {
-    return Err(ForeignLeft)
-  }
-  match @execution.finish_admitted_input(input) {
-    Ok(result) => lookup.completed = Some(result)
-    Err(issue) => return Err(InputCapture(issue))
-  }
-  lookup.accepted = lookup.rows
-  lookup.replayed = Some((pages, current, completed))
+  lookup.replayed = Some((NativePages(pages), current, completed))
   match finish_keyed_lookup_identity_bodies(lookup) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -608,4 +572,304 @@ pub fn client_model_lookup_replayed_at(
     return None
   }
   Some(at)
+}
+
+///|
+priv enum SavedLookupReferences {
+  WholeLookupIssuer(@values.ReferenceIssuer)
+  CheckedRequestIssuers(@values.ReferenceIssuer)
+}
+
+///|
+/// The two Lookup protocols restore their typed rows through the same
+/// admission, original left fence and Content-reference issuer.
+fn restore_keyed_lookup_rows(
+  lookup : ClientKeyedLookupInput,
+  input : @execution.AdmittedInput,
+  body : String,
+  limits : @execution.RetainedRowDecodeLimits,
+  references : SavedLookupReferences,
+  current : () -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[Unit, ClientKeyedRequestIssue] {
+  let { max_bytes, max_nodes, max_depth, .. } = limits
+  guard lookup.planned_order is Some(keys) else { return Err(ForeignLeft) }
+  // The body has one row per distinct request. Repeated left occurrences
+  // borrow that row and still count separately toward accepted left inputs.
+  let response_count = keys.length()
+  guard client_journal_nested_json_preflight(
+      body,
+      max_input_bytes=max_bytes,
+      max_nodes~,
+      max_depth~,
+      data_keys=true,
+    )
+    is Some((size, _, count, height)) &&
+    fund(size, count, height) else {
+    return Err(Assembly("lookup_response_capacity"))
+  }
+  guard @source.parse_json(body, {
+      max_input_bytes: max_bytes,
+      max_nodes,
+      max_depth,
+    })
+    is Ok(doc) &&
+    @decode.admit(doc, {
+      max_nodes,
+      max_depth,
+      max_string_bytes: max_bytes,
+      max_total_string_bytes: max_bytes,
+    })
+    is Ok(cursor) &&
+    @decode.lookup_original_field(cursor, "value") is Some(rows) &&
+    @decode.array_length(rows) == Some(response_count) else {
+    return Err(ForeignLeft)
+  }
+  for index in 0..<response_count {
+    guard @decode.element_at(rows, index) is Some(row) else {
+      return Err(ForeignLeft)
+    }
+    let issuer = match references {
+      WholeLookupIssuer(issuer) => issuer
+      CheckedRequestIssuers(content) => {
+        guard keys.get(index).bind(rank => lookup.known.get(rank))
+          is Some((_, _, Some(history))) &&
+          @acquisition.keyed_row_request_field(
+            history.request.request,
+            "resource",
+          )
+          is Some({ value: @values.Reference(original), .. }) &&
+          @values.reference_available(original) else {
+          return Err(ForeignLeft)
+        }
+        let resource = @values.bind_reference_reissuer((contract, wire) => {
+          if @values.reference_wire(original) == wire &&
+            @values.reference_compatible(original, contract) &&
+            @values.reference_available(original) &&
+            current() {
+            Some(original)
+          } else {
+            None
+          }
+        })
+        @values.bind_reference_domains(resource, content)
+      }
+    }
+    match @execution.append_retained_input_row(input, row, limits, issuer) {
+      Ok(_) => ()
+      Err(Admission(issue)) => return Err(InputCapture(issue))
+      Err(Wire(_)) => return Err(ForeignLeft)
+    }
+  }
+  guard current() && client_keyed_left_available(lookup.left) else {
+    return Err(ForeignLeft)
+  }
+  match @execution.finish_admitted_input(input) {
+    Ok(result) => lookup.completed = Some(result)
+    Err(issue) => return Err(InputCapture(issue))
+  }
+  lookup.accepted = lookup.rows
+  Ok(())
+}
+
+///|
+/// The installed Row protocol retains its existing complete relation,
+/// Source evidence and checked request identities in the Run Source body.
+pub fn emit_client_effect_keyed_source_capture(
+  lookup : ClientKeyedLookupInput,
+  binding : String,
+  writer : @encode.Writer,
+) -> Bool raise @encode.EncodeFailure {
+  guard lookup.left.composed is Some(original) &&
+    original.origin is SourceEffectOrigin(parent) &&
+    parent.generic is Some(state) &&
+    client_effect_keyed_generic_completed(parent, lookup, state) &&
+    state.completed is Some(completed) &&
+    state.observed_at is Some(at) &&
+    lookup.replayed is None &&
+    lookup.identity_bodies is Some((rows, schema)) &&
+    lookup.publication_identity is Some(requests) else {
+    return false
+  }
+  @encode.begin_object(writer)
+  for
+    (name, text) in [
+      ("binding", binding),
+      ("barrier", parent.plan.component.barrier.logical_cid),
+      ("keys", @publication.publication_contract_identity(requests.keys)),
+      ("scope", @publication.publication_contract_identity(requests.scope)),
+      ("observed_at", at),
+      (
+        "input",
+        @publication.run_evidence_value_json(completed.observation.input),
+      ),
+      (
+        "source",
+        @publication.run_evidence_value_json(completed.observation.source),
+      ),
+      ("rows", rows),
+      ("schema", schema),
+    ] {
+    @encode.key(writer, name)
+    @encode.string_value(writer, text)
+  }
+  @encode.end_object(writer)
+  true
+}
+
+///|
+/// The original Store Read authenticates the body before lending it here.
+/// Rebuild the checked requests and typed right input without entering a
+/// transport, then compare the recomputed schema, rows and observations.
+pub fn restore_client_effect_keyed_source_capture(
+  lookup : ClientKeyedLookupInput,
+  binding : String,
+  wire : String,
+  request : ClientRequestIdentity,
+  direct_completed : String,
+  now : String,
+  limits : @execution.RetainedRowDecodeLimits,
+  content : @values.ReferenceIssuer,
+  current : () -> Bool,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> Result[Unit, ClientKeyedRequestIssue] {
+  guard !lookup.closed &&
+    lookup.replayed is None &&
+    lookup.completed is None &&
+    lookup.input is Some(input) &&
+    lookup.accepted == 0 &&
+    lookup.left.attempts == 0L &&
+    lookup.left.requests == 0L &&
+    lookup.native_read_profile is None &&
+    lookup.left.composed is Some(original) &&
+    original.origin is SourceEffectOrigin(parent) &&
+    client_request_identity_relation(parent.request, request) is SameRequest &&
+    client_keyed_left_available(lookup.left) &&
+    current() else {
+    return Err(ForeignLeft)
+  }
+  let { max_bytes, max_nodes, max_depth, .. } = limits
+  guard client_journal_nested_json_preflight(
+      wire,
+      max_input_bytes=max_bytes,
+      max_nodes~,
+      max_depth~,
+    )
+    is Some((bytes, _, nodes, depth)) &&
+    fund(bytes, nodes, depth) else {
+    return Err(Assembly("lookup_snapshot_capacity"))
+  }
+  guard @source.parse_json(wire, {
+      max_input_bytes: max_bytes,
+      max_nodes,
+      max_depth,
+    })
+    is Ok(document) &&
+    @decode.admit(document, {
+      max_nodes,
+      max_depth,
+      max_string_bytes: max_bytes,
+      max_total_string_bytes: max_bytes,
+    })
+    is Ok(cursor) &&
+    @decode.closed_object(cursor, [
+      "binding", "barrier", "keys", "scope", "observed_at", "input", "source", "rows",
+      "schema",
+    ])
+    is Ok(fields) else {
+    return Err(ForeignLeft)
+  }
+  let field = name => @decode.nonempty_text_field(fields, name)
+  guard field("binding") == Some(binding) &&
+    field("barrier") == Some(parent.plan.component.barrier.logical_cid) &&
+    field("observed_at") is Some(at) &&
+    @publication.trusted_clock_not_before(Some(direct_completed), at) &&
+    @publication.trusted_clock_not_before(Some(at), now) &&
+    field("rows") is Some(body) &&
+    field("schema") is Some(schema) &&
+    field("input") is Some(saved_input) &&
+    field("source") is Some(saved_source) else {
+    return Err(ForeignLeft)
+  }
+  match start_client_keyed_lookup_request_plan(lookup) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  for row in 0..<lookup.rows {
+    guard current() else { return keyed_lookup_fail(lookup.left, ForeignLeft) }
+    match prepare_client_keyed_lookup_planned_request(lookup, row) {
+      Ok(_) => ()
+      Err(issue) => return keyed_lookup_fail(lookup.left, issue)
+    }
+  }
+  let effects = client_standard_effect_computation_limits().effects
+  let requests = match
+    finish_client_keyed_lookup_request_plan(
+      lookup,
+      effects.max_admission_text_bytes,
+      effects.max_admission_nodes,
+      effects.max_admission_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return keyed_lookup_fail(lookup.left, issue)
+  }
+  guard lookup.planned_order is Some(order) &&
+    field("keys") ==
+    Some(@publication.publication_contract_identity(requests.keys)) &&
+    field("scope") ==
+    Some(@publication.publication_contract_identity(requests.scope)) &&
+    current() else {
+    return keyed_lookup_fail(lookup.left, ForeignLeft)
+  }
+  // These two short-lived issuer wrappers coexist for one row. Their
+  // reference Values are borrowed from the checked request and Store.
+  guard @execution.preparation_representation_cost({
+      record_headers: 7L,
+      reference_slots: 10L,
+      scalar_words: 4L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(controls) &&
+    controls <= 2147483647L &&
+    fund(controls.to_int(), 1, 1) else {
+    return Err(Assembly("lookup_response_capacity"))
+  }
+  match
+    restore_keyed_lookup_rows(
+      lookup,
+      input,
+      body,
+      limits,
+      CheckedRequestIssuers(content),
+      current,
+      fund,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return keyed_lookup_fail(lookup.left, issue)
+  }
+  lookup.replayed = Some((CapturedRows(order.length()), current, at))
+  match
+    finish_client_effect_keyed_generic_publication_input(
+      parent,
+      lookup,
+      at,
+      effects.max_admission_text_bytes,
+      effects.max_admission_nodes,
+      effects.max_admission_depth,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return keyed_lookup_fail(lookup.left, issue)
+  }
+  guard lookup.identity_bodies == Some((body, schema)) &&
+    parent.generic is Some(state) &&
+    state.completed is Some(completed) &&
+    @publication.run_evidence_value_json(completed.observation.input) ==
+    saved_input &&
+    @publication.run_evidence_value_json(completed.observation.source) ==
+    saved_source &&
+    current() else {
+    return keyed_lookup_fail(lookup.left, ForeignLeft)
+  }
+  Ok(())
 }

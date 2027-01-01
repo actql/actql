@@ -31,6 +31,14 @@ pub fn client_infer_occurrence_coordinates(
 }
 
 ///|
+/// Reuse the operand selected at Check for settlement and Checkpoint restore.
+pub fn client_infer_occurrence_source_receipts(
+  value : ClientInferOccurrence,
+) -> Result[Set[@strategy_view.SourceOccurrenceAddress], @strategy_view.GraphIssue] {
+  @strategy_view.checked_operand_source_receipts(value.input.provenance)
+}
+
+///|
 /// Installed provider selection uses the Task retained by the original
 /// checked occurrence. This identity is never a dispatch authorization.
 pub fn client_infer_occurrence_model_task_cid(

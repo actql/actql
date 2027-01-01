@@ -15,10 +15,9 @@ pub(all) struct NativeLocalFileEffectWork {
   mut scopes : Array[@host.ClientModelReadScope]?
   priv mut model_lookups : Array[NativeModelLookupOccurrence]
   lookup_holdings : Array[Ref[@host.ClientKeyedLookupInput?]]
-  mut model_read : NativeLocalEffectModelRead?
+  model_reads : Array[NativeLocalEffectModelRead]
   model_source_units : Array[NativeLocalEffectModelSourceUnit]
   model_source_positions : Map[Int32, Int32]
-  following_model_reads : Array[(Int32, @host.ClientModelReadPreparation)]
   mut direct_sources : NativeLocalFileEffectEvidence?
   _retained_local_model_observations : Array[
     (@publication.CapturedEffectDependencyBody, Array[(String, String, String)]),
@@ -29,6 +28,7 @@ pub(all) struct NativeLocalFileEffectWork {
   mut suffix : @local.LocalValuesExecution?
   mut suffix_failure : @local.LocalValuesExecutionFailure?
   priv mut result_inputs : NativeTaskResultInputs?
+  priv mut model_producers : FixedArray[NativeWholeModelProducer?]?
   mut proposals : NativeLocalEffectProposals?
   mut preview : NativeLocalEffectPreview?
   mut computation : NativeLocalEffectComputation?
@@ -70,13 +70,6 @@ fn file_effect_task_request_turns(
 }
 
 ///|
-fn NativeLocalFileEffectWork::model_graph(
-  self : Self,
-) -> @host.ClientInferPlanGraph {
-  self.first._retained_models[0].graph
-}
-
-///|
 pub fn NativeLocalFileEffectWork::new(
   first : NativeLocalEffectCompilation,
   prepared : @host.PreparedClientEffectComputation,
@@ -95,10 +88,9 @@ pub fn NativeLocalFileEffectWork::new(
     scopes: None,
     model_lookups: [],
     lookup_holdings: [],
-    model_read: None,
+    model_reads: [],
     model_source_units: [],
     model_source_positions: Map([]),
-    following_model_reads: [],
     direct_sources: None,
     _retained_local_model_observations: [],
     model_use: None,
@@ -107,6 +99,7 @@ pub fn NativeLocalFileEffectWork::new(
     suffix: None,
     suffix_failure: None,
     result_inputs: None,
+    model_producers: None,
     proposals: None,
     preview: None,
     computation: None,
@@ -128,13 +121,12 @@ pub fn NativeLocalFileEffectWork::new(
 // before advancing. A failed constructor leaves these same originals intact.
 pub(all) struct NativeLocalEffectModelRead {
   read : @host.ClientModelReadPreparation
-  completed_at : String
+  scope : @host.ClientModelReadScope
+  work : NativeClientMockModelWork
+  mut sources : @host.ClientInferComposedSources?
   mut consumer : @host.ClientModelReadConsumer?
   mut scan : @execution_query.CapturedSourceCellIdentityScan?
-  captures : Array[@execution_query.CapturedInputSource]
-  identities : Array[@execution_query.CapturedSourceRelationIdentity]
-  logicals : Array[@publication.RunEvidenceValue]
-  observations : Array[@publication.RunEvidenceValue]
+  receipts : Map[Int32, @host.ClientInferSourceReceipt]
   mut retained : Int64
   mut execution : Int64
   mut retained_source_metadata : Int64
@@ -168,12 +160,10 @@ pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(
     self._retained_plan,
     bound,
     captured,
-    self.acquisition.captured_inputs,
-    self.acquisition.input_originals,
+    self.acquisition,
     started,
     completed,
     held => self.direct_sources = Some(held),
-    self.acquisition.restored_queries,
     self.restored_effect_source_limits(),
   )
 }
@@ -182,21 +172,35 @@ pub fn NativeLocalFileEffectWork::issue_direct_file_source_evidence(
 fn NativeLocalFileEffectWork::restored_effect_source_limits(
   self : Self,
 ) -> (Int32) -> @resident.ResidentSourceIdentityLimits? {
-  let order = NativeEffectSourceOrder::new()
-  slot => self.source_at(order, slot).bind(source => source.identity_limits())
+  slot => self.source_at(slot).bind(source => source.identity_limits())
+}
+
+///|
+fn NativeLocalFileEffectWork::owned_source_evidence(
+  self : Self,
+) -> NativeLocalFileEffectEvidence? {
+  match self.direct_sources {
+    Some(_) => self.direct_sources
+    None => self.acquisition.source_evidence_prefix
+  }
 }
 
 ///|
 pub fn NativeLocalFileEffectWork::stop_direct_source_scan(self : Self) -> Bool {
-  self.direct_sources.map(held => held.stop_scan()).unwrap_or(true)
+  self.owned_source_evidence().map(held => held.stop_scan()).unwrap_or(true)
 }
 
 ///|
 pub fn NativeLocalFileEffectWork::retire_direct_source_evidence(
   self : Self,
 ) -> Result[Unit, NativeLocalEffectSourceIdentityIssue] {
-  guard self.direct_sources is Some(held) else { return Ok(()) }
-  held.close().map(_ => self.direct_sources = None)
+  guard self.owned_source_evidence() is Some(held) else { return Ok(()) }
+  held
+  .close()
+  .map(_ => {
+    self.direct_sources = None
+    self.acquisition.source_evidence_prefix = None
+  })
 }
 
 ///|
@@ -545,6 +549,9 @@ fn NativeLocalFileEffectWork::close_effect_captured_consumers(
   self : Self,
   run : @local.ClientInstalledManagedRun?,
 ) -> Result[Bool, NativeLocalFileEffectCloseIssue] {
+  if !self.return_task_result_inputs() {
+    return Ok(false)
+  }
   if run is Some(run) {
     match @local.retire_installed_effect_captured_consumers(run) {
       Err(_) => return Ok(false)
@@ -572,7 +579,7 @@ pub fn NativeLocalFileEffectWork::generated_content_pending_return(
   content.generation is None &&
   self.effect_host is None &&
   self.effect_capture is None &&
-  self.direct_sources is None
+  self.owned_source_evidence() is None
 }
 
 ///|
@@ -676,6 +683,12 @@ pub fn NativeLocalFileEffectWork::close_request(
       self.model_source_units.truncate(index)
     }
   }
+  if self.model_producers is Some(producers) {
+    if !retire_native_whole_model_producers(producers) {
+      return Ok(false)
+    }
+    self.model_producers = None
+  }
   if !self.close_effect_task_suffix() {
     return Ok(false)
   }
@@ -689,11 +702,13 @@ pub fn NativeLocalFileEffectWork::close_request(
     Ok(false) => return Ok(false)
     Ok(true) => ()
   }
-  if self.model_read is Some(held) && held.scan is Some(scan) {
-    if !@execution_query.cancel_captured_source_cell_identity(scan) {
-      return Ok(false)
+  for held in self.model_reads {
+    if held.scan is Some(scan) {
+      if !@execution_query.cancel_captured_source_cell_identity(scan) {
+        return Ok(false)
+      }
+      held.scan = None
     }
-    held.scan = None
   }
   match self.close_effect_source_captures() {
     Err(issue) => return Err(issue)
@@ -711,64 +726,29 @@ pub fn NativeLocalFileEffectWork::close_request(
   }
   self.keyed_reads.clear()
   self.keyed_reads.shrink_to_fit()
-  if !self.following_model_reads.is_empty() {
-    let compiled = self.first.model_compiled.unwrap()
-    let definition = self.first.definition
-    let scopes = self.scopes.unwrap()
-    for index = self.following_model_reads.length() - 1
-        index >= 0
-        index = index - 1 {
-      let (selected, read) = self.following_model_reads[index]
-      let graph = self.first._retained_models[selected].graph
-      if @host.stop_client_model_read_checked(
-          scopes[selected],
-          read,
-          compiled,
-          definition,
-          graph,
-        )
-        is Err(_) ||
-        @host.settle_client_model_read_checked(
-          read, compiled, definition, graph, true,
-        )
-        is Err(_) {
-        return Ok(false)
-      }
-      self.following_model_reads.truncate(index)
-    }
-  }
-  if self.model_read is Some(held) {
-    held.captures.clear()
-    held.captures.shrink_to_fit()
-    held.identities.clear()
-    held.identities.shrink_to_fit()
-    held.logicals.clear()
-    held.logicals.shrink_to_fit()
-    held.observations.clear()
-    held.observations.shrink_to_fit()
-    let read = held.read
-    match
-      @host.stop_client_model_read_checked(
-        self.scopes.unwrap()[0],
-        read,
-        self.first.model_compiled.unwrap(),
-        self.first.definition,
-        self.model_graph(),
-      ) {
-      Err(_) => return Ok(false)
-      Ok(_) => ()
-    }
-    match
+  while self.model_reads.last() is Some(held) {
+    let work = held.work
+    held.sources = None
+    held.receipts.clear()
+    if @host.stop_client_model_read_checked(
+        held.scope,
+        held.read,
+        work.compiled,
+        work.definition,
+        work.graph,
+      )
+      is Err(_) ||
       @host.settle_client_model_read_checked(
-        read,
-        self.first.model_compiled.unwrap(),
-        self.first.definition,
-        self.model_graph(),
+        held.read,
+        work.compiled,
+        work.definition,
+        work.graph,
         true,
-      ) {
-      Err(_) => return Ok(false)
-      Ok(_) => self.model_read = None
+      )
+      is Err(_) {
+      return Ok(false)
     }
+    self.model_reads.pop() |> ignore
   }
   if run is Some(run) {
     match @local.quiesce_installed_managed_run(run) {

@@ -116,7 +116,6 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
   started : (Int32) -> Unit,
   completed : (Int32) -> Unit,
   with_task_boundary_turn? : (Int32, () -> Unit) -> Bool,
-  yield_committed~ : Bool = false,
 ) -> Result[LocalValuesTaskTurn[Output], LocalValuesExecutionFailure] {
   for step = initial {
     match step {
@@ -132,11 +131,26 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
         }
         return Ok(AwaitAuthorization(plan))
       }
-      StartTask(plan) =>
+      StartTask(plan) => {
+        // Authorization has passed. Stage the original predecessor exports
+        // under the same task Read before a physical receiver borrows them.
+        if plan.prepare_predecessors is Some(prepare) {
+          match
+            with_local_values_task_boundary(
+              with_task_boundary_turn,
+              plan.index,
+              prepare,
+            ) {
+            Some(Ok(_)) => ()
+            Some(Err(issue)) => return Err(issue)
+            None => return Err((self.refuse_original)(Fenced))
+          }
+        }
         match plan.await_inputs {
           Some(wait) => return Ok(AwaitSourceInputs(plan, wait))
           None => continue StartAfterInputs(plan)
         }
+      }
       StartAfterInputs(plan) => {
         guard with_local_values_task_boundary(
             with_task_boundary_turn,
@@ -185,10 +199,8 @@ fn[Output] LocalValuesTaskExecutionScope::drive_until_wait(
           None => return Err(refuse(Fenced))
         }
         completed(index)
-        if yield_committed {
-          return Ok(AfterTaskCommit(index))
-        }
-        continue NextTask
+        // Return this Task's scope before preparing the next receiver.
+        return Ok(AfterTaskCommit(index))
       }
     }
   }
@@ -367,22 +379,19 @@ pub async fn[Output, Cause] drive_scheduled_local_task_execution(
         started,
         record,
         with_task_boundary_turn?,
-        yield_committed=after_commit is Some(_),
       )
     }
-    let progress = match (task, with_task_turn) {
-      (Some(index), Some(with_turn)) => {
-        let mut result = None
-        if !with_turn(index, () => result = Some(advance())) || result is None {
-          return Err(((scope.refuse_original)(Fenced), None))
-        }
-        result.unwrap()
-      }
-      _ => advance()
+    let progress = match task {
+      None => Some(advance())
+      Some(index) =>
+        with_local_values_task_boundary(with_task_turn, index, advance)
+    }
+    guard progress is Some(progress) else {
+      return Err(((scope.refuse_original)(Fenced), None))
     }
     match progress {
       Ok(AfterTaskCommit(index)) => {
-        guard after_commit is Some(advance) && advance(index) else {
+        if after_commit is Some(advance) && !advance(index) {
           return Err(((scope.refuse_original)(Fenced), None))
         }
         continue NextTask

@@ -1,4 +1,16 @@
 ///|
+/// Both live Lookup writers and cold readers use the ordinal of the
+/// acknowledged Run receipt for the private snapshot binding.
+fn native_lookup_source_receipt_binding(
+  definition : @publication.PublicationContract,
+  ordinal : Int32,
+) -> String {
+  @publication.publication_contract_identity(definition) +
+  "/" +
+  ordinal.to_string()
+}
+
+///|
 priv enum NativeLookupEvidenceIssue {
   SourceBinding(String)
   SourceProof(String, @host.ClientKeyedRequestIssue)
@@ -45,7 +57,6 @@ priv struct NativeLookupPreparation {
   issuer : String
   bounds : @infer.Limits
   record_bytes : Int32
-  direct_completed : String
 }
 
 ///|
@@ -53,21 +64,23 @@ priv struct NativeLookupPreparation {
 /// bound receiver. The caller already holds the original evidence Read.
 fn NativeLookupPreparation::prepare_evidence(
   self : Self,
+  definition : @publication.PublicationContract,
   source_count : Int32,
   source : (Int32) -> Result[
-    (@host.ClientInferSourceOriginal, @host.ClientLookupSourceOrigin),
+    (@host.ClientInferSourceOriginal, @host.ClientLookupSourceOrigin, String),
     NativeLookupEvidenceIssue,
   ],
-) -> Result[@publication.PublicationContract, NativeLookupEvidenceIssue] {
-  let {
-    lookup,
-    request,
-    retention,
-    issuer,
-    bounds: limits,
-    record_bytes,
-    direct_completed,
-  } = self
+) -> Result[
+  (@publication.PublicationContract, String),
+  NativeLookupEvidenceIssue,
+] {
+  let { lookup, request, retention, issuer, bounds: limits, record_bytes, } = self
+  guard @publication.run_definition_lifetime(definition) is Some((started, _)) else {
+    return Err(SourceBinding("LocalOriginalLookupSourceEvidenceUnavailable"))
+  }
+  // This lower bound belongs to the checked left input, even after another
+  // Task obtains a newer Source in the same Run.
+  let mut direct_completed = started
   if @host.prepare_client_keyed_native_left_identity(
       lookup,
       limits.identity.rows,
@@ -82,9 +95,15 @@ fn NativeLookupPreparation::prepare_evidence(
     return Err(SourceProof("LocalOriginalLookupLeftIdentityUnavailable", issue))
   }
   for index in 0..<source_count {
-    let (original, received) = match source(index) {
+    let (original, received, observed_at) = match source(index) {
       Ok(value) => value
       Err(issue) => return Err(issue)
+    }
+    guard @publication.trusted_clock_not_before(Some(started), observed_at) else {
+      return Err(SourceBinding("LocalOriginalLookupSourceEvidenceUnavailable"))
+    }
+    if observed_at > direct_completed {
+      direct_completed = observed_at
     }
     if @host.prepare_client_keyed_native_source_evidence(
         lookup,
@@ -93,7 +112,7 @@ fn NativeLookupPreparation::prepare_evidence(
         received,
         request,
         retention,
-        direct_completed,
+        observed_at,
         limits.output_values,
         limits.identity.wire,
         limits.identity.logical_wire,
@@ -119,7 +138,7 @@ fn NativeLookupPreparation::prepare_evidence(
     limits.identity.wire.max_nodes,
     limits.identity.wire.max_depth,
   )
-  .map(relation => relation.response_retention)
+  .map(relation => (relation.response_retention, direct_completed))
   .map_err(issue => {
     SourceProof("LocalOriginalLookupLeftArtifactUnavailable", issue)
   })
@@ -155,7 +174,8 @@ fn NativeLookupPreparation::prepare_requests(
   })
   for row in 0..<rows {
     in_execution(() => {
-      if retain_native_model_lookup_request(lookup, row) is Err(issue) {
+      if @host.prepare_client_keyed_lookup_planned_request(lookup, row)
+        is Err(issue) {
         raise NativeLookupPlanRefusal::RequestPlan(
           "LocalOriginalModelKeyedRequestUnavailable", issue,
         )
@@ -181,14 +201,13 @@ fn NativeLookupPreparation::prepare_requests(
 ///|
 priv struct NativeSavedLookupReceipt {
   lookup : @host.ClientKeyedLookupInput
-  work : NativeClientMockModelWork
-  read_work : NativeClientMockModelWork
-  connection : String
+  request : @host.ClientRequestIdentity
+  definition : @publication.PublicationContract
+  max_depth : Int32
   store : @publication_store.Store
   namespace_id : String
   authority : String
-  binding : String
-  body : Bytes
+  receipt : NativeModelSourceBody
   direct_completed : String
   clock : () -> String
 }
@@ -209,10 +228,10 @@ priv enum NativeSavedLookupStep {
 }
 
 ///|
-type NativeSavedLookupPageRead = () -> Result[
-  Array[@host.ClientLookupOriginalPage],
-  NativeLocalAdoptionIssue,
-]
+type NativeSavedLookupPageRead = (
+  @host.ClientLookupReconstruction,
+  @execution.RetainedRowDecodeLimits,
+) -> Result[Array[@host.ClientLookupOriginalPage], NativeLocalAdoptionIssue]
 
 ///|
 /// Reconstruct the same signed holding and read its Journal pages once. Local
@@ -221,55 +240,24 @@ type NativeSavedLookupPageRead = () -> Result[
 fn NativeSavedLookupReceipt::restore(
   self : Self,
   in_execution : (() -> NativeSavedLookupStep raise Error) -> NativeSavedLookupStep raise Error,
-  in_read : (NativeSavedLookupPageRead) -> Result[
-    Array[@host.ClientLookupOriginalPage],
-    NativeLocalAdoptionIssue,
-  ],
+  read_pages : NativeSavedLookupPageRead,
   current : () -> Bool,
   resource : @values.ReferenceIssuer,
   fund_capacity : (@execution.ExecutionCapacity) -> Bool,
   retain : (() -> Bool) -> Unit,
 ) -> Unit raise Error {
-  let {
-    lookup,
-    work,
-    read_work,
-    connection,
-    store,
-    namespace_id,
-    authority,
-    binding,
-    body,
-    direct_completed,
-    clock,
-  } = self
-  let limit = @publication.SourceCapture.limit()
-  let limits : @execution.RetainedRowDecodeLimits = {
-    max_bytes: limit,
-    max_nodes: limit,
-    max_text_bytes: limit,
-    max_depth: work._retained_limits.identity.wire.max_depth,
-  }
-  let fund = (bytes, nodes, height) => {
-    @local.model_recovery_snapshot_capacity(bytes, nodes, height) is Some(quote) &&
-    fund_capacity(quote)
-  }
-  guard body.length() <= limit else {
-    raise NativeSavedLookupRefusal::LookupBinding
-  }
+  let { lookup, request, max_depth, receipt, direct_completed, clock, .. } = self
+  let limits = native_saved_lookup_limits(max_depth)
+  let fund = native_saved_lookup_funding(fund_capacity)
+  let binding = self.require_binding(limits)
   let prepared = in_execution(() => {
-    guard fund(body.length(), 1, 1) else {
-      raise NativeSavedLookupRefusal::LookupCapacity
-    }
-    let wire = @utf8.decode(body) catch {
-      _ => raise NativeSavedLookupRefusal::LookupBinding
-    }
+    let wire = read_saved_lookup_wire(receipt.body, fund)
     match
       @host.prepare_client_model_lookup_reconstruction(
         lookup,
         binding,
         wire,
-        work.request,
+        request,
         direct_completed,
         clock(),
         limits,
@@ -283,26 +271,12 @@ fn NativeSavedLookupReceipt::restore(
   guard prepared is PreparedLookup(snapshot) else {
     raise NativeSavedLookupRefusal::LookupBinding
   }
-  let pages = match
-    in_read(() => {
-      read_work.read_model_lookup_pages(connection, snapshot, limits)
-    }) {
+  let pages = match read_pages(snapshot, limits) {
     Ok(originals) => originals
     Err(issue) => raise NativeSavedLookupRefusal::LookupJournal(issue)
   }
   guard in_execution(() => {
-      let scope = @host.client_request_authority_scope_cid(work.request)
-      let content = native_recovered_lookup_content_issuer(
-        store,
-        work.definition,
-        namespace_id,
-        authority,
-        scope,
-        limits,
-        current,
-        fund_capacity,
-        retain,
-      )
+      let content = self.content_issuer(limits, current, fund_capacity, retain)
       match
         @host.restore_client_model_lookup_capture(
           snapshot,
@@ -318,5 +292,104 @@ fn NativeSavedLookupReceipt::restore(
     })
     is RestoredLookup else {
     raise NativeSavedLookupRefusal::LookupBinding
+  }
+}
+
+///|
+fn native_saved_lookup_limits(
+  max_depth : Int32,
+) -> @execution.RetainedRowDecodeLimits {
+  let limit = @publication.SourceCapture.limit()
+  { max_bytes: limit, max_nodes: limit, max_text_bytes: limit, max_depth, }
+}
+
+///|
+fn native_saved_lookup_funding(
+  fund_capacity : (@execution.ExecutionCapacity) -> Bool,
+) -> (Int32, Int32, Int32) -> Bool {
+  (bytes, nodes, depth) => {
+    @local.model_recovery_snapshot_capacity(bytes, nodes, depth) is Some(quote) &&
+    fund_capacity(quote)
+  }
+}
+
+///|
+fn NativeSavedLookupReceipt::require_binding(
+  self : Self,
+  limits : @execution.RetainedRowDecodeLimits,
+) -> String raise NativeSavedLookupRefusal {
+  guard self.receipt.body.length() <= limits.max_bytes &&
+    @strategy_view.checked_source_occurrence_address(
+      @host.client_keyed_acquisition_check(
+        @host.client_keyed_lookup_acquisition(self.lookup),
+      ),
+    ) ==
+    Some(self.receipt.source.address) else {
+    raise LookupBinding
+  }
+  native_lookup_source_receipt_binding(self.definition, self.receipt.ordinal)
+}
+
+///|
+fn read_saved_lookup_wire(
+  body : Bytes,
+  fund : (Int32, Int32, Int32) -> Bool,
+) -> String raise NativeSavedLookupRefusal {
+  guard fund(body.length(), 1, 1) else { raise LookupCapacity }
+  @utf8.decode(body) catch {
+    _ => raise LookupBinding
+  }
+}
+
+///|
+fn NativeSavedLookupReceipt::content_issuer(
+  self : Self,
+  limits : @execution.RetainedRowDecodeLimits,
+  current : () -> Bool,
+  fund_capacity : (@execution.ExecutionCapacity) -> Bool,
+  retain : (() -> Bool) -> Unit,
+) -> @values.ReferenceIssuer {
+  native_recovered_lookup_content_issuer(
+    self.store,
+    self.definition,
+    self.namespace_id,
+    self.authority,
+    @host.client_request_authority_scope_cid(self.request),
+    limits,
+    current,
+    fund_capacity,
+    retain,
+  )
+}
+
+///|
+/// The saved installed Row capture carries the completed right relation.
+/// Its Content is borrowed from the same Store as Native Lookup replay.
+fn NativeSavedLookupReceipt::restore_effect(
+  self : Self,
+  current : () -> Bool,
+  fund_capacity : (@execution.ExecutionCapacity) -> Bool,
+  retain : (() -> Bool) -> Unit,
+) -> Unit raise NativeSavedLookupRefusal {
+  let limits = native_saved_lookup_limits(self.max_depth)
+  let binding = self.require_binding(limits)
+  let fund = native_saved_lookup_funding(fund_capacity)
+  let wire = read_saved_lookup_wire(self.receipt.body, fund)
+  let content = self.content_issuer(limits, current, fund_capacity, retain)
+  match
+    @host.restore_client_effect_keyed_source_capture(
+      self.lookup,
+      binding,
+      wire,
+      self.request,
+      self.direct_completed,
+      (self.clock)(),
+      limits,
+      content,
+      current,
+      fund,
+    ) {
+    Ok(_) => ()
+    Err(issue) => raise LookupAssembly(issue)
   }
 }

@@ -410,6 +410,10 @@ pub fn retire_installed_source_read(
     @resources.holding_available(ledger, holding) {
     return Err(CleanupPending)
   }
+  if value.capture is Some(RestoredInput(original)) &&
+    @resources.holding_available(ledger, original.holding) {
+    return Err(CleanupPending)
+  }
   if value.run is Some(run) {
     match @row_source_host.close_accounted_row_run(run) {
       Err(@row_source_host.InvalidState) => {

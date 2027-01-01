@@ -1453,8 +1453,14 @@ async test "the original mixed VALUES and File Result retains both original inpu
   ).unwrap()
   let observed : Ref[Error?] = Ref(None)
   let settlements = Ref(0)
-  let scope = prepare_installed_whole_source_values_scope(
-    run, prepared, request, setup, 256, 100000, () => true,
+  let scope = prepare_retained_file_fixture_scope(
+    run,
+    prepared,
+    request,
+    setup,
+    256,
+    100000,
+    () => true,
     scheduled_model=Some((selected, operations) => {
       if selected != task {
         return None

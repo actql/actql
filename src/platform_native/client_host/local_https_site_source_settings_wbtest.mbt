@@ -638,6 +638,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   )
   assert_true(
     NativeLocalInputCatalog::{
+      project_listings: None,
       project_selection: None,
       project_http: None,
       installed_environment: None,
@@ -736,7 +737,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
   assert_eq(row.source_ref, view.source_ref)
   assert_eq(row.slot, 0)
   let start = shadowed.model_inputs(prepared).unwrap()
-  let (restored, _) = shadowed.recovered_model_inputs(prepared).unwrap()
+  let restored = shadowed.recovered_model_inputs(prepared).unwrap()
   let effect = checked_effect_approval_sources(prepared, shadowed).unwrap()
   for position in [start.approval, restored.approval, effect] {
     assert_true(position is ProjectInput)
@@ -851,7 +852,7 @@ test "Model start and resume bind the selected second File, Site or Engine docum
     offered.installed_model_environment = Some(original_environment)
     let catalog = offered.input_catalog(files, ports, Some(sources))
     let start = catalog.model_inputs(prepared).unwrap()
-    let (restored, _) = NativeLocalFileRun::new()
+    let restored = NativeLocalFileRun::new()
       .input_catalog(files, ports, Some(sources))
       .recovered_model_inputs(prepared)
       .unwrap()
@@ -1050,7 +1051,7 @@ test "one installed engine document selects a unique checked contract before app
     assert_eq(measured, expected)
     if expected is Some(bytes) {
       guard initial is Some(start) &&
-        restored is Ok((cold, ports)) &&
+        restored is Ok(cold) &&
         approval is Ok(Selected(0, selected)) else {
         fail("missing adopted view")
       }
@@ -1061,6 +1062,7 @@ test "one installed engine document selects a unique checked contract before app
         selected.original_configuration(),
         sources.originals[0].original_configuration(),
       )
+      let ports = fixture_received_model_readers(cold, prepared)
       assert_eq(
         ports.select(source_policy_subject(prepared), view.source_ref, cid).scratch_bytes,
         bytes,
@@ -1098,7 +1100,8 @@ test "installed Engine Model lends its checked Query receiver to recovery withou
     Some(sources),
   )
   let initial = catalog.model_inputs(prepared).unwrap()
-  let (saved, readers) = catalog.recovered_model_inputs(prepared).unwrap()
+  let saved = catalog.recovered_model_inputs(prepared).unwrap()
+  let readers = fixture_received_model_readers(saved, prepared)
   let subject = source_policy_subject(prepared)
   let facts = @planning.selected_source_evidence_facts(subject.source).unwrap()
   assert_true(

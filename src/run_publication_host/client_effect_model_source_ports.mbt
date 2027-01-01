@@ -339,7 +339,7 @@ fn model_effect_keyed_artifact_lends_original(
     slot.input,
     completion,
     sources.occurrence,
-    sources.inputs.map(input => input.source),
+    source_slot => sources.inputs.get(source_slot).map(input => input.source),
   ) &&
   @strategy.captured_effect_local_unit_inputs_match_run(pin, host)
 }

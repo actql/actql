@@ -8,7 +8,7 @@ struct ClientWholeLocalUnitOriginal {
   run : @strategy.CapturedDAG
   unit : Int32
   results : @strategy.CapturedCompletedUnitResults
-  sources : ClientInferComposedSources
+  sources : Map[Int32, ClientInferSourceInput]
   request : ClientRequestIdentity
   model : ClientWholeModelUnitOriginal?
   imports : Array[ClientWholeUnitResultInput]
@@ -104,7 +104,6 @@ fn client_whole_local_unit_owners_match(
   run : @strategy.CapturedDAG,
   unit : Int32,
   results : @strategy.CapturedCompletedUnitResults,
-  sources : ClientInferComposedSources,
 ) -> Bool {
   let compiled = scope.origin.compiled
   let plan = scope.origin.plan
@@ -113,7 +112,24 @@ fn client_whole_local_unit_owners_match(
   physical_equal(scope.ledger, @strategy.captured_dag_ledger(run)) &&
   client_model_read_scope_live(scope, compiled, definition, plan) &&
   @strategy.captured_completed_unit_results_match(results, run, unit) &&
-  client_infer_composed_unkeyed_sources_original(sources, plan.occurrence)
+  @strategy.source_inputs_dag_matches_original(
+    @strategy.captured_dag_graph(run),
+    compiled.owner.graph,
+  )
+}
+
+///|
+fn client_whole_local_unit_source_free_original(
+  occurrence : ClientInferOccurrence,
+  run : @strategy.CapturedDAG,
+) -> Bool {
+  let graph = @strategy.captured_dag_graph(run)
+  let original = occurrence.owner.graph
+  client_infer_occurrence_matches(occurrence, occurrence.owner) &&
+  client_infer_occurrence_source_receipts(occurrence) is Ok(ports) &&
+  ports.is_empty() &&
+  (physical_equal(graph, original) ||
+    @strategy.source_inputs_dag_matches_original(graph, original))
 }
 
 ///|
@@ -138,7 +154,6 @@ fn client_whole_local_unit_original_live(
     original.run,
     original.unit,
     original.results,
-    original.sources,
   ) &&
   client_whole_unit_result_inputs_current(original)
 }
@@ -153,7 +168,7 @@ pub fn prepare_client_whole_local_unit_invocation(
   request : ClientRequestIdentity,
   run : @strategy.CapturedDAG,
   results : @strategy.CapturedCompletedUnitResults,
-  sources : ClientInferComposedSources,
+  original_receipts : (Map[Int32, ClientInferSourceReceipt], (String, String))?,
   unit : Int32,
   max_bytes : Int32,
   max_nodes : Int32,
@@ -165,10 +180,7 @@ pub fn prepare_client_whole_local_unit_invocation(
   let compiled = scope.origin.compiled
   let graph = compiled.owner.graph
   let program = @strategy.graph_program(graph)
-  let count = sources.inputs.length().to_int64() + imports.length().to_int64()
-  guard count > 0 &&
-    count <= max_nodes.to_int64() &&
-    unit < scope.origin.plan.occurrence.stage &&
+  guard unit < scope.origin.plan.occurrence.stage &&
     @checked.unit_definition_cid(program, unit) is Some(unit_definition) &&
     @checked.unit_used_values_cid(program, unit) is Some(used_values) &&
     @checked.unit_contracts_cid(program, unit) is Some(contracts) &&
@@ -179,12 +191,44 @@ pub fn prepare_client_whole_local_unit_invocation(
     return Err(MissingUnit)
   }
   if !client_whole_local_unit_owners_match(
-      scope, definition, run, unit, results, sources,
+      scope, definition, run, unit, results,
     ) {
     return Err(ForeignCapturedInput)
   }
-  if !fund_original(count.to_int()) {
+  guard select_client_direct_acquisition_occurrences(compiled.owner, 1000000)
+    is Ok(direct) else {
+    return Err(ForeignCapturedInput)
+  }
+  let slots = client_source_unit_slots(direct, unit)
+  let count = slots.length().to_int64() + imports.length().to_int64()
+  let controls = Int64::max(1L, count)
+  if controls > max_nodes.to_int64() || !fund_original(controls.to_int()) {
     return Err(Encoding)
+  }
+  let sources : Map[Int32, ClientInferSourceInput] = Map([])
+  for slot in slots {
+    guard original_receipts is Some((receipts, capture_interval)) &&
+      receipts.get(slot) is Some(receipt) &&
+      client_infer_source_tuple_matches(
+        compiled.owner,
+        receipt.source,
+        receipt.identity,
+        receipt.original,
+        slot,
+        direct,
+      ) else {
+      return Err(ForeignCapturedInput)
+    }
+    match
+      admit_original_file_source_observation(
+        receipt,
+        client_request_authority_scope_cid(request),
+        capture_interval.0,
+        capture_interval.1,
+      ) {
+      Ok(found) => sources[slot] = found
+      Err(_) => return Err(ForeignSourceObservation)
+    }
   }
   let original : ClientWholeLocalUnitOriginal = {
     scope,
@@ -201,14 +245,7 @@ pub fn prepare_client_whole_local_unit_invocation(
     return Err(ForeignCapturedInput)
   }
   let observations : Array[String] = Array(capacity=count.to_int())
-  for input in sources.inputs {
-    guard input.original_stage() is Some(stage) else {
-      return Err(ForeignSourceObservation)
-    }
-    // Each producer attests only the checked Source inputs of its own Unit.
-    if stage != unit {
-      continue
-    }
+  for _, input in sources {
     guard @publication.model_source_observation_matches_authority(
       input.observation,
       client_request_authority_scope_cid(request),

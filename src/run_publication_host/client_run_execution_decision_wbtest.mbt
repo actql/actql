@@ -272,6 +272,7 @@ test "execution attempt refresh rejects cancellation and changed compiler origin
     request: initial.original.request,
     dispatch_reserved: true,
     physical_start_claimed: true,
+    source_progress: Some("[]"),
   }
   let before = {
     ..initial.row,

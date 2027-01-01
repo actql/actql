@@ -25,6 +25,7 @@ test "Model Resource cut advances only the same durable link and request" {
     publication_policy_originals: None,
     effect_material_originals: None,
     task_materials_cid: None,
+    source_progress: Some("[]"),
     checkpoint: None,
     debug_park: None,
   }).unwrap()

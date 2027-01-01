@@ -15,6 +15,7 @@ fn cancelled_checkpoint_retirement(
   after : NativeClientRunRecord,
   namespace_id : String,
   model_producer_stop : @host.ClientRetainedRunStateOriginal?,
+  fund_inventory : (Int32, Int32, Int32) -> Bool,
 ) -> NativeCancelledCheckpoint? {
   guard before.checkpoint is Some(waiting) &&
     waiting.state.status is @publication.WaitingCheckpoint &&
@@ -23,9 +24,19 @@ fn cancelled_checkpoint_retirement(
     closed.artifact.checkpoint_cid == waiting.artifact.checkpoint_cid else {
     return None
   }
-  let model_sources = model_producer_stop.bind(producer => {
-    closed.cancelled_model_source_retirement(producer, before.revision)
-  })
+  let model_sources = model_producer_stop
+    .bind(producer => {
+      closed.cancelled_model_source_retirement(producer, before.revision)
+    })
+    .filter(_ => {
+      // Only an authenticated empty body selection can omit maintenance. An
+      // unavailable inventory must not suppress the original cleanup witness.
+      !(original_run_source_body_inventory(
+        after.source_progress,
+        fund_inventory,
+      )
+      is Ok(None))
+    })
   guard @host.client_effect_run_checkpoint(waiting.artifact) ||
     model_sources is Some(_) else {
     return None
@@ -626,6 +637,30 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
+  let retire_sources = fn() -> Result[Unit, NativeClientRunJournalIssue] {
+    let current = () => capture.check_original_read_lifetime() is Ok(_)
+    self.journal
+    .retained(run.request, reads=Some(operations.reads), observe_fresh_run=true)
+    .bind(selected => {
+      guard selected is Some(original) &&
+        original.revision == run.revision &&
+        original.publication_binding == Some(binding) &&
+        original.source_progress == run.source_progress &&
+        original.checkpoint is Some(checkpoint) &&
+        checkpoint.artifact == artifact else {
+        return Err(CustodyLost)
+      }
+      retire_proven_run_sources(
+        capture,
+        store,
+        Some(write),
+        operations.reads,
+        original,
+        () => Ok(key),
+        current,
+      )
+    })
+  }
   if artifact.checkpoint.kind == @checkpoint.ReadAccess {
     guard !retain_review && reclaim_private_payloads else {
       return Err(CustodyLost)
@@ -656,6 +691,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
           },
         )
         .map_err(issue => PublicationObservation(issue))
+        .bind(_ => retire_sources())
       },
       reads=Some(operations.reads),
     )
@@ -801,6 +837,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
         retain_review~,
       )
       .map_err(issue => PublicationObservation(issue))
+      .bind(_ => retire_sources())
     },
     reads=Some(operations.reads),
   )

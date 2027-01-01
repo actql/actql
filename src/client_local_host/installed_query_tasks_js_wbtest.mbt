@@ -1519,7 +1519,7 @@ test "a completed Query Unit exports its pinned Result to the original receiver"
   assert_eq(operand.operand_edge(graph, expect), Some(0))
   let proof_units = @strategy.captured_result_read_history_units(graph).unwrap()
   assert_eq(@execution.preparation_representation_cost(proof_units), Some(336L))
-  let scope = prepare_installed_whole_source_values_scope(
+  let scope = prepare_retained_file_fixture_scope(
     value.owner,
     value.plan.prepared,
     value.plan.request,
@@ -1674,7 +1674,7 @@ test "saved Query receipts prepare the original Compute receiver" {
     @builtin.configured_host_driver(value.setup),
   )
   let prepared_tasks = []
-  let scope = prepare_installed_whole_source_values_scope(
+  let scope = prepare_retained_file_fixture_scope(
     value.owner,
     value.plan.prepared,
     value.plan.request,
@@ -2858,7 +2858,7 @@ async fn check_pending_query_source_cancellation(
   )
   let current = Ref(true)
   let after_source_attempts = Ref(0)
-  let receipts = Ref(0)
+  let receipts : Array[(Int32, Int64)] = []
   let physical : Array[Int32] = []
   let selected : Array[Int32] = []
   let cleanups : Array[@resources.LedgerUsage] = []
@@ -2921,13 +2921,13 @@ async fn check_pending_query_source_cancellation(
         after_source_attempts.val = usage.attempts
         current.val = false
       }
-      Ok(OriginalRows(capture))
+      Ok((OriginalRows(capture), 7L + 3L * slot.occurrence.to_int64()))
     },
     _ => MissingOutput,
-    capture_received=Some(() => {
-      receipts.val += 1
+    capture_received=(slot, entered_at) => {
+      receipts.push((slot.occurrence, entered_at))
       Ok(())
-    }),
+    },
     cleanup_ready=Some(() => {
       for original in value.owner.reads {
         if original is Some(read) &&
@@ -2988,7 +2988,7 @@ async fn check_pending_query_source_cancellation(
   )
   assert_eq(committed, if after_occurrence == 0 { [] } else { [0] })
   assert_eq(notified, committed)
-  assert_eq(receipts.val, committed.length())
+  assert_eq(receipts, if after_occurrence == 0 { [] } else { [(0, 7L)] })
   guard result is Err((failure, None)) else {
     fail("the stopped scope cannot return a Compute Result")
   }
@@ -3085,7 +3085,7 @@ async fn check_retry_query_cleanup(refuse_right : Bool) -> Unit {
         // keeps its original page until the same close can be confirmed.
         value.provider_pages[1].val = None
       }
-      Ok(OriginalRows(capture))
+      Ok((OriginalRows(capture), ()))
     },
     _ => MissingOutput,
     cleanup_ready=Some(() => {
@@ -3100,6 +3100,7 @@ async fn check_retry_query_cleanup(refuse_right : Bool) -> Unit {
       }
       true
     }),
+    capture_received=(_, _) => Ok(()),
     keyed=None,
     scheduled_model=None,
     prepare_task=None,
@@ -3293,7 +3294,7 @@ async test "the pending DAG refuses a capture outside its selected Read on the s
       }
       acquired.push(slot.occurrence)
       if slot.occurrence == 0 {
-        Ok(OriginalRows(capture))
+        Ok((OriginalRows(capture), ()))
       } else {
         Err(Fenced)
       }
@@ -3305,6 +3306,7 @@ async test "the pending DAG refuses a capture outside its selected Read on the s
         UnsupportedGraph
       }
     },
+    capture_received=(_, _) => Ok(()),
     keyed=None,
     scheduled_model=None,
     prepare_task=None,
@@ -3358,9 +3360,10 @@ async test "Query receipt recording refusal stops before completion notification
         slot.occurrence,
         Some((slot, owner, ledger)),
       )
-      Ok(OriginalRows(capture))
+      Ok((OriginalRows(capture), ()))
     },
     _ => MissingOutput,
+    capture_received=(_, _) => Ok(()),
     keyed=None,
     scheduled_model=None,
     prepare_task=None,
@@ -3743,7 +3746,7 @@ async fn check_pending_query_sources(
       if occurrence == 1 {
         after_source_attempts.val = @resources.ledger_usage(ledger).attempts
       }
-      Ok(OriginalRows(capture))
+      Ok((OriginalRows(capture), ()))
     },
     _ => MissingOutput,
     select_placed~,
@@ -3758,6 +3761,7 @@ async fn check_pending_query_sources(
     } else {
       None
     },
+    capture_received=(_, _) => Ok(()),
     keyed=None,
     scheduled_model=None,
     prepare_task=None,
@@ -4258,4 +4262,171 @@ fn retire_query_file_capture(
   returned.val = true
   @row_source_host.retire_row_run_response_workspace(borrow).unwrap()
   (capture, scan, before, funded, @resources.ledger_usage(ledger))
+}
+
+///|
+async test "a checked Result loan precedes a waiting Source and returns once on cancellation or revocation" {
+  for cancel in [true, false] {
+    let fixture = installed_query_tasks_fixture()
+    let run = @host_driver.dispatch_driver_run(
+      @builtin.configured_host_driver(fixture.setup),
+    )
+    let task = @strategy.next_captured_task(run).unwrap()
+    let graph = @strategy.captured_dag_graph(run)
+    let edge = @strategy.graph_data_at(graph, 0).unwrap()
+    assert_eq(@strategy.data_edge_consumer(edge), task)
+    let input = @strategy.data_edge_input(edge)
+    let before = @resources.ledger_usage(fixture.ledger)
+    let reservation = @resources.reserve_capacity(fixture.ledger, 0L, 0L).unwrap()
+    let reserved = Ref((0L, 0L))
+    let authorized = Ref(false)
+    let current = Ref(true)
+    let boundary = Ref(false)
+    let staged = Ref(0)
+    let waiting = Ref(0)
+    let returned = Ref(0)
+    let stopped = Ref(false)
+    let loan : Ref[
+      (
+        @strategy.CapturedCompletedUnitResults,
+        LocalWholeUnitResultExport,
+        @strategy.CapturedCompletedUnitResultHandoff,
+        @execution.ProducerRead,
+      )?,
+    ] = Ref(None)
+    let plan = prepare_local_tasks_guarded(
+      fixture.setup,
+      64,
+      1000,
+      () => current.val,
+      finish_local_values_execution,
+      first=@strategy.graph_captured_prefix(graph),
+      captured_source=Some(fixture.plan),
+      prepare_source_predecessors=Some((selected_task, selected) => {
+        guard selected_task == task &&
+          authorized.val &&
+          boundary.val &&
+          staged.val == 0 else {
+          return Err(Fenced)
+        }
+        guard @strategy.pin_captured_completed_unit_results(run, 0, 1, 1000)
+          is Ok(pins) else {
+          return Err(MissingOutput)
+        }
+        let exported = prepare_local_unit_result_export(
+          selected,
+          fixture.owner,
+          fixture.plan.request,
+          0,
+          pins,
+          0,
+          64,
+          1000,
+          quote => {
+            grow_unit_export_fixture_capacity(
+              fixture.ledger,
+              reservation,
+              reserved,
+              quote,
+            )
+            is Ok(_)
+          },
+        )
+        guard exported is Ok(view) &&
+          view.handoff() is Some(handoff) &&
+          @strategy.retain_captured_completed_unit_result_input(
+            handoff, 0, 128, 4096,
+          )
+          is Ok((position, read)) &&
+          position == input else {
+          return Err(MissingOutput)
+        }
+        loan.val = Some((pins, view, handoff, read))
+        staged.val += 1
+        Ok(())
+      }),
+      prepare_source_receipt=(selected_task, _) => {
+        guard selected_task == task else { return Err(Fenced) }
+        Ok(
+          Some(async fn() noraise {
+            guard !boundary.val &&
+              staged.val == 1 &&
+              loan.val is Some((_, _, handoff, read)) &&
+              @strategy.captured_task_input(
+                run,
+                task,
+                128,
+                4096,
+                input_index=input,
+              )
+              is Ok(same) &&
+              physical_equal(same, read) &&
+              @strategy.captured_completed_unit_result_input_matches(
+                handoff, 0, same,
+              ) else {
+              return Err(MissingOutput)
+            }
+            waiting.val += 1
+            @async.pause()
+            if cancel {
+              @strategy.stop_captured_dag(run)
+            } else {
+              current.val = false
+            }
+            Err(Fenced)
+          }),
+        )
+      },
+      cleanup_ready=Some(() => {
+        if !stopped.val {
+          return false
+        }
+        if loan.val is Some((pins, view, _, _)) {
+          view.close()
+          guard @strategy.release_captured_completed_unit_results(pins) else {
+            return false
+          }
+          loan.val = None
+          returned.val += 1
+        }
+        true
+      }),
+    ).unwrap()
+    let outcome = drive_scheduled_local_tasks(
+      plan,
+      fn(selected) -> Result[Unit, Unit] {
+        guard selected == task && !boundary.val else { return Err(()) }
+        authorized.val = true
+        Ok(())
+      },
+      () => 0.0,
+      () => true,
+      with_task_boundary_turn=Some((selected, action) => {
+        guard selected == task && !boundary.val else { return false }
+        boundary.val = true
+        action()
+        boundary.val = false
+        true
+      }),
+    )
+    guard outcome is Err((failure, None)) &&
+      local_values_execution_failure_issue(failure) is Fenced &&
+      loan.val is Some((pins, _, handoff, read)) else {
+      fail("the original loan must survive a waiting Source refusal")
+    }
+    assert_eq((staged.val, waiting.val, returned.val), (1, 1, 0))
+    assert_true(local_values_execution_failure_cleanup_pending(failure))
+    assert_eq(@resources.ledger_usage(fixture.ledger).attempts, before.attempts)
+    assert_false(@strategy.captured_task_completed(run, task))
+    stopped.val = true
+    assert_true(retry_local_values_execution_failure_cleanup(failure))
+    assert_true(retry_local_values_execution_failure_cleanup(failure))
+    assert_eq(returned.val, 1)
+    assert_true(@strategy.captured_completed_unit_result_at(pins, 0) is None)
+    assert_false(
+      @strategy.captured_completed_unit_result_input_retained(handoff, 0, read),
+    )
+    @resources.settle_capacity(fixture.ledger, reservation).unwrap()
+    close_installed_query_tasks_fixture(fixture)
+  }
 }

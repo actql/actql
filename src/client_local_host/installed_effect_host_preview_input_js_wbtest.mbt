@@ -830,7 +830,7 @@ test "registered proposals and Preview reuse the pinned Run control around the o
       1,
       100000,
       () => true,
-      acquire_input=(_, _) => None,
+      receive_input=(_, _, _, _) => Err(UnsupportedGraph),
     )
     .bind(drive_local_task_execution_scope)
     .unwrap()
