@@ -256,6 +256,12 @@ test "installed SDK capability retains exact route and refuses non-supported sta
   )
   let accepted = resolve(accepted_binding, accepted_wire, selected).unwrap()
   assert_true(
+    check_structured_model_selection(
+      accepted, selected, execution, installation,
+    )
+    is Ok(_),
+  )
+  assert_true(
     @publication_host.client_model_registered_sdk_structured_support(
       accepted_binding, accepted_wire, "models/fixture", "fixture-second", "physical-model-b",
       "other-http", "https://models.example/v1/second",
@@ -290,14 +296,20 @@ test "installed SDK capability retains exact route and refuses non-supported sta
     let denied_adapter = configuration(
       support, "supported", "structured_generate",
     )
+    let model = resolve(issue(denied_model), denied_model, selected).unwrap()
+    let adapter = resolve(issue(denied_adapter), denied_adapter, selected).unwrap()
     assert_true(
-      admit(resolve(issue(denied_model), denied_model, selected).unwrap())
+      check_structured_model_selection(model, selected, execution, installation)
       is Err(UnsupportedModel),
     )
     assert_true(
-      admit(resolve(issue(denied_adapter), denied_adapter, selected).unwrap())
+      check_structured_model_selection(
+        adapter, selected, execution, installation,
+      )
       is Err(UnsupportedAdapter),
     )
+    assert_true(admit(model) is Err(UnsupportedModel))
+    assert_true(admit(adapter) is Err(UnsupportedAdapter))
     assert_true(
       resolve(accepted_binding, denied_model, selected)
       is Err(ForeignConfiguration),

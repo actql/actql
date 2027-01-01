@@ -112,6 +112,8 @@ pub fn check_model_physical_call_dispatch_current(ModelPhysicalCall, ModelReques
 
 pub fn check_original_model_http_chat_preflight_capacity(OriginalModelStartup, AdmittedStructuredModelProvider, Int64, Int64) -> Result[Unit, ModelExecutionIssue]
 
+pub fn check_structured_model_selection(StructuredModelCapability, ResolvedStructuredModel, @check_environment.ModelExecutionContract, @check_environment.ModelResponseProfileInstallation) -> Result[Unit, StructuredModelCapabilityIssue]
+
 pub fn cleanup_model_capture_export(ModelCaptureExport) -> Result[Bool, ModelExecutionIssue]
 
 pub fn cleanup_model_execution(ModelExecution) -> Result[Bool, ModelExecutionIssue]

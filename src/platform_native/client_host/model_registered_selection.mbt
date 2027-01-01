@@ -386,8 +386,8 @@ fn NativeLocalJournalCapture::select_registered_model_execution_original(
 }
 
 ///|
-/// Select the same registered definition and recipe used for execution.
-/// Static readers lend only the installed recipe lookup.
+/// Check the same registered recipe, route, and response profile as admission.
+/// The original Read lends metadata without opening the provider port.
 pub fn NativeLocalJournalCapture::select_registered_model_execution_in_original_read(
   self : Self,
   task : @environment.ModelTaskContract,
@@ -401,7 +401,38 @@ pub fn NativeLocalJournalCapture::select_registered_model_execution_in_original_
     provider_original,
     None,
   )
-  .map(selected => selected.map(value => value.0.execution))
+  .bind(selected => {
+    guard selected is Some((materials, _, original)) else { return Ok(None) }
+    let execution = materials.execution
+    self
+    .with_original_journal_queries((_, queries) => {
+      prepare_registered_sdk_structured_model_capability(
+        queries.operation_access(),
+        task,
+        original,
+        {
+          record_headers: 0L,
+          reference_slots: 0L,
+          scalar_words: 0L,
+          owned_utf16_units: 0L,
+          owned_wire_bytes: 0L,
+        },
+      ).map(prepared => {
+        prepared.bind(pair => {
+          @model.check_structured_model_selection(
+            pair.1,
+            original.route,
+            execution,
+            original.profile,
+          )
+          .map(_ => Some(execution))
+          .map_err(registered_sdk_structured_model_issue)
+        })
+      })
+    })
+    .map_err(issue => NativeClientModelHttpIssue::Original(issue))
+    .bind(result => result)
+  })
 }
 
 ///|

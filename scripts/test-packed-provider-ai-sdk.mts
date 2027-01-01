@@ -476,12 +476,14 @@ export function checkPackedProviderObservation({caseId, phase, pid, originalPid,
     assert.match(journal.supported.providerBindingCid, /^sha256:[0-9a-f]{64}$/u);
     assert.equal(journal.supported.savedAttempts, 1);
     if (phase === registeredCapabilityCase || phase === 'cold') {
-      assert.deepEqual(value.registeredCapabilityCheck, {
-        verdict: 'verified', runnable: phase === registeredCapabilityCase
-          ? {verdict: 'yes', reasons: []}
-          : {verdict: 'no', reasons: [{code: 'implementation_limit'}]},
+      const unavailable = {
+        verdict: 'verified', runnable: {verdict: 'no', reasons: [{code: 'implementation_limit'}]},
         addedRuns: 0, physicalStarts: 0, credentialReads: 0, tlsConnects: 0, calls: 0, registrations: 0,
-      });
+      };
+      assert.deepEqual(value.registeredCapabilityCheck, phase === registeredCapabilityCase
+        ? {...unavailable, runnable: {verdict: 'yes', reasons: []}}
+        : unavailable);
+      assert.deepEqual(value.unsupportedCapabilityCheck, phase === registeredCapabilityCase ? unavailable : undefined);
     }
     if (phase === registeredCapabilityCase) {
       assert.equal(value.tasks, 2);

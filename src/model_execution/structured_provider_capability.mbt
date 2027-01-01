@@ -200,7 +200,9 @@ pub fn AdmittedStructuredModelProvider::decision_probability(
 }
 
 ///|
-fn check_structured_model_selection(
+/// Check the selected route and response profile without acquiring work or
+/// borrowing the physical provider port.
+pub fn check_structured_model_selection(
   capability : StructuredModelCapability,
   selected : ResolvedStructuredModel,
   execution : @environment.ModelExecutionContract,

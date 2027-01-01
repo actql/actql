@@ -749,7 +749,7 @@ async function checkRegisteredProgram(client: Client, selected: Parameters<Clien
   return checked;
 }
 
-async function checkRegisteredCapability(client: Client, available: boolean) {
+async function checkRegisteredCapability(client: Client, selected: Parameters<Client['check']>[0], available: boolean) {
   const journal = new DatabaseSync(modelJournalPath, {readOnly: true});
   const runHeads = journal.prepare(`SELECT record_key, revision FROM actql_records
     WHERE namespace = 'client_runs' ORDER BY record_key`);
@@ -759,7 +759,7 @@ async function checkRegisteredCapability(client: Client, available: boolean) {
     const before = runHeads.all();
     const previousIo = counts();
     const previousModel = await startupModelJournalCounts();
-    const checked = await checkRegisteredProgram(client, program('model-task:first', 'text', 'first', 'string'));
+    const checked = await checkRegisteredProgram(client, selected);
     assert(checked.outcome === 'completed' && 'report' in checked);
     assert.deepEqual(checked.report.runnable, available
       ? {verdict: 'yes', reasons: []}
@@ -773,6 +773,7 @@ async function checkRegisteredCapability(client: Client, available: boolean) {
 }
 
 let registeredCapabilityCheck: Awaited<ReturnType<typeof checkRegisteredCapability>> | undefined;
+let unsupportedCapabilityCheck: Awaited<ReturnType<typeof checkRegisteredCapability>> | undefined;
 
 async function approveRegisteredWork(client: Client, run: Run, count: number,
   observeEntry?: (signal: AbortSignal) => ReturnType<Run['wait']>) {
@@ -1115,8 +1116,9 @@ try {
     if (outcomeFailure !== undefined) cases[0][2] = {id: 'original-text', outcome: 'failed:' + outcomeFailure, value: null};
     for (const [index, args, expected] of cases) {
       const selectedProgram = program(...args);
-      if (capabilities && index === 0) {
-        registeredCapabilityCheck = await checkRegisteredCapability(client, true);
+      if (capabilities) {
+        if (index === 0) registeredCapabilityCheck = await checkRegisteredCapability(client, selectedProgram, true);
+        else unsupportedCapabilityCheck = await checkRegisteredCapability(client, selectedProgram, false);
       } else if (adoptedRegistered) await checkRegisteredProgram(client, selectedProgram);
       if (directHttp) {
         const checked: Awaited<ReturnType<Client['check']>> = await client.check(selectedProgram, {kind: 'program', scope: 'bound_input'});
@@ -1304,7 +1306,10 @@ finally {
       const unregistered = await open({stateDir: adoptedState, installation: {
         authorization: capabilityCheckAuthorization,
       }});
-      try {registeredCapabilityCheck = await checkRegisteredCapability(unregistered, false);}
+      try {
+        const selected = program('model-task:first', 'text', 'first', 'string');
+        registeredCapabilityCheck = await checkRegisteredCapability(unregistered, selected, false);
+      }
       finally {await unregistered.close();}
       assert.equal(registrationCalls, previousRegistrations);
     } catch (cause) {failed = true;primary = cause;}
@@ -1462,6 +1467,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(capabilities ? {capabilityRoutes: [selectedRoute.selector, deniedAlias], capabilityCredentialReads,
     deniedCredentialReads, capabilityJournal,
     ...(registeredCapabilityCheck === undefined ? {} : {registeredCapabilityCheck}),
+    ...(unsupportedCapabilityCheck === undefined ? {} : {unsupportedCapabilityCheck}),
     ...(deniedSubmission === undefined ? {} : {deniedSubmission}),
     ...(changedRoute || retainedUnbound ? {replayedSubmissionRef} : {}),
     ...(changedIssue === undefined ? {} : {changedIssue, changedReason, historicalSavedAfterChange})} : {}),

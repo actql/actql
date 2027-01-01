@@ -63,6 +63,59 @@ pub(all) struct NativeRegisteredSdkModelRecovery {
 }
 
 ///|
+fn registered_sdk_structured_model_issue(
+  issue : @model.StructuredModelCapabilityIssue,
+) -> NativeClientModelHttpIssue {
+  match issue {
+    UnsupportedModel => RegisteredModelUnsupported
+    _ => Dispatch(@model.InvalidProvider)
+  }
+}
+
+///|
+fn prepare_registered_sdk_structured_model_capability(
+  operations : NativeClientJournalOperationAccess,
+  task : @environment.ModelTaskContract,
+  original : NativeRegisteredSdkModelOriginal,
+  retained : @execution.PreparationRepresentationUnits,
+) -> Result[
+  Result[
+    (@model.ModelProvider, @model.StructuredModelCapability),
+    NativeClientModelHttpIssue,
+  ],
+  NativeLocalAdoptionIssue,
+] {
+  guard native_model_http_capability_construction(
+      original.binding,
+      original.configuration_wire,
+    )
+    is Some(working) else {
+    return Err(ConfigurationLimit)
+  }
+  if fund_native_model_http_configuration(operations, retained, working)
+    is Err(issue) {
+    return Err(issue)
+  }
+  guard @model.install_async_model_provider(
+      @environment.model_task_connector(task),
+    )
+    is Ok(implementation) else {
+    return Ok(Err(NativeClientModelHttpIssue::Dispatch(@model.InvalidProvider)))
+  }
+  Ok(
+    @model.register_installed_sdk_structured_model_capability(
+      implementation,
+      original.binding,
+      original.configuration_wire,
+      original.route,
+      original.response,
+    )
+    .map(capability => (implementation, capability))
+    .map_err(registered_sdk_structured_model_issue),
+  )
+}
+
+///|
 pub fn NativeLocalJournalCapture::admit_registered_sdk_model_in_original_read(
   self : Self,
   runtime : NativeLocalPackagedRuntime,
@@ -101,38 +154,23 @@ fn NativeLocalJournalCapture::admit_registered_sdk_model_original_in_original_re
   }
   self
   .with_current_adoption_material_in_original_read((host, _, operations) => {
-    guard native_model_http_capability_construction(
-        original.binding,
-        original.configuration_wire,
-      )
-      is Some(working) else {
-      return Err(ConfigurationLimit)
-    }
-    let retained : @execution.PreparationRepresentationUnits = {
-      record_headers: 12L,
-      reference_slots: 48L,
-      scalar_words: 10L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    }
-    if fund_native_model_http_configuration(operations, retained, working)
-      is Err(issue) {
-      return Err(issue)
-    }
     let task = @environment.model_execution_task(execution)
-    let connection = @environment.model_task_connector(task)
-    guard @model.install_async_model_provider(connection) is Ok(implementation) &&
-      @model.register_installed_sdk_structured_model_capability(
-        implementation,
-        original.binding,
-        original.configuration_wire,
-        original.route,
-        original.response,
-      )
-      is Ok(capability) else {
-      return Ok(
-        Err(NativeClientModelHttpIssue::Dispatch(@model.InvalidProvider)),
-      )
+    let (implementation, capability) = match
+      prepare_registered_sdk_structured_model_capability(
+        operations,
+        task,
+        original,
+        {
+          record_headers: 12L,
+          reference_slots: 48L,
+          scalar_words: 10L,
+          owned_utf16_units: 0L,
+          owned_wire_bytes: 0L,
+        },
+      ) {
+      Ok(Ok(value)) => value
+      Ok(Err(issue)) => return Ok(Err(issue))
+      Err(issue) => return Err(issue)
     }
     let provider = match
       @model.admit_structured_model_provider(
@@ -146,12 +184,7 @@ fn NativeLocalJournalCapture::admit_registered_sdk_model_original_in_original_re
         (_, prompt) => @environment.model_chat_instructions(prompt) is Some(_),
       ) {
       Ok(provider) => provider
-      Err(UnsupportedModel) =>
-        return Ok(Err(NativeClientModelHttpIssue::RegisteredModelUnsupported))
-      Err(_) =>
-        return Ok(
-          Err(NativeClientModelHttpIssue::Dispatch(@model.InvalidProvider)),
-        )
+      Err(issue) => return Ok(Err(registered_sdk_structured_model_issue(issue)))
     }
     let run_policy = match
       read_native_model_http_run_policy(

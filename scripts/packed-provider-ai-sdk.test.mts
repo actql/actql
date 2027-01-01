@@ -1083,14 +1083,25 @@ test('unsupported registered model has one saved refusal and no second admission
         : {verdict: 'no', reasons: [{code: 'implementation_limit'}]},
       addedRuns: 0, physicalStarts: 0, credentialReads: 0, tlsConnects: 0, calls: 0, registrations: 0,
     };
+    const unsupportedCapabilityCheck = phase === caseId ? {...registeredCapabilityCheck,
+      runnable: {verdict: 'no', reasons: [{code: 'implementation_limit'}]}} : undefined;
     const check = (change: Observation) => checkPackedProviderObservation({caseId, phase, pid: phase === caseId ? 21 : 22,
       originalPid: 21, observation: {...common, phase, calls: count, projectTlsConnects: count, originalModelStarts: count,
-        capabilityCredentialReads: count, tasks: 2, requests: 1, originalSavedFirst: true, registeredCapabilityCheck, ...change}});
+        capabilityCredentialReads: count, tasks: 2, requests: 1, originalSavedFirst: true, registeredCapabilityCheck,
+        unsupportedCapabilityCheck, ...change}});
     check({});
     assert.throws(() => check({registeredCapabilityCheck: undefined}), {code: 'ERR_ASSERTION'});
     for (const counter of ['addedRuns', 'physicalStarts', 'credentialReads', 'tlsConnects', 'calls', 'registrations']) {
       assert.throws(() => check({registeredCapabilityCheck: {...registeredCapabilityCheck, [counter]: 1}}),
         {code: 'ERR_ASSERTION'});
+      if (unsupportedCapabilityCheck) {
+        assert.throws(() => check({unsupportedCapabilityCheck: {...unsupportedCapabilityCheck, [counter]: 1}}),
+          {code: 'ERR_ASSERTION'});
+      }
+    }
+    if (unsupportedCapabilityCheck) {
+      assert.throws(() => check({unsupportedCapabilityCheck: undefined}), {code: 'ERR_ASSERTION'});
+      assert.throws(() => check({unsupportedCapabilityCheck: registeredCapabilityCheck}), {code: 'ERR_ASSERTION'});
     }
     assert.throws(() => check({registeredCapabilityCheck: {...registeredCapabilityCheck,
       runnable: {...registeredCapabilityCheck.runnable, verdict: phase === caseId ? 'no' : 'yes'}}}),
