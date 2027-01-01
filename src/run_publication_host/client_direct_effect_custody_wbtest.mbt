@@ -912,7 +912,7 @@ test "Direct file Unknown consumes the dispatch and never allows another send" {
 ///|
 test "Direct File requires a durable unknown before an independent member may dispatch" {
   for confirmed in [false, true] {
-    let (original, claims, _) = direct_effect_two_member_test_plan()
+    let (original, claims, preview) = direct_effect_two_member_test_plan()
     let prepared = original
       .bind_original_file_account(
         checkpoint_reconciliation_fixture().allowed,
@@ -939,6 +939,34 @@ test "Direct File requires a durable unknown before an independent member may di
     let unknown = unknown.unwrap().unwrap()
     if confirmed {
       direct_effect_test_commit(rows, unknown.write).unwrap()
+      let read : (String, String, Int64) -> Result[
+        ClientJournalPhysicalRow?,
+        String,
+      ] = (table, key, _) => Ok(rows.get((table, key)))
+      let receipts = unknown
+        .read_receipts(preview, [[claims[0]], [claims[1]]], read, fund)
+        .unwrap()
+      let skipped_row = @publication.effect_preview_ordered_row_identity(
+        preview, 1, 0,
+      ).unwrap()
+      assert_eq(
+        @publication.effect_apply_receipt_ordered_row(
+          receipts.members[1],
+          0,
+          skipped_row,
+        ),
+        Some(("unattempted", None, None, None, None)),
+      )
+      assert_true(
+        @publication.effect_set_apply_receipt_publication_disposition(
+          receipts.outcomes,
+        )
+        is NeedsReconciliation,
+      )
+      assert_eq(
+        @publication.effect_set_apply_reconciliation_effects(receipts.outcomes).unwrap(),
+        [@publication.effect_preview_member_effect_id(preview, 0).unwrap()],
+      )
     }
     assert_true(
       unknown.prepare_dispatch([claims[0]], fund)
