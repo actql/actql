@@ -233,7 +233,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
   let (_, execution_limits, measurement) = client_local_execution_limits(
     max_rows=1,
   )
-  let prefix = prepare_request_model_serialization_plan(
+  let prefix = prepare_test_model_serialization_prefix(
     parent,
     input,
     request,

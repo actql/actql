@@ -255,6 +255,20 @@ fn installed_managed_run_purpose_supported(
 }
 
 ///|
+/// Check and normal installed Model preparation use the same checked input
+/// admission before a Content component or a physical Model Read is available.
+fn installed_checked_models_without_content_supported(
+  owner : ClientLocalSequenceOwner,
+  occurrences : Array[@publication_host.ClientInferOccurrence],
+) -> Bool {
+  installed_managed_owner_shape_supported(
+    owner,
+    CheckedModels(occurrences),
+    NoEffectContent,
+  )
+}
+
+///|
 // Compare the supplied ordered Models to the original checked owner before
 // selecting the one serialization edge that can belong to this module.
 fn installed_managed_owner_shape_supported(

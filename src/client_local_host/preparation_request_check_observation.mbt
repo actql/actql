@@ -414,6 +414,20 @@ pub fn[I] request_checked_model_tasks_available(
         direct_sources_only=direct_effect_sources_only,
         lookup~,
       )
+    CompilationComplete =>
+      child.effect_limits is None &&
+      child.compiled_program is Some(prepared) &&
+      @publication_host.prepared_client_composed_infer_occurrences(prepared)
+      is Some(occurrences) &&
+      installed_checked_models_without_content_supported(
+        Pure(prepared),
+        occurrences,
+      ) &&
+      occurrences.all(occurrence => {
+        @publication_host.client_infer_occurrence_original_task(occurrence)
+        .map(task => selected(task, false))
+        .unwrap_or(false)
+      })
     SemanticCheckComplete =>
       child.check_outcome is Some(@checked.Checked(program)) &&
       @publication_host.client_program_model_tasks_available(program, task => {
@@ -546,8 +560,16 @@ fn[I] project_request_semantic_check_observation(
         original is @checked.Rejected(_)
       ) ||
       (
-        original_phase == SemanticCheckComplete &&
-        original is @checked.Checked(_)
+        original is @checked.Checked(_) &&
+        (
+          original_phase == SemanticCheckComplete ||
+          (
+            original_phase == CompilationComplete &&
+            child.effect_limits is None &&
+            child.compiled_program is Some(_) &&
+            owner.compiled_program is None
+          )
+        )
       )
     ) &&
     child.arguments is Some(arguments) &&

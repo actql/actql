@@ -149,10 +149,8 @@ pub fn[I] prepare_request_model_graph(
   match (serialization, owner.program_domain_compilation_inputs) {
     (None, None) =>
       // The checked inventory does not grant a physical Model or Source read.
-      if !installed_managed_owner_shape_supported(
-          prepared,
-          CheckedModels(occurrences),
-          NoEffectContent,
+      if !installed_checked_models_without_content_supported(
+          prepared, occurrences,
         ) {
         raise Installed(Unsupported)
       }

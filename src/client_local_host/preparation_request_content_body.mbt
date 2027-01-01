@@ -296,42 +296,6 @@ pub fn[I] prepare_request_serialization_plan(
 }
 
 ///|
-/// Construct this Model input prefix under the SAME Request before module,
-/// Scope or physical generation. The actual compiler retains the component.
-pub fn[I] prepare_request_model_serialization_plan(
-  owner : ClientRequestPreparation[I],
-  input : I,
-  request : @publication_host.ClientRequestIdentity,
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  execution : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
-  workspace : @execution.ExecutionCapacity?,
-  query_time : @publication_host.ClientQueryTimePreparation?,
-) -> Result[
-  ClientInstalledManagedSerializationPreparation,
-  ClientInstalledManagedRunIssue,
-] {
-  let graph = match owner.program_domain_compilation_inputs {
-    Some(RequestModelCompilation(_, _, _, graph)) => graph
-    _ => return Err(ForeignOriginal)
-  }
-  prepare_request_serialization_plan_owned(
-    owner,
-    input,
-    request,
-    compiled,
-    definition,
-    execution,
-    measurement,
-    workspace,
-    Some(graph),
-    query_time,
-    None,
-  )
-}
-
-///|
 fn[I] prepare_request_serialization_plan_owned(
   owner : ClientRequestPreparation[I],
   input : I,

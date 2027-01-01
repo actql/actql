@@ -5934,7 +5934,7 @@ async function runPhase() {
     console.log(JSON.stringify({verdict: checked.report.verdict, runnable: checked.report.runnable, physicalStarts}));
     return;
   }
-  if (phase === 'check-unselected-execution') {
+  if (phase === 'check-unavailable-model') {
     const checked = await client.check(original, {kind: 'program', scope: 'bound_input'});
     requireAdoptedModelCheck(checked, journal, false);
     assert.equal(physicalStarts, 0);
@@ -7086,6 +7086,51 @@ async function prepareProjectModelHttpCheck(root: string, endpoint: string, cert
   return {project, env, program, journal, native, input};
 }
 
+async function checkAndRejectUnavailableModel(
+  {project, env, program, journal, native, input}: Awaited<ReturnType<typeof prepareProjectModelHttpCheck>>,
+  requestId: string,
+) {
+  const checked = JSON.parse((await native('check', ...input)).stdout);
+  requireAdoptedModelCheck(checked, journal, false);
+  const sdk = JSON.parse((await execFileAsync(process.execPath,
+    ['--input-type=module', '-e', projectModelApprovalClient, project, 'check-unavailable-model', program, journal],
+    {cwd: consumer, env, timeout: 30000})).stdout);
+  assert.deepEqual(sdk.runnable, checked.report.runnable);
+  assert.equal(sdk.physicalStarts, 0);
+
+  const issued = await native('new-submission', '--request-id', requestId);
+  const reference = requestId + '.json';
+  await writeFile(join(project, reference), issued.stdout);
+  const selector = ['--submission-ref-file', reference];
+  await assert.rejects(native('run', ...input, ...selector, '--operation-attempt-id', requestId),
+    (error: {code: number; stdout: string; stderr: string}) => {
+      assert.equal(error.code, 1);
+      assert.equal(error.stdout, '');
+      assert.match(error.stderr, /ClientProgramUnsupported/);
+      return true;
+    });
+  const lookup = JSON.parse((await native('lookup-submission', ...selector)).stdout);
+  assert.equal(lookup.phase, 'preparation_failed');
+  assert.deepEqual(lookup.submissionRef, JSON.parse(issued.stdout));
+  assert.deepEqual(lookup.problem, sdk.problem);
+  assert.equal(lookup.ref, undefined);
+  requireAdoptedModelCheck(checked, journal, false);
+  return {cli: checked.report.runnable, sdk};
+}
+
+const contentBeforeModelCheckProgram = {
+  version: 'actql/0.1',
+  id: 'c1-serialized-input-original',
+  stages: [{id: 'main', inputs: {}, steps: [
+    {values: {schema: {id: {type: 'number', nullable: false}}, rows: [{id: 7}]}, as: 'seed'},
+    {serialize: {format: 'jsonl', fields: ['id'], name: 'out.jsonl',
+      preserve_order: true, bounds: {max_rows: 1, max_bytes: 128}}, as: 'attachment'},
+    {assert_rows: {unique_by: ['name']}},
+    {infer: {contract: 'model-task:first.v1', key: 'name', input: {text: {field: 'name'}}}, as: 'classified'},
+  ], results: {answer: {from: 'classified', fields: ['name', 'outcome', 'value']}}}],
+  results: {answer: {from: {stage: 'main', result: 'answer'}}},
+};
+
 async function checkProjectModelHttpParity() {
   const root = join(scratch.path, 'http-check-parity');
   await mkdir(root, {mode: 0o700});
@@ -7104,8 +7149,8 @@ async function checkProjectModelHttpParity() {
     const scenario = 'direct-project';
     const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${adoptedDirectModelProfile(scenario).path}`;
     for (const selected of [true, false]) {
-      const {project, env, program, journal, native, input} =
-        await prepareProjectModelHttpCheck(root, endpoint, certificate, selected, scenario);
+      const projectCheck = await prepareProjectModelHttpCheck(root, endpoint, certificate, selected, scenario);
+      const {project, env, program, journal, native, input} = projectCheck;
       const checked = JSON.parse((await native('check', ...input)).stdout);
       requireAdoptedModelCheck(checked, journal, selected);
       const phase = selected ? 'check-http-selected' : 'check-http-unselected';
@@ -7141,6 +7186,17 @@ async function checkProjectModelHttpParity() {
         sdk, modelSends, restGets, requests, runs: 0};
       report.push(evidence);
       console.log(JSON.stringify(evidence));
+      if (selected) {
+        const program = join(project, 'content-before-model.json');
+        await writeFile(program, canonicalText(contentBeforeModelCheckProgram));
+        const refused = await checkAndRejectUnavailableModel({...projectCheck, program,
+          input: ['--format', 'json', '--program-file', basename(program), '--json'],
+        }, 'content-before-model-cli');
+        assert.deepEqual({requests, modelSends, restGets}, {requests: 0, modelSends: 0, restGets: 0});
+        const evidence = {case: 'content-before-model', sourceSha, ...refused, requests, modelSends, restGets, runs: 0};
+        report.push(evidence);
+        console.log(JSON.stringify(evidence));
+      }
     }
   } finally {
     provider.closeAllConnections();
@@ -8436,34 +8492,11 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       return;
     }
     const providerBefore = {modelSends, restGets};
-    const {project, env, program, journal, native, input} = await prepareProjectModelHttpCheck(root, endpoint, certificate, false, scenario);
-    const cliCheck = await native('check', ...input);
-    const checked = JSON.parse(cliCheck.stdout);
-    requireAdoptedModelCheck(checked, journal, false);
-    const sdkCheck = await execFileAsync(process.execPath, ['--input-type=module', '-e', projectModelApprovalClient,
-      project, 'check-unselected-execution', program, journal], {cwd: consumer, env, timeout: 30000});
-    const sdkStatic = JSON.parse(sdkCheck.stdout);
-    assert.deepEqual(sdkStatic.runnable, checked.report.runnable);
-    assert.equal(sdkStatic.physicalStarts, 0);
-    const issued = await native('new-submission', '--request-id', 'unselected-cli');
-    await writeFile(join(project, 'submission.json'), issued.stdout);
-    const selector = ['--submission-ref-file', 'submission.json'];
-    await assert.rejects(native('run', ...input, ...selector, '--operation-attempt-id', 'unselected-cli'),
-      (error: {code: number; stdout: string; stderr: string}) => {
-        assert.equal(error.code, 1);
-        assert.equal(error.stdout, '');
-        assert.match(error.stderr, /ClientProgramUnsupported/);
-        return true;
-      });
-    const lookup = JSON.parse((await native('lookup-submission', ...selector)).stdout);
-    assert.equal(lookup.phase, 'preparation_failed');
-    assert.deepEqual(lookup.submissionRef, JSON.parse(issued.stdout));
-    assert.deepEqual(lookup.problem, sdkStatic.problem);
-    assert.equal(lookup.ref, undefined);
-    requireAdoptedModelCheck(checked, journal, false);
+    const projectCheck = await prepareProjectModelHttpCheck(root, endpoint, certificate, false, scenario);
+    const {cli: cliRunnable, sdk: sdkStatic} = await checkAndRejectUnavailableModel(projectCheck, 'unselected-cli');
     assert.deepEqual({modelSends, restGets}, providerBefore);
     assert.ifError(failure);
-    report.push({projectModelApproval: 'unselected-execution', cli: checked.report.runnable, sdk: sdkStatic,
+    report.push({projectModelApproval: 'unselected-execution', cli: cliRunnable, sdk: sdkStatic,
       additionalModelSends: modelSends - providerBefore.modelSends, additionalSourceGets: restGets - providerBefore.restGets});
   } finally {
     provider.closeAllConnections();

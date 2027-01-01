@@ -309,6 +309,84 @@ test "completed Request check projects original success before compiler and keep
 }
 
 ///|
+test "bound Model Check reports the installed Content input refusal from the original checked graph" {
+  let (environment, _) = effect_model_plan_source()
+  let program = @publication_host.client_standard_program_preparation_limits()
+  let effect = @publication_host.client_standard_effect_computation_limits()
+  let content =
+    #|{"version":"actql/0.1","id":"model-content-check","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":7}]},"as":"seed"},{"serialize":{"format":"jsonl","fields":["id"],"name":"out.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":128}},"as":"attachment"},{"assert_rows":{"unique_by":["name"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"name","input":{"text":{"field":"name"}}},"as":"classified"}],"results":{"answer":{"from":"classified","fields":["name","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  let values =
+    #|{"version":"actql/0.1","id":"model-values-check","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":7,"text":"example"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"}],"results":{"answer":{"from":"classified","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+  for (text, available) in [(content, false), (values, true)] {
+    let (parent, child, _, input) = registration_parent_fixture(
+      text~,
+      environment=Some(environment),
+      computation_limits=Some((program, effect)),
+    )
+    finish_request_computation_check(parent, input)
+    let original = child.check_outcome.unwrap()
+    prepare_request_static_pure_model_inputs(parent, input)
+    let prepared = child.compiled_program.unwrap()
+    let occurrences = @publication_host.prepared_client_composed_infer_occurrences(
+      prepared,
+    ).unwrap()
+    assert_eq(occurrences.length(), 1)
+    assert_eq(
+      installed_checked_models_without_content_supported(
+        Pure(prepared),
+        occurrences,
+      ),
+      available,
+    )
+    assert_eq(
+      request_checked_model_tasks_available(parent, input, (_, _) => true),
+      available,
+    )
+    let wire = project_request_completed_check_outcome(
+        parent,
+        input,
+        request_observation_publication(child),
+        "ctx:" + "a".repeat(64),
+        "program",
+        "rev:" + "b".repeat(64),
+        text.length(),
+        None,
+        0,
+        None,
+        0,
+        "corr:" + "c".repeat(32),
+        None,
+        model_installed=available,
+      )
+      .unwrap()
+      .unwrap()
+    guard @json.parse(wire) is Object(root) &&
+      root.get("report") is Some(Object(report)) &&
+      report.get("runnable") is Some(Object(runnable)) else {
+      fail("the original Check report must retain the runnable outcome")
+    }
+    assert_true(report.get("verdict") is Some(String("verified")))
+    if available {
+      assert_true(runnable.get("verdict") is Some(String("yes")))
+      assert_true(runnable.get("reasons") is Some(Array([])))
+    } else {
+      assert_true(runnable.get("verdict") is Some(String("no")))
+      guard runnable.get("reasons") is Some(Array([Object(reason)])) else {
+        fail("the installed capability has one public refusal")
+      }
+      assert_true(reason.get("code") is Some(String("implementation_limit")))
+    }
+    assert_eq(child._observed_program_compile_calls, 1L)
+    assert_true(physical_equal(child.check_outcome.unwrap(), original))
+    assert_true(
+      parent.compiled_program is None && parent.program_compilation is None,
+    )
+    abort_request_preparation_after_cleanup(parent).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+  }
+}
+
+///|
 test "structural Request projection keeps the current fence and rejects callback reentry" {
   let action : Ref[(() -> Unit)?] = Ref(None)
   let calls = Ref(0)

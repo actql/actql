@@ -120,7 +120,7 @@ test "same checked Content input shape selects original row and column demand be
     max_nodes: 100000,
     max_depth: 64,
   }
-  let prefix = prepare_request_model_serialization_plan(
+  let prefix = prepare_test_model_serialization_prefix(
     f.parent,
     f.input,
     f.request,

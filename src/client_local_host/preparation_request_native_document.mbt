@@ -312,9 +312,36 @@ pub fn[I] prepare_request_native_document_check(
       }
       checked.unwrap_or_error()
     }
-    Ok(_) if static_check =>
+    Ok(_) if static_check => {
       prepare_request_static_effect_check(owner, input, publication)
+      prepare_request_static_pure_model_inputs(owner, input)
+    }
     _ => checked.unwrap_or_error()
+  }
+}
+
+///|
+/// Prepare the original Pure Model operands under the existing Request
+/// lowering budget. A checked topology is not an executable Plan.
+fn[I] prepare_request_static_pure_model_inputs(
+  owner : ClientRequestPreparation[I],
+  input : I,
+) -> Unit raise ClientRequestTerminalIssue {
+  guard owner.phase == ProgramCheck &&
+    owner.input is Some(held) &&
+    physical_equal(held, input) &&
+    owner.program_check is Some(child) &&
+    child.effect_limits is None &&
+    child.phase == SemanticCheckComplete &&
+    child.check_outcome is Some(@checked.Checked(checked)) &&
+    owner.computation_limits is Some(program_limits) else {
+    return
+  }
+  if @publication_host.client_program_model_tasks_available(checked, _ => false) {
+    return
+  }
+  ignore(compile_program_check_preparation(child, program_limits)) catch {
+    issue => raise Preparation(ProgramCheck(issue))
   }
 }
 

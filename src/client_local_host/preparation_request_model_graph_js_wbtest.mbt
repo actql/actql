@@ -1,4 +1,39 @@
 ///|
+// Exercise the retained Content prefix using the same Request constructor.
+fn[I] prepare_test_model_serialization_prefix(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+  workspace : @execution.ExecutionCapacity?,
+  query_time : @publication_host.ClientQueryTimePreparation?,
+) -> Result[
+  ClientInstalledManagedSerializationPreparation,
+  ClientInstalledManagedRunIssue,
+] {
+  let graph = match owner.program_domain_compilation_inputs {
+    Some(RequestModelCompilation(_, _, _, graph)) => graph
+    _ => return Err(ForeignOriginal)
+  }
+  prepare_request_serialization_plan_owned(
+    owner,
+    input,
+    request,
+    compiled,
+    definition,
+    execution,
+    measurement,
+    workspace,
+    Some(graph),
+    query_time,
+    None,
+  )
+}
+
+///|
 // The real Effect compiler/borrower precedes Model Graph construction. No
 // Graph, Model Plan or Scope is constructed to manufacture these inputs.
 fn request_effect_model_graph_inputs(
@@ -844,7 +879,7 @@ test "one acquired serialized Model retains its original Query module and prefix
     1,
   )
   let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
-  let prefix = prepare_request_model_serialization_plan(
+  let prefix = prepare_test_model_serialization_prefix(
     f.parent,
     f.input,
     f.request,
@@ -1569,7 +1604,7 @@ fn request_acquired_model_capture_fixture(
 ) -> RequestAcquiredModelCaptureFixture raise {
   let f = request_serialized_model_fixture(single_capture=true, current~)
   let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
-  let prefix = prepare_request_model_serialization_plan(
+  let prefix = prepare_test_model_serialization_prefix(
     f.parent,
     f.input,
     f.request,
@@ -1887,7 +1922,7 @@ test "serialized Model adopts the same Request Content prefix and retains both o
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(calls.val, 0)
-  let prefix = prepare_request_model_serialization_plan(
+  let prefix = prepare_test_model_serialization_prefix(
     f.parent,
     f.input,
     f.request,
@@ -2032,7 +2067,7 @@ test "serialized Model prefix refusal retains original compiler and Request clea
   let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
   armed.val = true
   assert_true(
-    prepare_request_model_serialization_plan(
+    prepare_test_model_serialization_prefix(
       f.parent,
       f.input,
       f.request,
@@ -2121,7 +2156,7 @@ fn request_node_model_plan_inputs() -> (
 ) raise {
   let f = request_serialized_model_fixture()
   let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
-  let prefix = prepare_request_model_serialization_plan(
+  let prefix = prepare_test_model_serialization_prefix(
     f.parent,
     f.input,
     f.request,
@@ -2376,7 +2411,7 @@ test "Request Node Model read issued before prefix cannot refresh or claim the c
 test "Request acquired Node Model binds original provider and physical Plan on the same parent before Scope" {
   let f = request_serialized_model_fixture(single_capture=true)
   let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
-  let prefix = prepare_request_model_serialization_plan(
+  let prefix = prepare_test_model_serialization_prefix(
     f.parent,
     f.input,
     f.request,
