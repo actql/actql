@@ -2467,7 +2467,7 @@ async function checkProjectCheckEnvironment() {
   const directory = join(project, '.actql');
   const env = {...process.env, HOME: join(scratch.path, 'project-check-environment-home'),
     ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(platformPackage)};
-  child([cli, 'init', project], scratch.path, env, 'project-check-environment-init');
+  child([cli, 'init', '--template', 'source-free', project], scratch.path, env, 'project-check-environment-init');
   const seeds = `WITH amounts AS (
     SELECT 1 AS id, 'a' AS grp, CAST(1.25 AS DOUBLE) AS amount
     UNION ALL SELECT 2, 'a', CAST(2.5 AS DOUBLE)
