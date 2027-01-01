@@ -1724,7 +1724,7 @@ pub fn[I] reserve_request_http_input(ClientRequestPreparation[I], I, Int32, Int3
 
 pub fn[I] reserve_request_installed_submission_intake(ClientRequestPreparation[I], I, String) -> Result[@source_value.ParseLimits, ClientRequestPreparationIssue]
 
-pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, requirement_for~ : (@program_check.SourceExecutionSubject, @query_planning.QuerySourceEvidenceFacts) -> ModelSourceRequirement?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool) raise ClientRequestProgramPlanIssue
+pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, requirement_for~ : (@program_check.SourceExecutionSubject, @execution_query.QuerySourceEvidenceFacts) -> ModelSourceRequirement?) -> (@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute], Bool) raise ClientRequestProgramPlanIssue
 
 pub fn[I] reserve_request_model_recovery_construction(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication.PublicationContract, () -> @execution_relation.ExecutionCapacity?) -> Result[Unit, ClientRequestPreparationIssue]
 

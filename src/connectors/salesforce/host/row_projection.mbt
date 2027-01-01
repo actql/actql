@@ -65,7 +65,7 @@ fn salesforce_provider_projection(
   let (selected, _) = @planning.apply_source_pushdown(
     plan,
     declaration,
-    @planning.FilterExpression(expression),
+    FilterExpression(expression),
     requirement => {
       match requirement {
         FilterExpression(original) => salesforce_prefilter(plan, original)

@@ -569,7 +569,7 @@ pub fn row_input_acquisition_column_count(RowInputAcquisition) -> Int32
 
 pub fn row_input_acquisition_columns(RowInputAcquisition) -> Array[String]
 
-pub fn row_input_acquisition_facts(RowInputAcquisition) -> @query_planning.QuerySourceEvidenceFacts
+pub fn row_input_acquisition_facts(RowInputAcquisition) -> @execution_query.QuerySourceEvidenceFacts
 
 pub fn row_input_acquisition_is_listing(RowInputAcquisition) -> Bool
 
@@ -603,7 +603,7 @@ pub fn row_input_program(RowInputAcquisition) -> @pipeline_check_context.Program
 
 pub fn row_input_projected_document_limits(RowInputAcquisition) -> RowInputLimits?
 
-pub fn row_input_pushdown_limits(RowInputAcquisition) -> @query_planning.SourcePushdownLimits
+pub fn row_input_pushdown_limits(RowInputAcquisition) -> @execution_query.SourcePushdownLimits
 
 pub fn row_keyed_acquisition_resource(RowKeyedAcquisition) -> String
 
@@ -615,7 +615,7 @@ pub fn row_mapping_target_fields(RowMapping, RowDeclarationLimits) -> Result[Arr
 
 pub fn row_observation_cid(RowObservation) -> String
 
-pub fn row_ordered_capture_matches_take(RowSourceCapture, @query_planning.CheckedOrderedSourceTake) -> Bool
+pub fn row_ordered_capture_matches_take(RowSourceCapture, @execution_query.CheckedOrderedSourceTake) -> Bool
 
 pub fn row_original_capture_export_facts(RowOriginalCaptureExport) -> (String, String, Array[String])
 
@@ -1015,7 +1015,7 @@ pub(all) struct RowInputLimits {
   retention : @execution_relation.ValueLimits
   wire : @execution_relation.RowWireLimits
 }
-pub fn RowInputLimits::pushdown_limits(Self) -> @query_planning.SourcePushdownLimits
+pub fn RowInputLimits::pushdown_limits(Self) -> @execution_query.SourcePushdownLimits
 
 type RowKeyedAcquisition
 

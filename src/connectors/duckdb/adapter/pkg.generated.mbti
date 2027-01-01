@@ -6,6 +6,7 @@ import {
   "actql/actql/connector_sdk",
   "actql/actql/decode_core",
   "actql/actql/encode_core",
+  "actql/actql/execution_query",
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
   "actql/actql/pipeline_typing",
@@ -360,7 +361,7 @@ pub fn prepare_broad_receiving(BroadTable, Array[(String, PhysicalType)], Physic
 
 pub fn prepare_broad_scan(@lowering_relation.BoundPrepared, Int32, String, String, Int32, Int32) -> Result[BroadScan, NativeQueryIssue]
 
-pub fn prepare_checked_native_source_order(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, @query_planning.CheckedOrderedSourceTake, ArrayView[@check_environment.SourcePushdownStepDecision], NativeQueryLimits) -> Result[PreparedNativeSourceOrder, NativeQueryIssue]
+pub fn prepare_checked_native_source_order(@sourceview_resolution.SourceAcquisition, @lowering_relation.BoundPrepared, @execution_query.CheckedOrderedSourceTake, ArrayView[@check_environment.SourcePushdownStepDecision], NativeQueryLimits) -> Result[PreparedNativeSourceOrder, NativeQueryIssue]
 
 pub fn prepare_comparison_measurement(@value_admission.Value, Int32, @execution_relation.FixedInputGuardMeasureLimits) -> Result[ComparisonMeasurement, NativeDemandIssue]
 
@@ -796,7 +797,7 @@ pub(all) enum PhysicalType {
 }
 
 pub struct PreparedNativeSourceOrder {
-  take : @query_planning.CheckedOrderedSourceTake
+  take : @execution_query.CheckedOrderedSourceTake
   // private fields
 }
 pub fn PreparedNativeSourceOrder::render(Self, String, String) -> Result[NativeSourceOrder, NativeQueryIssue]

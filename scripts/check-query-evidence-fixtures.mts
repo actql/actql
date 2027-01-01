@@ -60,7 +60,7 @@ for (const [name, body] of contracts) for (const [key, dependency] of Object.ent
 for (const [path, pattern, name] of [
   ['src/sourceview_resolution/query_acquisition.mbt', /pub fn query_acquisition_contract_cid\(\) -> String \{\s*"(sha256:[a-f0-9]{64})"\s*\}/u, 'actql-query-acquisition'],
   ['src/execution_relation/row_wire_identity.mbt', /pub fn ordered_rows_canonical_contract_cid\(\) -> String \{\s*"(sha256:[a-f0-9]{64})"\s*\}/u, 'actql-query-acquisition'],
-  ['src/query_planning/evidence_contracts.mbt', /let query_evidence_contract_cid : String = "(sha256:[a-f0-9]{64})"/u, 'actql-query-process-evidence'],
+  ['src/execution_query/source_evidence_profile.mbt', /let query_evidence_contract_cid : String = "(sha256:[a-f0-9]{64})"/u, 'actql-query-process-evidence'],
 ] as const) {
   const match = readFileSync(path, 'utf8').match(pattern);
   assert.ok(match, `Missing original verifier pin: ${path}`);

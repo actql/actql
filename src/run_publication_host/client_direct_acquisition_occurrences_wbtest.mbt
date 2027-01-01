@@ -779,7 +779,7 @@ test "Direct input routes keep each receiving port distinct from query completio
       )
       assert_eq(query_plan.prefilter_steps().to_array(), [])
       assert_true(
-        query_plan.stopped_by is @planning.Residual(ImplementationUnavailable),
+        query_plan.stopped_by is @query.Residual(ImplementationUnavailable),
       )
       assert_true(
         query_plan.delivery is @strategy_view.Completed(target, prefix) &&

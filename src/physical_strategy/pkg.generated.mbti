@@ -4,13 +4,13 @@ package "actql/actql/physical_strategy"
 import {
   "actql/actql/check_environment",
   "actql/actql/effect_program_binding",
+  "actql/actql/execution_query",
   "actql/actql/execution_relation",
   "actql/actql/lowering_relation",
   "actql/actql/numeric_reduction",
   "actql/actql/pipeline_check_context",
   "actql/actql/pipeline_typing",
   "actql/actql/program_check",
-  "actql/actql/query_planning",
   "actql/actql/relation_results",
   "actql/actql/sourceview_resolution",
   "actql/actql/stage_syntax",
@@ -445,13 +445,13 @@ pub(all) enum NumericObservationFamily {
 pub struct OrderedSourceCandidate {
   supply : ArrayView[LocalInputSlot]
   output : CompletedSourcePort
-  prefix : @query_planning.CompletedPrefix
-  take : @query_planning.CheckedOrderedSourceTake
+  prefix : @execution_query.CompletedPrefix
+  take : @execution_query.CheckedOrderedSourceTake
 }
 
 pub(all) enum PlannedSourceRead {
-  QueryRead(@sourceview_resolution.QueryAcquisition, @query_planning.CheckedSourcePushdown)
-  OriginalRead(@sourceview_resolution.SourceAcquisition, @query_planning.CheckedSourcePushdown)
+  QueryRead(@sourceview_resolution.QueryAcquisition, @execution_query.CheckedSourcePushdown)
+  OriginalRead(@sourceview_resolution.SourceAcquisition, @execution_query.CheckedSourcePushdown)
   KeyedRead
 }
 
@@ -470,7 +470,7 @@ pub(all) enum RetainedTaskProjectionIssue {
 pub struct SourceDecision {
   original : @program_check.SourceExecution
   delivery : SourceDelivery
-  stopped_by : @query_planning.SourceDecisionStop
+  stopped_by : @execution_query.SourceDecisionStop
   // private fields
 }
 pub fn SourceDecision::direct_read_index(Self) -> Int32?
@@ -505,7 +505,7 @@ pub(all) enum SourceDecisionIssue {
 }
 
 pub enum SourceDelivery {
-  Completed(CompletedSourcePort, @query_planning.CompletedPrefix)
+  Completed(CompletedSourcePort, @execution_query.CompletedPrefix)
   Supply(ArrayView[LocalInputSlot])
   OrderedCandidate(OrderedSourceCandidate)
   Lookup(LocalInputSlot, @program_check.KeyedExecution, @sourceview_resolution.KeyedSourceFacts)

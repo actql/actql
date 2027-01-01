@@ -11,7 +11,6 @@ import {
   "actql/actql/lowering_relation",
   "actql/actql/physical_cost",
   "actql/actql/pipeline_check_context",
-  "actql/actql/pipeline_typing",
   "actql/actql/relation_schema",
   "actql/actql/sourceview_resolution",
 }
@@ -31,11 +30,11 @@ pub fn[Q] acquisition_choice_reason(AcquisitionChoice[Q]) -> @physical_cost.Cost
 
 pub fn admit_query_evidence_contracts(@canonical_json.CanonicalValue, @canonical_json.CanonicalValue, QueryEvidenceLimits) -> Result[QueryEvidenceContracts, QueryEvidenceContractIssue]
 
-pub fn[T] apply_source_pushdown(T, @check_environment.SourcePushdown?, PushdownRequirement, (PushdownRequirement) -> Result[(T, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason], earlier_residual? : Bool) -> (T, @check_environment.PushdownDecision)
+pub fn[T] apply_source_pushdown(T, @check_environment.SourcePushdown?, @execution_query.PushdownRequirement, (@execution_query.PushdownRequirement) -> Result[(T, @check_environment.PushdownDecision), @check_environment.PushdownResidualReason], earlier_residual? : Bool) -> (T, @check_environment.PushdownDecision)
 
-pub fn assess_checked_source_pushdown(@sourceview_resolution.SourceAcquisitionRoute, @lowering_relation.BoundPrepared, SourcePushdownCapability?, SourcePushdownLimits) -> Result[CheckedSourcePushdown, QueryPlanningIssue]
+pub fn assess_checked_source_pushdown(@sourceview_resolution.SourceAcquisitionRoute, @lowering_relation.BoundPrepared, @execution_query.SourcePushdownCapability?, @execution_query.SourcePushdownLimits) -> Result[@execution_query.CheckedSourcePushdown, QueryPlanningIssue]
 
-pub fn assess_source_pushdown(SourcePushdownCapability?, ArrayView[PushdownRequirement]) -> Array[@check_environment.PushdownDecision]
+pub fn assess_source_pushdown(@execution_query.SourcePushdownCapability?, ArrayView[@execution_query.PushdownRequirement]) -> Array[@check_environment.PushdownDecision]
 
 pub fn[Q, T] bind_acquisition_candidate(@connector_sdk.CapabilityRegistration, Q, T, @physical_cost.DurationEstimate, @connector_sdk.QueryQuantities) -> Result[PreparedAcquisition[Q, T], QueryPlanningIssue]
 
@@ -49,11 +48,11 @@ pub fn build_query_record_artifacts(QueryRequirement, @execution_relation.RowWir
 
 pub fn[I, A, R] capture_query_evidence(QueryEvidenceIssued[I, A, R], QueryEvidenceRegistration[QueryEvidenceContracts, QueryRequirement, A], QueryEvidenceAttemptAuthority[QueryEvidenceContracts, QueryRequirement, A], I, A, R, QueryEvidenceLimits) -> Result[QueryEvidenceCaptured[I, A, R], QueryEvidenceCustodyIssue]
 
-pub fn checked_filter_select_receipt(CheckedSourcePushdown) -> Result[Unit, FilterSelectReceiptIssue]
+pub fn checked_filter_select_receipt(@execution_query.CheckedSourcePushdown) -> Result[Unit, @execution_query.FilterSelectReceiptIssue]
 
-pub fn checked_ordered_source_take(CheckedSourcePushdown) -> CheckedOrderedSourceTake?
+pub fn checked_ordered_source_take(@execution_query.CheckedSourcePushdown) -> @execution_query.CheckedOrderedSourceTake?
 
-pub fn checked_source_pushdown_steps(CheckedSourcePushdown) -> Array[@check_environment.SourcePushdownStepDecision]
+pub fn checked_source_pushdown_steps(@execution_query.CheckedSourcePushdown) -> Array[@check_environment.SourcePushdownStepDecision]
 
 pub fn[Q] choose_acquisition_candidate(@connector_sdk.CapabilityRegistry, Q, Array[AcquisitionCandidate[Q]], Array[Int32]?, Int32) -> Result[AcquisitionSelection[Q], QueryPlanningIssue]
 
@@ -67,7 +66,7 @@ pub fn[I, A, R] issue_query_evidence(QueryEvidenceRegistration[QueryEvidenceCont
 
 pub fn issuer_counter() -> IssuerCounter
 
-pub fn keyed_source_evidence_facts(@sourceview_resolution.KeyedSourceFacts) -> QuerySourceEvidenceFacts?
+pub fn keyed_source_evidence_facts(@sourceview_resolution.KeyedSourceFacts) -> @execution_query.QuerySourceEvidenceFacts?
 
 pub fn keyed_source_evidence_members(@sourceview_resolution.KeyedSourceFacts) -> Result[@check_environment.ConnectorSourceEvidenceMembers, @check_environment.SourceEvidenceMemberIssue]
 
@@ -77,7 +76,7 @@ pub fn ordered_source_output_columns(@lowering_relation.BoundPrepared, Int32, Ar
 
 pub fn[Q] plan_named_acquisition(@connector_sdk.CapabilityRegistry, Q, Array[AcquisitionCandidate[Q]], Array[String], Array[String], Array[String]?, Int32) -> Result[AcquisitionSelection[Q], QueryPlanningIssue]
 
-pub fn prepare_checked_pushdown_kernel(@lowering_relation.BoundPrepared, Int32, SourcePushdownLimits) -> Result[@lowering_relation.PreparedKernel?, QueryPlanningIssue]
+pub fn prepare_checked_pushdown_kernel(@lowering_relation.BoundPrepared, Int32, @execution_query.SourcePushdownLimits) -> Result[@lowering_relation.PreparedKernel?, QueryPlanningIssue]
 
 pub fn prepare_query_material(@execution_query.QuerySequence, QueryMaterialLimits) -> Result[QueryMaterial, QueryMaterialIssue]
 
@@ -85,7 +84,7 @@ pub fn prepare_query_requirement(QueryMaterial, @pipeline_check_context.ProgramS
 
 pub fn[Q, T] prepared_acquisition_candidate(PreparedAcquisition[Q, T]) -> AcquisitionCandidate[Q]
 
-pub fn query_acquisition_source_evidence_facts(@sourceview_resolution.QueryAcquisition) -> QuerySourceEvidenceFacts?
+pub fn query_acquisition_source_evidence_facts(@sourceview_resolution.QueryAcquisition) -> @execution_query.QuerySourceEvidenceFacts?
 
 pub fn query_artifact_budget(Int32, Int32, Int32, Int32) -> QueryMaterialBudget?
 
@@ -127,7 +126,7 @@ pub fn query_material_request(QueryMaterial) -> @encode_core.EncodedDocument
 
 pub fn query_material_usage(QueryMaterial) -> (Int32, Int32, Int32)
 
-pub fn query_receipt_completed_prefix(@sourceview_resolution.QueryAcquisition) -> CompletedPrefix?
+pub fn query_receipt_completed_prefix(@sourceview_resolution.QueryAcquisition) -> @execution_query.CompletedPrefix?
 
 pub fn query_record_artifact_at(QueryRecordArtifacts, Int32) -> (@encode_core.EncodedDocument, String)?
 
@@ -151,9 +150,9 @@ pub fn query_requirement_site(QueryRequirement) -> (String, String)
 
 pub fn query_requirement_source(QueryRequirement) -> (String, String)
 
-pub fn query_requirement_source_evidence_context(QueryRequirement) -> Result[(QuerySourceEvidenceFacts, @check_environment.ConnectorSourceEvidenceMembers), @check_environment.SourceEvidenceMemberIssue]
+pub fn query_requirement_source_evidence_context(QueryRequirement) -> Result[(@execution_query.QuerySourceEvidenceFacts, @check_environment.ConnectorSourceEvidenceMembers), @check_environment.SourceEvidenceMemberIssue]
 
-pub fn query_requirement_source_evidence_facts(QueryRequirement) -> QuerySourceEvidenceFacts?
+pub fn query_requirement_source_evidence_facts(QueryRequirement) -> @execution_query.QuerySourceEvidenceFacts?
 
 pub fn query_requirement_source_evidence_members(QueryRequirement) -> Result[@check_environment.ConnectorSourceEvidenceMembers, @check_environment.SourceEvidenceMemberIssue]
 
@@ -165,13 +164,13 @@ pub fn query_scan_scope(QueryRequirement, QueryMaterialBudget) -> String raise @
 
 pub fn query_source_capture_schema_columns(QueryRequirement) -> Int32?
 
-pub fn query_source_evidence_fact_values(QuerySourceEvidenceFacts) -> Array[String]
+pub fn query_source_evidence_fact_values(@execution_query.QuerySourceEvidenceFacts) -> Array[String]
 
-pub fn query_source_evidence_fact_values_fixed(QuerySourceEvidenceFacts) -> FixedArray[String]
+pub fn query_source_evidence_fact_values_fixed(@execution_query.QuerySourceEvidenceFacts) -> FixedArray[String]
 
 pub fn[C, Q, A] register_query_evidence_issuer(C, Q, String, Int32, String, (A) -> Bool) -> Result[QueryEvidenceRegistration[C, Q, A], QueryEvidenceCustodyIssue]
 
-pub fn render_checked_ordered_source_sql(CheckedOrderedSourceTake, @lowering_relation.BoundPrepared, String, Array[String], @check_environment.OrderedSqlDialect, SourcePushdownLimits, Int32, Int32) -> Result[OrderedSourceSql, OrderedSourceSqlIssue]
+pub fn render_checked_ordered_source_sql(@execution_query.CheckedOrderedSourceTake, @lowering_relation.BoundPrepared, String, Array[String], @check_environment.OrderedSqlDialect, @execution_query.SourcePushdownLimits, Int32, Int32) -> Result[OrderedSourceSql, OrderedSourceSqlIssue]
 
 pub fn reserve_issuer_number(IssuerCounter) -> Int32?
 
@@ -181,9 +180,9 @@ pub fn[I, A, R] retire_query_evidence_custody(QueryEvidenceIssued[I, A, R]) -> B
 
 pub fn seal_ordered_query_receipt(OrderedQueryValidation, Array[String], String, String, String, String, String, @execution_query.CapturedInputSource, @execution_relation.RowWireIdentity, @execution_relation.RowWireLimits, () -> Bool) -> OrderedQueryReceipt?
 
-pub fn selected_source_evidence_facts(@sourceview_resolution.ResolvedInput) -> QuerySourceEvidenceFacts?
+pub fn selected_source_evidence_facts(@sourceview_resolution.ResolvedInput) -> @execution_query.QuerySourceEvidenceFacts?
 
-pub fn source_acquisition_evidence_facts(@sourceview_resolution.SourceAcquisition) -> QuerySourceEvidenceFacts?
+pub fn source_acquisition_evidence_facts(@sourceview_resolution.SourceAcquisition) -> @execution_query.QuerySourceEvidenceFacts?
 
 pub fn source_acquisition_evidence_members(@sourceview_resolution.SourceAcquisition) -> Result[@check_environment.ConnectorSourceEvidenceMembers, @check_environment.SourceEvidenceMemberIssue]
 
@@ -204,36 +203,6 @@ pub enum AcquisitionSelection[Q] {
   Proposed(AcquisitionChoice[Q])
   Deferred
   NoCandidates
-}
-
-pub struct CheckedOrderedSourceTake {
-  order : @pipeline_typing.SortOrder
-  take_step : Int32
-  output_step : Int32
-  count : Int64
-  offset : Int64
-}
-pub fn CheckedOrderedSourceTake::completed_prefix(Self) -> CompletedPrefix?
-
-pub struct CheckedSourcePushdown {
-  operations : ArrayView[SourcePushdownAssessment]
-  required_columns : Array[@relation_schema.FieldName]
-  // private fields
-}
-pub fn CheckedSourcePushdown::matches_owner(Self, @lowering_relation.BoundPrepared) -> Bool
-pub fn CheckedSourcePushdown::matches_query(Self, @sourceview_resolution.QueryAcquisition) -> Bool
-pub fn CheckedSourcePushdown::matches_source(Self, @sourceview_resolution.SourceAcquisition) -> Bool
-pub fn CheckedSourcePushdown::original_unary_steps(Self) -> ArrayView[Int32]
-pub fn CheckedSourcePushdown::stopped_by(Self) -> SourceDecisionStop
-
-pub struct CompletedPrefix {
-  at_source : Int32?
-  at_receipt : Int32
-}
-
-pub(all) enum FilterSelectReceiptIssue {
-  MissingFilterSelect
-  FilterSelectResidual(@check_environment.PushdownResidualReason)
 }
 
 type IssuerCounter
@@ -278,13 +247,6 @@ pub(all) enum OrderedSourceSqlIssue {
 }
 
 type PreparedAcquisition[Q, T]
-
-pub(all) enum PushdownRequirement {
-  ProjectColumns(ArrayView[@relation_schema.FieldName])
-  FilterExpression(@lowering_relation.Expression)
-  OrderKeys(@pipeline_typing.SortOrder)
-  LimitRows(count~ : Int64, offset~ : Int64, order~ : @pipeline_typing.LogicalOrder)
-}
 
 pub(all) enum QueryArtifactIssue {
   InvalidLimits
@@ -446,43 +408,25 @@ pub(all) struct QueryRetentionLimits {
   measurement : @execution_relation.RowWireLimits
 }
 
-pub struct QuerySourceEvidenceFacts {
-  source_ref : String
-  source_contract_cid : String
-  carrier_schema_contract_cid : String
-  source_data_policy_cid : String
-  data_classification : String
-  source_view_contract_cid : String
-}
-
-pub(all) enum SourceDecisionStop {
-  EndOfChain
-  SharedInput
-  HostOperation
-  RecheckPrefilter
-  LookupBoundary
-  Residual(@check_environment.PushdownResidualReason)
-}
-
-pub struct SourcePushdownAssessment {
-  step : Int32
-  operation : @check_environment.PushdownOperation
-  requirement : PushdownRequirement?
-  decision : @check_environment.PushdownDecision
-}
-
-pub(all) struct SourcePushdownCapability {
-  declaration : @check_environment.SourcePushdown?
-  assess : (PushdownRequirement) -> @check_environment.PushdownDecision
-}
-
-pub(all) struct SourcePushdownLimits {
-  work : Int32
-  bindings : Int32
-  name_bytes : Int32
-  expression : @lowering_relation.ExpressionLimits
-}
-
 // Type aliases
+pub using @execution_query {type CheckedOrderedSourceTake}
+
+pub using @execution_query {type CheckedSourcePushdown}
+
+pub using @execution_query {type CompletedPrefix}
+
+pub using @execution_query {type FilterSelectReceiptIssue}
+
+pub using @execution_query {type PushdownRequirement}
+
+pub using @execution_query {type QuerySourceEvidenceFacts}
+
+pub using @execution_query {type SourceDecisionStop}
+
+pub using @execution_query {type SourcePushdownAssessment}
+
+pub using @execution_query {type SourcePushdownCapability}
+
+pub using @execution_query {type SourcePushdownLimits}
 
 // Traits

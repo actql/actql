@@ -344,7 +344,7 @@ type NativeHostSourceCapture
 
 pub struct NativeSourceEvidenceContext {
   requirement : @query_planning.QueryRequirement
-  facts : @query_planning.QuerySourceEvidenceFacts
+  facts : @execution_query.QuerySourceEvidenceFacts
   members : @check_environment.ConnectorSourceEvidenceMembers
 }
 

@@ -13,8 +13,8 @@ pub struct CompletedSourcePort {
 pub struct OrderedSourceCandidate {
   supply : ArrayView[LocalInputSlot]
   output : CompletedSourcePort
-  prefix : @planning.CompletedPrefix
-  take : @planning.CheckedOrderedSourceTake
+  prefix : @query.CompletedPrefix
+  take : @query.CheckedOrderedSourceTake
 }
 
 ///|
@@ -22,7 +22,7 @@ pub struct OrderedSourceCandidate {
 /// ports without duplicating the acquisition or its owner. Lookup delivers to
 /// one checked Join on the original left dependency.
 pub enum SourceDelivery {
-  Completed(CompletedSourcePort, @planning.CompletedPrefix)
+  Completed(CompletedSourcePort, @query.CompletedPrefix)
   Supply(ArrayView[LocalInputSlot])
   OrderedCandidate(OrderedSourceCandidate)
   Lookup(LocalInputSlot, @checked.KeyedExecution, @acquisition.KeyedSourceFacts)
@@ -36,7 +36,7 @@ pub struct SourceDecision {
   original : @checked.SourceExecution
   delivery : SourceDelivery
   priv read : BoundSourceRead
-  stopped_by : @planning.SourceDecisionStop
+  stopped_by : @query.SourceDecisionStop
 }
 
 ///|
@@ -56,8 +56,8 @@ priv enum BoundSourceRead {
 /// The original execution requirements, independent of the delivery port.
 /// The RowRun's verified receipt and attempt are separate from this plan.
 pub(all) enum PlannedSourceRead {
-  QueryRead(@acquisition.QueryAcquisition, @planning.CheckedSourcePushdown)
-  OriginalRead(@acquisition.SourceAcquisition, @planning.CheckedSourcePushdown)
+  QueryRead(@acquisition.QueryAcquisition, @query.CheckedSourcePushdown)
+  OriginalRead(@acquisition.SourceAcquisition, @query.CheckedSourcePushdown)
   KeyedRead
 }
 
@@ -262,7 +262,7 @@ pub fn source_decision_binding_extent(
     }
     if input.read_plan is OriginalRead(_, assessment) {
       whole += 1L
-      if @planning.checked_ordered_source_take(assessment) is Some(_) {
+      if @query.checked_ordered_source_take(assessment) is Some(_) {
         ordered += 1L
       }
     }
@@ -509,7 +509,7 @@ pub fn bind_source_decisions(
             index,
             route,
             assessment.original_unary_steps(),
-            @planning.checked_source_pushdown_steps(assessment)[:],
+            @query.checked_source_pushdown_steps(assessment)[:],
           )
         }
       }
@@ -601,7 +601,7 @@ fn bind_source_delivery(
   selected : SourceDecisionInput,
   source_count : Int32,
   work : Ref[Int32],
-) -> (SourceDelivery, @planning.SourceDecisionStop)? raise CarrierWorkStop {
+) -> (SourceDelivery, @query.SourceDecisionStop)? raise CarrierWorkStop {
   let subject = @checked.source_execution_subject(selected.original)
   let stage = subject.stage
   guard @context.program_identity_stage_requests(subject.owner, stage)
@@ -620,7 +620,7 @@ fn bind_source_delivery(
         subject.input == @acquisition.query_acquisition_source_index(query) &&
         assessment.matches_owner(owner) &&
         assessment.matches_query(query) &&
-        @planning.query_receipt_completed_prefix(query) is Some(prefix) else {
+        @query.query_receipt_completed_prefix(query) is Some(prefix) else {
         return None
       }
       guard bind_query_source_port(graph, stage, assessment, prefix, work)
@@ -645,21 +645,21 @@ fn bind_source_delivery(
         return None
       }
       let supply = ports[:]
-      if @planning.checked_ordered_source_take(assessment) is Some(take) {
+      if @query.checked_ordered_source_take(assessment) is Some(take) {
         guard take.completed_prefix() is Some(prefix) else { return None }
         match
           bind_completed_source_port(graph, stage, assessment, prefix, work) {
           ForeignCompletion => return None
           InteriorCompletion =>
             return Some(
-              (Supply(supply), @planning.Residual(ImplementationUnavailable)),
+              (Supply(supply), @query.Residual(ImplementationUnavailable)),
             )
           CompletionPort(output) => {
             if !ordered_source_delivery_supported(
                 graph, source_count, supply, output, work,
               ) {
               return Some(
-                (Supply(supply), @planning.Residual(ImplementationUnavailable)),
+                (Supply(supply), @query.Residual(ImplementationUnavailable)),
               )
             }
             return Some(
@@ -675,7 +675,7 @@ fn bind_source_delivery(
     }
     (@checked.KeyedRequest(binding), KeyedRead) =>
       bind_lookup_source_delivery(graph, subject, binding, work).map(delivery => {
-        (delivery, @planning.LookupBoundary)
+        (delivery, @query.LookupBoundary)
       })
     _ => None
   }
@@ -722,7 +722,7 @@ fn ordered_source_output_stop(
   supply : ArrayView[LocalInputSlot],
   output : CompletedSourcePort,
   work : Ref[Int32],
-) -> @planning.SourceDecisionStop? raise CarrierWorkStop {
+) -> @query.SourceDecisionStop? raise CarrierWorkStop {
   carrier_work(work, amount=supply.length())
   if supply.all(port => port.consumer == output.task) {
     None
@@ -738,8 +738,8 @@ fn ordered_source_output_stop(
 fn bind_query_source_port(
   graph : CheckedDAG,
   stage : Int32,
-  assessment : @planning.CheckedSourcePushdown,
-  prefix : @planning.CompletedPrefix,
+  assessment : @query.CheckedSourcePushdown,
+  prefix : @query.CompletedPrefix,
   work : Ref[Int32],
 ) -> CompletedSourcePort? raise CarrierWorkStop {
   guard checked_source_completion_port(graph, stage, assessment, prefix, work)
@@ -764,8 +764,8 @@ priv enum SourceCompletionBinding {
 fn bind_completed_source_port(
   graph : CheckedDAG,
   stage : Int32,
-  assessment : @planning.CheckedSourcePushdown,
-  prefix : @planning.CompletedPrefix,
+  assessment : @query.CheckedSourcePushdown,
+  prefix : @query.CompletedPrefix,
   work : Ref[Int32],
 ) -> SourceCompletionBinding raise CarrierWorkStop {
   guard checked_source_completion_port(graph, stage, assessment, prefix, work)
@@ -797,8 +797,8 @@ fn bind_completed_source_port(
 fn checked_source_completion_port(
   graph : CheckedDAG,
   stage : Int32,
-  assessment : @planning.CheckedSourcePushdown,
-  prefix : @planning.CompletedPrefix,
+  assessment : @query.CheckedSourcePushdown,
+  prefix : @query.CompletedPrefix,
   work : Ref[Int32],
 ) -> CompletedSourcePort? raise CarrierWorkStop {
   let step = prefix.at_receipt
