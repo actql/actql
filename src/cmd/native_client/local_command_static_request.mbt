@@ -15,52 +15,43 @@ fn native_static_explanation_value(
 }
 
 ///|
-fn native_project_prepared_static_view(
-  parent : @local_values.ClientRequestPreparation[LocalCommandBusinessInput],
-  producer : LocalCommandBusinessInput,
-  presentation : @local_values.ClientRequestStaticPresentation,
-  infers : Array[@run_host.ClientInferPlanGraph],
-  model_content_policy_wire : String?,
-) -> String raise ClientStop {
-  let policy = @local_values.client_local_preparation_initial_limits(
-    @local_values.client_local_resource_policy(),
-  ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
-  let result = @local_values.request_prepared_static_view(
-    parent,
-    producer,
-    native_request_manifests,
-    presentation,
-    {
-      limits: (65536, 8192, 64),
-      max_work: policy.planning_work,
-      model_content_policy_wire,
-      infers,
-      debug_entry_installed: false,
-    },
-  )
-  match presentation {
-    StaticExplanation(_, _) => native_static_explanation_value(result)
-    StaticPlan(_) =>
-      match result {
-        Ok(value) => value
-        Err(issue) =>
-          local_stop_submitted_preparation(
-            @local_host.Request(issue.plan_terminal_issue()),
-          )
-      }
-  }
+priv enum LocalExplainDisclosure {
+  PlainPlan
+  StructuredExplanation(() -> Bool)
 }
 
 ///|
-fn native_plain_explain_reply(
-  view : String,
-  arguments : @argparse.Matches,
-) -> String raise ClientStop {
-  local_explain_reply(
-    view,
-    arguments.flags.get("json").unwrap_or(false),
-    verbose=arguments.flags.get("verbose").unwrap_or(false),
+priv struct LocalAdoptedExplanation {
+  context : LocalCheckContext
+  capture : @local_host.NativeLocalJournalCapture
+  configuration : LocalCommandConfiguration
+  publication : @source_publication.PreparedPublishedQueryEnvironment
+  contracts : @local_values.ClientInstalledSequenceContracts?
+  disclosure : LocalExplainDisclosure
+}
+
+///|
+priv enum LocalExplanationRead {
+  ExplanationEnvironment(@local_filesystem.Root, @checked.CheckEnvironment)
+  ExplanationInstallation(LocalAdoptedExplanation)
+}
+
+///|
+priv enum LocalCheckProjection {
+  CheckReport
+  ExplainReport(
+    @local_values.ClientInstalledSequenceContracts?,
+    LocalExplainDisclosure,
   )
+}
+
+///|
+fn LocalExplainDisclosure::require_current(
+  self : Self,
+) -> Unit raise ClientStop {
+  if self is StructuredExplanation(current) && !current() {
+    stop("LocalRunStateReadAuthorizationDenied")
+  }
 }
 
 ///|
@@ -92,7 +83,13 @@ fn LocalCommandPreparationOriginal::check_original_request(
     runtime=Some(runtime),
   )
   let input = self.prepare_static_request(capture, root, child, configuration)
-  let wire = context.project_request(self, capture, input, false, configuration)
+  let wire = context.project_request(
+    self,
+    capture,
+    input,
+    CheckReport,
+    configuration,
+  )
   command_check_invalid_exit.val = local_check_invalid_exit(wire)
   local_check_reply(
     wire,
@@ -113,7 +110,9 @@ fn LocalCommandPreparationOriginal::explain_original_request(
   installed_contracts : @local_values.ClientInstalledSequenceContracts?,
 ) -> String raise ClientStop {
   let settings = configuration.settings
-  let explanation_current = if native_static_explanation_selected(child) {
+  let disclosure : LocalExplainDisclosure = if native_static_explanation_selected(
+      child,
+    ) {
     let scope = local_host_result(
       capture.authority_scope_cid_in_original_read(
         settings.principal,
@@ -123,13 +122,11 @@ fn LocalCommandPreparationOriginal::explain_original_request(
     let current = () => {
       local_captured_run_operation_allowed(capture, settings, scope, "read")
     }
-    if !current() {
-      stop("LocalRunStateReadAuthorizationDenied")
-    }
-    Some(current)
+    StructuredExplanation(current)
   } else {
-    None
+    PlainPlan
   }
+  disclosure.require_current()
   let runtime = self.runtime.unwrap_or_else(() => {
     stop("LocalBusinessOriginalUnavailable")
   })
@@ -147,10 +144,8 @@ fn LocalCommandPreparationOriginal::explain_original_request(
     self,
     capture,
     input,
-    true,
+    ExplainReport(installed_contracts, disclosure),
     configuration,
-    installed_contracts~,
-    explanation_current~,
   )
 }
 
@@ -243,40 +238,142 @@ fn LocalCommandPreparationOriginal::explain_from_configuration(
 ) -> String raise ClientStop {
   let boundary = CommandConfigurationRead(selected_root)
   let input = self.prepare_static_request_read(boundary, root, child, None)
+  self.explain_static_request(
+    ExplanationEnvironment(selected_root, environment),
+    input,
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::explain_static_request(
+  self : LocalCommandPreparationOriginal,
+  read : LocalExplanationRead,
+  input : LocalCheckInput,
+) -> String raise ClientStop {
   guard self.business is Some(business) &&
     business.request_input is Some(producer) &&
-    business.request_parent is Some(parent) else {
+    business.request_parent is Some(parent) &&
+    business.request_body is None else {
     stop("LocalRequestPreparationUnavailable")
   }
-  self.with_business_request_read(boundary, () => {
-    let (publication, _) = @local_host.native_local_request_source_publication(
-      environment,
-      None,
-    ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
-    ignore(
-      @local_values.prepare_request_static_document(
-        parent,
-        producer,
-        input.document,
-        input.format,
-        input.parameters,
-        input.declarations,
-        environment,
-        publication,
-      ) catch {
-        StaticDocumentCheck(issue) | StaticDocumentCompilation(issue) =>
-          local_stop_submitted_preparation(@local_host.Request(issue))
-      },
-    )
-    let view = native_project_prepared_static_view(
+  let (boundary, disclosure) = match read {
+    ExplanationEnvironment(root, _) =>
+      (CommandConfigurationRead(root), PlainPlan)
+    ExplanationInstallation(original) =>
+      (CommandJournalRead(original.capture), original.disclosure)
+  }
+  let (kind, selected) = self.with_business_request_read(boundary, () => {
+    let (environment, publication) = match read {
+      ExplanationEnvironment(_, environment) => {
+        let (publication, _) = @local_host.native_local_request_source_publication(
+          environment,
+          None,
+        ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
+        (environment, publication)
+      }
+      ExplanationInstallation(original) =>
+        (original.context.environment, original.publication)
+    }
+    let kind = @local_values.prepare_request_static_document(
       parent,
       producer,
-      StaticPlan(InspectUnavailable),
-      [],
-      None,
-    )
-    native_plain_explain_reply(view, producer.arguments)
+      input.document,
+      input.format,
+      input.parameters,
+      input.declarations,
+      environment,
+      publication,
+    ) catch {
+      StaticDocumentCheck(issue) | StaticDocumentCompilation(issue) =>
+        local_stop_submitted_preparation(@local_host.Request(issue))
+    }
+    let selected = match
+      @local_host.borrow_static_model_occurrences(parent, producer, kind, body => {
+        business.request_body = body
+      }) {
+      Ok(value) => value
+      Err(issue) => stop(self.static_model_failure(issue))
+    }
+    (kind, selected)
   })
+  let infers = if selected.0.is_empty() {
+    []
+  } else {
+    guard read is ExplanationInstallation(original) else {
+      stop("LocalOriginalModelUnavailable")
+    }
+    original.prepare_model_graphs(self, kind, selected)
+  }
+  let model_content_policy_wire = match read {
+    ExplanationEnvironment(_, _) => None
+    ExplanationInstallation(_) =>
+      self.runtime.bind(runtime => {
+        match runtime.installed_assets() {
+          Ok((assets, _)) => Some(assets.result_policy)
+          Err(_) => None
+        }
+      })
+  }
+  let presentation : @local_values.ClientRequestStaticPresentation = match
+    disclosure {
+    PlainPlan => StaticPlan(InspectUnavailable)
+    StructuredExplanation(_) =>
+      StaticExplanation(
+        InspectUnavailable,
+        native_static_explanation_language(producer.arguments),
+      )
+  }
+  let report = self.with_business_request_read(boundary, () => {
+    let policy = @local_values.client_local_preparation_initial_limits(
+      @local_values.client_local_resource_policy(),
+    ).unwrap_or_else(() => stop("LocalStaticExplanationUnavailable"))
+    let result = @local_values.request_prepared_static_view(
+      parent,
+      producer,
+      native_request_manifests,
+      presentation,
+      {
+        limits: (65536, 8192, 64),
+        max_work: policy.planning_work,
+        model_content_policy_wire,
+        infers,
+        debug_entry_installed: false,
+      },
+    )
+    let view = match presentation {
+      StaticExplanation(_, _) => native_static_explanation_value(result)
+      StaticPlan(_) =>
+        match result {
+          Ok(value) => value
+          Err(issue) =>
+            local_stop_submitted_preparation(
+              @local_host.Request(issue.plan_terminal_issue()),
+            )
+        }
+    }
+    if business.request_body is Some(body) {
+      @local_host.return_native_client_submitted_request_body(body).unwrap_or_else(() => {
+          stop("LocalRequestBodyReturnPending")
+        },
+      )
+      |> ignore
+      business.request_body = None
+    }
+    match disclosure {
+      PlainPlan =>
+        local_explain_reply(
+          view,
+          producer.arguments.flags.get("json").unwrap_or(false),
+          verbose=producer.arguments.flags.get("verbose").unwrap_or(false),
+        )
+      StructuredExplanation(_) => view
+    }
+  })
+  if read is ExplanationInstallation(original) && !original.context.current() {
+    stop("LocalCheckContextUnavailable")
+  }
+  disclosure.require_current()
+  report
 }
 
 ///|
@@ -356,42 +453,29 @@ fn LocalCommandPreparationOriginal::static_model_failure(
 }
 
 ///|
-fn LocalCheckContext::prepare_static_model_graphs(
+fn LocalAdoptedExplanation::prepare_model_graphs(
   self : Self,
   original : LocalCommandPreparationOriginal,
-  capture : @local_host.NativeLocalJournalCapture,
-  configuration : LocalCommandConfiguration,
   kind : @local_values.ClientRequestComputationKind,
-  installed_contracts : @local_values.ClientInstalledSequenceContracts?,
+  selected : (Array[@run_host.ClientInferOccurrence], Bool),
 ) -> Array[@run_host.ClientInferPlanGraph] raise ClientStop {
   guard original.business is Some(business) &&
     business.request_input is Some(input) &&
     business.request_parent is Some(parent) &&
-    business.request_body is None else {
+    business.request_body is Some(_) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  let borrowed = original.with_business_request(capture, () => {
-    @local_host.borrow_static_model_occurrences(parent, input, kind, body => {
-      business.request_body = body
-    })
-  })
-  let selected = match borrowed {
-    Ok(value) => value
-    Err(issue) => stop(original.static_model_failure(issue))
-  }
-  if selected.0.is_empty() {
-    return []
-  }
-  guard installed_contracts is Some(contracts) else {
+  guard self.contracts is Some(contracts) else {
     stop("LocalOriginalModelUnavailable")
   }
+  let capture = self.capture
   match
     capture.static_model_graphs(
       parent,
       input,
       kind,
       selected,
-      self.static_models(original, capture, configuration),
+      self.context.static_models(original, capture, self.configuration),
       contracts,
       step => {
         original.with_business_request(capture, () => step()) catch {
@@ -410,10 +494,8 @@ fn LocalCheckContext::project_request(
   original : LocalCommandPreparationOriginal,
   capture : @local_host.NativeLocalJournalCapture,
   input : LocalCheckInput,
-  explain : Bool,
+  projection : LocalCheckProjection,
   configuration : LocalCommandConfiguration,
-  installed_contracts~ : @local_values.ClientInstalledSequenceContracts? = None,
-  explanation_current~ : (() -> Bool)? = None,
 ) -> String raise ClientStop {
   guard original.business is Some(business) &&
     business.request_input is Some(producer) &&
@@ -424,8 +506,8 @@ fn LocalCheckContext::project_request(
   if !self.current() {
     stop("LocalCheckContextUnavailable")
   }
-  if explanation_current is Some(current) && (!explain || !current()) {
-    stop("LocalRunStateReadAuthorizationDenied")
+  if projection is ExplainReport(_, disclosure) {
+    disclosure.require_current()
   }
   let scope = local_host_result(
     capture.authority_scope_cid_in_original_read(self.audience, self.connection),
@@ -503,7 +585,20 @@ fn LocalCheckContext::project_request(
     describe_site=namespace_site,
   )
   let self = { ..self, environment, }
-  let namespace_evidence = if explain || authored_http is Some(_) || project {
+  if projection is ExplainReport(contracts, disclosure) {
+    return original.explain_static_request(
+      ExplanationInstallation({
+        context: self,
+        capture,
+        configuration,
+        publication,
+        contracts,
+        disclosure,
+      }),
+      input,
+    )
+  }
+  let namespace_evidence = if authored_http is Some(_) || project {
     None
   } else {
     http.bind(context => {
@@ -520,95 +615,34 @@ fn LocalCheckContext::project_request(
       )
     })
   }
-  let observation = if explain {
-    None
-  } else {
-    Some(self.observation(input, publication_wire, namespace_evidence~))
-  }
-  let (checked, static_plan) = if explain {
-    let kind = original.with_business_request(capture, () => {
-      @local_values.prepare_request_static_document(
+  let observation = self.observation(
+    input,
+    publication_wire,
+    namespace_evidence~,
+  )
+  let checked = original.with_business_request(capture, () => {
+    Ok(
+      @local_values.prepare_request_native_document_check(
         parent,
         producer,
         input.document,
         input.format,
         input.parameters,
         input.declarations,
-        self.environment,
+        environment,
         publication,
-      ) catch {
-        StaticDocumentCheck(issue) | StaticDocumentCompilation(issue) =>
-          local_stop_submitted_preparation(@local_host.Request(issue))
-      }
-    })
-    (
-      Ok(()),
-      Some(
-        self.prepare_static_model_graphs(
-          original, capture, configuration, kind, installed_contracts,
-        ),
       ),
-    )
-  } else {
-    let checked = original.with_business_request(capture, () => {
-      Ok(
-        @local_values.prepare_request_native_document_check(
-          parent,
-          producer,
-          input.document,
-          input.format,
-          input.parameters,
-          input.declarations,
-          self.environment,
-          publication,
-        ),
-      ) catch {
-        issue => Err(issue)
-      }
-    })
-    (checked, None)
-  }
-  let model_installed = !explain &&
-    checked is Ok(_) &&
+    ) catch {
+      issue => Err(issue)
+    }
+  })
+  let model_installed = checked is Ok(_) &&
     capture.checked_static_model_tasks(
       parent,
       producer,
       self.static_models(original, capture, configuration),
     )
-  let model_content_policy_wire = original.runtime.bind(runtime => {
-    match runtime.installed_assets() {
-      Ok((assets, _)) => Some(assets.result_policy)
-      Err(_) => None
-    }
-  })
   let report = original.with_business_request(capture, () => {
-    if static_plan is Some(infers) {
-      // The original Journal Read stays suspended during compiler work.
-      let presentation : @local_values.ClientRequestStaticPresentation = if explanation_current
-        is Some(_) {
-        StaticExplanation(
-          InspectUnavailable,
-          native_static_explanation_language(producer.arguments),
-        )
-      } else {
-        StaticPlan(InspectUnavailable)
-      }
-      let view = native_project_prepared_static_view(
-        parent, producer, presentation, infers, model_content_policy_wire,
-      )
-      if business.request_body is Some(body) {
-        @local_host.return_native_client_submitted_request_body(body).unwrap_or_else(() => {
-            stop("LocalRequestBodyReturnPending")
-          },
-        )
-        |> ignore
-        business.request_body = None
-      }
-      if explanation_current is Some(_) {
-        return view
-      }
-      return native_plain_explain_reply(view, producer.arguments)
-    }
     match
       @local_values.project_local_bound_check(
         parent,
@@ -618,7 +652,7 @@ fn LocalCheckContext::project_request(
         input.format,
         input.parameters,
         input.declarations,
-        observation.unwrap(),
+        observation,
         model_installed~,
       ) {
       Ok(wire) => wire
@@ -630,9 +664,6 @@ fn LocalCheckContext::project_request(
     namespace_evidence.map(evidence => evidence.current(capture, self.audience)) ==
     Some(false) {
     stop("LocalCheckContextUnavailable")
-  }
-  if explanation_current is Some(current) && !current() {
-    stop("LocalRunStateReadAuthorizationDenied")
   }
   report
 }
