@@ -21,8 +21,11 @@ test('Native staged import quote belongs only to its exact scoped Request case',
 
   const source = 'src/cmd/native_client/local_project_mock_request_physical_scoped_wbtest.mbt';
   const authored = readFileSync(new URL('../' + source, import.meta.url), 'utf8');
-  const names = [...authored.matchAll(/^test "([^"]+)"/gmu)].map(match => match[1]);
-  assert.equal(names[10], 'Native original two-row staged import construction fits its unchanged facility');
+  const names = [...authored.matchAll(/^(?:async )?test "([^"]+)"/gmu)].map(match => match[1]);
+  const name = 'Native original two-row staged import construction fits its unchanged facility';
+  const index = names.indexOf(name);
+  assert.ok(index >= 0);
+  assert.equal(names.filter(candidate => candidate === name).length, 1);
   const inputs = {
     fixtureEnvironment: {...base, ACTQL_TEST_NATIVE_IMPORT_QUOTE: 'ambient'},
     profileEnvironment: {ACTQL_TEST_NATIVE_IMPORT_QUOTE: 'profile-ambient'},
@@ -30,10 +33,15 @@ test('Native staged import quote belongs only to its exact scoped Request case',
     content: {ACTQL_TEST_NATIVE_CONTENT_LOOKUPS: '2', ACTQL_TEST_NATIVE_STORE_ROOT: '/original/content'},
     fileReceiptCheckpoint: {ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE: 'original-file-receipt'},
   };
-  for (const [selectedSource, index, expected] of [[source, 10, '1'], [source, 9], [source, 11],
-    [source, '10'], ['src/foreign/local_project_mock_request_physical_scoped_wbtest.mbt', 10],
-    ['src/cmd/native_client/local_project_mock_content_physical_scoped_wbtest.mbt', 10]] as const) {
-    const selected = nativeCoreScopedChildEnvironment({source: selectedSource, index: index as number}, inputs);
+  for (const [selectedSource, selectedIndex, selectedName, expected] of [
+    [source, index, name, '1'],
+    [source, index + 1, name, '1'],
+    [source, index, names[index - 1]],
+    [source, index, undefined],
+    ['src/foreign/local_project_mock_request_physical_scoped_wbtest.mbt', index, name],
+    ['src/cmd/native_client/local_project_mock_content_physical_scoped_wbtest.mbt', index, name],
+  ] as const) {
+    const selected = nativeCoreScopedChildEnvironment({source: selectedSource, index: selectedIndex, name: selectedName}, inputs);
     assert.equal(selected.ACTQL_TEST_NATIVE_IMPORT_QUOTE, expected);
     assert.equal(selected.ACTQL_TEST_CLIENT_FILE_RECEIPT_APPROVE_RESOLUTION_WIRE, undefined);
     assert.equal(selected.ACTQL_TEST_INSTALLED_PROCESS_ROOT, '/original/physical');

@@ -1044,8 +1044,7 @@ test('Native physical consumers retain scoped file/index identities and exclude 
     'direct Source evidence funds the checked census before narrowing copy counts',
   ]) assert.equal(fileCapacityNames.filter(name => name === required).length, 1, required);
   for (const required of [
-    'Native Work capture exposes the original owner method without a supplied journal',
-    'Native first member retains one original capture before input and full recipe growth',
+    'Native first member reserves each original Source snapshot on the same capture',
     'Native returned import funds next Model body on the exact original reservation',
     'Native lookup measures beside its current tables on the original capture reservation',
     'Native Model Result Artifact reserves measured bodies beside its original census',

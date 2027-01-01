@@ -263,7 +263,7 @@ export function nativeCoreScopedChildEnvironment(test: ScopedCase, {
     ...(test.source === nativeClientFileResponseTestFile ? fileReceiptCheckpoint : {}),
     ...nativeCoreScopedTestEnvironment(test),
     ACTQL_TEST_NATIVE_IMPORT_QUOTE: test.source === nativeProjectMockRequestTestFile &&
-      test.index === 10 ? '1' : undefined,
+      test.name === 'Native original two-row staged import construction fits its unchanged facility' ? '1' : undefined,
   };
 }
 
