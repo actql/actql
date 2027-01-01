@@ -1,14 +1,4 @@
 ///|
-fn[T] local_stop_native_preparation(
-  issue : @local_host.NativeClientPreparationIssue,
-) -> T raise ClientStop {
-  command_preparation_diagnostic.val = local_native_preparation_diagnostic_kind(
-    issue,
-  )
-  stop("LocalPreparationNotReady")
-}
-
-///|
 fn command_diagnostic_fixture(
   supplied : String?,
 ) -> Result[
@@ -299,7 +289,7 @@ test "Pre-Run diagnostic preserves original wrong-type parameter classification 
     Err(issue) => issue
   }
   let reason = try {
-    local_stop_native_preparation(original)
+    local_stop_submitted_preparation(Preparation(original))
     "unexpected success"
   } catch {
     ClientStop(message) => message
@@ -328,7 +318,7 @@ test "Pre-Run missing parameters use original input requests and valid binding s
       Err(issue) => issue
     }
     let reason = try {
-      local_stop_native_preparation(original)
+      local_stop_submitted_preparation(Preparation(original))
       "unexpected success"
     } catch {
       ClientStop(message) => message
@@ -392,7 +382,7 @@ test "A pending return cannot erase the typed primary and cleanup is a separate 
     Ok(_) => fail("the original typed rejection is required")
     Err(issue) => issue
   }
-  local_stop_native_preparation(original) catch {
+  local_stop_submitted_preparation(Preparation(original)) catch {
     ClientStop(_) => ()
   }
   // The physical carrier may report a distinct failed return. This is a
@@ -450,7 +440,7 @@ test "Query syntax diagnostics keep the code and omit private parser text" {
     span: None,
   })
   let original : @local_host.NativeClientPreparationIssue = Frontend(issue)
-  local_stop_native_preparation(original) catch {
+  local_stop_submitted_preparation(Preparation(original)) catch {
     ClientStop(_) => ()
   }
   let (code, message) = local_command_primary_diagnostic(
@@ -506,7 +496,7 @@ test "Query parser resource refusals are not classified as invalid syntax" {
     }
     local_command_diagnostic_reset()
     let original : @local_host.NativeClientPreparationIssue = Frontend(issue)
-    local_stop_native_preparation(original) catch {
+    local_stop_submitted_preparation(Preparation(original)) catch {
       ClientStop(_) => ()
     }
     let (code, message) = local_command_primary_diagnostic("private source")

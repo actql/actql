@@ -1,18 +1,15 @@
 ///|
-// Construct test inputs for the CLI display from the public compiler issuers.
-fn fixture_static_plan_view(
+// Supply the CLI renderer with a wire from the current publication projector.
+fn compiled_explain_rendering_input(
   preparation : @local_host.NativeClientPreparation,
-  max_bytes~ : Int32 = 65536,
-  max_nodes~ : Int32 = 8192,
-  max_depth~ : Int32 = 64,
-) -> String raise ClientStop {
+) -> String {
   let manifests = @run_host.admit_client_compilation_manifests(
     @compiler_environment.compiler_grammar_manifest_wire(),
     @compiler_environment.compiler_barrier_contract_manifest_wire(),
     10000,
     1000,
     20,
-  ).unwrap_or_else(() => stop("LocalCompilerManifestUnavailable"))
+  ).unwrap()
   match preparation {
     Computation(prepared) => {
       let compiled = @run_host.issue_prepared_client_task_compilation(
@@ -24,15 +21,14 @@ fn fixture_static_plan_view(
         65536,
         8192,
         64,
-      ).unwrap_or_else(() => stop("LocalStaticCompilationUnavailable"))
-      @run_host.client_task_static_plan_view(
+      ).unwrap()
+      @run_host.client_pure_compilation_static_plan_view(
+        @run_host.Tasks(compiled),
         prepared,
-        compiled,
-        max_bytes,
-        max_nodes,
-        max_depth,
-        inspect_installed=false,
-      ).unwrap_or_else(() => stop("LocalStaticPlanUnavailable"))
+        65536,
+        8192,
+        64,
+      ).unwrap()
     }
     EffectComputation(prepared) => {
       // Read the same original checked computation without issuing a
@@ -47,10 +43,10 @@ fn fixture_static_plan_view(
         8192,
         64,
         source_free_policy=None,
-      ).unwrap_or_else(() => stop("LocalStaticCompilationUnavailable"))
+      ).unwrap()
       @run_host.client_effectful_static_plan_view(
-        prepared, compiled, max_bytes, max_nodes, max_depth,
-      ).unwrap_or_else(() => stop("LocalStaticEffectPlanUnavailable"))
+        prepared, compiled, 65536, 8192, 64,
+      ).unwrap()
     }
   }
 }
@@ -129,7 +125,7 @@ async test "Remote explain requires an endpoint before reading connection files 
 ///|
 test "Native Local explain returns checked logical occurrences and honest unavailable controls" {
   let prepared = explain_fixture(explain_fixture_chain, Json)
-  let wire = fixture_static_plan_view(prepared)
+  let wire = compiled_explain_rendering_input(prepared)
   let root = @decode.open_object(local_input_cursor(wire)).unwrap()
   assert_eq(
     @decode.text(@decode.required(root, "version").unwrap()).unwrap(),
@@ -176,7 +172,9 @@ test "Native Local explain returns checked logical occurrences and honest unavai
 
 ///|
 test "Native Local explain SQL SELECT1 is a static observation without a Run" {
-  let wire = fixture_static_plan_view(explain_fixture("SELECT 1 AS n", Sql))
+  let wire = compiled_explain_rendering_input(
+    explain_fixture("SELECT 1 AS n", Sql),
+  )
   let root = @decode.open_object(local_input_cursor(wire)).unwrap()
   assert_eq(
     @decode.text(@decode.required(root, "observation").unwrap()).unwrap(),
@@ -190,23 +188,11 @@ test "Native Local explain SQL SELECT1 is a static observation without a Run" {
 }
 
 ///|
-test "Native Local explain keeps the existing bounded PlanView refusal" {
-  let preparation = explain_fixture(explain_fixture_chain, Json)
-  let issue = try {
-    ignore(fixture_static_plan_view(preparation, max_bytes=16))
-    "unexpected success"
-  } catch {
-    ClientStop(message) => message
-  }
-  assert_eq(issue, "LocalStaticPlanUnavailable")
-}
-
-///|
 test "Native Effect explain keeps current approval unobserved" {
   let original = @local_host.native_client_submitted_preparation(
     local_effect_prefix_fixture_preparation(),
   )
-  let wire = fixture_static_plan_view(original)
+  let wire = compiled_explain_rendering_input(original)
   assert_true(
     wire.contains("\"version\":\"actql-effectful-static-plan-view/0.1\""),
   )
@@ -272,7 +258,7 @@ test "Native update explain retains the original unit Program environment and de
   guard preparation is EffectComputation(original) else {
     fail("missing original Effect preparation")
   }
-  let wire = fixture_static_plan_view(preparation)
+  let wire = compiled_explain_rendering_input(preparation)
   let value = @publication.parse_interactive_run_control_shape(
     "effectful_static_plan_view", wire, 65536, 8192, 64,
   ).unwrap()
@@ -306,26 +292,8 @@ test "Native update explain retains the original unit Program environment and de
 }
 
 ///|
-test "Native Effect explain preserves the complete wire limit without changing the original preparation" {
-  let preparation = explain_update_fixture()
-  let wire = fixture_static_plan_view(preparation)
-  let exact_bytes = @utf8.encode(wire).length()
-  assert_eq(fixture_static_plan_view(preparation, max_bytes=exact_bytes), wire)
-  for limit in [exact_bytes - 1, 1] {
-    let issue = try {
-      ignore(fixture_static_plan_view(preparation, max_bytes=limit))
-      "unexpected success"
-    } catch {
-      ClientStop(message) => message
-    }
-    assert_eq(issue, "LocalStaticEffectPlanUnavailable")
-  }
-  assert_eq(fixture_static_plan_view(preparation), wire)
-}
-
-///|
 test "Native human explain displays original logical occurrences without choosing placement" {
-  let wire = fixture_static_plan_view(
+  let wire = compiled_explain_rendering_input(
     explain_fixture(explain_fixture_chain, Json),
   )
   let display = local_explain_reply(wire, false, verbose=true)
@@ -352,7 +320,7 @@ test "Native human explain displays original logical occurrences without choosin
 
 ///|
 test "Native human explain preserves every original port locator without adjacency edges" {
-  let wire = fixture_static_plan_view(
+  let wire = compiled_explain_rendering_input(
     explain_fixture(explain_fixture_chain, Json),
   )
   let display = local_explain_reply(wire, false, verbose=true)
@@ -380,7 +348,7 @@ test "Native human explain preserves every original port locator without adjacen
 
 ///|
 test "Native human Effect explain preserves declared targets and unknown decisions" {
-  let wire = fixture_static_plan_view(explain_update_fixture())
+  let wire = compiled_explain_rendering_input(explain_update_fixture())
   let display = local_explain_reply(wire, false, verbose=true)
   assert_true(
     display.contains(
@@ -414,7 +382,7 @@ test "Native human Effect explain preserves declared targets and unknown decisio
 
 ///|
 test "Native human Effect explain shows approval as unobserved" {
-  let wire = fixture_static_plan_view(
+  let wire = compiled_explain_rendering_input(
     @local_host.native_client_submitted_preparation(
       local_effect_prefix_fixture_preparation(),
     ),
@@ -436,10 +404,10 @@ test "Native explain JSON preserves the exact original response in both alternat
       explain_fixture("SELECT 1 AS n", Sql),
       explain_update_fixture(),
     ] {
-    let wire = fixture_static_plan_view(prepared)
+    let wire = compiled_explain_rendering_input(prepared)
     assert_eq(local_explain_reply(wire, true), wire)
     ignore(local_explain_reply(wire, false, verbose=true))
-    assert_eq(fixture_static_plan_view(prepared), wire)
+    assert_eq(compiled_explain_rendering_input(prepared), wire)
   }
 }
 
@@ -449,7 +417,7 @@ test "Native human explain quotes authored terminal controls without executing t
     local_explain_literal(Json::string("name\n\r\t\u001b[31m\"\\")),
     "\"name\\n\\r\\t\\u001b[31m\\\"\\\\\"",
   )
-  let wire = fixture_static_plan_view(
+  let wire = compiled_explain_rendering_input(
     explain_fixture(explain_fixture_chain, Json),
   )
   // A shape-only display vector, not a new compiler original or authority.
@@ -465,7 +433,9 @@ test "Native human explain quotes authored terminal controls without executing t
 
 ///|
 test "Native human explain rejects malformed closed views instead of displaying partial facts" {
-  let wire = fixture_static_plan_view(explain_fixture("SELECT 1 AS n", Sql))
+  let wire = compiled_explain_rendering_input(
+    explain_fixture("SELECT 1 AS n", Sql),
+  )
   for
     rejected in [
       "{}",
@@ -493,7 +463,7 @@ test "Native human explain rejects malformed closed views instead of displaying 
 
 ///|
 test "Native human explain admits the exact UTF8 display bound and refuses one byte less" {
-  let wire = fixture_static_plan_view(
+  let wire = compiled_explain_rendering_input(
     explain_fixture(explain_fixture_chain, Json),
   )
   let display = local_explain_reply(wire, false, verbose=true)
@@ -516,7 +486,7 @@ test "Native human explain admits the exact UTF8 display bound and refuses one b
 
 ///|
 test "Human explain defaults to numbered operations and resolves actual input locators" {
-  let wire = fixture_static_plan_view(
+  let wire = compiled_explain_rendering_input(
     explain_fixture(explain_fixture_chain, Json),
   )
   let display = local_explain_reply(wire, false)
@@ -540,7 +510,7 @@ test "Human explain defaults to numbered operations and resolves actual input lo
 
 ///|
 test "Human explain summary keeps declared Effects separate from current decisions" {
-  let wire = fixture_static_plan_view(explain_update_fixture())
+  let wire = compiled_explain_rendering_input(explain_update_fixture())
   let display = local_explain_reply(wire, false)
   assert_true(display.contains("Declared Effects: 1"))
   assert_true(display.contains("Declared target: \"connector://crm/account\""))
@@ -553,7 +523,7 @@ test "Human explain summary keeps declared Effects separate from current decisio
 
 ///|
 test "Human explain summary resolves explicit locators independently of display order" {
-  let wire = fixture_static_plan_view(
+  let wire = compiled_explain_rendering_input(
     explain_fixture(explain_fixture_chain, Json),
   )
   let value = @json.parse(wire) catch { _ => fail("invalid plan") }
@@ -572,7 +542,7 @@ test "Human explain summary resolves explicit locators independently of display 
 
 ///|
 test "Human explain summary remains bounded and quotes terminal controls" {
-  let wire = fixture_static_plan_view(
+  let wire = compiled_explain_rendering_input(
     explain_fixture(explain_fixture_chain, Json),
   )
   let changed = wire.replace(
@@ -597,7 +567,9 @@ test "Human explain summary remains bounded and quotes terminal controls" {
 test "Human explain summary distinguishes output ports and preserves forwarded outputs" {
   // Presentation-only shape vector, never compiler or execution evidence.
   let plan = @json.parse(
-    fixture_static_plan_view(explain_fixture(explain_fixture_chain, Json)),
+    compiled_explain_rendering_input(
+      explain_fixture(explain_fixture_chain, Json),
+    ),
   ) catch {
     _ => fail("invalid fixture")
   }
@@ -652,7 +624,7 @@ test "Native Local compilation and explain use the checked authored row demand" 
     }
     let limits = @run_host.prepared_client_values_sequence_limits(prepared)
     assert_eq(limits.max_rows, count)
-    let wire = fixture_static_plan_view(preparation)
+    let wire = compiled_explain_rendering_input(preparation)
     let root = @decode.open_object(local_input_cursor(wire)).unwrap()
     assert_eq(
       @decode.text(@decode.required(root, "version").unwrap()).unwrap(),

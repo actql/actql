@@ -53,7 +53,7 @@ test "Native default Number SUM and AVG reach actual checked lowering" {
     assert_eq(slots, 1)
     // PlanView reports logical occurrences, not SQL projection spelling.
     let view = @decode.open_object(
-      local_input_cursor(fixture_static_plan_view(prepared)),
+      local_input_cursor(compiled_explain_rendering_input(prepared)),
     ).unwrap()
     let map = @decode.open_object(
       @decode.required(view, "logical_map").unwrap(),
