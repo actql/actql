@@ -125,8 +125,14 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
       .map_err(issue => NativeLocalEffectProposalIssue::Artifact(issue))
       .require_native_local_effect_proposal(report)
     entry.artifact = Some(artifact)
-    let rows = entry.snapshot_effect_model_result(
-      construction, limits, stream, receipt, report,
+    let (rows, keys) = snapshot_effect_result(
+      construction,
+      stream,
+      receipt,
+      wire,
+      limits.output_workspace,
+      snapshot => entry.snapshot = snapshot,
+      report,
     )
     entry._retained_dependency = Some(
       @host.admit_client_effect_dependency_capture(
@@ -140,13 +146,12 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
         max_bytes,
         wire.max_nodes,
         wire.max_depth,
-        before_body=Some((bytes, nodes, depth) => {
-          construction.prepare_canonical(report, bytes, nodes, depth)
-        }),
+        before_body=Some(construction.snapshot_dependency_funding(report, keys)),
       )
       .map_err(issue => NativeLocalEffectProposalIssue::Dependency(issue))
       .require_native_local_effect_proposal(report),
     )
+    construction.return_source_snapshot()
   }
   if held.unit_results.length() - start != expected {
     refuse_model_effect_input("LocalOriginalEffectUnitResultsUnavailable")
@@ -154,39 +159,58 @@ fn NativeLocalFileEffectWork::prepare_model_effect_unit_results(
 }
 
 ///|
-fn NativeLocalEffectUnitResult::snapshot_effect_model_result(
-  entry : Self,
+fn snapshot_effect_result(
   construction : NativeLocalEffectCaptureConstruction,
-  limits : @infer.Limits,
   stream : @execution.CompletedOutputExport,
   receipt : @execution.CompletedRelationExportReceipt,
+  wire : @execution.RowWireLimits,
+  workspace : Int32,
+  retain : (@execution.CompletedRelationSnapshotPreparation?) -> Unit,
   report : (NativeLocalEffectProposalIssue) -> Unit,
-) -> String raise Error {
-  let wire = limits.identity.wire
+) -> (String, (Int32, Int32)) raise NativeLocalEffectProposalStop {
   let (bytes, nodes, _, depth) = @execution.completed_relation_export_snapshot_extent(
       stream, receipt,
     )
     .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
     .require_native_local_effect_proposal(report)
+  guard construction.source_snapshot is None else {
+    report(Managed(InsufficientCapacity))
+    raise NativeLocalEffectProposalStop::Unavailable
+  }
+  let slots = Int32::min(
+    workspace,
+    @execution.completed_relation_export_snapshot_workspace_slots(
+      receipt, depth,
+    ),
+  )
+  let fields = @execution.completed_relation_export_field_names_view(receipt)
+  construction.begin_source_snapshot()
   if !construction.prepare_snapshot(
       report,
-      Int32::max(1, bytes),
-      Int32::max(1, nodes),
-      Int32::max(1, depth),
+      bytes,
+      nodes,
+      depth,
+      slots,
+      fields.length(),
     ) {
-    refuse_model_effect_input("LocalOriginalEffectUnitResultsUnavailable")
+    raise NativeLocalEffectProposalStop::Unavailable
   }
+  let keys = @execution.completed_relation_export_snapshot_key_extent(
+      stream, receipt,
+    )
+    .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
+    .require_native_local_effect_proposal(report)
   let snapshot = @execution.start_completed_relation_export_snapshot(
       stream,
       receipt,
       wire.max_bytes,
       wire.max_nodes,
       wire.max_depth,
-      limits.output_workspace,
+      slots,
     )
     .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
     .require_native_local_effect_proposal(report)
-  entry.snapshot = Some(snapshot)
+  retain(Some(snapshot))
   while !snapshot
         .advance(256)
         .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
@@ -198,9 +222,8 @@ fn NativeLocalEffectUnitResult::snapshot_effect_model_result(
     .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
     .require_native_local_effect_proposal(report)
   snapshot.cancel()
-  entry.snapshot = None
-  entry._retained_wire = Some(rows)
-  rows
+  retain(None)
+  (rows, keys)
 }
 
 ///|
@@ -221,10 +244,16 @@ fn NativeLocalEffectUnitResult::capture_original_effect_model_dependency(
     entry.exported is Some(exported) else {
     raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
   }
-  let rows = entry.snapshot_effect_model_result(
-    construction, limits, stream, receipt, report,
-  )
   let wire = limits.identity.wire
+  let (rows, keys) = snapshot_effect_result(
+    construction,
+    stream,
+    receipt,
+    wire,
+    limits.output_workspace,
+    snapshot => entry.snapshot = snapshot,
+    report,
+  )
   let capture = @host.admit_client_effect_unit_dependency_capture(
       materials,
       inputs,
@@ -237,13 +266,11 @@ fn NativeLocalEffectUnitResult::capture_original_effect_model_dependency(
       max_bytes,
       wire.max_nodes,
       wire.max_depth,
-      before_body=Some((bytes, nodes, depth) => {
-        construction.prepare_canonical(report, bytes, nodes, depth)
-      }),
+      before_body=Some(construction.snapshot_dependency_funding(report, keys)),
     )
     .map_err(issue => NativeLocalEffectProposalIssue::Dependency(issue))
     .require_native_local_effect_proposal(report)
   entry._retained_dependency = Some(capture)
-  entry._retained_wire = None
+  construction.return_source_snapshot()
   capture
 }

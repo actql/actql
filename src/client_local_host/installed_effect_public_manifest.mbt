@@ -7,9 +7,22 @@ pub fn installed_effect_normalized_dependency_capacity(
   nodes : Int32,
   depth : Int32,
 ) -> @execution.ExecutionCapacity? {
+  installed_effect_normalized_dependency_capacity_with_key_extent(
+    bytes, nodes, depth, bytes, bytes,
+  )
+}
+
+///|
+fn installed_effect_normalized_dependency_capacity_with_key_extent(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  key_bytes : Int32,
+  largest_key_bytes : Int32,
+) -> @execution.ExecutionCapacity? {
   guard @execution.execution_capacity(0L, 0L) is Some(empty) &&
-    installed_json_effect_response_construction_capacity(
-      empty, bytes, nodes, depth,
+    installed_effect_response_capacity_with_key_extent(
+      empty, bytes, nodes, depth, key_bytes, largest_key_bytes,
     )
     is Some(decoded) &&
     @execution.preparation_representation_cost({
@@ -37,7 +50,24 @@ pub fn installed_effect_canonical_body_capacity(
   nodes : Int32,
   depth : Int32,
 ) -> @execution.ExecutionCapacity? {
-  guard installed_effect_normalized_dependency_capacity(bytes, nodes, depth)
+  installed_effect_canonical_body_capacity_with_key_extent(
+    bytes, nodes, depth, bytes, bytes,
+  )
+}
+
+///|
+/// The original canonical Result encoder proves these key extents. Other
+/// dependencies use the complete wire size as their key upper bound.
+pub fn installed_effect_canonical_body_capacity_with_key_extent(
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  key_bytes : Int32,
+  largest_key_bytes : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard installed_effect_normalized_dependency_capacity_with_key_extent(
+      bytes, nodes, depth, key_bytes, largest_key_bytes,
+    )
     is Some(peak) &&
     @source.json_tree_retained_construction_extent(
       nodes,

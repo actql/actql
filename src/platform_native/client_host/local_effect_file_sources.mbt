@@ -1291,9 +1291,13 @@ fn before_effect_source_acquisition(
 ) -> Error {
   match issue {
     OriginalOperation(SourceDelegationUnavailable) =>
-      NativeLocalFileEffectAcquisitionIssue::SiteRefused(DelegationUnavailable)
+      NativeLocalDirectFileEffectIssue::Authority(
+        SiteReadFailure(DelegationUnavailable),
+      )
     OriginalOperation(SourceAccountDenied) =>
-      NativeLocalFileEffectAcquisitionIssue::SiteRefused(AccountDenied)
+      NativeLocalDirectFileEffectIssue::Authority(
+        SiteReadFailure(AccountDenied),
+      )
     _ => NativeLocalDirectFileEffectIssue::Authority(issue)
   }
 }

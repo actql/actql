@@ -517,11 +517,7 @@ pub fn[T] funded_read_available(claim : FundedReadClaim[T], origin : T) -> Bool 
 ///|
 fn[T] funded_read_state_matches(claim : FundedReadClaim[T], origin : T) -> Bool {
   check_original_resources_mutable(claim.descriptor.ledger) is Ok(_) &&
-  (if claim.phase is ConsumerStarted(_) {
-    funded_started_read_snapshot_matches(claim, origin)
-  } else {
-    funded_read_snapshot_matches(claim, origin)
-  })
+  funded_read_adopted_bootstrap_snapshot_matches(claim, origin)
 }
 
 ///|
@@ -540,10 +536,10 @@ fn[T] funded_read_snapshot_matches(
 }
 
 ///|
-// A started Read can coexist with measured growth of its own adopted Run's
-// preparation. Match only those additional bootstrap bytes; other ledger
-// changes and every other original token still require the admitted snapshot.
-fn[T] funded_started_read_snapshot_matches(
+// A Read may coexist with measured growth of its own adopted Run preparation.
+// Match only those additional bootstrap bytes. Other ledger changes and
+// every other original token still require the admitted snapshot.
+fn[T] funded_read_adopted_bootstrap_snapshot_matches(
   claim : FundedReadClaim[T],
   origin : T,
 ) -> Bool {

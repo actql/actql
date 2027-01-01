@@ -75,14 +75,7 @@ fn[T] grow_original_read_capacity(
   if retained_bytes < token.retention || execution_bytes < token.execution {
     return Err(Resource(InvalidCharge))
   }
-  fn snapshot_matches() -> Bool {
-    if preparing {
-      funded_read_snapshot_matches(claim, origin)
-    } else {
-      funded_started_read_snapshot_matches(claim, origin)
-    }
-  }
-  if !snapshot_matches() {
+  if !funded_read_adopted_bootstrap_snapshot_matches(claim, origin) {
     return Err(ChangedOriginalState)
   }
   // Fence before the one original-current callback. A reentrant stop wins;
@@ -102,7 +95,7 @@ fn[T] grow_original_read_capacity(
     }
     return Err(Resource(issue))
   }
-  if !snapshot_matches() {
+  if !funded_read_adopted_bootstrap_snapshot_matches(claim, origin) {
     claim.phase = if preparing {
       Preparing(consumer)
     } else {

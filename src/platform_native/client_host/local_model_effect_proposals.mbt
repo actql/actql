@@ -598,66 +598,32 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       // The returned row text is live through Relation admission only.
       // Preview borrows its admitted canonical rows, not a second text/tree.
       let snapshot_owner = held.construction.unwrap()
-      let (bytes, nodes, _, depth) = @execution.completed_relation_export_snapshot_extent(
-          stream, receipt,
-        )
-        .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-        .require_native_local_effect_proposal(report)
-      if snapshot_owner.source_snapshot is Some(_) {
-        report(Managed(InsufficientCapacity))
-        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-      }
-      snapshot_owner.begin_source_snapshot()
-      if !snapshot_owner.prepare_snapshot(
-          report,
-          Int32::max(1, bytes),
-          Int32::max(1, nodes),
-          Int32::max(1, depth),
-        ) {
-        refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
-      }
-      let dependency = {
-        let snapshot = @execution.start_completed_relation_export_snapshot(
-            stream,
-            receipt,
-            wire.max_bytes,
-            wire.max_nodes,
-            wire.max_depth,
-            limits.output_workspace,
-          )
-          .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-          .require_native_local_effect_proposal(report)
-        current.snapshot = Some(snapshot)
-        while !snapshot
-              .advance(256)
-              .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-              .require_native_local_effect_proposal(report).0 {
-          ()
-        }
-        let (rows_wire, _) = snapshot
-          .finish()
-          .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-          .require_native_local_effect_proposal(report)
-        snapshot.cancel()
-        current.snapshot = None
-        @host.admit_client_effect_dependency_capture(
+      let (rows, keys) = snapshot_effect_result(
+        snapshot_owner,
+        stream,
+        receipt,
+        wire,
+        limits.output_workspace,
+        snapshot => current.snapshot = snapshot,
+        report,
+      )
+      let dependency = @host.admit_client_effect_dependency_capture(
           held.materials.unwrap(),
           inputs,
           artifact,
           index,
           exported,
           receipt,
-          rows_wire,
+          rows,
           max_capture_bytes,
           wire.max_nodes,
           wire.max_depth,
-          before_body=Some((bytes, nodes, depth) => {
-            snapshot_owner.prepare_canonical(report, bytes, nodes, depth)
-          }),
+          before_body=Some(
+            snapshot_owner.snapshot_dependency_funding(report, keys),
+          ),
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Dependency(issue))
         .require_native_local_effect_proposal(report)
-      }
       current._retained_dependency = Some(dependency)
       // The bare text and its writer are no longer borrowed. On failure
       // the original command retains the temporary extent until cleanup.

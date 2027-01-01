@@ -1788,8 +1788,9 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     None,
     lookup_read,
   ) catch {
-    NativeLocalFileEffectAcquisitionIssue::SiteRefused(AccountDenied) as failure =>
-      return finish_failed(failure)
+    NativeLocalDirectFileEffectIssue::Authority(
+      SiteReadFailure(AccountDenied | DelegationUnavailable),
+    ) as failure => return finish_failed(failure)
     failure => raise failure
   }
   let capture_keyed = self.model_content_capture(

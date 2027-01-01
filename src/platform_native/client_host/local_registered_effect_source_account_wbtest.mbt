@@ -355,7 +355,11 @@ async test "registered Effect Source grants apply to the exact resource of one a
   }
   assert_true(
     account_denied
-    is Err(NativeLocalFileEffectAcquisitionIssue::SiteRefused(AccountDenied)),
+    is Err(
+      NativeLocalDirectFileEffectIssue::Authority(
+        SiteReadFailure(AccountDenied),
+      ),
+    ),
   )
   assert_eq(sends.val, 0)
   assert_eq(@resources.ledger_usage(ledger).attempts, 0)

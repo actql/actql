@@ -427,3 +427,69 @@ test "started Model Read shares measured growth of its own Run preparation" {
   settle_capacity(ledger, startup).unwrap()
   settle_funded_read_consumer(consumer, true).unwrap()
 }
+
+///|
+test "single Model preparation keeps its Read through adopted predecessor publication growth" {
+  // Descriptor issuance is one-shot, so exercise stale first funding on a
+  // separate original Run before acquiring the live Read below.
+  {
+    let (ledger, owner, _, body, identity) = running_inventory_fixture()
+    let holder = borrow_preparation_body(owner).unwrap()
+    let origin = original_read_test_origin()
+    let stale = issue_recorded_original_ledger_descriptor(identity, origin).unwrap()
+    reserve_preparation_publication_phase(holder, body, 110L, 52L).unwrap()
+    assert_true(
+      fund_original_read(ledger, origin, stale, 7L, 5L)
+      is Err(ChangedOriginalState),
+    )
+    assert_true(finish_original_ledger_inventory(ledger, true).unwrap())
+    assert_false(retire_preparation_capacity(owner).unwrap())
+    assert_true(return_preparation_body_borrow(holder).unwrap())
+  }
+  let (ledger, owner, _, body, identity) = running_inventory_fixture()
+  let holder = borrow_preparation_body(owner).unwrap()
+  let origin = original_read_test_origin()
+  let descriptor = issue_recorded_original_ledger_descriptor(identity, origin).unwrap()
+  let claim = fund_original_read(ledger, origin, descriptor, 7L, 5L).unwrap()
+  let consumer = claim_funded_read_preparation(claim, origin, 7L, 5L).unwrap()
+  let token = claim.read
+  let admitted = claim.admitted
+  let serial = ledger.next_capacity_serial
+  reserve_preparation_publication_phase(holder, body, 120L, 55L).unwrap()
+  assert_true(claim.admitted == admitted)
+  assert_true(
+    funded_read_consumer_origin(consumer) is Some(original) &&
+    physical_equal(original, origin),
+  )
+  assert_true(
+    grow_funded_read_preparing_capacity(
+      consumer,
+      original_read_test_origin(),
+      8L,
+      6L,
+    )
+    is Err(ForeignOrigin),
+  )
+  assert_true(
+    grow_funded_read_preparing_capacity(consumer, origin, 6L, 5L)
+    is Err(Resource(InvalidCharge)),
+  )
+  grow_funded_read_preparing_capacity(consumer, origin, 8L, 6L).unwrap()
+  assert_true(physical_equal(claim.read, token))
+  assert_eq(ledger.next_capacity_serial, serial)
+  assert_eq(ledger_usage(ledger).reserved_retention_bytes, 128L)
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 61L)
+  enter_funded_read_consumer(consumer, origin, 8L, 6L).unwrap()
+  assert_true(
+    enter_funded_read_consumer(consumer, origin, 8L, 6L) is Err(SpentClaim),
+  )
+  settle_funded_read_consumer(consumer, true).unwrap()
+  assert_true(funded_read_consumer_origin(consumer) is None)
+  assert_eq(ledger_usage(ledger).reserved_retention_bytes, 120L)
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 55L)
+  assert_true(finish_funded_read_inventory(claim, origin, true).unwrap())
+  assert_false(retire_preparation_capacity(owner).unwrap())
+  assert_true(return_preparation_body_borrow(holder).unwrap())
+  assert_eq(ledger_usage(ledger).reserved_retention_bytes, 0L)
+  assert_eq(ledger_usage(ledger).reserved_execution_bytes, 0L)
+}

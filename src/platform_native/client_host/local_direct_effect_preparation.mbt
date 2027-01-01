@@ -1318,6 +1318,20 @@ fn NativeDirectEffectPrepared::retain_unpublished_after_return(
                 is None => false
               (None, FirstPhysicalStart(_, _) | TargetReadContinuation(_)) =>
                 false
+              (
+                Some(_),
+                TargetReadContinuation(
+                  { source_handoff: SourceHandoffRecorded, .. },
+                ),
+              ) if first.owns_execution(run) &&
+                run.publication_binding == Some(publisher.store_binding) =>
+                match
+                  capture.returned_source_handoff_producer_revision(
+                    host, queries, first, run, submitted,
+                  ) {
+                  Ok(_) => true
+                  Err(issue) => return Err(issue)
+                }
               (Some(_), ModelEffectContinuation(owner)) if owner.ledger_revision ==
                 Some(run.revision) &&
                 owner.producer_stop is Some(stop) &&

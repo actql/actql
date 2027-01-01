@@ -121,7 +121,7 @@ pub fn admit_client_effect_dependency_capture(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue] {
   if !client_effect_dependency_capture_matches(
       materials, inputs, artifact, local_result,
@@ -183,7 +183,7 @@ pub fn admit_client_effect_unit_dependency_capture(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body~ : ((Int32, Int32, Int32) -> Bool)? = None,
+  before_body~ : ((String, Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue] {
   let original = () => {
     artifact.custody is AcquiredUnit(owner) &&
@@ -227,7 +227,7 @@ fn capture_client_effect_dependency_bodies(
   max_bytes : Int32,
   max_nodes : Int32,
   max_depth : Int32,
-  before_body : ((Int32, Int32, Int32) -> Bool)?,
+  before_body : ((String, Int32, Int32, Int32) -> Bool)?,
   original : () -> Bool,
 ) -> Result[ClientEffectDependencyCapture, ClientEffectDependencyCaptureIssue] {
   if max_bytes < 1 || max_bytes > 16777216 {
@@ -252,7 +252,7 @@ fn capture_client_effect_dependency_bodies(
         remaining,
         max_nodes,
         max_depth,
-        before_body,
+        effect_dependency_body_funding(kind, before_body),
         original,
         wire_extent=measured,
         wire_depth=measured_depth,
@@ -331,7 +331,13 @@ fn capture_client_effect_dependency_bodies(
     ] {
     match
       capture_client_effect_publication_dependency(
-        kind, contract, remaining, max_nodes, max_depth, before_body, original,
+        kind,
+        contract,
+        remaining,
+        max_nodes,
+        max_depth,
+        effect_dependency_body_funding(kind, before_body),
+        original,
       ) {
       Ok((body, bytes)) => {
         remaining -= bytes
@@ -370,6 +376,16 @@ fn capture_client_effect_dependency_bodies(
     }
   }
   Ok({ artifact, bodies, })
+}
+
+///|
+fn effect_dependency_body_funding(
+  kind : String,
+  before_body : ((String, Int32, Int32, Int32) -> Bool)?,
+) -> ((Int32, Int32, Int32) -> Bool)? {
+  before_body.map(prepare => {
+    (bytes, nodes, depth) => prepare(kind, bytes, nodes, depth)
+  })
 }
 
 ///|

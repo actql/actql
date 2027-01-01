@@ -79,6 +79,11 @@ fn NativeLocalJournalCapture::retain_waiting_effect_stop_after_return(
     policy.subjects(),
     policy.configured_https_write().map(pair => pair.1),
     returned_source_credentials,
+    source_handoff=if start.recorded_source_handoff() {
+      Some(start)
+    } else {
+      None
+    },
   )
 }
 
@@ -96,6 +101,7 @@ fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
   configured_model_reviewer~ : (String, () -> Bytes?)? = None,
+  source_handoff~ : NativeClientWorkFirstStart? = None,
 ) -> Result[NativeStoppedRun?, NativeLocalAdoptionIssue] {
   self
   .with_original_read(_ => {
@@ -165,6 +171,13 @@ fn NativeLocalJournalCapture::retain_waiting_checkpoint_stop_after_return(
           },
           operations,
           returned_source_credentials,
+          source_producer_revision=source_handoff.map(start => {
+            (submitted, run) => {
+              self.returned_source_handoff_producer_revision(
+                host, queries, start, run, submitted,
+              )
+            }
+          }),
         )
         .map_err(issue => Journal(issue))
       })
@@ -183,6 +196,10 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
   returned_source_credentials : Array[
     @credential_resource.NativeReturnedSourceReadGrant,
   ],
+  source_producer_revision~ : ((
+    NativeClientSubmittedIntentRecord,
+    NativeClientRunRecord,
+  ) -> Result[Int64, NativeClientRunJournalIssue])? = None,
 ) -> Result[NativeStoppedRun?, NativeClientRunJournalIssue] {
   let reads = Some(operations.reads)
   self.transaction_with_reads(
@@ -267,8 +284,17 @@ fn NativeClientRunJournal::retain_waiting_checkpoint_stop(
       // A resumed target read can stop again at the next preflight or
       // EffectSet. Only replace the Running observation of the archived
       // producer whose locator was checked by that exact replacement.
-      if submitted.run_state_original is Some(_) {
-        guard waiting.prior_waiting_revision is Some(prior) &&
+      if submitted.run_state_original is Some(_) ||
+        source_producer_revision is Some(_) {
+        let prior_waiting_revision = match source_producer_revision {
+          None => waiting.prior_waiting_revision
+          Some(read) =>
+            match read(submitted, run) {
+              Ok(revision) => Some(revision)
+              Err(issue) => return Err(issue)
+            }
+        }
+        guard prior_waiting_revision is Some(prior) &&
           prior < waiting.revision &&
           submitted.restored_state_original.bind(saved => {
             saved.checkpoint_producer_stopped_revision(checkpoint)
@@ -366,7 +392,8 @@ pub fn NativeLocalSavedEffectAnswer::retain_effect_stop_before_store_return(
   self : Self,
   operation : NativeLocalStoreOperation?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard self.terminal_source is Some((owner, selected, answer_origin, namespace_id)) else {
+  guard self.terminal_source
+    is Some((owner, selected, answer_origin, namespace_id)) else {
     return Ok(())
   }
   guard operation is Some(operation) else {
@@ -385,9 +412,13 @@ pub fn NativeLocalSavedEffectAnswer::retain_effect_stop_before_store_return(
     return Err(OriginalResourceScopePending)
   }
   operation.with_returned_business_stop_read(() => {
-    capture.with_original_read(_ => {
+    capture
+    .with_original_read(_ => {
       if self.returned_effect_stop is None {
-        match self.retain_original_effect_stop(owner, operation, selected, answer_origin) {
+        match
+          self.retain_original_effect_stop(
+            owner, operation, selected, answer_origin,
+          ) {
           Ok(stopped) => self.returned_effect_stop = stopped
           Err(issue) => return Err(issue)
         }
@@ -395,7 +426,10 @@ pub fn NativeLocalSavedEffectAnswer::retain_effect_stop_before_store_return(
       if self.returned_effect_stop is Some(stopped) &&
         self.has_returned_registered_unsent_refusal(stopped) &&
         capture.retire_selected_terminal_effect_in_original_read(
-          owner.store, namespace_id, selected, stopped_refusal=Some(stopped),
+          owner.store,
+          namespace_id,
+          selected,
+          stopped_refusal=Some(stopped),
         )
         is Err(issue) {
         return Err(issue)
@@ -404,7 +438,8 @@ pub fn NativeLocalSavedEffectAnswer::retain_effect_stop_before_store_return(
       self.registered_unsent_stop = None
       self.registered_terminal = None
       Ok(())
-    }).bind(value => value)
+    })
+    .bind(value => value)
   })
 }
 
@@ -429,45 +464,48 @@ fn NativeLocalSavedEffectAnswer::retain_original_effect_stop(
   let terminal = self.registered_terminal
   capture
   .prepare_unpublished_terminal_state_construction(65536, 8192, 64)
-    .bind(_ => {
-      let subject = match answer_origin {
-        AdoptedLocalCheckpointAnswer => None
-        ConfiguredHttpsCheckpointAnswer(_, account, _) => {
-          let policy = match
-            capture.bind_adopted_sdk_run_policy_in_original_read() {
-            Ok(value) => value
-            Err(issue) => return Err(issue)
-          }
-          let (principal, _) = policy.subjects()
-          guard account(principal) is Some(wire) else {
-            return Err(Journal(AuthorizationDenied))
-          }
-          Some((principal, wire))
+  .bind(_ => {
+    let subject = match answer_origin {
+      AdoptedLocalCheckpointAnswer => None
+      ConfiguredHttpsCheckpointAnswer(_, account, _) => {
+        let policy = match
+          capture.bind_adopted_sdk_run_policy_in_original_read() {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
         }
+        let (principal, _) = policy.subjects()
+        guard account(principal) is Some(wire) else {
+          return Err(Journal(AuthorizationDenied))
+        }
+        Some((principal, wire))
       }
-      let (authority, _) = match
-        capture.select_installed_run_read_policy(subject) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      if subject is Some((principal, wire)) &&
-        !capture.configured_checkpoint_resolution_current(
-          principal,
-          authority.scope,
-          wire,
-        ) {
-        return Err(Journal(AuthorizationDenied))
-      }
-      capture.with_borrowed_journal_in_original_read(
-        () => Err(OriginalResourceScopePending),
-        (host, _, operations, write) => {
+    }
+    let (authority, _) = match
+      capture.select_installed_run_read_policy(subject) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    if subject is Some((principal, wire)) &&
+      !capture.configured_checkpoint_resolution_current(
+        principal,
+        authority.scope,
+        wire,
+      ) {
+      return Err(Journal(AuthorizationDenied))
+    }
+    capture.with_borrowed_journal_in_original_read(
+      () => Err(OriginalResourceScopePending),
+      (host, _, operations, write) => {
         guard physical_equal(host, owner.host) &&
           capture.original_resources is Some(original) &&
           original.bound_journal_route(host.database) is Some(route) &&
           physical_equal(route, operation) else {
           return Err(Journal(ForeignRun))
         }
-        let operations = operations.with_terminal_source_store(owner, Some(write))
+        let operations = operations.with_terminal_source_store(
+          owner,
+          Some(write),
+        )
         let current = () => {
           authority.current_for(host.journal, selected.request)
         }
@@ -492,8 +530,9 @@ fn NativeLocalSavedEffectAnswer::retain_original_effect_stop(
           (None, None) => Ok(None)
         }
         saved.map_err(issue => Journal(issue))
-      })
-    })
+      },
+    )
+  })
 }
 
 ///|

@@ -145,17 +145,11 @@ fn[T] original_read_child(
 
 ///|
 fn[T] original_read_children_current(claim : FundedReadClaim[T]) -> Bool {
-  guard claim.children is Some(group) &&
+  guard claim.children is Some(_) &&
     !(claim.phase is Reclaimed) &&
     claim.descriptor.ledger.original_inventory is Some(_) else {
     return false
   }
-  if !group.started {
-    return funded_read_state_matches(claim, claim.descriptor.origin)
-  }
-  // A declared Run may now spend real work/attempts and retain its own output.
-  // Keep the first snapshot untouched. Only this same original census/read
-  // and its originally recorded producer transitions may remain live here.
   check_original_resources_mutable(claim.descriptor.ledger) is Ok(_) &&
   original_read_children_snapshot_matches(claim)
 }
@@ -168,19 +162,28 @@ fn[T] original_read_children_current(claim : FundedReadClaim[T]) -> Bool {
 fn[T] original_read_children_snapshot_matches(
   claim : FundedReadClaim[T],
 ) -> Bool {
-  claim.children is Some(_) &&
-  !(claim.phase is Reclaimed) &&
-  check_original_resources_mutable_current(claim.descriptor.ledger) is Ok(_) &&
+  guard claim.children is Some(group) &&
+    !(claim.phase is Reclaimed) &&
+    check_original_resources_mutable_current(claim.descriptor.ledger) is Ok(_) else {
+    return false
+  }
+  if !group.started {
+    // A predecessor may publish before the first Model enters. Only the
+    // adopted Run's exact bootstrap growth may differ from the first snapshot.
+    return funded_read_adopted_bootstrap_snapshot_matches(
+      claim,
+      claim.descriptor.origin,
+    )
+  }
   capacity_reservation_open(claim.read) &&
   capacity_reservation_open(claim.descriptor.bootstrap) &&
   original_reservation_snapshot(claim.read.reservation) == claim.read_state &&
-  // Later declared children retain the original snapshot, while the SAME
-  // preparation may have backed an intervening semantic body by monotone
-  // growth of its recorded bootstrap. Initial/singular admission stays exact.
+  // After first entry only the same census's recorded producer transitions
+  // and bootstrap growth can coexist with the live original Read.
   original_tokens_match(
     claim.descriptor,
     completed_outputs=true,
-    bootstrap_growth=claim.children is Some(group) && group.started,
+    bootstrap_growth=true,
   )
 }
 
@@ -224,14 +227,7 @@ fn[T] grow_original_read_child_capacity(
   let execution = token.execution + execution_delta
   group.busy = true
   defer leave_original_read_children(group)
-  fn snapshot_matches() -> Bool {
-    original_read_children_snapshot_matches(claim) &&
-    (
-      group.started ||
-      funded_read_snapshot_matches(claim, claim.descriptor.origin)
-    )
-  }
-  if !snapshot_matches() {
+  if !original_read_children_snapshot_matches(claim) {
     return Err(ChangedOriginalState)
   }
   // Fence the same group before its one external current callback. A stop
@@ -244,7 +240,7 @@ fn[T] grow_original_read_child_capacity(
     Err(issue) => return Err(Resource(issue))
     Ok(_) => ()
   }
-  if !snapshot_matches() {
+  if !original_read_children_snapshot_matches(claim) {
     return Err(ChangedOriginalState)
   }
   let result = resize_capacity_reservation_current(
@@ -260,8 +256,8 @@ fn[T] grow_original_read_child_capacity(
     child.execution_bytes = execution_bytes
     claim.read_state = original_reservation_snapshot(token)
     if !group.started {
-      // Until first entry the full snapshot stays exact. Advance only the
-      // usage effects of this resize, never sample other changes.
+      // Before first entry, advance only this resize in the baseline.
+      // The shared snapshot check accounts for adopted bootstrap growth.
       let admitted = claim.admitted
       claim.admitted = {
         ..admitted,
@@ -272,7 +268,7 @@ fn[T] grow_original_read_child_capacity(
         ),
       }
     }
-    if child.phase != phase || !snapshot_matches() {
+    if child.phase != phase || !original_read_children_snapshot_matches(claim) {
       return Err(CleanupPending)
     }
   }

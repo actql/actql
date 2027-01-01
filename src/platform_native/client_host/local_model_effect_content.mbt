@@ -316,8 +316,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
       match
         recovery.source_captures().observe_source(decision.occurrence_address()) {
         Ok(SavedSourceBody(_)) => Some(recovery)
-        Ok(UnopenedSource) if recovery.original is ApprovedEffectModel(claim, _) &&
-          claim.permits_entry => None
+        Ok(UnopenedSource) if work.resumption is Some({ owner, .. }) &&
+          owner.permits_source_entry() => None
         _ =>
           refuse_model_effect_content("LocalOriginalContentBindingUnavailable")
       }

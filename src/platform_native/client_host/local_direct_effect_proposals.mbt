@@ -194,7 +194,6 @@ pub(all) struct NativeLocalEffectUnitResult {
   mut stream : @execution.CompletedOutputExport?
   mut receipt : @execution.CompletedRelationExportReceipt?
   mut snapshot : @execution.CompletedRelationSnapshotPreparation?
-  mut _retained_wire : String?
   mut _retained_definition : @host.ClientEffectLocalResultDefinition?
   mut artifact : @host.ClientEffectLocalResultArtifact?
   mut _retained_dependency : @host.ClientEffectDependencyCapture?
@@ -211,7 +210,6 @@ pub fn native_local_effect_unit_result(
     stream: None,
     receipt: None,
     snapshot: None,
-    _retained_wire: None,
     _retained_definition: None,
     artifact: None,
     _retained_dependency: None,
@@ -223,7 +221,6 @@ fn NativeLocalEffectUnitResult::close(self : Self) -> Unit {
   self._retained_dependency = None
   self.artifact = None
   self._retained_definition = None
-  self._retained_wire = None
   if self.snapshot is Some(value) {
     value.cancel()
     self.snapshot = None
@@ -888,60 +885,19 @@ pub fn prepare_native_local_direct_effect_proposals(
         .require_native_local_effect_proposal(report)
       }
       entry.artifact = Some(artifact)
-      let (bytes, nodes, _, depth) = @execution.completed_relation_export_snapshot_extent(
-          stream, receipt,
-        )
-        .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-        .require_native_local_effect_proposal(report)
-      // The Effect can consume a private Result without publishing a
-      // Named Result. Fund the private snapshot from its completed export.
-      let snapshot_slots = @execution.completed_relation_export_snapshot_workspace_slots(
-        receipt, depth,
+      let workspace = @execution.completed_relation_export_snapshot_workspace_slots(
+        receipt,
+        wire.max_depth,
       )
-      let snapshot_capacity = @execution.preparation_representation_cost({
-        record_headers: 0L,
-        reference_slots: snapshot_slots.to_int64(),
-        scalar_words: 0L,
-        owned_utf16_units: 0L,
-        owned_wire_bytes: 0L,
-      }).bind(bytes => @execution.execution_capacity(0L, bytes))
-      construction
-      .prepare_body_result(
-        @local.installed_effect_normalized_dependency_capacity(
-          Int32::max(1, bytes),
-          Int32::max(1, nodes),
-          Int32::max(1, depth),
-        ).bind(body => {
-          snapshot_capacity.bind(work => {
-            @execution.add_execution_capacity(body, work)
-          })
-        }),
+      let (rows, keys) = snapshot_effect_result(
+        construction,
+        stream,
+        receipt,
+        wire,
+        workspace,
+        snapshot => entry.snapshot = snapshot,
+        report,
       )
-      .require_native_local_effect_proposal(report)
-      let snapshot = @execution.start_completed_relation_export_snapshot(
-          stream,
-          receipt,
-          wire.max_bytes,
-          wire.max_nodes,
-          wire.max_depth,
-          snapshot_slots,
-        )
-        .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-        .require_native_local_effect_proposal(report)
-      entry.snapshot = Some(snapshot)
-      while !snapshot
-            .advance(256)
-            .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-            .require_native_local_effect_proposal(report).0 {
-        ()
-      }
-      let (rows, _) = snapshot
-        .finish()
-        .map_err(issue => NativeLocalEffectProposalIssue::Completed(issue))
-        .require_native_local_effect_proposal(report)
-      snapshot.cancel()
-      entry.snapshot = None
-      entry._retained_wire = Some(rows)
       let dependency = @host.admit_client_effect_dependency_capture(
           materials,
           inputs,
@@ -953,18 +909,14 @@ pub fn prepare_native_local_direct_effect_proposals(
           max_bytes,
           metadata_nodes,
           metadata_depth,
-          before_body=Some((bytes, nodes, depth) => {
-            construction.prepare_body(
-              report,
-              @local.installed_effect_canonical_body_capacity(
-                bytes, nodes, depth,
-              ),
-            )
-          }),
+          before_body=Some(
+            construction.snapshot_dependency_funding(report, keys),
+          ),
         )
         .map_err(issue => NativeLocalEffectProposalIssue::Dependency(issue))
         .require_native_local_effect_proposal(report)
       entry._retained_dependency = Some(dependency)
+      construction.return_source_snapshot()
       artifacts.push(artifact)
       for effect_index, proposal in held.members {
         if @strategy.captured_effect_local_result_matches_member(

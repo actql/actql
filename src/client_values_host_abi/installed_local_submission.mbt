@@ -1966,6 +1966,8 @@ fn installed_submit_public_issue(
         | SiteReadFailure(AccountDenied),
       ),
     ) => "ACTQL_E_ACCOUNT_DENIED"
+    Submission(SourceWork(SiteReadFailure(DelegationUnavailable))) =>
+      @authorization.DELEGATION_UNAVAILABLE_CODE
     _ => "ClientHostFailure"
   }
   (code, issue)

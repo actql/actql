@@ -194,3 +194,84 @@ test "snapshot yields inside a long Text cell and rejects a foreign receipt" {
   cancel_completed_relation_export_receipt(receipt)
   cancel_completed_relation_export_receipt(foreign)
 }
+
+///|
+test "canonical snapshot counts long and Unicode row keys from the original export" {
+  let long = "k" + String::make(70, 'x')
+  let names = ["a", "price", "名", long, "count", "flag", "value"]
+  let schema = names
+    .map(name => "\"" + name + "\":{\"type\":\"number\",\"nullable\":false}")
+    .join(",")
+  let row = names.map(name => "\"" + name + "\":1").join(",")
+  let owner = bound_pipeline(
+    "[{\"values\":{\"schema\":{" +
+    schema +
+    "},\"rows\":[{" +
+    row +
+    "},{" +
+    row +
+    "}]},\"as\":\"v\"},{\"select\":[" +
+    names.map(name => "\"" + name + "\"").join(",") +
+    "]}]",
+  )
+  let (stream, receipt) = snapshot_export_fixture(
+    export_fixture(owner),
+    max_batch_bytes=1024,
+  )
+  // Independent UTF-8 oracle: 1+5+3+71+5+4+5 per row, plus the wrapper keys.
+  assert_eq(
+    completed_relation_export_snapshot_key_extent(stream, receipt).unwrap(),
+    (197, 71),
+  )
+  let original = start_completed_relation_export_snapshot(
+    stream,
+    receipt,
+    1000,
+    100,
+    20,
+    100,
+    logical_body=true,
+  ).unwrap()
+  let (wire, _) = snapshot_finish(original, 1).unwrap()
+  assert_eq(
+    @source.observe_json_wire_structure(@utf8.encode(wire), 20).key_bytes,
+    197,
+  )
+  cancel_completed_relation_export_receipt(receipt)
+  assert_true(
+    completed_relation_export_snapshot_key_extent(stream, receipt)
+    is Err(NotFinished),
+  )
+}
+
+///|
+test "snapshot key extent covers escaped nested keys without charging scalar text as keys" {
+  let schema =
+    #|{"n":{"type":"string","nullable":false},"payload":{"type":"object","nullable":false,"fields":{"名\"":{"type":"number","nullable":false}}}}
+  let rows =
+    #|[{"payload":{"名\"":7},"n":"a long string with an escaped \" and ordinary text"}]
+  let (stream, receipt) = snapshot_export_fixture(
+    save_identity_fixture(schema, rows),
+    max_batch_bytes=1024,
+  )
+  let (wire_bytes, _, _, _) = completed_relation_export_snapshot_extent(
+    stream, receipt,
+  ).unwrap()
+  let (keys, largest) = completed_relation_export_snapshot_key_extent(
+    stream, receipt,
+  ).unwrap()
+  let snapshot = start_completed_relation_export_snapshot(
+    stream,
+    receipt,
+    1000,
+    100,
+    20,
+    100,
+    logical_body=true,
+  ).unwrap()
+  let (wire, _) = snapshot_finish(snapshot, 1).unwrap()
+  let actual = @source.observe_json_wire_structure(@utf8.encode(wire), 20)
+  assert_true(actual.key_bytes <= keys && keys < wire_bytes)
+  assert_true(actual.largest_key_bytes <= largest)
+  cancel_completed_relation_export_receipt(receipt)
+}

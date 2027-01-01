@@ -1541,10 +1541,17 @@ fn NativeLocalJournalCapture::retain_original_work_failure_in_original_read(
           } else {
             match start {
               FirstValuesStart(first) if first.recorded_source_handoff() &&
-                returned_work && stopped_effect is Some(_) => {
-                match self.require_returned_source_handoff_stop(
-                  host, queries, first, run, original, publisher,
-                ) {
+                returned_work &&
+                stopped_effect is Some(_) => {
+                guard first.owns_execution(run) &&
+                  !run.cancellation_requested() &&
+                  run.publication_binding == Some(publisher.store_binding) else {
+                  return Err(CustodyLost)
+                }
+                match
+                  self.returned_source_handoff_producer_revision(
+                    host, queries, first, run, original,
+                  ) {
                   Ok(_) => supersede_producer_stop = true
                   Err(issue) => return Err(issue)
                 }
@@ -1963,7 +1970,10 @@ fn file_effect_terminal_failure(
     ) => Some(ReviewPayloadCreationRefused(cause))
     NativeLocalFileEffectAcquisitionIssue::CatalogRefused(cause) =>
       registered_acquisition_refusal(cause).map(issue => SourceRefused(issue))
-    NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue) =>
+    NativeLocalDirectFileEffectIssue::Authority(
+      SiteReadFailure(AccountDenied | DelegationUnavailable as issue),
+    )
+    | NativeLocalFileEffectAcquisitionIssue::SiteRefused(issue) =>
       Some(SourceRefused(issue))
     _ => None
   }
@@ -2053,8 +2063,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_failed_file_effect_in_ori
   // Original authorization, custody and unacknowledged Store mutations
   // remain with their existing owners.
   match failure {
-    NativeLocalDirectFileEffectIssue::Authority(_)
-    | NativeLocalFileEffectModelIssue::Authority(_)
+    NativeLocalDirectFileEffectIssue::Authority(_) if effect_failure is None =>
+      raise failure
+    NativeLocalFileEffectModelIssue::Authority(_)
     | NativeLocalDirectFileEffectIssue::Journal(_)
     | NativeLocalDirectFileEffectIssue::Store(_)
     | NativeLocalFileEffectModelIssue::Store(_)

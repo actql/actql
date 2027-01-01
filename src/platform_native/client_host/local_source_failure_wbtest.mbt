@@ -1180,9 +1180,14 @@ test "expired Source delegation is saved only for a confirmed pre-acquisition re
   let unavailable = NativeClientSourceWorkIssue::OriginalOperation(
     SourceDelegationUnavailable,
   )
-  let stopped = file_effect_terminal_failure(
-    before_effect_source_acquisition(unavailable),
-  ).unwrap()
+  let failure = before_effect_source_acquisition(unavailable)
+  assert_true(
+    failure
+    is NativeLocalDirectFileEffectIssue::Authority(
+      SiteReadFailure(DelegationUnavailable),
+    ),
+  )
+  let stopped = file_effect_terminal_failure(failure).unwrap()
   assert_true(stopped is SourceRefused(DelegationUnavailable))
   assert_eq(
     stopped.diagnostic(),
@@ -1212,6 +1217,12 @@ test "expired Source delegation is saved only for a confirmed pre-acquisition re
 test "only explicit pre-acquisition Source denial supplies an Account terminal cause" {
   let refusal = before_effect_source_acquisition(
     OriginalOperation(SourceAccountDenied),
+  )
+  assert_true(
+    refusal
+    is NativeLocalDirectFileEffectIssue::Authority(
+      SiteReadFailure(AccountDenied),
+    ),
   )
   let terminal = file_effect_terminal_failure(refusal)
   assert_true(terminal is Some(SourceRefused(AccountDenied)))

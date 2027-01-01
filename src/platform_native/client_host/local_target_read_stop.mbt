@@ -39,37 +39,39 @@ fn NativeClientWorkFirstStart::effect_work_start(
 }
 
 ///|
-fn NativeLocalJournalCapture::require_returned_source_handoff_stop(
+fn NativeLocalJournalCapture::returned_source_handoff_producer_revision(
   self : Self,
   host : NativeLocalHostConnection,
   queries : NativeLocalJournalReadQueries,
   start : NativeClientWorkFirstStart,
   run : NativeClientRunRecord,
   submitted : NativeClientSubmittedIntentRecord,
-  publisher : NativeLocalPublisherBinding,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  guard start.origin is TargetReadContinuation(
-      { source_handoff: SourceHandoffRecorded, .. } as claim
+) -> Result[Int64, NativeClientRunJournalIssue] {
+  guard start.origin
+    is TargetReadContinuation(
+      { source_handoff: SourceHandoffRecorded, .. } as claim,
     ) &&
     physical_equal(start.journal, host.journal) &&
     physical_equal(claim.lease.journal, host.journal) &&
     run.request == claim.lease.request &&
     run.request == start.request &&
-    start.owns_execution(run) &&
-    !run.cancellation_requested() &&
-    run.publication_binding == Some(publisher.store_binding) &&
+    run.revision >= start.observed_revision &&
+    run.publication_binding is Some(store_binding) &&
+    @publication.run_definition_namespace(run.definition) is Some(namespace_id) &&
     @publication.publication_contract_identity(run.definition) ==
     start.definition_cid else {
     return Err(CustodyLost)
   }
-  self.preflight_read_row(
+  self
+  .preflight_read_row(
     host,
     queries,
-    publisher.namespace_id,
-    publisher.store_binding,
+    namespace_id,
+    store_binding,
     start.request,
     claim.review.checkpoint_id,
-  ).bind(original => {
+  )
+  .bind(original => {
     guard original is Some((locator, archived)) &&
       archived.current is None &&
       @host.decode_client_checkpoint_locator(locator) is Ok(location) &&
@@ -85,10 +87,11 @@ fn NativeLocalJournalCapture::require_returned_source_handoff_stop(
       intent.claimant == claim.lease.claim.claimant &&
       submitted.restored_state_original.bind(state => {
         state.checkpoint_producer_stopped_revision(archived.checkpoint)
-      }) == Some(location.waiting_revision) else {
+      }) ==
+      Some(location.waiting_revision) else {
       return Err(CustodyLost)
     }
-    Ok(())
+    Ok(location.waiting_revision)
   })
 }
 

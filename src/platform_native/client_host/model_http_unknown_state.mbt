@@ -592,12 +592,14 @@ fn NativeLocalStoreOperation::select_settled_file_model_terminal(
     _ => false
   }
   guard matches_start else { return None }
-  Some(work
+  Some(
+    work
     .bind_stopped_http_failure(publisher.store, publisher.definition)
     .map(proof => {
       work.file_model_terminal(publisher, reference, FailedModel(start, proof))
     })
-    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue)))
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue)),
+  )
 }
 
 ///|
@@ -607,8 +609,7 @@ fn NativeLocalStoreOperation::defer_file_model_terminal(
 ) -> Bool {
   guard self.receiver.run_stop_after_return is None else { return false }
   self.receiver.run_stop_after_return = Some(() => {
-    terminal
-    .bind(saved => {
+    terminal.bind(saved => {
       saved.capture
       .with_original_read(_ => saved.retain_in_original_read([]))
       .bind(result => result)
@@ -1188,6 +1189,22 @@ fn NativeClientMockModelWork::retain_http_terminal_in_original_read(
               }
               false
             }
+            _ if owner is TerminalWorkStart(FirstValuesStart(first)) &&
+              first.recorded_source_handoff() &&
+              first.owns_execution(run) &&
+              self.resumption is None &&
+              operations.queries is Some(queries) &&
+              (
+                !run.cancellation_requested() ||
+                (physical_stop_confirmed && !strict_failure)
+              ) =>
+              match
+                capture.returned_source_handoff_producer_revision(
+                  host, queries, first, run, original,
+                ) {
+                Ok(_) => true
+                Err(issue) => return Err(issue)
+              }
             _ => {
               guard self.resumption
                 is Some({ owner: CheckpointOwner(claim), .. }) &&

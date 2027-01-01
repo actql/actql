@@ -615,3 +615,50 @@ test "Model child bootstrap growth preserves initial shrink and closing-inventor
     )
   }
 }
+
+///|
+test "first grouped Model child keeps its Read through adopted predecessor publication growth" {
+  let (ledger, owner, _, body, identity) = running_inventory_fixture()
+  let holder = borrow_preparation_body(owner).unwrap()
+  let origins = [
+    original_read_test_origin(),
+    { run: "other-planned-model", host: "original-host", },
+  ]
+  let descriptor = issue_recorded_original_ledger_descriptor(
+    identity,
+    origins[0],
+  ).unwrap()
+  let claim = fund_original_read(ledger, origins[0], descriptor, 14L, 10L).unwrap()
+  let children = claim_funded_read_preparations(
+    claim,
+    origins[0],
+    origins,
+    [7L, 7L],
+    [5L, 5L],
+  ).unwrap()
+  let admitted = claim.admitted
+  reserve_preparation_publication_phase(holder, body, 120L, 55L).unwrap()
+  assert_false(funded_read_snapshot_matches(claim, origins[0]))
+  assert_true(claim.admitted == admitted)
+  assert_true(
+    funded_read_consumer_origin(children[0]) is Some(origin) &&
+    physical_equal(origin, origins[0]),
+  )
+  assert_true(
+    grow_funded_read_preparing_capacity(children[0], origins[1], 8L, 6L)
+    is Err(ForeignOrigin),
+  )
+  grow_funded_read_preparing_capacity(children[0], origins[0], 8L, 6L).unwrap()
+  enter_funded_read_consumer(children[0], origins[0], 8L, 6L).unwrap()
+  assert_true(
+    enter_funded_read_consumer(children[0], origins[0], 8L, 6L)
+    is Err(SpentClaim),
+  )
+  grow_funded_read_consumer_capacity(children[0], origins[0], 9L, 7L).unwrap()
+  settle_funded_read_consumer(children[0], true).unwrap()
+  assert_true(funded_read_consumer_origin(children[0]) is None)
+  enter_funded_read_consumer(children[1], origins[1], 7L, 5L).unwrap()
+  settle_funded_read_consumer(children[1], true).unwrap()
+  assert_false(retire_preparation_capacity(owner).unwrap())
+  assert_true(return_preparation_body_borrow(holder).unwrap())
+}

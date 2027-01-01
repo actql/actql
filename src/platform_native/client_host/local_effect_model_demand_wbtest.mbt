@@ -106,7 +106,7 @@ fn file_model_program(
     )
   } else if file_source_count > 0 {
     (
-      #|{"id":"input","inputs":{"a":{"connector":"effect_input","resource":"first"},"b":{"connector":"effect_input","resource":"second"},"c":{"connector":"effect_input","resource":"third"}},"steps":[
+      #|{"id":"input","inputs":{"a":{"connector":"effect-input","resource":"first"},"b":{"connector":"effect-input","resource":"second"},"c":{"connector":"effect-input","resource":"third"}},"steps":[
       #|{"from":"a","as":"pairs","join":{"kind":"inner","with":"b","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}},
       #|{"from":"pairs","as":"items","join":{"kind":"inner","with":"c","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}}],
       #|"results":{"rows":{"from":"items","fields":["id"]}}}
@@ -128,7 +128,7 @@ fn file_model_program(
   let (later_input, final_projection) = if file_source_count == 4 {
     (
       (
-        #|,"later":{"connector":"effect_input","resource":"later"}
+        #|,"later":{"connector":"effect-input","resource":"later"}
       ),
       (
         #|{"from":"rows","as":"selected","join":{"kind":"inner","with":"later","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"}}}

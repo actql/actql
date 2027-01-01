@@ -45,3 +45,33 @@ test "Native completed canonical dependencies retain data without accumulating p
     @local.installed_effect_canonical_body_capacity(16384, 1024, 0) is None,
   )
 }
+
+///|
+test "an original Relation body keeps its retained size but does not normalize the entire wire as one key" {
+  let bytes = 3340919
+  let nodes = 24003
+  let depth = 3
+  let raw = @local.installed_effect_canonical_body_capacity(bytes, nodes, depth).unwrap()
+  // Six thousand scalar rows with the original id/payload/tag schema.
+  let exact = @local.installed_effect_canonical_body_capacity_with_key_extent(
+    bytes, nodes, depth, 72009, 7,
+  ).unwrap()
+  assert_eq(
+    @execution.execution_capacity_retained_bytes(exact),
+    @execution.execution_capacity_retained_bytes(raw),
+  )
+  assert_true(
+    @execution.execution_capacity_execution_bytes(exact) <
+    @execution.execution_capacity_execution_bytes(raw),
+  )
+  assert_true(
+    @local.installed_effect_canonical_body_capacity_with_key_extent(
+      bytes,
+      nodes,
+      depth,
+      bytes + 1,
+      bytes,
+    )
+    is None,
+  )
+}

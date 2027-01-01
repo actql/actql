@@ -1038,6 +1038,48 @@ pub fn completed_relation_export_snapshot_extent(
 }
 
 ///|
+// Price the row keys of this canonical export from the completed writer and
+// its original per-column census. A structured cell can emit additional
+// keys; its measured value extent conservatively covers those nested keys.
+pub fn completed_relation_export_snapshot_key_extent(
+  stream : CompletedOutputExport,
+  receipt : CompletedRelationExportReceipt,
+) -> Result[(Int32, Int32), CompletedExportIssue] {
+  let bytes = match completed_relation_export_snapshot_extent(stream, receipt) {
+    Ok((bytes, _, _, _)) => bytes
+    Err(issue) => return Err(issue)
+  }
+  let measurement = receipt.measurement
+  // The logical Relation body wraps the rows in {"sort":"relation","value": ...}.
+  let mut key_bytes = 9L
+  let mut largest_key = 5
+  for index, (name, _) in stream.order.columns {
+    let rows = measurement.column_rows[index]
+    if rows == 0 {
+      continue
+    }
+    guard @scalar.admit_utf8_length(name, bytes) is Ok(name_bytes) else {
+      return Err(ForeignMaterial)
+    }
+    key_bytes += rows.to_int64() * name_bytes.to_int64()
+    largest_key = Int32::max(largest_key, name_bytes)
+    if measurement.column_nodes[index] > rows {
+      key_bytes += measurement.column_bytes[index].to_int64()
+      largest_key = Int32::max(
+        largest_key,
+        measurement.column_max_value_bytes[index],
+      )
+    }
+  }
+  Ok(
+    (
+      Int64::min(key_bytes, bytes.to_int64()).to_int(),
+      Int32::min(largest_key, bytes),
+    ),
+  )
+}
+
+///|
 /// An export receipt attests only to its exact immutable completed source.
 /// Equal content or an independently reconstructed completion is insufficient.
 /// Upstream liveness is not rechecked after completion.

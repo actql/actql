@@ -14,6 +14,12 @@ fn legacy_policy_upgrade_fixture_originals(
   return originals.map(pair => {
     let (name, bytes) = pair
     match name {
+      "account.json" => {
+        // The absolute profile named answer explicitly in its retained Account.
+        let legacy =
+          #|{"account_id":"local-cli","entries":[{"connection":{"any_of":["local"]},"entry_id":"local-result-read","exclusions":[],"operation":{"any_of":["read"]},"outcome":"allow","principal":{"any_of":["local-cli"]},"resource":{"any_of":["result/answer"]}},{"connection":{"any_of":["local"]},"entry_id":"local-run-control","exclusions":[],"operation":{"any_of":["cancel","publish","read","submit"]},"outcome":"allow","principal":{"any_of":["local-cli"]},"resource":{"any_of":["run"]}}],"version":"actql-execution-account-config/0.1"}
+        (name, @utf8.encode(legacy))
+      }
       "run.json" => {
         let wire = try! @utf8.decode(bytes)
         (
@@ -43,7 +49,9 @@ fn legacy_policy_upgrade_fixture_originals(
         }
         read["result_names"] = Json::array([Json::string("answer")])
         read["expires_at"] = Json::string("2026-10-13T00:00:00.000Z")
-        (name, @utf8.encode(output.stringify()))
+        let canonical = try! @canonical.from_json(output, 8192, 64, 65536)
+        let legacy = try! @canonical.stringify_value(canonical, 65536, 8192, 64)
+        (name, @utf8.encode(legacy))
       }
       _ => pair
     }

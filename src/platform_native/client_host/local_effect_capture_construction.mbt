@@ -566,47 +566,73 @@ pub fn NativeLocalEffectCaptureConstruction::retain_lookup_dependency_array(
 }
 
 ///|
-// Snapshot emission returns only its row text. The stepper, writer and
-// discarded field vector cannot escape. Keep the entire former constructor
-// peak before entry, and carry only the returned wire into later dependency
-// admission. This reuses logical workspace without releasing physical backing.
-pub fn NativeLocalEffectCaptureConstruction::prepare_snapshot(
+// The snapshot writer emits and returns text. Its traversal workspace is
+// separate from the later synchronous admission of the canonical value.
+fn NativeLocalEffectCaptureConstruction::prepare_snapshot(
   self : Self,
   report : (NativeLocalEffectProposalIssue) -> Unit,
   bytes : Int32,
   nodes : Int32,
   depth : Int32,
-  previous_workspace_returned~ : Bool = false,
+  slots : Int32,
+  fields : Int32,
 ) -> Bool {
-  let capacity = @local.installed_effect_normalized_dependency_capacity(
-    bytes, nodes, depth,
-  ).bind(peak => {
-    // The original logical wire also includes the Relation wrapper, so its
-    // measured UTF-8 bytes bound every UTF-16 unit in the returned rows.
+  guard native_local_effect_plan_wire_capacity(bytes, nodes, depth)
+    is Some(writer) &&
+    @shape.collection_construction_extent({
+      records: 2L,
+      record_references: slots.to_int64(),
+      record_words: 2L,
+      reference_arrays: 1L,
+      reference_items: fields.to_int64(),
+      scalar_arrays: 0L,
+      scalar_items: 0L,
+      maps: 0L,
+      map_entries: 0L,
+    })
+    is Some(layout) &&
     @execution.preparation_representation_cost({
-      record_headers: 2L,
-      reference_slots: 2L,
-      scalar_words: 2L,
-      owned_utf16_units: bytes.to_int64(),
+      record_headers: layout.record_headers,
+      reference_slots: layout.reference_slots,
+      scalar_words: layout.scalar_words,
+      owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
-    }).bind(retained => {
-      @execution.execution_capacity(
-        retained,
-        Int64::max(
-          retained,
-          @execution.execution_capacity_execution_bytes(peak),
+    })
+    is Some(traversal) &&
+    @execution.checked_preparation_add_product(
+      @execution.execution_capacity_execution_bytes(writer),
+      traversal,
+      1L,
+    )
+    is Some(peak) else {
+    report(Managed(InsufficientCapacity))
+    return false
+  }
+  // The writer's peak already includes the returned text. The snapshot
+  // reservation counts that text separately while the body is being admitted.
+  let retained = @execution.execution_capacity_retained_bytes(writer)
+  self.reserve_source_snapshot(report, retained, peak - retained)
+}
+
+///|
+fn NativeLocalEffectCaptureConstruction::snapshot_dependency_funding(
+  self : Self,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+  key_extent : (Int32, Int32),
+) -> (String, Int32, Int32, Int32) -> Bool {
+  (kind, bytes, nodes, depth) => {
+    if kind == "relation_value" {
+      let (keys, largest) = key_extent
+      self.prepare_body(
+        report,
+        @local.installed_effect_canonical_body_capacity_with_key_extent(
+          bytes, nodes, depth, keys, largest,
         ),
       )
-    })
-  })
-  if self.source_snapshot is Some(_) && capacity is Some(value) {
-    return self.reserve_source_snapshot(
-      report,
-      @execution.execution_capacity_retained_bytes(value),
-      @execution.execution_capacity_execution_bytes(value),
-    )
+    } else {
+      self.prepare_canonical(report, bytes, nodes, depth)
+    }
   }
-  self.prepare_body(report, capacity, previous_workspace_returned~)
 }
 
 ///|

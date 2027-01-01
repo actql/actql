@@ -68,14 +68,32 @@ pub fn installed_json_effect_response_construction_capacity(
   max_nodes : Int32,
   max_depth : Int32,
 ) -> @execution.ExecutionCapacity? {
-  if max_response_bytes < 1 || max_nodes < 1 || max_depth < 1 {
-    return None
-  }
-  guard installed_source_response_workspace(
-      max_response_bytes, max_nodes, max_depth,
+  installed_effect_response_capacity_with_key_extent(
+    provider, max_response_bytes, max_nodes, max_depth, max_response_bytes, max_response_bytes,
+  )
+}
+
+///|
+fn installed_effect_response_capacity_with_key_extent(
+  provider : @execution.ExecutionCapacity,
+  bytes : Int32,
+  nodes : Int32,
+  depth : Int32,
+  key_bytes : Int32,
+  largest_key_bytes : Int32,
+) -> @execution.ExecutionCapacity? {
+  guard bytes >= 1 &&
+    nodes >= 1 &&
+    depth >= 1 &&
+    key_bytes >= 0 &&
+    key_bytes <= bytes &&
+    largest_key_bytes >= 0 &&
+    largest_key_bytes <= key_bytes &&
+    installed_source_response_workspace_with_key_extent(
+      bytes, nodes, depth, key_bytes, largest_key_bytes,
     )
     is Some(decoded) &&
-    @canonical.nfc_lf_construction_scratch_extent(max_response_bytes)
+    @canonical.nfc_lf_construction_scratch_extent(largest_key_bytes)
     is Some(scratch) &&
     decoded.record_headers >= scratch.record_headers &&
     decoded.reference_slots >= scratch.reference_slots &&
