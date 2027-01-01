@@ -155,12 +155,45 @@ fn effect_model_capture_count_matches(
 }
 
 ///|
-/// Only the claimed occurrence owns the approval. The surrounding Works
-/// retain the compiler order and their original replay or waiting roles.
+priv enum NativeEffectModelResumeOriginal {
+  ApprovedEffectModel(NativeClaimedModelResume, NativeLocalModelApproval)
+  SettledEffectModel(NativeSettledModelCompletion, Array[Bytes])
+}
+
+///|
+/// The surrounding Works retain the compiler order and their original
+/// replay or waiting roles. A settled replay carries no dispatch approval.
 pub struct NativeEffectModelResume {
   priv active : Int32
   priv works : Array[NativeClientMockModelWork]
-  priv approval : NativeLocalModelApproval
+  priv original : NativeEffectModelResumeOriginal
+}
+
+///|
+fn NativeEffectModelResume::source_captures(self : Self) -> ArrayView[Bytes] {
+  match self.original {
+    ApprovedEffectModel(claim, _) => claim.source_captures()
+    SettledEffectModel(_, captures) => captures[:]
+  }
+}
+
+///|
+fn NativeEffectModelResume::matches_work(
+  self : Self,
+  work : NativeClientMockModelWork,
+) -> Bool {
+  guard physical_equal(self.claimed(), work) &&
+    work.resumption is Some({ mode: ClaimedModel, owner, .. }) else {
+    return false
+  }
+  match (self.original, owner) {
+    (ApprovedEffectModel(original, _), CheckpointOwner(selected)) =>
+      original.permits_entry && physical_equal(original, selected)
+    (SettledEffectModel(original, _), SettledOwner(selected)) =>
+      original.saved.inventory.is_complete() &&
+      physical_equal(original, selected)
+    _ => false
+  }
 }
 
 ///|
@@ -397,35 +430,17 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
         return Err(issue(ResumeFileUnavailable))
       }
       return self
-        .attach_original_model_http_resume_in_original_read(
+        .prepare_original_effect_model_completion(
           runtime,
+          request,
           recovery.plan,
-          selected.request(),
-          recovery.original.definition,
-          CheckpointOwner(claim),
-          operation,
-          store,
-          principal,
-          connection,
-          request.namespace_id,
-          request.clock,
+          recovery.original,
+          ApprovedEffectModel(claim, recovery.approval),
           retain_work,
-          request.account_source,
+          issue,
         )
-        .map_err(cause => issue(ResumeWork(cause)))
-        .bind(result => {
-          let (active, works) = result
-          guard works.get(active) is Some(work) &&
-            work.claimed_model_resume() is Some(original) &&
-            physical_equal(original, claim) else {
-            return Err(issue(ResumeFileUnavailable))
-          }
-          adopt(recovery.original, materials, {
-            active,
-            works,
-            approval: recovery.approval,
-          }).map(_ => OriginalEffectModelResumeReady)
-        })
+        .bind(model => adopt(recovery.original, materials, model))
+        .map(_ => OriginalEffectModelResumeReady)
     }
     self
     .prepare_original_model_completion_work(
@@ -445,6 +460,52 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_original_model_resume_dr
       file_admission,
     )
     .map(execution => OriginalModelResumeReady(execution))
+  })
+}
+
+///|
+/// Restore the same scheduled Effect Work from the authenticated Model owner.
+/// The recorded owner holds no permission to enter another Model call.
+fn[Input, Issue] NativeLocalJournalCapture::prepare_original_effect_model_completion(
+  self : Self,
+  runtime : NativeLocalPackagedRuntime,
+  request : NativeOriginalModelResumeRequest[Input],
+  plan : NativeOriginalModelHttpRecoveryPlan,
+  saved : @host.ClientModelResumePreparationOriginal,
+  original : NativeEffectModelResumeOriginal,
+  retain_work : (NativeClientMockModelWork) -> Unit,
+  issue : (NativeOriginalModelResumeIssue) -> Issue,
+) -> Result[NativeEffectModelResume, Issue] {
+  let (owner, bound_request) = match original {
+    ApprovedEffectModel(claim, _) =>
+      (CheckpointOwner(claim), claim.selected.request())
+    SettledEffectModel(settled, _) => (SettledOwner(settled), settled.request)
+  }
+  let (principal, connection) = request.subjects
+  self
+  .attach_original_model_http_resume_in_original_read(
+    runtime,
+    plan,
+    bound_request,
+    saved.definition,
+    owner,
+    request.operation,
+    request.store,
+    principal,
+    connection,
+    request.namespace_id,
+    request.clock,
+    retain_work,
+    request.account_source,
+  )
+  .map_err(cause => issue(ResumeWork(cause)))
+  .bind(pair => {
+    let (active, works) = pair
+    let result : NativeEffectModelResume = { active, works, original, }
+    guard works.get(active) is Some(work) && result.matches_work(work) else {
+      return Err(issue(ResumeFileUnavailable))
+    }
+    Ok(result)
   })
 }
 

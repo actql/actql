@@ -410,8 +410,7 @@ fn NativeLocalHostConnection::read_retained_run_reference_locked(
           confirm_effect_ledger_custody(self.database, record, reads~).map(_ => {
             selected_revision.val = Some(row.revision)
             selected_rows.val += 1
-            started.val = record.initial_compute_claimed() &&
-              record.task_materials_cid is Some(_)
+            started.val = record.initial_model_completion_claimed()
             {
               request: record.request,
               definition: record.definition,

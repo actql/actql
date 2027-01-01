@@ -60,11 +60,11 @@ fn NativeRecoveredEffectQuery::matches_plan(
 }
 
 ///|
-/// Restore an authenticated Source holding through the original receiving
+/// Restore authenticated Source holdings through the original receiving
 /// Request. The adopted Plan supplies the checked per-input capacities in order.
 /// The caller retains each successful receipt before a later one can refuse.
-fn NativeClaimedModelResume::restore_effect_queries(
-  self : Self,
+fn restore_recorded_effect_queries(
+  bodies : ArrayView[Bytes],
   listings : NativeLocalListingOrigins,
   inputs : NativeRegisteredEffectInputs,
   run : @local.ClientInstalledManagedRun,
@@ -76,13 +76,8 @@ fn NativeClaimedModelResume::restore_effect_queries(
 ) -> Result[Unit, @local.ClientSourceCaptureIssue] {
   let definition = saved.definition
   let run_cid = @publication.publication_contract_identity(definition)
-  let bodies = self.source_captures()
   let prepared = materials.prepared
-  guard self.permits_entry &&
-    @host.client_request_identity_relation(self.original.request, request)
-    is SameRequest &&
-    self.original.input.receipt.run_definition_cid == run_cid &&
-    saved.effect is Some(effect) &&
+  guard saved.effect is Some(effect) &&
     physical_equal(effect.definition, definition) &&
     physical_equal(materials.run_definition, definition) &&
     @host.client_request_identity_relation(effect.request, request)

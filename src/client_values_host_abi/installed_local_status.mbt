@@ -4,7 +4,7 @@ pub fn client_installed_local_status(
   lease : InstalledLocalSdkLease,
   wire : String,
   now : () -> Double,
-  decide : NodeConfiguredSourceDecision,
+  ports : InstalledLocalCheckpointPorts,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     let parsed = @json.parse(wire) catch {
@@ -17,7 +17,7 @@ pub fn client_installed_local_status(
       LocalStatus(lease, None),
       reference,
       now,
-      decide,
+      ports,
     ).map_err(installed_run_status_public_issue)
   })
 }
@@ -287,7 +287,7 @@ pub fn client_installed_configured_https_status(
   current_account : () -> Bytes?,
   wire : String,
   now : () -> Double,
-  decide : NodeConfiguredSourceDecision,
+  ports : InstalledLocalCheckpointPorts,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     let parsed = @json.parse(wire) catch {
@@ -307,7 +307,7 @@ pub fn client_installed_configured_https_status(
       ),
       reference,
       now,
-      decide,
+      ports,
       realization=Some(realization),
     ).map_err(installed_run_status_public_issue)
   })
@@ -318,7 +318,7 @@ async fn read_authorized_installed_status(
   owner : InstalledPublicationStatusOwner,
   reference : InstalledLocalRunRef,
   now : () -> Double,
-  decide : NodeConfiguredSourceDecision,
+  ports : InstalledLocalCheckpointPorts,
   realization~ : String? = None,
 ) -> Result[String, InstalledLocalRuntimeIssue] {
   let (original, connection, _) = owner.read_authorization_context()
@@ -335,7 +335,7 @@ async fn read_authorized_installed_status(
         owner,
         reference,
         now,
-        decide,
+        ports,
         authorization,
         contended,
         realization~,
@@ -422,7 +422,7 @@ async fn read_installed_status_step(
   owner : InstalledPublicationStatusOwner,
   reference : InstalledLocalRunRef,
   now : () -> Double,
-  decide : NodeConfiguredSourceDecision,
+  ports : InstalledLocalCheckpointPorts,
   authorization : InstalledStatusAuthorization[InstalledLocalReadLoan],
   contended : Ref[@installed_host.NativeLocalJournalCapture?],
   realization~ : String?,
@@ -447,7 +447,7 @@ async fn read_installed_status_step(
         reference.definition_cid,
         Some(reference.scope),
         None,
-        decide,
+        ports.decide,
       )
     },
     loan => {
@@ -462,6 +462,7 @@ async fn read_installed_status_step(
         selected,
         reference,
         now,
+        ports,
         realization~,
       )
     },
@@ -483,6 +484,7 @@ async fn InstalledPublicationStatusOwner::observe_saved_model_status(
   self : Self,
   reference : InstalledLocalRunRef,
   now : () -> Double,
+  ports : InstalledLocalCheckpointPorts,
   realization : String?,
   reconcile_unobserved_start~ : Bool = false,
 ) -> Result[
@@ -511,7 +513,7 @@ async fn InstalledPublicationStatusOwner::observe_saved_model_status(
   guard first is Ok((@installed_host.RetainedStatus(_), Some(original))) else {
     return first
   }
-  let completed = self.complete_observed_model(original, realization)
+  let completed = self.complete_observed_model(original, realization, ports)
   @installed_host.reobserve_after_model_completion(first, completed, read)
 }
 
@@ -522,9 +524,12 @@ async fn observe_installed_original_status(
   owner : InstalledPublicationStatusOwner,
   reference : InstalledLocalRunRef,
   now : () -> Double,
+  ports : InstalledLocalCheckpointPorts,
   realization~ : String? = None,
 ) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
-  let observation = owner.observe_saved_model_status(reference, now, realization)
+  let observation = owner.observe_saved_model_status(
+    reference, now, ports, realization,
+  )
   let (observation, selected) = match observation {
     Ok(value) => value
     Err(SavedState(Unavailable) as issue) =>

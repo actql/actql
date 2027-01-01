@@ -333,16 +333,18 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
             record.revision >= first.observed_revision &&
             first.owns_execution(record)
           }
-          ResumedModelEffectReview(claim, _, _) => {
+          RecoveredModelEffectReview(CheckpointOwner(claim) as owner, _, _) => {
             let at = current_time()
             if claim.matches_run(record) &&
               @values.timestamp_epoch_milliseconds(at) is Some(now) &&
               claim.effect_replacement_expired(at, now) {
               return Err(Journal(Checkpoint(Expired)))
             }
-            claim.permits_entry &&
-            claim.owns_recorded_model_response(record, at)
+            owner.permits_effect_progress(record, at)
           }
+          RecoveredModelEffectReview(SettledOwner(_) as owner, _, _) =>
+            store.owns_exclusive_advisory_writer() &&
+            owner.permits_effect_progress(record, current_time())
         }
         if !owns ||
           origin.definition_cid() !=
@@ -511,7 +513,8 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
                   host, queries, namespace_id, store_binding, first, claim, persisted,
                   resume_binding, target, current, stage,
                 )
-              StartedEffectReview(_) =>
+              StartedEffectReview(_)
+              | RecoveredModelEffectReview(SettledOwner(_), _, _) =>
                 host.journal.wait_effect_checkpoint_with_operations(
                   request,
                   allowed,
@@ -525,7 +528,11 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
                   target~,
                   stage_review=Some(stage),
                 )
-              ResumedModelEffectReview(claim, preparation, restored) =>
+              RecoveredModelEffectReview(
+                CheckpointOwner(claim),
+                preparation,
+                restored,
+              ) =>
                 self
                 .wait_after_effect_model(
                   host,

@@ -718,10 +718,9 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
   let bodies = match owner {
     CheckpointOwner(claim) => Ok(claim.source_captures())
     SettledOwner(_) =>
-      read_direct_whole_model_sources(original, recovery, count + lookup_count).map(bodies => {
-          bodies[:]
-        },
-      )
+      recovery.owner
+      .read_recorded_model_sources(original, count + lookup_count)
+      .map(bodies => bodies[:])
   }
   let bodies = match bodies {
     Ok(value) => value
@@ -935,16 +934,16 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
 }
 
 ///|
-fn[Input] read_direct_whole_model_sources(
+fn[Input] NativeModelCompletionOwner::read_recorded_model_sources(
+  self : Self,
   original : NativeOriginalModelResumeRequest[Input],
-  recovery : NativeWholeModelRecovery,
   count : Int32,
 ) -> Result[Array[Bytes], NativeRecoveredWholeModelFileIssue] {
   let operation = original.operation
   let (principal, connection) = original.subjects
   operation.observe_original_model_status(
     capture => {
-      recovery.owner
+      self
       .with_recorded_model_run(capture, principal, connection, original.clock, (
         run,
         queries,

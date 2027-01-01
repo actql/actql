@@ -1602,7 +1602,7 @@ pub enum NativeEffectModelUnitOriginal {
 
 pub enum NativeEffectReviewOrigin {
   StartedEffectReview(NativeClientWorkFirstStart)
-  ResumedModelEffectReview(NativeClaimedModelResume, @run_publication_host.ClientModelResumePreparationOriginal, @run_publication_host.ClientEffectRunMaterials)
+  RecoveredModelEffectReview(NativeModelCompletionOwner, @run_publication_host.ClientModelResumePreparationOriginal, @run_publication_host.ClientEffectRunMaterials)
 }
 
 pub struct NativeEvaluationInventory {

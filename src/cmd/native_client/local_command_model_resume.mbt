@@ -429,11 +429,24 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     )
     .map_err(local_original_model_resume_issue)
   }
+  let effect : Ref[
+    (async () -> @local_host.NativeModelResumeReply? raise ClientStop)?,
+  ] = Ref(None)
+  let adopt_effect = (saved, materials, model) => {
+    try {
+      effect.val = Some(
+        self.prepare_original_model_effect_resume(
+          capture, runtime, configuration, installation, reference, request, saved,
+          materials, model,
+        ),
+      )
+      Ok(())
+    } catch {
+      ClientStop(message) => Err(CommandApplication(message))
+    }
+  }
   let execution = match selected {
     CheckpointModelReplay(checkpoint) => {
-      let effect : Ref[
-        (async () -> @local_host.NativeModelResumeReply? raise ClientStop)?,
-      ] = Ref(None)
       let resumed = command_preparation_result(
         capture.prepare_original_model_resume_driver(
           runtime,
@@ -465,19 +478,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
           model_issue,
           operation_issue,
           file_admission=Some(file_admission),
-          adopt_effect=Some((saved, materials, model) => {
-            try {
-              effect.val = Some(
-                self.prepare_original_model_effect_resume(
-                  capture, runtime, configuration, installation, reference, request,
-                  saved, materials, model,
-                ),
-              )
-              Ok(())
-            } catch {
-              ClientStop(message) => Err(CommandApplication(message))
-            }
-          }),
+          adopt_effect=Some(adopt_effect),
         ),
       )
       match resumed {
@@ -528,6 +529,7 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
               CommandApplication("LocalPublicationAuthorityUnavailable")
             })
           },
+          adopt_effect~,
           settled_only~,
           file_admission=Some(file_admission),
         ),
@@ -537,6 +539,12 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
         @local_host.ModelCancellationCommitted(saved) =>
           return Some(ResumeState(saved.wire()))
         @local_host.ContinueModelWork(execution) => execution
+        @local_host.ContinueEffectModelWork => {
+          guard effect.val is Some(run) else {
+            stop("LocalOriginalModelExecutionUnavailable")
+          }
+          return run()
+        }
       }
     }
   }

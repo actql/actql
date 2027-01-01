@@ -85,10 +85,10 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
   clientInstalledConfiguredHttpsCancellation(original: unknown, principal: string, account: CurrentAccount,
     wire: string, record: boolean): Reply<string, string>;
   clientInstalledConfiguredHttpsAttach(original: unknown, principal: string, realization: string,
-    account: CurrentAccount, wire: string, decide: CheckpointPorts['decide']):
+    account: CurrentAccount, wire: string, ports: CheckpointPorts):
     Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsStatus(original: unknown, principal: string, realization: string, account: CurrentAccount,
-    wire: string, now: () => number, decide: CheckpointPorts['decide']):
+    wire: string, now: () => number, ports: CheckpointPorts):
     Promise<Reply<string, OperationIssue>>;
   clientInstalledConfiguredHttpsReconcile(original: unknown, principal: string, account: (principal: string) => Uint8Array | undefined,
     wire: string, now: () => number, yieldTurn: () => Promise<boolean>,
@@ -96,7 +96,7 @@ export type ConfiguredHttpsAbi = InstalledSiteAbi & InstalledProjectDirectoryAbi
   clientInstalledConfiguredHttpsWait(original: unknown, principal: string, realization: string, account: CurrentAccount,
     wire: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>,
-    decide: CheckpointPorts['decide']):
+    ports: CheckpointPorts):
     Promise<Reply<string, string>>;
   clientInstalledConfiguredHttpsObserveOwners(original: unknown, principal: string, account: CurrentAccount,
     wire: string, now: () => number, decide: CheckpointPorts['decide']):
@@ -330,7 +330,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         const {principalId, signal} = request;
         signal?.throwIfAborted();
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsAttach(original, principalId,
-          realization, observedAccount(principalId), requestWire(request), decisionPort(signal))));
+          realization, observedAccount(principalId), requestWire(request), requestPorts(signal))));
       },
       checkpointReview({principalId, signal, checkpointCid, maxBytes}) {
         signal?.throwIfAborted();
@@ -349,7 +349,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
       async observeRun(request) {
         const {principalId} = request;
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsStatus(original, principalId,
-          realization, observedAccount(principalId), requestWire(request), now, decisionPort(request.signal))));
+          realization, observedAccount(principalId), requestWire(request), now, requestPorts(request.signal))));
       },
       async observeOwners(request) {
         const {principalId, signal} = request;
@@ -368,7 +368,7 @@ export async function bindConfiguredHttpsHost({abi, runtime, startup, ingress, c
         return JSON.parse(operationReply(await abi.clientInstalledConfiguredHttpsWait(original, principalId,
           realization, observedAccount(principalId), requestWire(request), now,
           () => signal?.aborted ? (signal.reason?.name ?? 'AbortError') : '',
-          milliseconds => sleep(milliseconds, true, {signal}).catch(() => false), decisionPort(signal))));
+          milliseconds => sleep(milliseconds, true, {signal}).catch(() => false), requestPorts(signal))));
       },
       inspectRun: async (request, consume) =>
         consume(await readRun(abi.clientInstalledConfiguredHttpsInspect, request)),

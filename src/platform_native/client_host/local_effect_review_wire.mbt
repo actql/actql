@@ -127,8 +127,8 @@ fn NativeLocalJournalCapture::prepare_direct_effect_continuation_wire(
 ///|
 pub enum NativeEffectReviewOrigin {
   StartedEffectReview(NativeClientWorkFirstStart)
-  ResumedModelEffectReview(
-    NativeClaimedModelResume,
+  RecoveredModelEffectReview(
+    NativeModelCompletionOwner,
     @host.ClientModelResumePreparationOriginal,
     @host.ClientEffectRunMaterials,
   )
@@ -140,7 +140,7 @@ fn NativeEffectReviewOrigin::request(
 ) -> @host.ClientRequestIdentity {
   match self {
     StartedEffectReview(first) => first.request
-    ResumedModelEffectReview(claim, _, _) => claim.original.request
+    RecoveredModelEffectReview(owner, _, _) => owner.request()
   }
 }
 
@@ -148,8 +148,12 @@ fn NativeEffectReviewOrigin::request(
 fn NativeEffectReviewOrigin::definition_cid(self : Self) -> String {
   match self {
     StartedEffectReview(first) => first.definition_cid
-    ResumedModelEffectReview(claim, _, _) =>
-      claim.original.input.receipt.run_definition_cid
+    RecoveredModelEffectReview(owner, _, _) =>
+      match owner {
+        CheckpointOwner(claim) =>
+          claim.original.input.receipt.run_definition_cid
+        SettledOwner(settled) => settled.definition_cid
+      }
   }
 }
 
@@ -270,13 +274,13 @@ fn NativeClientMockModelWork::save_effect_review_in_original_read(
     }
     Some((saved, materials)) => {
       guard physical_equal(self, starter) &&
-        self.claimed_model_resume() is Some(claim) &&
+        self.resumption is Some({ mode: ClaimedModel, owner, .. }) &&
         physical_equal(saved.definition, self.definition) &&
         @host.client_request_identity_relation(saved.request, self.request)
         is SameRequest else {
         return Err(ForeignOriginal)
       }
-      ResumedModelEffectReview(claim, saved, materials)
+      RecoveredModelEffectReview(owner, saved, materials)
     }
   }
   self.advancing = true

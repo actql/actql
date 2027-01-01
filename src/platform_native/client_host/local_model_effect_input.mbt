@@ -328,13 +328,14 @@ fn[ScopeIssue] NativeClientMockModelWork::settle_file_effect_model_in_original_r
   store : @publication_store.Store,
   settlement_limits : @model.ModelCaptureExportLimits,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
+  initial_input : NativeInitialModelSettlementInput?,
 ) -> Unit raise Error {
   let execution_issue : (NativeClientMockModelIssue) -> Error = issue => {
     NativeLocalFileEffectModelIssue::Step(
       "LocalOriginalModelExecutionUnavailable", issue,
     )
   }
-  let settled = self.settle_original_model_step(
+  let settled = self.settle_original_model_step_with_input(
     store,
     settlement_limits,
     fn(step) -> Result[Bool, Error] {
@@ -355,6 +356,8 @@ fn[ScopeIssue] NativeClientMockModelWork::settle_file_effect_model_in_original_r
         "LocalOriginalModelSettlementExportUnavailable", issue,
       )
     },
+    initial_input,
+    None,
   )
   match settled {
     Ok(_) => ()

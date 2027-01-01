@@ -96,7 +96,7 @@ fn restore_native_local_effect_model_compilation(
   let compiled = work.compiled
   let definition = saved.definition
   guard saved.effect is Some(effect) &&
-    work.claimed_model_resume() is Some(_) &&
+    continuation.matches_work(work) &&
     physical_equal(materials.run_definition, definition) &&
     physical_equal(work.definition, definition) &&
     @host.client_request_identity_relation(work.request, saved.request)
@@ -126,7 +126,7 @@ fn restore_native_local_effect_model_compilation(
       physical_equal(bound_work.graph, graph) &&
       bound_work.request == work.request &&
       bound_work.provider_role is PortableHttp(http) &&
-      (bound_work.claimed_model_resume() is Some(_)) ==
+      (bound_work.resumption is Some({ mode: ClaimedModel, .. })) ==
       (index == continuation.active) else {
       return Err(ModelWorkUnavailable)
     }

@@ -541,7 +541,10 @@ fn NativeClientMockModelWork::original_model_execution_driver(
             },
             model_issue,
             model_issue,
-            initial_publication(),
+            initial_publication().map(pair => {
+              submitted: pair.0,
+              authority: ModelPublisher(pair.1),
+            }),
             file_reads,
           )
         },
@@ -920,10 +923,7 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
   in_request : (() -> Result[Bool, Issue]) -> Result[Bool, Issue],
   issue : (NativeClientMockModelIssue) -> Issue,
   export_issue : (NativeClientMockModelIssue) -> Issue,
-  initial_publication : (
-    NativeClientSubmittedIntentRecord,
-    NativeLocalPublisherBinding,
-  )?,
+  initial_input : NativeInitialModelSettlementInput?,
   file_reads : NativeLocalModelReadOwnership?,
 ) -> Result[Unit, Issue] {
   let mut first_source = None
@@ -949,7 +949,9 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
   .bind(_ => {
     let mut sources = NoSourceReceipt
     let previous = self.model_source_after_empty_predecessors()
-    let initial_file = initial_publication is Some(_) && self.resumption is None
+    let initial_file = initial_input
+      is Some({ authority: ModelPublisher(_), .. }) &&
+      self.resumption is None
     let file_owner = if initial_file || previous is Some(_) {
       file_reads
     } else {
@@ -961,7 +963,7 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
       }
       if file_owner is Some(reads) {
         guard reads.whole_inputs is Some(inputs) &&
-          !(initial_publication is Some((_, publisher)) &&
+          !(initial_input is Some({ authority: ModelPublisher(publisher), .. }) &&
           !physical_equal(store, publisher.store)) else {
           return Err(issue(ForeignOriginal))
         }
@@ -972,7 +974,7 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
             .map(captured => {
               sources = captured
               if captured is FirstSourceReceipt(_) {
-                first_source = Some(inputs)
+                first_source = Some(inputs.source_settlement)
               }
               true
             })
@@ -981,10 +983,21 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
           return Err(failure)
         }
       }
+      if initial_input is Some({ authority: EffectFirstStart(original), .. }) {
+        // The Effect Source receipts are still owned by this entered Read.
+        // The Business turn for exporting the response has already returned.
+        match original.settlement_sources(self, store) {
+          Ok(captured) => {
+            sources = captured
+            if captured is FirstSourceReceipt(_) {
+              first_source = Some(original.source_settlement)
+            }
+          }
+          Err(cause) => return Err(issue(cause))
+        }
+      }
     }
-    self
-    .commit_original_model_settlement(initial_publication, sources)
-    .map_err(issue)
+    self.commit_original_model_settlement(initial_input, sources).map_err(issue)
   })
   .bind(input_retained => {
     in_request(() => {
@@ -992,7 +1005,7 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
     }).bind(_ => {
       if input_retained &&
         first_source is Some(inputs) &&
-        !acknowledge_model_source_settlement(inputs.source_settlement, store) {
+        !acknowledge_model_source_settlement(inputs, store) {
         return Err(issue(ForeignOriginal))
       }
       Ok(())

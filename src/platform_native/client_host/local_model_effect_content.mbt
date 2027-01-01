@@ -56,7 +56,7 @@ type NativeLiveEffectLookupRead = (
 ///|
 priv enum NativeEffectLookupStart {
   FirstEffectLookup(NativeLiveEffectLookupRead?)
-  ResumedEffectLookup(NativeClaimedModelResume)
+  ResumedEffectLookup(NativeEffectModelResume)
 }
 
 ///|
@@ -169,10 +169,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
   let restored = self.acquisition.restored_queries
   let inputs = match start {
     FirstEffectLookup(_) => self.acquisition.captured_inputs
-    ResumedEffectLookup(claim) => {
-      let bodies = claim.source_captures()
-      guard work.claimed_model_resume() is Some(actual) &&
-        physical_equal(actual, claim) &&
+    ResumedEffectLookup(original) => {
+      let bodies = original.source_captures()
+      guard original.matches_work(work) &&
         self.acquisition.recovery is Some(_) &&
         !restored.is_empty() &&
         bodies.length() == restored.length() + self.model_lookups.length() &&
@@ -380,7 +379,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     })
   })
   let lookup = preparation.lookup
-  if start is ResumedEffectLookup(claim) {
+  if start is ResumedEffectLookup(recovery) {
     guard self.acquisition.recovery is Some((origins, inputs)) &&
       origins.content_origin(content_ref, cid) is Some(original) &&
       @rows.row_declaration_view(original.declaration, content_ref)
@@ -440,7 +439,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
     check()
     item.physical = Some(physical)
     self.restore_model_content(
-      journal, run, work, claim, connection, offset, lookup, store, installation,
+      journal, run, work, recovery, connection, offset, lookup, store, installation,
       resource, source_completed_at, ports,
     )
     check()
@@ -983,7 +982,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
   work : NativeClientMockModelWork,
-  claim : NativeClaimedModelResume,
+  recovery : NativeEffectModelResume,
   connection : String,
   offset : Int32,
   lookup : @host.ClientKeyedLookupInput,
@@ -995,7 +994,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
 ) -> Unit raise Error {
   let request = self.first.request
   let index = self.acquisition.restored_queries.length() + offset
-  let bodies = claim.source_captures()
+  let bodies = recovery.source_captures()
   guard bodies.length() ==
     self.acquisition.restored_queries.length() + self.model_lookups.length() &&
     bodies.get(index) is Some(body) &&
@@ -1012,7 +1011,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::restore_model_content(
     store,
     namespace_id: installation.namespace_id,
     authority,
-    binding: claim.selected.run_definition_cid() + "/" + index.to_string(),
+    binding: @publication.publication_contract_identity(self.first.definition) +
+    "/" +
+    index.to_string(),
     body,
     direct_completed: completed,
     clock: ports.clock,

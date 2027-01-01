@@ -281,7 +281,7 @@ pub fn client_installed_local_wait(
   now : () -> Double,
   stopped : () -> String,
   delay : (Int32) -> @js_async.Promise[Bool],
-  decide : NodeConfiguredSourceDecision,
+  ports : InstalledLocalCheckpointPorts,
 ) -> @js_async.Promise[Result[String, String]] {
   @js_async.Promise::from_async(() => {
     wait_original_installed_run(
@@ -292,7 +292,7 @@ pub fn client_installed_local_wait(
       now,
       stopped,
       delay,
-      decide,
+      ports,
     )
   })
 }
@@ -308,7 +308,7 @@ pub fn client_installed_configured_https_wait(
   now : () -> Double,
   stopped : () -> String,
   delay : (Int32) -> @js_async.Promise[Bool],
-  decide : NodeConfiguredSourceDecision,
+  ports : InstalledLocalCheckpointPorts,
 ) -> @js_async.Promise[Result[String, String]] {
   @js_async.Promise::from_async(() => {
     guard original.configured_https_scope is Some(_) &&
@@ -332,7 +332,7 @@ pub fn client_installed_configured_https_wait(
       now,
       stopped,
       delay,
-      decide,
+      ports,
       realization=Some(realization),
     ).map_err(code => {
       if code == "RunStateAccessDenied" {
@@ -353,7 +353,7 @@ async fn wait_original_installed_run(
   now : () -> Double,
   stopped : () -> String,
   delay : (Int32) -> @js_async.Promise[Bool],
-  decide : NodeConfiguredSourceDecision,
+  ports : InstalledLocalCheckpointPorts,
   realization~ : String? = None,
 ) -> Result[String, String] {
   let parsed = @json.parse(wire) catch {
@@ -413,7 +413,7 @@ async fn wait_original_installed_run(
           owner,
           reference,
           now,
-          decide,
+          ports,
           authorization,
           contended,
           realization~,

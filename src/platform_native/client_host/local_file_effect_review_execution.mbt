@@ -197,9 +197,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
       work.first_start is Some(first) &&
       self.source_start is Some(start) &&
       physical_equal(first, start)
-    Some(_) =>
+    Some((_, continuation)) =>
       self.source_start is None &&
-      work.claimed_model_resume() is Some(_) &&
+      continuation.matches_work(work) &&
       work.require_effect_read_progress_in_original_read() is Ok(_)
   }
   guard owns &&
@@ -299,12 +299,13 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
         raise NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
       }
       let start = journal.with_original_journal_queries((host, queries) => {
-        require_resumed_effect_model_progress(
+        NativeModelCompletionOwner::CheckpointOwner(claim)
+        .require_effect_progress(
           host.journal,
           queries.access(),
-          claim,
           (ports.clock)(),
-        ).map(record => {
+        )
+        .map(record => {
           journal: host.journal,
           request: self.first.request,
           definition_cid: claim.selected.run_definition_cid(),

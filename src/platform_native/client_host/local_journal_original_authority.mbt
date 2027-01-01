@@ -565,11 +565,11 @@ pub fn NativeLocalJournalCapture::require_effect_source_in_original_read(
 }
 
 ///|
-/// A Model claim may identify the active Run but cannot authorize a Target
-/// read. Lend the same current Account decision as the first-start path.
-fn NativeLocalJournalCapture::require_resumed_effect_source_in_original_read(
+/// The Model continuation proves the Run. The current Account independently
+/// authorizes the Source under the same Read as the first-start path.
+fn NativeLocalJournalCapture::require_recovered_effect_source_in_original_read(
   self : Self,
-  claim : NativeClaimedModelResume,
+  owner : NativeModelCompletionOwner,
   principal : String,
   control_connection : String,
   source_connection : String,
@@ -579,7 +579,7 @@ fn NativeLocalJournalCapture::require_resumed_effect_source_in_original_read(
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.with_local_effect_start_authority(
-    claim.original.request,
+    owner.request(),
     principal,
     control_connection,
     owner_current,
@@ -587,28 +587,23 @@ fn NativeLocalJournalCapture::require_resumed_effect_source_in_original_read(
     (journal, queries, current) => {
       let operations = queries.operation_access()
       guard current() else { return Err(Journal(AuthorizationDenied)) }
-      require_resumed_effect_model_progress(
-        journal,
-        operations.reads,
-        claim,
-        clock(),
-      ).map(_ => ())
+      owner
+      .require_effect_progress(journal, operations.reads, clock())
+      .map(_ => ())
     },
     https_write~,
   )
 }
 
 ///|
-fn require_resumed_effect_model_progress(
+fn NativeModelCompletionOwner::require_effect_progress(
+  self : Self,
   journal : NativeClientRunJournal,
   reads : NativeClientJournalReadAccess,
-  claim : NativeClaimedModelResume,
   at : String,
 ) -> Result[NativeClientRunRecord, NativeLocalAdoptionIssue] {
-  match journal.retained(claim.original.request, reads=Some(reads)) {
-    Ok(Some(run)) if claim.permits_entry &&
-      !run.cancellation_requested() &&
-      claim.owns_recorded_model_response(run, at) => Ok(run)
+  match journal.retained(self.request(), reads=Some(reads)) {
+    Ok(Some(run)) if self.permits_effect_progress(run, at) => Ok(run)
     Ok(_) => Err(Journal(AuthorizationDenied))
     Err(issue) => Err(Journal(issue))
   }

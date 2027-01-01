@@ -5,6 +5,7 @@ async fn InstalledPublicationStatusOwner::complete_observed_model(
   self : Self,
   selected : @installed_host.NativeClientOriginalRunSelection,
   realization : String?,
+  ports : InstalledLocalCheckpointPorts,
 ) -> Result[Bool, InstalledLocalRuntimeIssue] noraise {
   if !selected.may_need_model_completion() {
     return Ok(false)
@@ -95,10 +96,7 @@ async fn InstalledPublicationStatusOwner::complete_observed_model(
         journal.observed_model_resolution_in_original_read(
           read, selected, write,
         ) {
-        Ok(
-          @installed_host.ObserveSavedModel
-          | @installed_host.OriginalModelWriterActive,
-        ) => return Ok(false)
+        Ok(@installed_host.ObserveSavedModel) => return Ok(false)
         Ok(@installed_host.ResolveSavedModel(admission, intent)) =>
           (admission, intent)
         Err(issue) => return Err(Adoption(issue))
@@ -159,6 +157,8 @@ async fn InstalledPublicationStatusOwner::complete_observed_model(
         admission,
         selected.reference(),
         configured.unwrap_or([][:]),
+        ports.site,
+        ports.engine,
         () => {
           @async.pause()
           true

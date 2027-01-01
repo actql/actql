@@ -44,10 +44,10 @@ export type InstalledSdkOperations = {
   clientInstalledLocalLookupSubmission(lease: unknown, request: string, now: () => number,
     decide: CheckpointPorts['decide']):
     Promise<MoonResult<string, string>>;
-  clientInstalledLocalAttach(lease: unknown, request: string, decide: CheckpointPorts['decide']):
+  clientInstalledLocalAttach(lease: unknown, request: string, ports: CheckpointPorts):
     Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalStatus(lease: unknown, request: string, now: () => number,
-    decide: CheckpointPorts['decide']):
+    ports: CheckpointPorts):
     Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalCancellation(lease: unknown, request: string, record: boolean): MoonResult<string, string>;
   clientInstalledLocalObserveOwners(lease: unknown, request: string, now: () => number, decide: CheckpointPorts['decide']):
@@ -76,7 +76,7 @@ export type InstalledSdkOperations = {
     yieldTurn: () => Promise<boolean>, ports: CheckpointPorts): Promise<MoonResult<string, OperationIssue>>;
   clientInstalledLocalWait(lease: unknown, request: string, now: () => number, stopped: () => string,
     delay: (milliseconds: number) => Promise<boolean>,
-    decide: CheckpointPorts['decide']):
+    ports: CheckpointPorts):
     Promise<MoonResult<string, string>>;
   clientInstalledLocalDeliveryAttempt(lease: unknown, request: string, now: () => number,
     decide: CheckpointPorts['decide']):
@@ -203,7 +203,7 @@ function installedSdkConnector(host: InstalledSdkOperations, original: unknown,
         }
         if (operation === 'attach') {
           signal?.throwIfAborted();
-          const reply = await host.clientInstalledLocalAttach(lease, JSON.stringify(request), decisionPort(signal));
+          const reply = await host.clientInstalledLocalAttach(lease, JSON.stringify(request), requestPorts(signal));
           return JSON.parse(requireHostOperationReply(reply));
         }
         if (operation === 'cancel' || operation === 'lookup-cancellation') {
@@ -214,7 +214,7 @@ function installedSdkConnector(host: InstalledSdkOperations, original: unknown,
         if (operation === 'status') {
           signal?.throwIfAborted();
           const read = async () => {
-            const reply = await host.clientInstalledLocalStatus(lease, JSON.stringify(request), now, decisionPort(signal));
+            const reply = await host.clientInstalledLocalStatus(lease, JSON.stringify(request), now, requestPorts(signal));
             return JSON.parse(requireHostOperationReply(reply));
           };
           return observeOperation?.('read', undefined, read) ?? read();
@@ -280,7 +280,7 @@ function installedSdkConnector(host: InstalledSdkOperations, original: unknown,
           const read = async () => {
             const reply = await host.clientInstalledLocalWait(lease, JSON.stringify(request), now,
               () => pending.aborted ? pending.reason?.name ?? 'AbortError' : '',
-              milliseconds => ports.delay(milliseconds, pending), decisionPort(pending));
+              milliseconds => ports.delay(milliseconds, pending), requestPorts(pending));
             return JSON.parse(requireHostOperationReply(reply));
           };
           return observeOperation?.('read', undefined, read) ?? read();

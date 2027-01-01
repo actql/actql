@@ -281,15 +281,9 @@ fn NativeClientMockModelWork::read_model_lookup_pages(
         current() else {
         return Err(AuthorizationDenied)
       }
-      if owner is CheckpointOwner(claim) &&
-        require_resumed_effect_model_progress(host.journal, reads, claim, at)
-        is Err(issue) {
-        return Err(
-          match issue {
-            Journal(original) => original
-            _ => AuthorizationDenied
-          },
-        )
+      if owner is CheckpointOwner(_) &&
+        !owner.permits_effect_progress(record, at) {
+        return Err(AuthorizationDenied)
       }
       let pages = Array(capacity=snapshot.bindings.length())
       for index, binding in snapshot.bindings {

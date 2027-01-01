@@ -89,6 +89,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     @local.LocalScheduledModelStep,
     @local.LocalValuesExecutionIssue,
   ])?,
+  initial_input : NativeInitialModelSettlementInput?,
 ) -> Unit raise Error {
   guard models.get(0) is Some(first) && models.last() is Some(observation_owner) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
@@ -123,6 +124,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       await_io,
       ports,
       report,
+      initial_input,
       () => {
         match waiting {
           Some(save) => save(work, report)
@@ -490,6 +492,7 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
   ) -> @local.LocalModelDispatchRefusal? raise Error,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   report : (Error) -> Unit,
+  initial_input : NativeInitialModelSettlementInput?,
   waiting : () -> Result[
     @local.LocalScheduledModelStep,
     @local.LocalValuesExecutionIssue,
@@ -535,7 +538,7 @@ fn[ScopeIssue] NativeClientMockModelWork::schedule_effect_model_in_original_read
         () => {
           try {
             self.settle_file_effect_model_in_original_read(
-              journal, store, limits, ports,
+              journal, store, limits, ports, initial_input,
             )
             Ok(())
           } catch {

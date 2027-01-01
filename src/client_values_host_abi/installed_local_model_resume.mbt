@@ -375,9 +375,10 @@ fn InstalledLocalSdkLease::handoff_retained_original_model(
                 self.original,
                 runtime,
                 journal,
-                selected,
+                selected.reference(),
                 contracts,
-                ports,
+                ports.site,
+                ports.engine,
                 saved,
                 materials,
                 work,
@@ -473,9 +474,10 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
   owner : InstalledLocalRuntime,
   runtime : @installed_host.NativeLocalPackagedRuntime,
   journal : @installed_host.NativeLocalJournalCapture,
-  selected : @installed_host.NativeLocalCheckpointSelection,
+  reference : @installed_host.NativeClientSubmissionReference,
   contracts : @client.ClientInstalledSequenceContracts,
-  ports : InstalledLocalCheckpointPorts,
+  site : NodeConfiguredHttpsSite,
+  engine : NodeInstalledEngineLoader,
   saved : @host.ClientModelResumePreparationOriginal,
   materials : @host.ClientEffectRunMaterials,
   model : @installed_host.NativeEffectModelResume,
@@ -487,8 +489,8 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
     submission.scope.original_execution() is Some((arena, execution)) else {
     return Err(Configuration)
   }
-  let sizing = if ports.site.has_create_transport() {
-    Some(ports.site.registered_create_sizing())
+  let sizing = if site.has_create_transport() {
+    Some(site.registered_create_sizing())
   } else {
     None
   }
@@ -505,7 +507,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
       model,
       project_files=owner.project_files,
       cooperative=Some(registration => {
-        @engine.installed_engine_read(ports.engine, registration)
+        @engine.installed_engine_read(engine, registration)
       }),
     ) {
     Ok(selection) => selection
@@ -547,11 +549,8 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
   let writers = match
     selection.bind_resumed_writers(plan => {
       submission
-      .bind_file_effect_target(plan, ports.site, runtime, journal, owner)
-      .map(target => {
-        target,
-        stop: ports.site.stop_port().unwrap_or(() => ()),
-      })
+      .bind_file_effect_target(plan, site, runtime, journal, owner)
+      .map(target => { target, stop: site.stop_port().unwrap_or(() => ()), })
     }) {
     Ok(writers) => writers
     Err(issue) => return Err(issue)
@@ -580,7 +579,7 @@ fn InstalledLocalModelResumeOriginal::prepare_scheduled_effect_work(
       model,
       physical,
       writers,
-      selected.reference(),
+      reference,
       installation.store_record_bytes.to_int(),
       async fn(model, operation, _) raise Error {
         model.await_cooperative_file_effect_http(operation)
@@ -821,6 +820,7 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
   admitted : @installed_host.NativeClientSubmittedRunAdmission,
   reference : @installed_host.NativeClientSubmissionReference,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
+  physical : InstalledLocalSourcePorts,
   yield_turn : async () -> Bool noraise,
 ) -> Result[Unit, InstalledLocalSubmissionIssue] noraise {
   // The intake Request has already consumed its codec phase. Return its
@@ -870,6 +870,8 @@ async fn InstalledLocalSubmission::complete_retained_model_submission(
     admitted,
     reference,
     configured,
+    physical.site_request,
+    physical.engine,
     yield_turn,
     settled_only=false,
   )
@@ -898,6 +900,8 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
   admitted : @installed_host.NativeClientSubmittedRunAdmission,
   reference : @installed_host.NativeClientSubmissionReference,
   configured : ArrayView[@installed_host.LocalModelHttpInstallationSettings],
+  site : NodeConfiguredHttpsSite,
+  engine : NodeInstalledEngineLoader,
   yield_turn : async () -> Bool noraise,
   settled_only~ : Bool,
 ) -> Result[Bool, InstalledLocalSubmissionIssue] noraise {
@@ -972,6 +976,14 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
         .map_err(issue => Publisher(issue))
       })
     },
+    adopt_effect=(saved, materials, model) => {
+      current_policy().bind(policy => {
+        { ..original, policy, }.prepare_scheduled_effect_work(
+          owner, runtime, journal, reference, contracts, site, engine, saved, materials,
+          model, clock,
+        )
+      })
+    },
     settled_only~,
     file_admission=Some(
       submission.whole_model_admission(
@@ -987,6 +999,14 @@ async fn InstalledLocalModelResumeOriginal::complete_initial_model(
     Err(issue) => return Err(issue)
     Ok(@installed_host.ModelUnchanged) => return Ok(false)
     Ok(@installed_host.ModelCancellationCommitted(_)) => return Ok(true)
+    Ok(@installed_host.ContinueEffectModelWork) => {
+      guard submission.model.ready is Some(ready) else {
+        return Err(Configuration)
+      }
+      let result = ready(now, yield_turn)
+      submission.model.ready = None
+      return result.map(_ => true)
+    }
     Ok(@installed_host.ContinueModelWork(execution)) => execution
   }
   let preparation = current_policy().bind(policy => {

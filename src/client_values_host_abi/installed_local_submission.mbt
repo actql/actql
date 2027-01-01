@@ -2438,6 +2438,7 @@ async fn run_installed_local_submission(
               admitted,
               submitted.reference,
               configured.unwrap_or([][:]),
+              physical,
               yield_turn,
             )
             return completed.map(_ => reply)

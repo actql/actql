@@ -1027,11 +1027,10 @@ pub fn[I] NativeLocalModelEffectSelection::adopt_resumed_model_work(
     is Ok(first) &&
     native_model_plan_quantities(materials.compilation.compiled.infers)
     is Some(quantities) &&
-    model.claimed_model_resume() is Some(claim) &&
     effect_model_capture_count_matches(
       materials,
       source_count,
-      claim.source_captures().length(),
+      continuation.source_captures().length(),
     ) else {
     return Err(ModelBounds)
   }
@@ -1141,23 +1140,28 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
   current : () -> Bool,
 ) -> Result[Unit, @local.ClientSourceCaptureIssue] {
   let acquisition = self.acquisition
+  let definition_cid = @publication.publication_contract_identity(
+    saved.definition,
+  )
   guard self.read_lifetime.is_live() &&
     acquisition.captured_inputs.is_empty() &&
     acquisition.restored_queries.is_empty() &&
     acquisition.recovery is Some((listings, inputs)) &&
-    model.claimed_model_resume() is Some(claim) &&
     model.request == self.first.request &&
     physical_equal(model.definition, self.first.definition) &&
+    @publication.publication_contract_identity(model.definition) ==
+    definition_cid &&
     self.resumed_model is Some((original, continuation)) &&
     physical_equal(saved, original) &&
-    physical_equal(model, continuation.claimed()) &&
+    continuation.matches_work(model) &&
     physical_equal(
       model.graph,
       self.first._retained_models[continuation.active].graph,
     ) else {
     return Err(BindingMismatch)
   }
-  claim.restore_effect_queries(
+  restore_recorded_effect_queries(
+    continuation.source_captures(),
     listings,
     inputs,
     run,

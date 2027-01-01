@@ -220,7 +220,8 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
     return Err(Adoption(InvalidInput))
   }
   let (connection, realization) = match answer_origin {
-    @installed_host.AdoptedLocalCheckpointAnswer => (Some(self.connection), None)
+    @installed_host.AdoptedLocalCheckpointAnswer =>
+      (Some(self.connection), None)
     @installed_host.ConfiguredHttpsCheckpointAnswer(_, _, realization) =>
       (None, Some(realization))
   }
@@ -262,9 +263,14 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   async fn status(
     reconcile_unobserved_start : Bool,
   ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
-    match owner.observe_saved_model_status(
-      reference, now, realization, reconcile_unobserved_start~,
-    ) {
+    match
+      owner.observe_saved_model_status(
+        reference,
+        now,
+        ports,
+        realization,
+        reconcile_unobserved_start~,
+      ) {
       Ok((observation, _)) => project(observation)
       Err(issue) => Err(issue)
     }

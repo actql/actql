@@ -82,6 +82,43 @@ fn model_replay_test_inventory(
 }
 
 ///|
+test "a checkpointless Effect may offer settled recovery without reclaiming a Compute start" {
+  let (database, journal, request) = journal_start_operation_fixture(
+    "checkpointless-effect-model-recovery",
+  )
+  defer database.close_checked().unwrap()
+  let saved = journal.retained(request).unwrap().unwrap()
+  let effect = { ..saved, effect_material_originals: Some("retained-packet"), }
+  assert_false(effect.initial_model_completion_claimed())
+  let started = {
+    ..effect,
+    dispatch_reserved: true,
+    physical_start_claimed: true,
+  }
+  assert_true(started.initial_model_completion_claimed())
+  assert_false(started.initial_compute_claimed())
+  assert_false(
+    { ..started, physical_start_claimed: false, }.initial_model_completion_claimed(),
+  )
+  assert_false(
+    { ..started, task_materials_cid: Some("other-owner"), }.initial_model_completion_claimed(),
+  )
+  assert_false(
+    { ..started, effect_material_originals: None, }.initial_model_completion_claimed(),
+  )
+  let pure = {
+    ..started,
+    effect_material_originals: None,
+    task_materials_cid: Some("original-task"),
+  }
+  assert_true(pure.initial_model_completion_claimed())
+  assert_true(pure.initial_compute_claimed())
+  let after = journal.retained(request).unwrap().unwrap()
+  assert_eq(after.revision, saved.revision)
+  assert_eq(run_record_body(after).unwrap(), run_record_body(saved).unwrap())
+}
+
+///|
 test "initial Model continuation needs the captured first response and an untouched suffix" {
   let attempt : NativeRecoveredModelAttempt = {
     cid: "sha256:" + "a".repeat(64),

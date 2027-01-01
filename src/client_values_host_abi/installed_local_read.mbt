@@ -71,10 +71,10 @@ fn installed_local_adopted_run(
 pub fn client_installed_local_attach(
   lease : InstalledLocalSdkLease,
   wire : String,
-  decide : NodeConfiguredSourceDecision,
+  ports : InstalledLocalCheckpointPorts,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
-    attach_installed_original(LocalStatus(lease, None), wire, None, decide)
+    attach_installed_original(LocalStatus(lease, None), wire, None, ports)
   })
 }
 
@@ -86,7 +86,7 @@ pub fn client_installed_configured_https_attach(
   realization : String,
   current_account : () -> Bytes?,
   wire : String,
-  decide : NodeConfiguredSourceDecision,
+  ports : InstalledLocalCheckpointPorts,
 ) -> @js_async.Promise[Result[String, (String, InstalledLocalRuntimeIssue)]] {
   @js_async.Promise::from_async(() => {
     attach_installed_original(
@@ -98,7 +98,7 @@ pub fn client_installed_configured_https_attach(
       ),
       wire,
       Some(realization),
-      decide,
+      ports,
     )
   })
 }
@@ -108,7 +108,7 @@ async fn attach_installed_original(
   owner : InstalledPublicationStatusOwner,
   wire : String,
   realization : String?,
-  decide : NodeConfiguredSourceDecision,
+  ports : InstalledLocalCheckpointPorts,
 ) -> Result[String, (String, InstalledLocalRuntimeIssue)] {
   guard owner.current() else {
     return Err(("RunStateAccessDenied", Adoption(Closed)))
@@ -122,7 +122,7 @@ async fn attach_installed_original(
   let denied = issue => {
     installed_run_read_public_issue(issue, "RunStateAccessDenied")
   }
-  owner.with_authorized_run(reference, decide, denied, owner => {
+  owner.with_authorized_run(reference, ports.decide, denied, owner => {
     let revision = Ref(0L)
     let select = () => {
       owner.with_saved_run(
@@ -140,8 +140,12 @@ async fn attach_installed_original(
       Ok(value) => value
       Err(issue) => return Err(denied(issue))
     }
-    let completed = owner.complete_observed_model(first.0, realization)
-    @installed_host.reobserve_after_model_completion(Ok(first), completed, select)
+    let completed = owner.complete_observed_model(first.0, realization, ports)
+    @installed_host.reobserve_after_model_completion(
+      Ok(first),
+      completed,
+      select,
+    )
     .bind(value => reference.attach_reply(revision.val, value.1))
     .map_err(denied)
   })

@@ -246,10 +246,10 @@ pub fn NativeClientMockModelWork::require_source_in_original_read(
   resource : String,
   https_write~ : NativeLocalConfiguredHttpsWrite? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  if self.claimed_model_resume() is Some(claim) {
+  if self.resumption is Some({ owner, mode: ClaimedModel, .. }) {
     return self.capture
-      .require_resumed_effect_source_in_original_read(
-        claim,
+      .require_recovered_effect_source_in_original_read(
+        owner,
         self.principal,
         control_connection,
         source_connection,
@@ -284,16 +284,17 @@ pub fn NativeClientMockModelWork::require_source_in_original_read(
 pub fn NativeClientMockModelWork::require_effect_read_progress_in_original_read(
   self : Self,
 ) -> Result[Unit, NativeClientMockModelIssue] {
-  if self.claimed_model_resume() is Some(claim) {
+  if self.resumption is Some({ owner, mode: ClaimedModel, .. }) {
     guard !self.closing && !self.closed else { return Err(ForeignOriginal) }
     return self.capture
       .with_original_journal_queries((host, queries) => {
-        require_resumed_effect_model_progress(
+        owner
+        .require_effect_progress(
           host.journal,
           queries.access(),
-          claim,
           (self.current_time)(),
-        ).map(_ => ())
+        )
+        .map(_ => ())
       })
       .map_err(issue => Original(issue))
   }

@@ -37,7 +37,7 @@ fn NativeSettledModelCompletion::matches_initial_cut(
   self : Self,
   run : NativeClientRunRecord,
 ) -> Bool {
-  run.initial_compute_claimed() &&
+  run.initial_model_completion_claimed() &&
   run.revision == self.revision &&
   run.publication_binding == Some(self.binding) &&
   @host.client_request_identity_relation(run.request, self.request) ==
@@ -170,13 +170,25 @@ fn NativeClientRunRecord::initial_compute_started(self : Self) -> Bool {
 }
 
 ///|
+/// A started Effect can lend its settled Model evidence without a checkpoint.
+/// Keep this proof separate from the unobserved Compute start, which cannot
+/// recover or advance Effect work.
+fn NativeClientRunRecord::initial_model_completion_claimed(self : Self) -> Bool {
+  self.dispatch_reserved &&
+  self.physical_start_claimed &&
+  self.checkpoint is None &&
+  (self.task_materials_cid is Some(_)) !=
+  (self.effect_material_originals is Some(_))
+}
+
+///|
 fn NativeClientRunRecord::has_unpublished_initial_model(
   self : Self,
   submitted : NativeClientSubmittedIntentRecord,
   definition_cid : String,
 ) -> Bool {
   submitted.run_state_original is None &&
-  self.initial_compute_claimed() &&
+  self.initial_model_completion_claimed() &&
   submitted.owns_model_run(self) &&
   @publication.publication_contract_identity(self.definition) == definition_cid
 }
@@ -221,7 +233,6 @@ pub(all) enum NativeObservedModelWrite {
 ///|
 pub(all) enum NativeObservedModelResolution {
   ObserveSavedModel
-  OriginalModelWriterActive
   ResolveSavedModel(
     NativeClientSubmittedRunAdmission,
     @host.ClientSubmittedIntent,
@@ -272,7 +283,7 @@ pub fn NativeLocalJournalCapture::observed_model_resolution_in_original_read(
           return Err(Journal(AuthorizationDenied))
         }
         if self.original_model_writer_parked(run, definition_cid) {
-          return Ok(OriginalModelWriterActive)
+          return Ok(ObserveSavedModel)
         }
         Ok(ResolveSavedModel(admission, submitted.intent))
       })
@@ -356,12 +367,12 @@ pub fn NativeLocalJournalCapture::has_initial_model_recovery_in_original_read(
           if value is Some(_) {
             return Ok(true)
           }
+          if run.effect_material_originals is Some(_) {
+            return Ok(false)
+          }
           read_initial_model_run_scope(admitted.run_definition_cid, reads).bind(scope => {
               if scope is Some(_) {
                 return Ok(true)
-              }
-              if run.task_materials_cid is None {
-                return Ok(false)
               }
               host.journal
               .read_saved_submission_snapshot(reference, Some(reads), Ref(None))
@@ -453,11 +464,11 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             is @host.SameRequest else {
             return Err(CustodyLost)
           }
+          let effect = run.effect_material_originals
           guard @host.client_saved_submission_record(snapshot).run_state_original
             is None &&
-            run.initial_compute_claimed() &&
+            run.initial_model_completion_claimed() &&
             (settled_only || !run.cancellation_requested()) &&
-            run.task_materials_cid is Some(_) &&
             run.local_run_policy_originals is Some(retention_wire) &&
             run.publication_policy_originals is Some(result_policy_wire) &&
             run.publication_binding is Some(binding) &&
@@ -503,13 +514,13 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
               fund_read,
             ) {
             Ok(Some(value)) => value
-            Ok(None) if settled_only => return Ok(None)
+            Ok(None) if settled_only || effect is Some(_) => return Ok(None)
             Ok(None) => return recover_without_settlement()
             Err(issue) => return Err(issue)
           }
           let saved = @host.read_client_settled_model_preparation(
             snapshot,
-            run.effect_material_originals,
+            effect,
             result_policy_wire,
             retention_wire,
             (table, key) => {
@@ -609,6 +620,9 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
                 if settled_only || !current() {
                   return Err(CustodyLost)
                 }
+                if effect is Some(_) {
+                  return Ok(None)
+                }
                 return host.journal
                   .recheck_model_run_cut(identity, reads)
                   .map(_ => Some(ReconciliationRequired(run)))
@@ -616,6 +630,9 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             }
             let unsettled_preflight = input.has_evaluation_original &&
               inventory.is_unsettled_preflight()
+            if effect is Some(_) && !inventory.is_complete() {
+              return Ok(None)
+            }
             if settled_only &&
               !inventory.can_check_observed_recovery_anchor(
                 cancelling~,
@@ -754,7 +771,7 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             overrun,
             submitted,
           }
-          if cancelling {
+          if cancelling || effect is Some(_) {
             let account = match request.account_source {
               LocalModelAccount =>
                 @host.client_local_adopted_current_account(
@@ -767,6 +784,9 @@ fn[InstalledInput] NativeLocalJournalCapture::read_settled_model_completion(
             }
             guard account is Some(account) &&
               completion.allows_initial_account(account, at) else {
+              if effect is Some(_) && !cancelling {
+                return Err(AuthorizationDenied)
+              }
               return Ok(None)
             }
           }
@@ -1065,10 +1085,30 @@ fn NativeModelCompletionOwner::owns_recorded_model_response(
 }
 
 ///|
+/// An acknowledged Checkpoint can continue its original Effect. A settled
+/// initial owner only lends a recorded response from this exact Run cut.
+fn NativeModelCompletionOwner::permits_effect_progress(
+  self : Self,
+  run : NativeClientRunRecord,
+  at : String,
+) -> Bool {
+  guard !run.cancellation_requested() else { return false }
+  match self {
+    CheckpointOwner(claim) =>
+      claim.permits_entry && claim.owns_recorded_model_response(run, at)
+    SettledOwner(settled) =>
+      run.effect_material_originals is Some(_) &&
+      settled.saved.inventory.is_complete() &&
+      settled.matches_run(run)
+  }
+}
+
+///|
 pub enum NativeInitialModelCompletion {
   ModelUnchanged
   ModelCancellationCommitted(NativeClientSavedRunState)
   ContinueModelWork(NativeOriginalModelResumeExecution)
+  ContinueEffectModelWork
 }
 
 ///|
@@ -1100,6 +1140,11 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
     NativeLocalPublisherBinding,
     Issue,
   ],
+  adopt_effect~ : (
+    @host.ClientModelResumePreparationOriginal,
+    @host.ClientEffectRunMaterials,
+    NativeEffectModelResume,
+  ) -> Result[Unit, Issue],
   settled_only~ : Bool = false,
   file_admission~ : ((
     NativeOriginalModelResumeRequest[Input],
@@ -1183,6 +1228,10 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
         return Err(issue(ResumeJournal(CustodyLost)))
       }
       let successor = graphs.get(captured)
+      if outline.materials is EffectMaterials(_) &&
+        (successor is Some(_) || !settled.saved.inventory.is_complete()) {
+        return Ok(ModelUnchanged)
+      }
       if settled.preflight_input is Some(input) {
         let boundary = @publication.model_invocation_scope_boundary(input.scope)
         guard successor is Some(next) &&
@@ -1253,7 +1302,8 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       // before allowing the next Entry, outside the snapshot transaction.
       if cancellation is Some(_) ||
         settled.saved.inventory.has_replayable_prefix() ||
-        successor is Some(_) {
+        successor is Some(_) ||
+        outline.materials is EffectMaterials(_) {
         let recovered = self.with_original_model_settlement_journal((
           host,
           operations,
@@ -1386,6 +1436,40 @@ pub fn[Input, Issue] NativeLocalJournalCapture::prepare_settled_model_completion
       }
       if !settled.matches_recorded_model_providers(plan.providers.1) {
         return Err(issue(ResumeJournal(CustodyLost)))
+      }
+      if plan.materials is EffectMaterials(materials) {
+        guard effect_model_resume_inputs_match(materials, plan.compiled) &&
+          effect_source_occurrences(materials.prepared) is Ok(direct) &&
+          effect_model_lookup_material(materials) is Ok(lookup) else {
+          return Err(issue(ResumeFileUnavailable))
+        }
+        let count = @host.client_direct_acquisition_occurrence_count(direct)
+        guard count <= 2147483647 - lookup.length() else {
+          return Err(issue(ResumeFileUnavailable))
+        }
+        let original = SettledOwner(settled)
+        let bodies = if count + lookup.length() == 0 {
+          Ok([])
+        } else {
+          original.read_recorded_model_sources(request, count + lookup.length())
+        }
+        return bodies
+          .map_err(cause => {
+            issue(classify_recovered_file_model_resume(WholeModelFile(cause)))
+          })
+          .bind(captures => {
+            self.prepare_original_effect_model_completion(
+              runtime,
+              request,
+              plan,
+              saved,
+              SettledEffectModel(settled, captures),
+              retain_work,
+              issue,
+            )
+          })
+          .bind(model => adopt_effect(saved, materials, model))
+          .map(_ => ContinueEffectModelWork)
       }
       self
       .prepare_original_model_completion_work(

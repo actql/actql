@@ -12,10 +12,7 @@ pub fn NativeClientMockModelWork::commit_settlement_in_original_read(
 ///|
 fn NativeClientMockModelWork::commit_original_model_settlement(
   self : Self,
-  initial_publication : (
-    NativeClientSubmittedIntentRecord,
-    NativeLocalPublisherBinding,
-  )?,
+  initial_input : NativeInitialModelSettlementInput?,
   sources : NativeModelSettlementSources,
 ) -> Result[Bool, NativeClientMockModelIssue] {
   try {
@@ -270,7 +267,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
             // Retain the invocation inventory with its first settlement.
             // A later Read can authenticate the saved prefix even if no
             // subsequent slot ever enters. Whole inputs follow that same cut.
-            if initial_publication is Some((submitted, publisher)) &&
+            if initial_input is Some(original) &&
               (
                 self.resumption is None ||
                 (self.resumption is Some(resumed) && resumed.direct_successor())
@@ -281,7 +278,13 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                 !(sources is NoSourceReceipt)
               ) &&
               !record.cancellation_requested() &&
-              publisher.current_in_mode(true, reads=Some(operations.reads)) {
+              self.initial_settlement_input_current(
+                original.authority,
+                host,
+                record,
+                store,
+                operations.reads,
+              ) {
               guard borrowed is Some(write) else { return Err(CustodyLost) }
               staging_entered = true
               match
@@ -291,7 +294,7 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
                   write,
                   store,
                   record,
-                  submitted,
+                  original.submitted,
                   saved.scope_cid,
                   sources,
                 ) {
@@ -453,6 +456,47 @@ fn NativeClientMockModelWork::commit_original_model_settlement(
     Ok(input_retained)
   } catch {
     NativeMockModelStop(issue) => Err(issue)
+  }
+}
+
+///|
+fn NativeClientMockModelWork::initial_settlement_input_current(
+  self : Self,
+  authority : NativeInitialModelSettlementAuthority,
+  host : NativeLocalHostConnection,
+  record : NativeClientRunRecord,
+  store : @publication_store.Store,
+  reads : NativeClientJournalReadAccess,
+) -> Bool {
+  match authority {
+    ModelPublisher(publisher) =>
+      physical_equal(publisher.store, store) &&
+      publisher.current_in_mode(true, reads=Some(reads))
+    EffectFirstStart(original) => {
+      let start = original.start
+      let policy = original.policy
+      guard self.resumption is None &&
+        record.effect_material_originals is Some(_) &&
+        record.checkpoint is None &&
+        start.origin is FirstPhysicalStart(_, _) &&
+        physical_equal(start.journal, host.journal) &&
+        start.request == record.request &&
+        start.definition_cid ==
+        @publication.publication_contract_identity(record.definition) &&
+        start.owns_execution(record) &&
+        original.work.read_lifetime.is_live() else {
+        return false
+      }
+      self.capture.original_publication_submit_authority(
+        host,
+        policy.principal,
+        policy.connection,
+        record.request,
+        policy.configured_https_write().map(pair => pair.1),
+      )
+      is Ok(current) &&
+      current.current_for(host.journal, record.request)
+    }
   }
 }
 

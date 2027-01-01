@@ -6,6 +6,59 @@ priv enum NativeModelSettlementSources {
 }
 
 ///|
+priv struct NativeEffectModelSettlementInput {
+  work : NativeLocalFileEffectWork
+  run : @local.ClientInstalledManagedRun
+  start : NativeClientWorkFirstStart
+  policy : NativeLocalRunPolicyBinding
+  occurrences : @host.ClientDirectAcquisitionOccurrences?
+  started_at : String
+  completed_at : String
+  source_settlement : Ref[NativeModelSourceSettlement[@publication_store.Store]]
+}
+
+///|
+priv enum NativeInitialModelSettlementAuthority {
+  ModelPublisher(NativeLocalPublisherBinding)
+  EffectFirstStart(NativeEffectModelSettlementInput)
+}
+
+///|
+priv struct NativeInitialModelSettlementInput {
+  submitted : NativeClientSubmittedIntentRecord
+  authority : NativeInitialModelSettlementAuthority
+}
+
+///|
+fn NativeEffectModelSettlementInput::settlement_sources(
+  self : Self,
+  model : NativeClientMockModelWork,
+  store : @publication_store.Store,
+) -> Result[NativeModelSettlementSources, NativeClientMockModelIssue] {
+  guard model.resumption is None &&
+    self.start.request == model.request &&
+    self.work.source_start is Some(start) &&
+    physical_equal(start, self.start) &&
+    physical_equal(self.work.first.definition, model.definition) &&
+    self.work.read_lifetime.is_live() else {
+    return Err(ForeignOriginal)
+  }
+  match self.occurrences {
+    None => Ok(NoSourceReceipt)
+    Some(direct) =>
+      select_model_source_settlement(self.source_settlement, store, () => {
+        self.work.capture_waiting_effect_query_sources(
+          model,
+          self.run,
+          direct,
+          self.started_at,
+          self.completed_at,
+        )
+      })
+  }
+}
+
+///|
 priv enum NativeModelSourceSettlement[Store] {
   UnselectedModelSource
   PendingModelSource(Store)
