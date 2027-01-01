@@ -379,3 +379,186 @@ test "Native original material bytes previously read do not retain authority aft
   assert_eq(run_journal_custody(host.database, 8).unwrap().0, 1)
   host.close().unwrap()
 }
+
+///|
+#cfg(target="native")
+test "Native saved Effect approval reads the same material without advancing a cancelled physical start" {
+  let (host, reference, request, wire) = effect_original_restorable_host_fixture(
+    "saved-effect-approval-material-cancel",
+  )
+  let crypto = epoch_test_crypto()
+  let (original, _, submission) = host
+    .read_submitted_effect_approval_material_original(
+      crypto, "operator", "cli", reference, request, 1003.0,
+    )
+    .unwrap()
+  let start = claim_native_client_retained_work_first_start(
+    host.journal,
+    request,
+    () => true,
+  ).unwrap()
+  let record = host.journal.retained(request).unwrap().unwrap()
+  host.journal
+  .cancellation_test_operation(
+    request,
+    "capture-cancel",
+    "original-cancel",
+    record.revision.to_int(),
+    () => true,
+    () => false,
+  )
+  .unwrap()
+  |> ignore
+  let cancelled = host.journal.retained(request).unwrap().unwrap()
+  let before = run_record_body(cancelled).unwrap()
+  let custody = run_journal_custody(host.database, 8).unwrap()
+  assert_true(cancelled.cancellation_requested())
+  assert_true(cancelled.physical_start_claimed)
+  for _ in 0..<2 {
+    let (saved, _, same_submission) = host
+      .read_submitted_effect_approval_material_original(
+        crypto, "operator", "cli", reference, request, 1003.0,
+      )
+      .unwrap()
+    assert_eq(same_submission, submission)
+    assert_eq(saved.materials_wire, wire)
+    assert_eq(saved.materials_cid, original.materials_cid)
+    assert_eq(saved.request, request)
+    host
+    .require_original_effect_material_current(
+      crypto, "operator", "cli", reference, request, 1003.0, original,
+    )
+    .unwrap()
+    assert_true(
+      start.require_current(host.journal, request, () => true)
+      is Err(NeedsOriginalReconciliation),
+    )
+    assert_eq(
+      run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap(),
+      before,
+    )
+    assert_eq(run_journal_custody(host.database, 8).unwrap(), custody)
+  }
+  host.close().unwrap()
+}
+
+///|
+#cfg(target="native")
+test "Native saved Effect approval validates current reader and same submission before comparing material" {
+  let (host, reference, request, _) = effect_original_restorable_host_fixture(
+    "saved-effect-approval-material-foreign",
+  )
+  let crypto = epoch_test_crypto()
+  let (original, _, _) = host
+    .read_submitted_effect_approval_material_original(
+      crypto, "operator", "cli", reference, request, 1003.0,
+    )
+    .unwrap()
+  let before = run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap()
+  let restored = effect_original_restore_fixture_call(host, reference, request).unwrap()
+  let other_request = @host.prepare_client_effect_request_identity(
+    restored.prepared,
+    @host.client_request_authority_scope_cid(request),
+    "another-effect-approval-request",
+    @host.client_request_input_cid(request),
+  ).unwrap()
+  let (_, _, _, foreign_run) = journal_test_run(
+    "foreign-approval", "foreign-run",
+  )
+  assert_true(
+    host.read_submitted_effect_approval_material_original(
+      crypto, "operator", "cli", reference, other_request, 1003.0,
+    )
+    is Err(ChangedIntent),
+  )
+  for
+    different in [
+      { ..original, request: other_request, },
+      { ..original, definition: foreign_run, },
+      { ..original, materials_wire: "", },
+    ] {
+    assert_true(
+      host.require_original_effect_material_current(
+        crypto, "operator", "cli", reference, request, 1003.0, different,
+      )
+      is Err(Journal(CustodyLost)),
+    )
+  }
+  assert_true(
+    host.require_original_effect_material_current(
+      crypto,
+      "other",
+      "cli",
+      reference,
+      request,
+      1003.0,
+      { ..original, request: other_request, },
+    )
+    is Err(Journal(AuthorizationDenied)),
+  )
+  let path = @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_ROOT").unwrap()
+  let parent = @filesystem.open_private_root(path).unwrap()
+  let state_name = "saved-effect-approval-other-parent"
+  parent.create_directory(state_name).unwrap() |> ignore
+  parent.close().unwrap()
+  let other = policy_host_fixture(
+    "saved-effect-approval-other-host",
+    state_parent=Some(path + "/" + state_name),
+  )
+  assert_true(
+    other.authority_scope_cid("operator", "cli", crypto).unwrap() !=
+    @host.client_request_authority_scope_cid(request),
+  )
+  assert_true(
+    other.require_original_effect_material_current(
+      crypto, "operator", "cli", reference, request, 1003.0, original,
+    )
+    is Err(Journal(AuthorizationDenied)),
+  )
+  assert_eq(run_journal_custody(other.database, 8).unwrap().0, 0)
+  other.close().unwrap()
+  assert_eq(
+    run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap(),
+    before,
+  )
+  host.close().unwrap()
+  assert_true(
+    host.require_original_effect_material_current(
+      crypto, "operator", "cli", reference, request, 1003.0, original,
+    )
+    is Err(Journal(AuthorizationDenied)),
+  )
+}
+
+///|
+#cfg(target="native")
+test "Native saved Effect approval refuses missing custody even after reading the material" {
+  let (host, reference, request, _) = effect_original_restorable_host_fixture(
+    "saved-effect-approval-material-missing",
+  )
+  let crypto = epoch_test_crypto()
+  let (original, _, _) = host
+    .read_submitted_effect_approval_material_original(
+      crypto, "operator", "cli", reference, request, 1003.0,
+    )
+    .unwrap()
+  let record = host.journal.retained(request).unwrap().unwrap()
+  host.journal
+  .transaction(() => {
+    host.journal.save({ ..record, effect_material_originals: None, })
+  })
+  .unwrap()
+  |> ignore
+  let before = run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap()
+  assert_true(
+    host.require_original_effect_material_current(
+      crypto, "operator", "cli", reference, request, 1003.0, original,
+    )
+    is Err(Journal(MissingEffectMaterialOriginal)),
+  )
+  assert_eq(
+    run_record_body(host.journal.retained(request).unwrap().unwrap()).unwrap(),
+    before,
+  )
+  host.close().unwrap()
+}

@@ -42,10 +42,7 @@ fn retained_effect_complete_capture(
   private_preview~ : (String, String)? = None,
   checkpoint_custody~ : Bool = false,
   review_retention~ : Bool = false,
-  original_work~ : (
-    @client.NativeClientEffectSourceWork,
-    @client.NativeClientRunJournal,
-  )? = None,
+  local_journal~ : @client.NativeClientRunJournal? = None,
   initial_reviewer~ : (
     PairedInitialReviewerFixture,
     @client.NativeClientSubmissionReference,
@@ -136,7 +133,7 @@ fn retained_effect_complete_capture(
       @publication.captured_effect_source_store_authority_cid(source),
       wire,
       authoring_cid,
-      original_work~,
+      local_journal~,
       initial_reviewer~,
     )
   } else {

@@ -19,10 +19,7 @@ fn retained_effect_preview_inputs(
   acquired_bodies : (String, String),
   dependencies : Array[@host.ClientEffectDependencyCapture],
   public_capture : @resident.ResidentEffectResultCapture,
-  original_work~ : (
-    @client.NativeClientEffectSourceWork,
-    @client.NativeClientRunJournal,
-  )? = None,
+  local_journal~ : @client.NativeClientRunJournal? = None,
   initial_reviewer~ : (
     PairedInitialReviewerFixture,
     @client.NativeClientSubmissionReference,
@@ -180,7 +177,7 @@ fn retained_effect_preview_inputs(
   let (wire, preview) = @publication.author_effect_preview_semantic_wire(
     draft, run_cid, authoring_cid, 65536, 4096, 64,
   ).unwrap()
-  let (wire, preview) = if original_work is Some(_) {
+  let (wire, preview) = if local_journal is Some(_) {
     let scope = @host.client_request_logical_scope(materials.request.unwrap())
     // Semantic authoring leaves dispatch bindings unfinished. The original
     // request Owner, not a transported seed or row position, supplies scope.
@@ -251,7 +248,7 @@ fn retained_effect_preview_inputs(
       custody_probe?,
     )
   }
-  if original_work is None && custody_probe is None {
+  if local_journal is None && custody_probe is None {
     verify_source_store()
   }
   assert_true(
@@ -332,13 +329,13 @@ fn retained_effect_preview_inputs(
     inventory,
     authoring,
     public_capture,
-    review_retention=original_work is Some(_),
-    private_preview=if original_work is Some(_) {
+    review_retention=local_journal is Some(_),
+    private_preview=if local_journal is Some(_) {
       Some((wire, authoring_cid))
     } else {
       None
     },
-    original_work~,
+    local_journal~,
     initial_reviewer~,
   )
   public_capture.output.cancel()
@@ -416,7 +413,7 @@ fn retained_effect_preview_inputs(
   ).unwrap()
   assert_true(bind(materials, 1, changed, [identity]) is Err(Identity(_)))
   // The cancellation probe must be the last operation on this owner.
-  if original_work is None && custody_probe is Some(_) {
+  if local_journal is None && custody_probe is Some(_) {
     verify_source_store()
   }
 }

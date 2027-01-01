@@ -82,7 +82,7 @@ fn NativeClientWorkFirstStart::target_claim(
 }
 
 ///|
-fn claim_native_client_retained_work_first_start(
+pub fn claim_native_client_retained_work_first_start(
   journal : NativeClientRunJournal,
   request : @host.ClientRequestIdentity,
   current_authorization : () -> Bool,
@@ -283,64 +283,6 @@ fn NativeClientWorkFirstStart::require_current_with_authorization(
       Ok(())
     }
   })
-}
-
-///|
-fn native_client_work_observer(
-  journal : NativeClientRunJournal,
-  request : @host.ClientRequestIdentity,
-  current_authorization : () -> Bool,
-  observe : ((@resident.ResidentSourceComputeEvent) -> Bool)?,
-) -> (@resident.ResidentSourceComputeEvent) -> Bool {
-  event => {
-    if observe is Some(record) && !record(event) {
-      false
-    } else {
-      match event {
-        @resident.CleanupPending | @resident.CleanupCompleted => true
-        _ =>
-          current_authorization() &&
-          journal.lookup(request, true) is Ok(Retained(record)) &&
-          record.physical_start_claimed &&
-          !record.cancellation_requested()
-      }
-    }
-  }
-}
-
-///|
-fn require_native_client_work_current(
-  journal : NativeClientRunJournal,
-  request : @host.ClientRequestIdentity,
-  current_authorization : () -> Bool,
-) -> Result[Unit, NativeClientSourceWorkIssue] {
-  require_native_client_work_current_record(
-    journal, request, current_authorization,
-  ).map(_ => ())
-}
-
-///|
-// One synchronous predicate uses the record returned by its own authenticated
-// lookup. That lookup keeps its full custody/transaction protocol, including
-// the existing owned-publication-fence join. No callback or physical operation separates
-// this record from the caller's final original-start checks; nothing is cached
-// across predicates or exposed as an execution permission.
-fn require_native_client_work_current_record(
-  journal : NativeClientRunJournal,
-  request : @host.ClientRequestIdentity,
-  current_authorization : () -> Bool,
-  reads~ : NativeClientJournalReadAccess? = None,
-  observe_fresh_run~ : Bool = false,
-) -> Result[NativeClientRunRecord, NativeClientSourceWorkIssue] {
-  if !current_authorization() {
-    return Err(AuthorizationDenied)
-  }
-  match journal.lookup_with_reads(request, true, reads~, observe_fresh_run~) {
-    Ok(Retained(record)) if record.physical_start_claimed &&
-      !record.cancellation_requested() => Ok(record)
-    Ok(_) => Err(NeedsOriginalReconciliation)
-    Err(issue) => Err(Journal(issue))
-  }
 }
 
 ///|

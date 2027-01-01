@@ -16,10 +16,7 @@ fn retained_effect_review_retention_store(
   review_work~ : @effect_provider.NativeResidentEffectReview? = None,
   approved_row~ : Bool = false,
   original_journal_path~ : String? = None,
-  original_work~ : (
-    @client.NativeClientEffectSourceWork,
-    @client.NativeClientRunJournal,
-  )? = None,
+  local_journal~ : @client.NativeClientRunJournal? = None,
   initial_reviewer~ : (
     PairedInitialReviewerFixture,
     @client.NativeClientSubmissionReference,
@@ -158,19 +155,11 @@ fn retained_effect_review_retention_store(
     ),
     environment_binding_cid: retained_compute_cid("b"),
   }
-  if original_work is Some((work, journal)) {
+  if local_journal is Some(journal) {
     guard journal.lookup(request, true) is Ok(@client.Retained(before)) else {
       fail("original Local review Run missing before persistence")
     }
-    assert_true(
-      work.wait_review_checkpoint(
-        retention,
-        @client.native_client_run_record_revision(before),
-        binding,
-        [],
-      )
-      is Err(@client.Retention(@resident.Unavailable)),
-    )
+    assert_true(confirm() is Err(@resident.Unavailable))
     guard journal.lookup(request, true) is Ok(@client.Retained(after)) else {
       fail("original Local review Run changed before persistence")
     }
@@ -203,7 +192,7 @@ fn retained_effect_review_retention_store(
       }
     })
     println("native-original-review: persisting " + step)
-    let failed = if original_work is Some(_) {
+    let failed = if local_journal is Some(_) {
       retention
       .persist_original_checkpoint(
         store,
@@ -300,7 +289,7 @@ fn retained_effect_review_retention_store(
     assert_eq(consumer.usage().reserved_retention_bytes, pending)
   }
   println("native-original-review: persistence fault retries confirmed")
-  let report = if original_work is Some(_) {
+  let report = if local_journal is Some(_) {
     retention
     .persist_original_checkpoint(
       store,
@@ -494,44 +483,78 @@ fn retained_effect_review_retention_store(
     consumer.usage().reserved_retention_bytes,
     completion_before.reserved_retention_bytes,
   )
-  if original_work is Some((work, journal)) {
+  let project = (authorize, bound) => {
+    if report is Some(_) {
+      retention
+      .review_projection(authorize, bound)
+      .map(pair => {
+        (@remote.remote_effect_checkpoint_report_checkpoint(pair.0), pair.1)
+      })
+    } else {
+      retention
+      .original_review_projection(
+        consumer,
+        request,
+        materials.run_definition,
+        authorize,
+        bound,
+      )
+      .map(pair => (pair.0.artifact, pair.1))
+    }
+  }
+  if local_journal is Some(journal) {
     guard journal.lookup(request, true) is Ok(@client.Retained(before)) else {
       fail("original Local review Run missing")
     }
     let revision = @client.native_client_run_record_revision(before)
+    let wait = (expected, resume_binding, effects, current) => {
+      journal.wait_effect_checkpoint(
+        request,
+        materials.allowed,
+        persisted,
+        expected,
+        resume_binding,
+        effects,
+        if initial_host {
+          @values.epoch_milliseconds_timestamp(
+            @env.now().reinterpret_as_int64(),
+          ).unwrap()
+        } else {
+          "2026-10-10T00:00:01.000Z"
+        },
+        current,
+      )
+    }
     assert_true(
-      work.wait_review_checkpoint(retention, revision + 1L, binding, [])
-      is Err(@client.Journal(@client.Checkpoint(@client.StaleRevision))),
+      wait(revision, binding, [], () => false)
+      is Err(@client.AuthorizationDenied),
     )
     assert_true(
-      work.wait_review_checkpoint(retention, revision, binding, [
-        "foreign-effect",
-      ])
-      is Err(@client.Journal(@client.Checkpoint(@client.InvalidMaterial))),
+      wait(revision + 1L, binding, [], () => true)
+      is Err(@client.Checkpoint(@client.StaleRevision)),
+    )
+    assert_true(
+      wait(revision, binding, ["foreign-effect"], () => true)
+      is Err(@client.Checkpoint(@client.InvalidMaterial)),
     )
     if binding.authorization_context_cid != retained_compute_cid("a") {
       assert_true(
-        work.wait_review_checkpoint(
-          retention,
+        wait(
           revision,
           { ..binding, authorization_context_cid: retained_compute_cid("a"), },
           [],
+          () => true,
         )
-        is Err(@client.Journal(@client.Checkpoint(@client.InvalidMaterial))),
+        is Err(@client.Checkpoint(@client.InvalidMaterial)),
       )
       guard journal.lookup(request, true) is Ok(@client.Retained(unchanged)) else {
         fail("mismatched waiting binding lost original Run custody")
       }
       assert_eq(@client.native_client_run_record_revision(unchanged), revision)
     }
-    let waiting = match
-      work.wait_review_checkpoint(retention, revision, binding, []) {
+    let waiting = match wait(revision, binding, [], () => true) {
       Ok(value) => value
-      Err(@client.Original(_)) =>
-        fail("original Review waiting refused by Work current")
-      Err(@client.Retention(_)) =>
-        fail("original Review waiting refused by retained Checkpoint")
-      Err(@client.Journal(@client.Checkpoint(issue))) => {
+      Err(@client.Checkpoint(issue)) => {
         let reason = match issue {
           @client.InvalidMaterial => "InvalidMaterial"
           @client.StaleRevision => "StaleRevision"
@@ -549,55 +572,50 @@ fn retained_effect_review_retention_store(
         }
         fail("original Review waiting Checkpoint refused: " + reason)
       }
-      Err(@client.Journal(@client.CapacityExceeded)) =>
+      Err(@client.CapacityExceeded) =>
         fail("original Review waiting journal capacity exceeded")
-      Err(@client.Journal(@client.AuthorizationDenied)) =>
+      Err(@client.AuthorizationDenied) =>
         fail("original Review waiting journal authorization denied")
-      Err(@client.Journal(@client.CustodyLost)) =>
+      Err(@client.CustodyLost) =>
         fail("original Review waiting journal custody lost")
-      Err(@client.Journal(@client.Fenced)) =>
-        fail("original Review waiting journal fenced")
-      Err(@client.Journal(@client.JournalStepFailed(step, _))) =>
+      Err(@client.Fenced) => fail("original Review waiting journal fenced")
+      Err(@client.JournalStepFailed(step, _)) =>
         if step.requires_reconciliation() {
           fail("original Review waiting transaction unknown")
         } else {
           fail("original Review waiting transaction refused before acquisition")
         }
-      Err(@client.Journal(@client.Physical(_))) =>
+      Err(@client.Physical(_)) =>
         fail("original Review waiting journal physical failure")
-      Err(@client.Journal(_)) => fail("original Review waiting journal refused")
+      Err(_) => fail("original Review waiting journal refused")
     }
     assert_eq(@client.native_client_run_record_revision(waiting), revision + 1L)
     let state = @client.native_client_run_checkpoint_state(waiting).unwrap()
     assert_eq(state.run_id, "original-local-effect-source-run")
     assert_eq(state.status, @publication.WaitingCheckpoint)
+    assert_eq(state.checkpoint_cid, Some(persisted.artifact.checkpoint_cid))
+    assert_false(journal.claim_physical_start(request, true).unwrap())
     assert_true(
-      work.execute_task(1) is Err(@client.NeedsOriginalReconciliation),
+      wait(revision + 1L, binding, [], () => true)
+      is Err(@client.Checkpoint(@client.NeedsOriginalContinuation)),
     )
-    assert_true(
-      work.wait_review_checkpoint(retention, revision + 1L, binding, [])
-      is Err(
-        @client.Journal(@client.Checkpoint(@client.NeedsOriginalContinuation)),
-      ),
-    )
-    let (original_checkpoint, original_wire) = work
-      .review_checkpoint(retention, () => true, 65536)
-      .unwrap()
+    let (original_checkpoint, original_wire) = project(() => true, 65536).unwrap()
     assert_eq(
       original_checkpoint.checkpoint_cid,
       persisted.artifact.checkpoint_cid,
     )
     assert_eq(original_wire, wire)
-    assert_true(
-      work.review_checkpoint(retention, () => false, 65536)
-      is Err(@client.Retention(@resident.EvidenceDenied)),
-    )
+    assert_true(project(() => false, 65536) is Err(@resident.EvidenceDenied))
     guard journal.lookup(request, true) is Ok(@client.Retained(after_read)) else {
       fail("original Local review Run lost after Evidence read")
     }
     assert_eq(
       @client.native_client_run_record_revision(after_read),
       revision + 1L,
+    )
+    assert_eq(
+      @client.native_client_run_checkpoint_state(after_read).unwrap().wire,
+      state.wire,
     )
     if initial_reviewer is Some((value, reference)) {
       paired_initial_reviewer_signing(
@@ -625,36 +643,13 @@ fn retained_effect_review_retention_store(
     }
     // Historical read authority does not require another execution grant and
     // cannot undo rejection or acquire another Provider-send capability.
-    let (rejected_checkpoint, rejected_wire) = work
-      .review_checkpoint(retention, () => true, 65536)
-      .unwrap()
+    let (rejected_checkpoint, rejected_wire) = project(() => true, 65536).unwrap()
     assert_eq(
       rejected_checkpoint.checkpoint_cid,
       original_checkpoint.checkpoint_cid,
     )
     assert_eq(rejected_wire, original_wire)
-    assert_true(
-      work.execute_task(1) is Err(@client.NeedsOriginalReconciliation),
-    )
-  }
-  let project = (authorize, bound) => {
-    if report is Some(_) {
-      retention
-      .review_projection(authorize, bound)
-      .map(pair => {
-        (@remote.remote_effect_checkpoint_report_checkpoint(pair.0), pair.1)
-      })
-    } else {
-      retention
-      .original_review_projection(
-        consumer,
-        request,
-        materials.run_definition,
-        authorize,
-        bound,
-      )
-      .map(pair => (pair.0.artifact, pair.1))
-    }
+    assert_false(journal.claim_physical_start(request, true).unwrap())
   }
   let before_projection = consumer.usage().reserved_retention_bytes
   assert_true(project(() => false, 65536) is Err(EvidenceDenied))

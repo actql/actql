@@ -63,13 +63,7 @@ test "Native original Submission material binding preserves cancelled or started
         journal.retained(request).unwrap().unwrap(),
       )
     } else if mode == "started" {
-      claim_native_client_effect_work_start(
-        journal,
-        request,
-        allowed,
-        definition,
-        () => true,
-      ).unwrap()
+      claim_native_client_retained_work_first_start(journal, request, () => true).unwrap()
       |> ignore
     }
     let before = journal.retained(request).unwrap().unwrap()
@@ -386,16 +380,7 @@ test "Native material binding does not overwrite cancellation accepted between i
   assert_false(after.physical_start_claimed)
   assert_eq(after.revision, before.revision + 1L)
   assert_eq(materials.request, Some(request))
-  assert_true(
-    claim_native_client_effect_work_start(
-      journal,
-      request,
-      materials.allowed,
-      materials.run_definition,
-      () => true,
-    )
-    is Err(NeedsOriginalReconciliation),
-  )
+  assert_false(journal.claim_physical_start(request, true).unwrap())
   assert_eq(
     journal.retained(request).unwrap().unwrap().revision,
     after.revision,

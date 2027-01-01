@@ -163,6 +163,8 @@ pub fn check_native_client_submission_journal_capacity(NativeClientPreparation, 
 
 pub fn[I] check_native_client_submitted_request_input(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent, @program_check.CheckEnvironment, @client_source_publication.PreparedPublishedQueryEnvironment, verify_request_value_policy? : ((String) -> String?)?, values_max_rows? : Int32?) -> Result[Unit, NativeClientSubmittedPreparationIssue]
 
+pub fn claim_native_client_retained_work_first_start(NativeClientRunJournal, @run_publication_host.ClientRequestIdentity, () -> Bool) -> Result[NativeClientWorkFirstStart, NativeClientSourceWorkIssue]
+
 pub fn[T] classify_file_effect_failure(Error, journal~ : (NativeLocalAdoptionIssue) -> T, acceptance~ : (NativeClientSubmittedEffectMaterialsIssue) -> T, reference~ : (NativeClientRunJournalIssue) -> T, source~ : (NativeClientSourceWorkIssue) -> T, managed~ : (@client_local_host.ClientInstalledManagedRunIssue) -> T, execution~ : (@client_local_host.LocalValuesExecutionIssue) -> T, store~ : (NativeLocalStoreOperationIssue) -> T, model~ : (NativeClientMockModelIssue) -> T, proposal~ : (NativeLocalEffectProposalIssue) -> T, computation~ : (String, NativeLocalEffectComputationIssue) -> T) -> (String, T)?
 
 pub fn close_native_local_packaged_runtime_reply(NativeLocalPackagedRuntime) -> NativeLocalPackagedRuntimeReply
@@ -526,8 +528,6 @@ pub fn native_status_retained_observation(NativeClientSavedRunState) -> Result[@
 pub fn observe_native_local_file_effect_targets(@client_local_host.ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @client_local_host.ClientInstalledEffectManagedPlan, @physical_strategy_host.CapturedEffectInputs, Int32, (Int32) -> Array[(String, String)], Array[LocalProjectMockWriteInstallation], Array[NativeLocalFileEffectTarget], (String, String) -> Unit raise, () -> Unit raise, (() -> Unit raise) -> Unit raise, (NativeLocalFileEffectTargetIssue) -> Unit, root_primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Unit raise
 
 pub fn observe_native_local_packaged_product_reply(NativeLocalPackagedRuntime, String, String, String, Int32) -> NativeLocalPackagedProductReply
-
-pub fn open_native_client_effect_source_work(NativeClientRunJournal, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectRunMaterials, @remote_resident_host.ResidentSourceComputeConfiguration, String, () -> String, () -> Bool, observe? : (@remote_resident_host.ResidentSourceComputeEvent) -> Bool) -> Result[NativeClientEffectSourceWork, NativeClientSourceWorkIssue]
 
 pub fn open_native_client_epoch_authority(@sqlite.Database, @signature.Library, Double) -> Result[NativeClientEpochAuthority, NativeClientEpochIssue]
 
@@ -1045,32 +1045,11 @@ pub(all) enum NativeClientEffectResumeFence {
   Stale
 }
 
-pub(all) enum NativeClientEffectReviewProjectionIssue {
-  Unavailable
-  Retention(@remote_resident_host.ResidentEffectReviewRetentionIssue)
-  Journal(NativeClientRunJournalIssue)
-}
-
-pub(all) enum NativeClientEffectReviewWaitingIssue {
-  Original(NativeClientSourceWorkIssue)
-  Retention(@remote_resident_host.ResidentEffectReviewRetentionIssue)
-  Journal(NativeClientRunJournalIssue)
-}
-
 pub enum NativeClientEffectRowDispatchAction {
   DispatchRecorded(NativeClientEffectDispatchClaim)
   OriginalRowRetained(@effect_application.EffectLedgerEntry)
   NoSend
 }
-
-type NativeClientEffectSourceWork
-pub fn NativeClientEffectSourceWork::close(Self) -> Bool
-pub fn NativeClientEffectSourceWork::execute_task(Self, Int32) -> Result[Unit, NativeClientSourceWorkIssue]
-pub fn NativeClientEffectSourceWork::owner_for_capture(Self) -> Result[@remote_resident_host.ResidentSourceCompute, NativeClientSourceWorkIssue]
-pub fn NativeClientEffectSourceWork::prepare_result_export(Self, @run_publication_host.PublicationOutputExportLimits) -> Result[@run_publication_host.PublicationOutputExport, NativeClientSourceWorkIssue]
-pub fn NativeClientEffectSourceWork::review_checkpoint(Self, @remote_resident_host.ResidentEffectReviewRetention, () -> Bool, Int32) -> Result[(@checkpoint_runtime.SealedCheckpoint, String), NativeClientEffectReviewProjectionIssue]
-pub fn NativeClientEffectSourceWork::usage(Self) -> @physical_resources.LedgerUsage
-pub fn NativeClientEffectSourceWork::wait_review_checkpoint(Self, @remote_resident_host.ResidentEffectReviewRetention, Int64, @checkpoint_runtime.ResumeBinding, Array[String]) -> Result[NativeClientRunRecord, NativeClientEffectReviewWaitingIssue]
 
 pub(all) struct NativeClientEffectStorageLimits {
   ledger : @checkpoint_runtime.WireLimits
@@ -3020,7 +2999,6 @@ pub fn NativeLocalHostConnection::bind_run_policy_profile(Self, @signature.Libra
 pub fn NativeLocalHostConnection::bind_run_policy_profile_for_read(Self, @signature.Library, String, String, String, String, String) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue]
 pub fn NativeLocalHostConnection::bind_submitted_effect_original_materials(Self, @signature.Library, String, String, NativeClientSubmissionReference, NativeClientSubmittedPreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientEffectAllowedRun, @actql/actql/run_publication.PublicationContract, @run_publication_host.ClientEffectIssuedNormalizationMaterials, Double) -> Result[@run_publication_host.ClientEffectRunMaterials, NativeClientSubmittedEffectMaterialsIssue]
 pub fn NativeLocalHostConnection::check_binding(Self) -> Result[Unit, NativeLocalAdoptionIssue]
-pub fn NativeLocalHostConnection::check_submitted_effect_capture_work(Self, @signature.Library, String, String, NativeClientSubmissionReference, @run_publication_host.ClientRequestIdentity, NativeClientEffectSourceWork, Double) -> Result[Unit, NativeClientSubmittedEffectMaterialsIssue]
 pub fn NativeLocalHostConnection::close(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalHostConnection::close_owned_root_descriptors(Self) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalHostConnection::configuration(Self) -> Result[@execution_authorization.AdmittedAccountConfiguration, NativeLocalAdoptionIssue]

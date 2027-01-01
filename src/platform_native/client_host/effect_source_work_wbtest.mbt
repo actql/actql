@@ -58,13 +58,7 @@ test "Native live original materials do not reset cancelled or claimed Effect wo
       assert_true(action == @host.AcceptCancellation)
       journal.accept_fixture_cancellation(record)
     } else {
-      claim_native_client_effect_work_start(
-        journal,
-        request,
-        allowed,
-        definition,
-        () => true,
-      ).unwrap()
+      claim_native_client_retained_work_first_start(journal, request, () => true).unwrap()
       |> ignore
     }
     let before = journal.retained(request).unwrap().unwrap()
@@ -85,16 +79,7 @@ test "Native live original materials do not reset cancelled or claimed Effect wo
         original,
       )
       assert_eq(run_journal_custody(database, 8).unwrap(), capacity)
-      assert_true(
-        claim_native_client_effect_work_start(
-          journal,
-          request,
-          materials.allowed,
-          materials.run_definition,
-          () => true,
-        )
-        is Err(NeedsOriginalReconciliation),
-      )
+      assert_false(journal.claim_physical_start(request, true).unwrap())
       assert_eq(
         run_record_body(journal.retained(request).unwrap().unwrap()).unwrap(),
         original,
@@ -107,54 +92,44 @@ test "Native live original materials do not reset cancelled or claimed Effect wo
 ///|
 test "Native original Effect work claim remains single across journal reopen" {
   let name = "original-effect-single-claim"
-  let (database, journal, request, allowed, definition) = accepted_effect_work_fixture(
+  let (database, journal, request, allowed, _) = accepted_effect_work_fixture(
     name,
   )
+  let first = claim_native_client_retained_work_first_start(journal, request, () => {
+    true
+  }).unwrap()
   assert_true(
-    claim_native_client_effect_work_start(
-      journal,
-      request,
-      allowed,
-      definition,
-      () => true,
-    )
-    is Ok(_),
-  )
-  assert_true(
-    claim_native_client_effect_work_start(
-      journal,
-      request,
-      allowed,
-      definition,
-      () => true,
-    )
-    is Err(NeedsOriginalReconciliation),
-  )
-  database.close_checked().unwrap()
-  let reopened = epoch_test_database(name)
-  let journal = open_native_client_run_journal(reopened, 8).unwrap()
-  assert_true(
-    claim_native_client_effect_work_start(
-      journal,
-      request,
-      allowed,
-      definition,
-      () => true,
-    )
+    claim_native_client_retained_work_first_start(journal, request, () => true)
     is Err(NeedsOriginalReconciliation),
   )
   let replacement = @host.issue_client_effect_run_definition(
     allowed, "local-test", "replacement-effect-run", "2026-10-10T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
+  let foreign = {
+    ..first,
+    definition_cid: @publication.publication_contract_identity(replacement),
+  }
+  let claimed = journal.retained(request).unwrap().unwrap()
   assert_true(
-    claim_native_client_effect_work_start(
-      journal,
-      request,
-      allowed,
-      replacement,
-      () => true,
-    )
+    foreign.require_current(journal, request, () => true)
+    is Err(NeedsOriginalReconciliation),
+  )
+  assert_eq(
+    run_record_body(journal.retained(request).unwrap().unwrap()).unwrap(),
+    run_record_body(claimed).unwrap(),
+  )
+  database.close_checked().unwrap()
+  let reopened = epoch_test_database(name)
+  let reopened_journal = open_native_client_run_journal(reopened, 8).unwrap()
+  assert_true(
+    claim_native_client_retained_work_first_start(reopened_journal, request, () => {
+      true
+    })
+    is Err(NeedsOriginalReconciliation),
+  )
+  assert_true(
+    first.require_current(reopened_journal, request, () => true)
     is Err(Journal(ForeignRun)),
   )
   assert_eq(run_journal_custody(reopened, 8).unwrap().0, 1)
@@ -163,30 +138,25 @@ test "Native original Effect work claim remains single across journal reopen" {
 
 ///|
 test "Native original Effect work claim rechecks authority at each durable boundary" {
-  for denied_at in 1..<=4 {
-    let (database, journal, request, allowed, definition) = accepted_effect_work_fixture(
+  // The shared start owns the pre-reservation, pre-claim and post-claim checks.
+  for denied_at in 1..<=3 {
+    let (database, journal, request, _, _) = accepted_effect_work_fixture(
       "original-effect-authority-" + denied_at.to_string(),
     )
     let mut calls = 0
     assert_true(
-      claim_native_client_effect_work_start(
-        journal,
-        request,
-        allowed,
-        definition,
-        () => {
-          calls += 1
-          calls != denied_at
-        },
-      )
+      claim_native_client_retained_work_first_start(journal, request, () => {
+        calls += 1
+        calls != denied_at
+      })
       is Err(AuthorizationDenied),
     )
     assert_eq(calls, denied_at)
     guard journal.lookup(request, true) is Ok(Retained(record)) else {
       fail("original accepted Effect Run missing")
     }
-    assert_eq(record.dispatch_reserved, denied_at >= 3)
-    assert_eq(record.physical_start_claimed, denied_at >= 4)
+    assert_eq(record.dispatch_reserved, denied_at >= 2)
+    assert_eq(record.physical_start_claimed, denied_at >= 3)
     assert_false(record.cancellation_requested())
     database.close_checked().unwrap()
   }
@@ -194,19 +164,17 @@ test "Native original Effect work claim rechecks authority at each durable bound
 
 ///|
 test "Native original Effect claim refuses cancellation accepted by final callback" {
-  let (database, journal, request, allowed, definition) = accepted_effect_work_fixture(
+  let (database, journal, request, _, _) = accepted_effect_work_fixture(
     "original-effect-cancel-callback",
   )
   let mut calls = 0
   let mut accepted = false
-  let outcome = claim_native_client_effect_work_start(
+  let outcome = claim_native_client_retained_work_first_start(
     journal,
     request,
-    allowed,
-    definition,
     () => {
       calls += 1
-      if calls == 4 {
+      if calls == 3 {
         journal.accept_fixture_cancellation(
           journal.retained(request).unwrap().unwrap(),
         )
@@ -232,17 +200,11 @@ test "Native Effect claim cannot construct a missing original accepted Run" {
   let (database, journal, _, reference) = submitted_test_setup(
     "original-effect-missing-run",
   )
-  let (_, _, request, allowed, definition) = native_client_effect_fixture_input(
+  let (_, _, request, _, _) = native_client_effect_fixture_input(
     reference, "original-effect-run",
   )
   assert_true(
-    claim_native_client_effect_work_start(
-      journal,
-      request,
-      allowed,
-      definition,
-      () => true,
-    )
+    claim_native_client_retained_work_first_start(journal, request, () => true)
     is Err(Journal(CustodyLost)),
   )
   assert_true(journal.lookup(request, true) is Ok(UnresolvedHistory))
@@ -255,20 +217,18 @@ test "Native Effect claim cannot construct a missing original accepted Run" {
 test "Native original Effect physical claim distinguishes precommit and lost committed reply" {
   for reply_lost in [false, true] {
     let name = "original-effect-claim-reply-" + reply_lost.to_string()
-    let (database, journal, request, allowed, definition) = accepted_effect_work_fixture(
+    let (database, journal, request, _, definition) = accepted_effect_work_fixture(
       name,
     )
     let mut callbacks = 0
-    let outcome = claim_native_client_effect_work_start(
+    let outcome = claim_native_client_retained_work_first_start(
       journal,
       request,
-      allowed,
-      definition,
       () => {
         callbacks += 1
         // The reservation has committed. Inject at the physical-claim commit,
         // not by elapsed time or at the earlier read-only lookup transaction.
-        if callbacks == 3 {
+        if callbacks == 2 {
           submitted_test_fail_commit_after(database, 0, reply_lost)
         }
         true
@@ -278,7 +238,7 @@ test "Native original Effect physical claim distinguishes precommit and lost com
       outcome is Err(Journal(JournalStepFailed(step, None))) &&
       journal_test_original_commit_failure(step, reply_lost),
     )
-    assert_eq(callbacks, 3)
+    assert_eq(callbacks, 2)
     assert_true(database.transaction_fenced())
     if !reply_lost {
       database.rollback().unwrap()
@@ -297,13 +257,9 @@ test "Native original Effect physical claim distinguishes precommit and lost com
     )
     if reply_lost {
       assert_true(
-        claim_native_client_effect_work_start(
-          journal,
-          request,
-          allowed,
-          definition,
-          () => true,
-        )
+        claim_native_client_retained_work_first_start(journal, request, () => {
+          true
+        })
         is Err(NeedsOriginalReconciliation),
       )
     }

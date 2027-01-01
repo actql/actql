@@ -242,46 +242,44 @@ test "Native original accepted Effect Run acquires once computes its Result and 
   let mut acquisitions = 0
   let mut consumers = 0
   let mut cleanups = 0
-  let mut authorized = true
-  let mut now = "2026-10-10T00:00:01.000Z"
+  let mut now = "2099-01-01T00:00:00.000Z"
+  let original_time_current = () => {
+    @host.client_effect_run_start_current(allowed, definition, now)
+  }
+  assert_false(original_time_current())
   assert_true(
-    @client.open_native_client_effect_source_work(
-      journal,
-      request,
-      allowed,
-      definition,
-      local_client_effect_source_materials(allowed, definition, request),
-      configuration,
-      name,
-      () => "2099-01-01T00:00:00.000Z",
-      () => true,
+    @client.claim_native_client_retained_work_first_start(
+      journal, request, original_time_current,
     )
-    is Err(@client.OriginalRunNotCurrent),
+    is Err(@client.AuthorizationDenied),
   )
+  now = "2026-10-10T00:00:01.000Z"
+  assert_true(original_time_current())
   assert_true(
-    @client.open_native_client_effect_source_work(
-      journal,
-      request,
-      allowed,
-      definition,
-      local_client_effect_source_materials(allowed, definition, request),
-      configuration,
-      name,
-      () => "2026-10-10T00:00:01.000Z",
-      () => false,
-    )
-    is Err(@client.NativeClientSourceWorkIssue::AuthorizationDenied),
+    @client.claim_native_client_retained_work_first_start(journal, request, () => {
+      false
+    })
+    is Err(@client.AuthorizationDenied),
   )
-  let work = @client.open_native_client_effect_source_work(
-    journal,
-    request,
+  assert_eq(acquisitions, 0)
+  assert_eq(consumers, 0)
+  @client.claim_native_client_retained_work_first_start(
+    journal, request, original_time_current,
+  ).unwrap()
+  |> ignore
+  let materials = local_client_effect_source_materials(
+    allowed, definition, request,
+  )
+  let bound = @host.bind_client_effect_compiled_run(
+    materials.prepared,
     allowed,
     definition,
-    local_client_effect_source_materials(allowed, definition, request),
+  ).unwrap()
+  let owner = @resident.open_resident_effect_source_compute(
+    bound,
     configuration,
     name,
-    () => now,
-    () => authorized,
+    materials~,
     observe=event => {
       match event {
         @resident.AcquisitionEntered => acquisitions += 1
@@ -294,45 +292,20 @@ test "Native original accepted Effect Run acquires once computes its Result and 
   ).unwrap()
   assert_eq(acquisitions, 1)
   assert_eq(consumers, 0)
-  let before_original_capture = work.usage()
-  // The live Source owner supplies the guard before the shared material
-  // decoder. Its exact accepted fixture has no normalization journal.
-  work.owner_for_capture().unwrap() |> ignore
+  let before_original_capture = owner.usage()
+  assert_true(owner.effect_run() is Some(_))
   assert_true(
-    @host.restore_client_effect_run_normalization(
-      local_client_effect_source_materials(allowed, definition, request),
-    )
+    @host.restore_client_effect_run_normalization(materials)
     is Err(@host.MissingOriginalJournal),
   )
-  assert_eq(work.usage(), before_original_capture)
+  assert_eq(owner.usage(), before_original_capture)
   assert_eq(acquisitions, 1)
   assert_eq(consumers, 0)
   // Reclaiming the original file proves the consumer uses retained input.
   resident_compute_reclaim(root, name)
-  authorized = false
-  assert_true(work.owner_for_capture() is Err(@client.AuthorizationDenied))
-  assert_true(
-    work.execute_task(1)
-    is Err(@client.NativeClientSourceWorkIssue::AuthorizationDenied),
-  )
-  assert_true(
-    work.owner_for_capture()
-    is Err(@client.NativeClientSourceWorkIssue::AuthorizationDenied),
-  )
-  assert_eq(consumers, 0)
-  authorized = true
-  now = "2099-01-01T00:00:00.000Z"
-  assert_true(work.execute_task(1) is Err(@client.OriginalRunNotCurrent))
-  assert_true(work.owner_for_capture() is Err(@client.OriginalRunNotCurrent))
-  assert_true(
-    work.prepare_result_export(resident_compute_limits())
-    is Err(@client.OriginalRunNotCurrent),
-  )
-  assert_eq(consumers, 0)
-  now = "2026-10-10T00:00:02.000Z"
-  work.execute_task(1).unwrap()
+  owner.execute_task(1).unwrap() |> ignore
   assert_eq(consumers, 1)
-  let output = work.prepare_result_export(resident_compute_limits()).unwrap()
+  let output = owner.prepare_result_export(resident_compute_limits()).unwrap()
   let rows = StringBuilder()
   while output.next().unwrap() is Some(chunk) {
     rows.write_string(chunk)
@@ -345,39 +318,26 @@ test "Native original accepted Effect Run acquires once computes its Result and 
     "{\"id\":{\"nullable\":false,\"type\":\"number\"}}",
   )
   output.cancel()
-  let owner = work.owner_for_capture().unwrap()
   let inputs = @strategy.pin_captured_effect_sources(
     owner.effect_run().unwrap(),
     4,
   ).unwrap()
-  assert_false(work.close())
-  assert_true(work.usage().held_bytes > 0L)
+  assert_false(owner.close())
+  assert_true(owner.usage().held_bytes > 0L)
   assert_eq(cleanups, 0)
   assert_true(@strategy.release_captured_effect_inputs(inputs))
   assert_false(@strategy.release_captured_effect_inputs(inputs))
-  authorized = false
-  assert_true(work.close())
-  assert_true(work.close())
+  assert_true(owner.close())
+  assert_true(owner.close())
   assert_eq(cleanups, 1)
-  assert_eq(work.usage().held_bytes, 0L)
-  assert_eq(work.usage().reserved_transfer_bytes, 0L)
-  assert_eq(work.usage().reserved_retention_bytes, 0L)
-  assert_eq(work.usage().reserved_execution_bytes, 0L)
-  authorized = true
+  assert_eq(owner.usage().held_bytes, 0L)
+  assert_eq(owner.usage().reserved_transfer_bytes, 0L)
+  assert_eq(owner.usage().reserved_retention_bytes, 0L)
+  assert_eq(owner.usage().reserved_execution_bytes, 0L)
+  assert_true(owner.effect_run() is None)
   assert_true(
-    work.owner_for_capture() is Err(@client.Work(@resident.Unavailable)),
-  )
-  assert_true(
-    @client.open_native_client_effect_source_work(
-      journal,
-      request,
-      allowed,
-      definition,
-      local_client_effect_source_materials(allowed, definition, request),
-      configuration,
-      name,
-      () => "2026-10-10T00:00:03.000Z",
-      () => true,
+    @client.claim_native_client_retained_work_first_start(
+      journal, request, original_time_current,
     )
     is Err(@client.NeedsOriginalReconciliation),
   )
@@ -453,27 +413,6 @@ fn native_local_effect_capture_acceptance(
       { ..original_materials, run_definition: other_definition, },
       { ..original_materials, request: None, },
     ] {
-    assert_true(
-      @client.open_native_client_effect_source_work(
-        journal,
-        request,
-        allowed,
-        definition,
-        foreign_materials,
-        configuration,
-        name,
-        () => "2026-10-10T00:00:01.000Z",
-        () => authorized,
-        observe=event => {
-          if event is @resident.AcquisitionEntered {
-            acquisitions += 1
-          }
-          true
-        },
-      )
-      is Err(@client.Work(@resident.ForeignEffectMaterials)),
-    )
-    assert_eq(acquisitions, 0)
     let refused = @resident.open_resident_effect_source_compute(
       original_bound,
       configuration,
@@ -507,16 +446,32 @@ fn native_local_effect_capture_acceptance(
     }
   }
   let started_at = now()
-  let work = @client.open_native_client_effect_source_work(
-    journal,
-    request,
-    allowed,
-    definition,
-    local_client_effect_source_materials(allowed, definition, request),
+  let authority_current = () => {
+    guard authorized &&
+      @host.client_effect_run_start_current(allowed, definition, now()) else {
+      return false
+    }
+    match initial_reviewer {
+      Some(fixture) =>
+        fixture.host.authorize({
+          principal: "operator",
+          connection: "cli",
+          resource: "run",
+          operation: "submit",
+        })
+        is Ok(@authorization.Allow(_))
+      None => true
+    }
+  }
+  @client.claim_native_client_retained_work_first_start(
+    journal, request, authority_current,
+  ).unwrap()
+  |> ignore
+  let owner = @resident.open_resident_effect_source_compute(
+    original_bound,
     configuration,
     name,
-    now,
-    () => authorized,
+    materials=original_materials,
     observe=event => {
       match event {
         @resident.AcquisitionEntered => acquisitions += 1
@@ -527,7 +482,7 @@ fn native_local_effect_capture_acceptance(
     },
   ).unwrap()
   let completed_at = now()
-  work.execute_task(1).unwrap()
+  owner.execute_task(1).unwrap() |> ignore
   resident_compute_reclaim(root, name)
   let normalization = @publication.seal_run_evidence_value(
     "normalization_journal",
@@ -538,8 +493,7 @@ fn native_local_effect_capture_acceptance(
     4096,
     64,
   ).unwrap()
-  let before = work.usage()
-  let owner = work.owner_for_capture().unwrap()
+  let before = owner.usage()
   let prepare_capture = (max_work : Int32) => {
     owner.prepare_local_effect_capture_context(
       original_materials,
@@ -554,23 +508,23 @@ fn native_local_effect_capture_acceptance(
       65536,
       4096,
       64,
-      () => work.owner_for_capture() is Ok(_),
+      () => authority_current() && owner.effect_run() is Some(_),
     )
   }
   // Budget-exhaustion counterexamples have their own original Run. They
   // must not consume the review acceptance Run's finite attempt allowance.
   if !review {
     assert_true(prepare_capture(0) is Err(@resident.InvalidLimits))
-    assert_eq(work.usage(), before)
+    assert_eq(owner.usage(), before)
     let limited = prepare_capture(1)
     assert_true(limited is Err(@resident.Pins(@strategy.PreviewWorkLimit)))
-    assert_eq(work.usage().held_bytes, before.held_bytes)
+    assert_eq(owner.usage().held_bytes, before.held_bytes)
     assert_eq(
-      work.usage().reserved_retention_bytes,
+      owner.usage().reserved_retention_bytes,
       before.reserved_retention_bytes,
     )
     assert_eq(
-      work.usage().reserved_execution_bytes,
+      owner.usage().reserved_execution_bytes,
       before.reserved_execution_bytes,
     )
   }
@@ -604,7 +558,7 @@ fn native_local_effect_capture_acceptance(
     )
     is Err(@resident.Invocation(@resident.ForeignRun)),
   )
-  assert_eq(work.usage().held_bytes, before.held_bytes)
+  assert_eq(owner.usage().held_bytes, before.held_bytes)
   assert_eq(acquisitions, 1)
   assert_eq(computations, 1)
   let capture = prepare_capture(10000).unwrap()
@@ -630,7 +584,6 @@ fn native_local_effect_capture_acceptance(
   assert_true(occurrence(1) is Err(@host.Encoding))
   assert_true(occurrence(65536) is Ok(_))
   authorized = false
-  assert_true(work.owner_for_capture() is Err(@client.AuthorizationDenied))
   assert_true(capture.facts() is None)
   authorized = true
   assert_true(capture.facts() is Some(_))
@@ -835,12 +788,12 @@ fn native_local_effect_capture_acceptance(
     facts.acquired_bodies,
     dependencies,
     facts.result,
-    original_work=if review { Some((work, journal)) } else { None },
+    local_journal=if review { Some(journal) } else { None },
     initial_reviewer=initial_reviewer.map(value => (value, reference)),
   )
   authorized = false
   assert_true(capture.facts() is None)
-  assert_false(work.close())
+  assert_false(owner.close())
   assert_eq(stop_custodies.length(), if review { 0 } else { 1 })
   for (custody, store) in stop_custodies {
     assert_true(custody.begin_payload() is Err(@resident.Unavailable))
@@ -860,13 +813,13 @@ fn native_local_effect_capture_acceptance(
     owner.effect_review_input_binding(facts.materials, facts.inputs, request)
     is Err(@resident.Unavailable),
   )
-  assert_true(work.close())
+  assert_true(owner.close())
   assert_true(owner.effect_materials_for_capture() is None)
   assert_eq(acquisitions, 1)
   assert_eq(computations, 1)
-  assert_eq(work.usage().held_bytes, 0L)
-  assert_eq(work.usage().reserved_retention_bytes, 0L)
-  assert_eq(work.usage().reserved_execution_bytes, 0L)
+  assert_eq(owner.usage().held_bytes, 0L)
+  assert_eq(owner.usage().reserved_retention_bytes, 0L)
+  assert_eq(owner.usage().reserved_execution_bytes, 0L)
   if initial_reviewer is Some(value) {
     assert_true(value.restored)
     assert_true(

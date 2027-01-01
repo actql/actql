@@ -2,16 +2,12 @@
 // Compile-only Native boundary definitions. The admitted Source-free fixture
 // tests original start facts, not target observation or a checked read grant.
 test "Native preparation first-start witness is operational and cannot be reminted from retained flags" {
-  let (database, journal, request, allowed, definition) = accepted_effect_work_fixture(
+  let (database, journal, request, _, definition) = accepted_effect_work_fixture(
     "preparation-first-start",
   )
-  let (_, token) = claim_native_client_effect_work_start(
-    journal,
-    request,
-    allowed,
-    definition,
-    () => true,
-  ).unwrap()
+  let token = claim_native_client_retained_work_first_start(journal, request, () => {
+    true
+  }).unwrap()
   assert_eq(
     token.definition_cid,
     @publication.publication_contract_identity(definition),
@@ -22,13 +18,7 @@ test "Native preparation first-start witness is operational and cannot be remint
   )
   assert_true(token.require_current(journal, request, () => true) is Ok(_))
   assert_true(
-    claim_native_client_effect_work_start(
-      journal,
-      request,
-      allowed,
-      definition,
-      () => true,
-    )
+    claim_native_client_retained_work_first_start(journal, request, () => true)
     is Err(NeedsOriginalReconciliation),
   )
   assert_true(
@@ -49,13 +39,7 @@ test "Native preparation first-start witness is operational and cannot be remint
   let reopened = epoch_test_database("preparation-first-start")
   let restored = open_native_client_run_journal(reopened, 8).unwrap()
   assert_true(
-    claim_native_client_effect_work_start(
-      restored,
-      request,
-      allowed,
-      definition,
-      () => true,
-    )
+    claim_native_client_retained_work_first_start(restored, request, () => true)
     is Err(NeedsOriginalReconciliation),
   )
   assert_true(
@@ -69,7 +53,7 @@ test "Native preparation first-start witness is operational and cannot be remint
 #cfg(target="native")
 test "Native preparation first-start denies token on final authority loss or unknown commit" {
   for unknown in [false, true] {
-    let (database, journal, request, allowed, definition) = accepted_effect_work_fixture(
+    let (database, journal, request, _, _) = accepted_effect_work_fixture(
       "preparation-denied-" + unknown.to_string(),
     )
     let mut injected = false
@@ -86,8 +70,8 @@ test "Native preparation first-start denies token on final authority loss or unk
       }
       unknown || !record.physical_start_claimed
     }
-    let result = claim_native_client_effect_work_start(
-      journal, request, allowed, definition, current,
+    let result = claim_native_client_retained_work_first_start(
+      journal, request, current,
     )
     if unknown {
       assert_true(
@@ -97,13 +81,9 @@ test "Native preparation first-start denies token on final authority loss or unk
     } else {
       assert_true(result is Err(AuthorizationDenied))
       assert_true(
-        claim_native_client_effect_work_start(
-          journal,
-          request,
-          allowed,
-          definition,
-          () => true,
-        )
+        claim_native_client_retained_work_first_start(journal, request, () => {
+          true
+        })
         is Err(NeedsOriginalReconciliation),
       )
     }
@@ -113,16 +93,12 @@ test "Native preparation first-start denies token on final authority loss or unk
 
 ///|
 test "Native retained preparation start witness refuses cancellation accepted during a current callback" {
-  let (database, journal, request, allowed, definition) = accepted_effect_work_fixture(
+  let (database, journal, request, _, definition) = accepted_effect_work_fixture(
     "preparation-current-cancel",
   )
-  let (_, token) = claim_native_client_effect_work_start(
-    journal,
-    request,
-    allowed,
-    definition,
-    () => true,
-  ).unwrap()
+  let token = claim_native_client_retained_work_first_start(journal, request, () => {
+    true
+  }).unwrap()
   let mut accepted = false
   let current = () => {
     if !accepted {
