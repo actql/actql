@@ -20,7 +20,7 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {adoptNativeLocalForTest, nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {nativeCapacityRunRecords} from './fixtures/native-capacity-failed-run.mjs';
 import {projectCsvBindingInputs} from './fixtures/project-csv-binding-data.mjs';
-import {assertUnobservedSourcePlan, readCommittedRunSourceEvidence} from './fixtures/two-source-public-query.mjs';
+import {assertUnobservedSourcePlan, publicationWiresForRun, readCommittedRunSourceEvidence} from './fixtures/two-source-public-query.mjs';
 import {localSourcePredicateCases, predicateAccounts, predicateUsage} from './fixtures/local-source-predicate-cases.mjs';
 import {writeDeclaredQuerySource} from './fixtures/native-file-query-adoption.mjs';
 import {checkInstalledProjectFileStore, type InstalledProjectFileStoreCase} from './fixtures/installed-project-file-store.mjs';
@@ -7007,20 +7007,18 @@ function checkEngineInternalTasks(
 function readEnginePublicationReceipt(journal: string, runDefinitionCid: string, sourceCount: number) {
   const database = new DatabaseSync(journal, {readOnly: true});
   try {
-    const receipts = database.prepare(`SELECT receipt.record_key AS cid, receipt.body
-      FROM actql_records AS publication JOIN actql_records AS receipt
-        ON receipt.namespace = 'publication_contract'
-        AND receipt.record_key = json_extract(CAST(publication.body AS TEXT), '$.run_receipt_cid')
-      WHERE publication.namespace = 'publication_contract'
-        AND json_extract(CAST(publication.body AS TEXT), '$.version') = 'actql-public-index-entry/0.1'
-        AND json_extract(CAST(publication.body AS TEXT), '$.run_definition_cid') = ?`).all(runDefinitionCid);
-    assert.equal(receipts.length, 1, 'One committed receipt for the original Run');
-    const [stored] = receipts;
+    const published = publicationWiresForRun(database, 'actql-public-index-entry/0.1', runDefinitionCid);
+    assert.equal(published.length, 1, 'One committed receipt for the original Run');
+    const {run_receipt_cid: receiptCid} = JSON.parse(String(published[0].wire));
+    assert(typeof receiptCid === 'string');
+    const stored = database.prepare(`SELECT body FROM actql_records
+      WHERE namespace = 'publication_contract' AND record_key = ?`).get(receiptCid);
+    assert(stored);
     const body = Buffer.from(stored.body as Uint8Array);
     const receipt: {receipt_identity_cid: string; result_manifest: {run_definition_cid: string};
       source_evidence_cids: string[]; observation_set: {content_generation_cids: string[]};
       external_observation_evidence: {kind: string; evidence_cid: string}[]} = JSON.parse(body.toString('utf8'));
-    assert.equal(receipt.receipt_identity_cid, stored.cid);
+    assert.equal(receipt.receipt_identity_cid, receiptCid);
     assert.equal(receipt.result_manifest.run_definition_cid, runDefinitionCid);
     assert.equal(receipt.source_evidence_cids.length, sourceCount);
     assert.equal(new Set(receipt.source_evidence_cids).size, sourceCount);

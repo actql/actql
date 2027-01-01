@@ -191,17 +191,26 @@ export function assertUnobservedSourcePlan(plan: Pick<WirePlanView, 'observation
     [{kind: 'unknown', reason: 'not_observed', unit: 'work'}]);
 }
 
+export function publicationWiresForRun(journal: DatabaseSync, version: string, definitionCid: string) {
+  // This namespace also contains physical records that have no JSON body.
+  return journal.prepare(`SELECT CAST(body AS TEXT) AS wire
+    FROM actql_records WHERE namespace = 'publication_contract'
+      AND CASE WHEN json_valid(CAST(body AS TEXT)) THEN
+        json_extract(CAST(body AS TEXT), '$.version') = ?
+        AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?
+      ELSE 0 END`).all(version, definitionCid);
+}
+
 export function readCommittedRunSourceEvidence(directory: string, definitionCid: string,
     databasePaths: readonly string[]): CommittedSourceEvidence[] {
   const journal = new DatabaseSync(resolve(directory, 'state/client.sqlite3'), {readOnly: true});
   try {
-    const published = journal.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.run_receipt_cid') AS cid
-      FROM actql_records WHERE namespace = 'publication_contract'
-        AND json_extract(CAST(body AS TEXT), '$.version') = 'actql-public-index-entry/0.1'
-        AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?`).all(definitionCid);
+    const published = publicationWiresForRun(journal, 'actql-public-index-entry/0.1', definitionCid);
     assert.equal(published.length, 1, 'exactly one published original Run receipt');
+    const {run_receipt_cid: cid} = JSON.parse(String(published[0].wire));
+    assert(typeof cid === 'string');
     const original = journal.prepare(`SELECT CAST(body AS TEXT) AS wire
-      FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?`).get(published[0].cid);
+      FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?`).get(cid);
     assert(typeof original?.wire === 'string');
     for (const database of databasePaths) {
       assert(!original.wire.includes(database), 'the published Source evidence omits the physical path');
@@ -210,7 +219,7 @@ export function readCommittedRunSourceEvidence(directory: string, definitionCid:
     }
     const receipt: {receipt_identity_cid: string; source_evidence: CommittedSourceEvidence[];
       source_evidence_cids: string[]} = JSON.parse(original.wire);
-    assert.equal(receipt.receipt_identity_cid, published[0].cid);
+    assert.equal(receipt.receipt_identity_cid, cid);
     assert.deepEqual(receipt.source_evidence.map(evidence => evidence.source_evidence_cid), receipt.source_evidence_cids);
     return receipt.source_evidence;
   } finally {journal.close();}
@@ -221,10 +230,7 @@ async function readJoinedPayload(directory: string, ref: RunReference) {
   let binding: {durable_result_binding_cid: string; material_generation_cid: string;
     byte_count: number; physical_sha256: string};
   try {
-    const entries = journal.prepare(`SELECT CAST(body AS TEXT) AS wire
-      FROM actql_records WHERE namespace = 'publication_contract'
-        AND json_extract(CAST(body AS TEXT), '$.version') = 'actql-durable-result-binding/0.1'
-        AND json_extract(CAST(body AS TEXT), '$.run_definition_cid') = ?`).all(ref.runDefinitionCid);
+    const entries = publicationWiresForRun(journal, 'actql-durable-result-binding/0.1', ref.runDefinitionCid);
     assert.equal(entries.length, 1, 'one durable payload for the original Named Result');
     binding = JSON.parse(String(entries[0].wire));
   } finally {journal.close();}
