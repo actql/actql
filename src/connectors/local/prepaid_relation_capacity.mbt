@@ -112,7 +112,7 @@ fn local_prepaid_output_values(
 
 ///|
 priv struct LocalPrepaidRelationStepRows {
-  input : Int32?
+  input : ManagedInputRowBounds?
   output : Int32
   output_text_bytes : Int32
 }
@@ -162,7 +162,6 @@ fn local_prepaid_relation_demand(
     let requires_text_allowance = local_prepaid_requires_text_allowance(schema)
     let ports = @lower.node_input_count(node)
     let inputs = []
-    let mut input_rows = Some(0)
     for port in 0..<ports {
       guard @lower.node_input_target(node, port) is Some(target) else {
         return None
@@ -178,12 +177,6 @@ fn local_prepaid_relation_demand(
       if rows is Some(value) {
         inputs.push(value)
       }
-      input_rows = input_rows.bind(total => {
-        guard rows is Some(value) && value >= 0 && value <= 2147483647 - total else {
-          return None
-        }
-        Some(total + value)
-      })
       input_nodes = input_nodes.bind(total => {
         guard rows is Some(value) &&
           @lower.preparation_schema_at(prepared, target) is Some(schema) &&
@@ -206,7 +199,8 @@ fn local_prepaid_relation_demand(
       rows,
       limits.max_text_bytes,
     )
-    step_rows.set(step, { input: input_rows, output: rows, output_text_bytes, })
+    let input = if inputs.length() == ports { managed_input_row_bounds(inputs) } else { None }
+    step_rows.set(step, { input, output: rows, output_text_bytes, })
     checked_text = Int32::max(checked_text, output_text_bytes)
     nodes = Int64::max(nodes, local_prepaid_relation_nodes(rows, row_nodes))
 

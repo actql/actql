@@ -28,11 +28,36 @@ type ManagedRelationCapacity = (
 ) -> @execution.ExecutionCapacity?
 
 ///|
+/// Bounds for each checked receiving occurrence, in operand order. A repeated
+/// producer contributes to each slot that reads it.
+pub struct ManagedInputRowBounds {
+  ports : ArrayView[Int32]
+  total : Int32
+}
+
+///|
+fn managed_input_row_bounds(ports : Array[Int32]) -> ManagedInputRowBounds? {
+  let mut total = 0
+  for rows in ports {
+    if rows < 0 || rows > 2147483647 - total {
+      return None
+    }
+    total += rows
+  }
+  Some({ ports: ports[:], total, })
+}
+
+///|
 priv enum ManagedProviderCapacity {
   FixedCapacity((@execution.GeneratedSequence) -> @execution.ExecutionCapacity?)
   BoundedFamilyCapacity(
     (@execution.GeneratedSequence) -> @execution.ExecutionCapacity?,
-    ManagedRelationCapacity,
+    (
+      @execution.GeneratedSequence,
+      @execution.SequenceExecutionLimits,
+      @execution.FixedInputGuardMeasureLimits,
+      ManagedInputRowBounds?,
+    ) -> @execution.ExecutionCapacity?,
   )
   RelationCapacity(
     @execution.SequenceExecutionLimits,
@@ -253,7 +278,7 @@ pub fn managed_provider_with_priced_relation_inputs(
     @execution.GeneratedSequence,
     @execution.SequenceExecutionLimits,
     @execution.FixedInputGuardMeasureLimits,
-    Int32?,
+    ManagedInputRowBounds?,
   ) -> @execution.ExecutionCapacity?,
 ) -> ManagedProvider {
   managed_provider_input_ports(
@@ -469,12 +494,12 @@ fn managed_provider_relation_quote(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   observed_output~ : Bool,
-  received_rows~ : Int32? = None,
+  received_rows~ : ManagedInputRowBounds? = None,
 ) -> @execution.ExecutionCapacity? {
   guard provider.capacity is BoundedFamilyCapacity(capacity, quote) else {
     return match provider.capacity {
       RelationCapacity(_, _, quote) =>
-        quote(sequence, execution, measurement, received_rows)
+        quote(sequence, execution, measurement, received_rows.map(rows => rows.total))
       FixedCapacity(_) | BoundedFamilyCapacity(_) => None
     }
   }

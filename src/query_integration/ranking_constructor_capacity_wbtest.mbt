@@ -318,7 +318,7 @@ test "Local Ranking chain uses complete received rows when its default startup q
         Err(@connector.InvalidLimits)
       },
       (_, priced, _, received) => {
-        if received is Some(2) {
+        if received is Some(rows) && rows.ports is [1, 1] {
           let output_nodes = priced.rows.output_values.max_nodes.to_int64()
           @execution.execution_capacity(
             Int64::min(4096L, output_nodes * 64L),

@@ -971,15 +971,16 @@ pub fn provider(
       // Count every authored occurrence, including repeated input ports.
       // Their count also bounds the number of distinct physical ports.
       let workspace = received_rows
-        .bind(rows => {
+        .bind(received => {
           guard @execution.generated_sequence_step_at(sequence, 0)
             is Some(@lower.VectorStep(prepared)) &&
             @lower.vector_ranking_input_count(prepared) is Some(inputs) &&
+            received.ports.length() == inputs &&
             @lower.vector_ranking_by_count(prepared) is Some(by) else {
             return None
           }
           @veca.ranking_workspace(
-            rows,
+            received.total,
             by,
             @lower.vector_ranking_tie_break_count(prepared).unwrap_or(0),
             inputs,

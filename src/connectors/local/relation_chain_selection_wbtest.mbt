@@ -97,7 +97,7 @@ test "one selected Relation chain reprices every child on the same receiving row
         limits,
         measurement,
         observed_output=false,
-        received_rows=Some(received[index]),
+        received_rows=managed_input_row_bounds([received[index]]),
       ).unwrap()
     }
     let full = quote(original)
@@ -180,7 +180,7 @@ test "prepaid Relation quotes retain each checked output independently of child 
         child_limits,
         measurement,
         observed_output=true,
-        received_rows=Some(4),
+        received_rows=managed_input_row_bounds([4]),
       ).unwrap()
       execution_peak = Int64::max(
         execution_peak,

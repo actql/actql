@@ -478,11 +478,11 @@ fn local_received_rows(
 fn local_received_row_bound(
   sequence : @execution.GeneratedSequence,
   bindings : Array[@execution.ManagedInputBinding],
-) -> (Int32, Map[Int32, Int32])? {
+) -> (Int32, Map[Int32, ManagedInputRowBounds])? {
   let owner = @execution.generated_sequence_owner(sequence)
   let prepared = @lower.bound_preparation(owner)
   let known : Map[Int32, Int32] = Map([])
-  let received : Map[Int32, Int32] = Map([])
+  let received : Map[Int32, ManagedInputRowBounds] = Map([])
   let mut maximum = 0
   for index in 0..<@execution.generated_sequence_step_count(sequence) {
     guard @execution.generated_sequence_step_index_at(sequence, index)
@@ -491,7 +491,6 @@ fn local_received_row_bound(
       return None
     }
     let inputs = []
-    let mut received_rows = 0L
     for port in 0..<@lower.node_input_count(node) {
       guard @lower.node_input_target(node, port) is Some(target) else {
         return None
@@ -502,11 +501,10 @@ fn local_received_row_bound(
       }
       guard value is Some(rows) && rows >= 0 else { return None }
       inputs.push(rows)
-      received_rows += rows.to_int64()
       maximum = Int32::max(maximum, rows)
     }
-    if received_rows <= 2147483647L {
-      received.set(step, received_rows.to_int())
+    if managed_input_row_bounds(inputs) is Some(bounds) {
+      received.set(step, bounds)
     }
     guard local_relation_row_bound(node, inputs) is Some(rows) else {
       return None
@@ -615,7 +613,7 @@ fn local_module_default_output_start_capacity(
   installed : LocalComputeModule,
   slot : Int32,
   sequence : @execution.GeneratedSequence,
-  received~ : Map[Int32, Int32]? = None,
+  received~ : Map[Int32, ManagedInputRowBounds]? = None,
   priced_output~ : Int32? = None,
 ) -> @execution.ExecutionCapacity? {
   let count = @execution.generated_sequence_step_count(sequence)
