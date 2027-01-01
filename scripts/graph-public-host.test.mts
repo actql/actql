@@ -739,7 +739,7 @@ if (keyedGraphReopenPath !== undefined) {
           const attached = await client.attach(expected.ref);
           assert.deepEqual(attached.ref, expected.ref);
           const state = await attached.status();
-          assert.deepEqual(state, expected.state);
+          assert.deepEqual(keyedGraphStateFacts(state), keyedGraphStateFacts(expected.state));
           assert.equal(state.control?.physical_stop, 'confirmed');
           const result = attached.result('answer');
           assert.deepEqual((await result.describe()).columns, expected.columns);
@@ -755,6 +755,13 @@ if (keyedGraphReopenPath !== undefined) {
       physicalStarts: 0, newSnapshots: 0,
     }));
   });
+}
+
+function keyedGraphStateFacts({updated_at: _, result_availability, ...state}: Awaited<ReturnType<Run['status']>>) {
+  const availability = Object.fromEntries(Object.entries(result_availability).map(
+    ([name, {observed_at: _time, ...fact}]) => [name, fact],
+  ));
+  return {...state, result_availability: availability};
 }
 
 async function checkKeyedGraph(client: Client, mode: 'local' | 'remote', t: TestContext,
