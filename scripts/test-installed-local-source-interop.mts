@@ -75,7 +75,10 @@ import {checkAdoptedDuckDbOrder, checkAdoptedDuckDbQueryRowBound}
   from '../adapters/connectors/duckdb/test/adopted-query-row-bound.fixture.mjs';
 
 const [consumer, platformPackage, sourceSha, duckdbLibrary, selection, ...extra] = process.argv.slice(2);
-const storeCase = selection === '--project-file-store' && extra.length === 1 &&
+const reviewResourceRefusalEntry = selection === '--project-file-store' &&
+  extra[0] === 'review-resource-refusal' && extra.length === 2 &&
+  (extra[1] === 'cli' || extra[1] === 'sdk') ? extra[1] : undefined;
+const storeCase = selection === '--project-file-store' && (extra.length === 1 || reviewResourceRefusalEntry !== undefined) &&
   (extra[0] === 'split-51-50' || extra[0] === 'keyed-1' || extra[0] === 'cli-82' || extra[0] === 'cli-101' ||
     extra[0] === 'sdk-101' || extra[0] === 'publication-capacity' || extra[0] === 'listing-publication-capacity' ||
     extra[0] === 'sdk-listing-publication-capacity' || extra[0] === 'wide-environment' ||
@@ -11646,8 +11649,10 @@ try {
     }
     if (storeCase === 'review-resource-refusal') {
       const authored = projectFileStoreLargeCsv(generatedProjectCsvRows(6000, 520).body);
+      const selectedEntries = reviewResourceRefusalEntry === undefined ? entries
+        : [reviewResourceRefusalEntry] as const;
       for (const axis of ['execution', 'retention'] as const) {
-        for (const entry of entries) {
+        for (const entry of selectedEntries) {
           await check({kind: 'review-resource-refusal', entry, axis, authored}, 'review-' + axis, axis);
         }
       }
