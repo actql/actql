@@ -65,22 +65,14 @@ test "owned numeric Events constructor keeps full DATA and both record generatio
     max_work: 100000,
     max_workspace_slots: 10000,
   }
-  let provider = @local_tea_provider.provider(
-    records,
-    100000L,
-    full,
-    bounded_constructor=true,
-  )
+  let provider = @local_tea_provider.provider(records, 100000L, full)
   let selected = @local_connector.managed_provider_capacity_for_execution(
     provider, generated, limits, measurement,
   ).unwrap()
   assert_eq(selected.retained_bytes, full.retained_bytes)
   assert_eq(selected.execution_bytes, bounded.execution_bytes + 17341184L)
-  let legacy = @local_tea_provider.provider(records, 100000L, full)
   assert_eq(
-    @local_connector.managed_provider_capacity_for_execution(
-      legacy, generated, limits, measurement,
-    ).unwrap().execution_bytes,
+    @local_connector.managed_provider_capacity(provider, generated).unwrap().execution_bytes,
     full.execution_bytes + 200000L,
   )
   // The exact original scalar assessment's remaining Task/transport class is

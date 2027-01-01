@@ -40,7 +40,6 @@ test "standard Host runs bounded interval join for two consumers" {
   let interval_provider = @local_tea_provider.interval_join_provider(
     carrier_events_storage_limits(),
     interval_capacity,
-    bounded_constructor=true,
   )
   let installed = @local_driver.prepare_local_dispatch_module(
     @host_driver.open_dispatch_driver(run),
@@ -196,7 +195,7 @@ test "standard Host runs bounded interval join for two consumers" {
 }
 
 ///|
-test "Interval provider quotes actual execution only for its registered bounded constructor" {
+test "Interval provider retains its ceiling and quotes actual execution" {
   let (run, issuer) = captured_graph_fixture(
     local_values_interval_chain=true,
     managed_publication=true,
@@ -209,28 +208,14 @@ test "Interval provider quotes actual execution only for its registered bounded 
     limits.local_execution,
     limits.guards,
   ).unwrap()
-  let legacy = @local_tea_provider.interval_join_provider(
-    carrier_events_storage_limits(),
-    old,
-  )
-  assert_true(
-    @local_connector.managed_provider_bounded_relation_capacity(
-      legacy,
-      selected,
-      limits.local_execution,
-      limits.guards,
-    )
-    is None,
-  )
-  let unchanged = @local_connector.managed_provider_capacity(legacy, selected).unwrap()
-  assert_eq(
-    @execution.execution_capacity_execution_bytes(unchanged),
-    @execution.execution_capacity_execution_bytes(old),
-  )
   let provider = @local_tea_provider.interval_join_provider(
     carrier_events_storage_limits(),
     old,
-    bounded_constructor=true,
+  )
+  let unchanged = @local_connector.managed_provider_capacity(provider, selected).unwrap()
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(unchanged),
+    @execution.execution_capacity_execution_bytes(old),
   )
   let checked = @local_connector.managed_provider_bounded_relation_capacity(
     provider,
@@ -274,7 +259,6 @@ test "Interval provider quotes actual execution only for its registered bounded 
   let injected = @local_tea_provider.interval_join_provider(
     carrier_events_storage_limits(),
     @execution.execution_capacity(1L, 1L).unwrap(),
-    bounded_constructor=true,
   )
   assert_true(
     @local_connector.managed_provider_bounded_relation_capacity(

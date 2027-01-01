@@ -200,7 +200,6 @@ fn construct_installed_client_family(
         records,
         records.max_retained_value_bytes.to_int64(),
         capacity,
-        bounded_constructor=true,
       )
     TimeSeries => @local_tea_provider.time_series_provider(records, capacity)
     CalendarSeries =>
@@ -210,29 +209,15 @@ fn construct_installed_client_family(
     // The common module binds these constructor recipes to its original
     // execution/measurement policy. No legacy Host default is substituted.
     IntervalJoin =>
-      @local_tea_provider.interval_join_provider(
-        records,
-        capacity,
-        bounded_constructor=true,
-      )
-    AsofJoin =>
-      @local_tea_provider.asof_join_provider(
-        records,
-        capacity,
-        bounded_constructor=true,
-      )
+      @local_tea_provider.interval_join_provider(records, capacity)
+    AsofJoin => @local_tea_provider.asof_join_provider(records, capacity)
     SequenceMatch =>
-      @local_tea_provider.sequence_match_provider(
-        records,
-        capacity,
-        bounded_constructor=true,
-      )
+      @local_tea_provider.sequence_match_provider(records, capacity)
     Vectors =>
       @local_veca_provider.provider(
         records,
         records.max_retained_value_bytes.to_int64(),
         capacity,
-        bounded_constructor=true,
       )
   }
 }

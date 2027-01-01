@@ -98,21 +98,9 @@ test "prepaid Local Interval and Text SET use the original received Relation row
     ).unwrap()
     let storage = carrier_events_storage_limits()
     let registrants = if program == asof {
-      [
-        @local_tea_provider.asof_join_provider(
-          storage,
-          original,
-          bounded_constructor=true,
-        ),
-      ]
+      [@local_tea_provider.asof_join_provider(storage, original)]
     } else if temporal {
-      [
-        @local_tea_provider.interval_join_provider(
-          storage,
-          original,
-          bounded_constructor=true,
-        ),
-      ]
+      [@local_tea_provider.interval_join_provider(storage, original)]
     } else {
       []
     }
@@ -207,11 +195,7 @@ test "prepaid Local Interval and Text SET use the original received Relation row
         100000,
         1,
         managed_providers=[
-          @local_tea_provider.asof_join_provider(
-            storage,
-            full,
-            bounded_constructor=true,
-          ),
+          @local_tea_provider.asof_join_provider(storage, full),
         ],
       ).unwrap()
       let same = @local_connector.local_module_prepaid_capacity(

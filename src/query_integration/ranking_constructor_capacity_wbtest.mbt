@@ -49,22 +49,14 @@ test "owned flat Ranking constructor preserves full holding and real bounded exe
     max_work: 100000,
     max_workspace_slots: 10000,
   }
-  let provider = @local_veca_provider.provider(
-    records,
-    100000L,
-    full,
-    bounded_constructor=true,
-  )
-  let legacy = @local_veca_provider.provider(records, 100000L, full)
+  let provider = @local_veca_provider.provider(records, 100000L, full)
   let selected = @local_connector.managed_provider_capacity_for_execution(
     provider, generated, limits, measurement,
   ).unwrap()
   assert_eq(selected.retained_bytes, full.retained_bytes)
   assert_eq(selected.execution_bytes, bounded.execution_bytes)
   assert_eq(
-    @local_connector.managed_provider_capacity_for_execution(
-      legacy, generated, limits, measurement,
-    ).unwrap().execution_bytes,
+    @local_connector.managed_provider_capacity(provider, generated).unwrap().execution_bytes,
     full.execution_bytes,
   )
   assert_true(
@@ -204,7 +196,7 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
     100,
   ).unwrap()
   let registration = @connector.capability_registration_at(registry, 0).unwrap()
-  let prepare_module = fn(observed, workspace) {
+  let prepare_module = fn(workspace) {
     @local_connector.prepare_local_compute_module(
       registry,
       registration,
@@ -218,12 +210,11 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
           { ..storage, max_workspace_slots: workspace, },
           100000L,
           full,
-          bounded_constructor=observed,
         ),
       ],
     ).unwrap()
   }
-  let installed = prepare_module(true, storage.max_workspace_slots)
+  let installed = prepare_module(storage.max_workspace_slots)
   let capacity = @local_connector.local_module_managed_capacity(installed)
   let inputs = [
     ranking_name_output(source, "id", "rank", false),
@@ -239,7 +230,6 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
   // The installed carrier ceiling can span the entire execution budget.
   // Its two actual receiving occurrences still need the same workspace.
   let wide = prepare_module(
-    true,
     (full.execution_bytes / @execution.execution_capacity_node_bytes()).to_int(),
   )
   let observed = @local_connector.local_module_prepaid_capacity(
@@ -269,10 +259,6 @@ test "prepaid Local Ranking uses original rows and declines foreign or unsupport
   ).unwrap()
   assert_eq(fallback.retained_bytes, original.retained_bytes)
   assert_eq(fallback.execution_bytes, original.execution_bytes)
-  let prepaid_only = prepare_module(false, storage.max_workspace_slots)
-  let legacy = @local_connector.local_module_prepaid_capacity(
-    prepaid_only, 0, sequence, request,
-  ).unwrap()
-  assert_eq(legacy.retained_bytes, full.retained_bytes)
-  assert_eq(legacy.execution_bytes, full.execution_bytes)
+  assert_eq(original.retained_bytes, full.retained_bytes)
+  assert_eq(original.execution_bytes, full.execution_bytes)
 }

@@ -135,7 +135,6 @@ fn cleanup_sequence_match_provider(
 pub fn sequence_match_provider(
   limits : @storage.Limits,
   capacity : @execution.ExecutionCapacity,
-  bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
   // One private reference-removal counter and the continuation Some/closure
   // survive until this same execution is reclaimed: 2H/2R/1W = 56 bytes.
@@ -158,24 +157,8 @@ pub fn sequence_match_provider(
       ).bind(e => @execution.execution_capacity(r, e))
     })
   })
-  let construct = if bounded_constructor {
-    let workspace_slots = limits.max_workspace_slots
-    fn(accepts, capacity, start) {
-      @local.managed_provider_with_priced_relation_inputs(
-        accepts,
-        capacity,
-        start,
-        (sequence, execution, measurement, _) => {
-          @execution.generated_bounded_sequence_match_capacity(
-            sequence, execution, measurement, workspace_slots,
-          )
-        },
-      )
-    }
-  } else {
-    @local.managed_provider_with_inputs
-  }
-  construct(
+  let workspace_slots = limits.max_workspace_slots
+  @local.managed_provider_with_priced_relation_inputs(
     sequence_match_provider_accepts,
     sequence => {
       if sequence_match_provider_accepts(sequence) {
@@ -245,6 +228,11 @@ pub fn sequence_match_provider(
             @execution.bounded_sequence_match_cleanup_continuation(state.active)
           },
         ),
+      )
+    },
+    (sequence, execution, measurement, _) => {
+      @execution.generated_bounded_sequence_match_capacity(
+        sequence, execution, measurement, workspace_slots,
       )
     },
   )

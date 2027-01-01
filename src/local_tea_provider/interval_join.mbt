@@ -117,26 +117,9 @@ fn cleanup_interval_provider(
 pub fn interval_join_provider(
   limits : @storage.Limits,
   capacity : @execution.ExecutionCapacity,
-  bounded_constructor~ : Bool = false,
 ) -> @local.ManagedProvider {
   let workspace_slots = limits.max_workspace_slots
-  let construct = if bounded_constructor {
-    fn(accepts, capacity, start) {
-      @local.managed_provider_with_priced_relation_inputs(
-        accepts,
-        capacity,
-        start,
-        fn(sequence, execution, measurement, _) {
-          @execution.generated_bounded_interval_capacity(
-            sequence, execution, measurement, workspace_slots,
-          )
-        },
-      )
-    }
-  } else {
-    @local.managed_provider_with_inputs
-  }
-  construct(
+  @local.managed_provider_with_priced_relation_inputs(
     interval_provider_accepts,
     sequence => {
       if interval_provider_accepts(sequence) {
@@ -190,6 +173,11 @@ pub fn interval_join_provider(
           fn() { state.terminal },
           fn() { cleanup_interval_provider(state) },
         ),
+      )
+    },
+    fn(sequence, execution, measurement, _) {
+      @execution.generated_bounded_interval_capacity(
+        sequence, execution, measurement, workspace_slots,
       )
     },
   )
