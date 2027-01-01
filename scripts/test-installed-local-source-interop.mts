@@ -6640,7 +6640,8 @@ function sharedLookupJoinedListingProgram(shape: typeof joinedListingShapes[numb
   assert('join' in lookup && lookup.join);
   const listedFields = {listing_name: 'left.path', listing_ref: 'left.resource', listing_version: 'left.version'};
   const preceding = shape === 'top-k-by' ? [
-    {from: 'listed', top_k_by: {partition_by: [], k: 1, by: [{path: 'desc'}]}, as: 'top_listed'},
+    {from: 'listed', assert_rows: {unique_by: ['path']}, as: 'unique_listed'},
+    {from: 'unique_listed', top_k_by: {partition_by: [], k: 1, by: [{path: 'desc'}]}, as: 'top_listed'},
     {from: 'top_listed', select: [{listing_name: 'path'}, {listing_ref: 'resource'},
       {listing_version: 'version'}], as: 'lookup_left'},
   ] : [shape === 'cross-join' ? {
