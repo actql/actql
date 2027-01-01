@@ -448,6 +448,13 @@ fn expand_internal_carrier_tasks_with_work(
   guard graph.source_decisions is SourceDecisionsPending else {
     return Err(UnsupportedIncoming(0))
   }
+  if graph.task_intervals.get(0) is Some({ execution, .. }) &&
+    !(execution is UnpartitionedUnit) {
+    // Partitioned coordinates already refer to physical Tasks. Reusing the
+    // checked graph does not visit authored operations or apply a new ceiling.
+    carrier_work(work, amount=graph.task_intervals.length())
+    return Ok(graph)
+  }
   let stages = graph.owners.length()
   let partitions = match
     checked_task_partitions(graph, required_boundaries, work) {

@@ -70,21 +70,15 @@ test "bounded binary Relation branch remains one checked physical task" {
     assert_eq((edge.producer, edge.consumer, edge.input), (0, 1, index))
   }
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
-  // Reclassification keeps this already bounded branch under the same owner.
-  // Two discovery visits + the outer Result visit = 3. The branch helper
-  // adds one Result visit, four bitmap slots reserved before allocation,
-  // four Steps, six input ports and three reachability visits = 18 more.
-  // The Content-fusion probe visits the four compute Steps. The checked
-  // private Result scan visits both DataEdges, whose producer remains the
-  // same capture task. Total: 21 + 4 + 2 = 27. The original graph and its
-  // acquisition still fit task ceiling zero because nothing is expanded.
-  for work in [0, 2, 3, 4, 7, 8, 18, 20, 21, 24, 25, 26] {
-    assert_true(
-      @strategy.expand_internal_carrier_tasks(graph, 0, work) is Err(WorkLimit),
-    )
-  }
+  // Reuse visits the checked acquisition and its receiving Task, without
+  // rebuilding their original input ordering or reallocating Task storage.
+  let work = @strategy.graph_task_count(graph)
+  assert_true(
+    @strategy.expand_internal_carrier_tasks(graph, 0, work - 1)
+    is Err(WorkLimit),
+  )
   let same = checkpoint_graph_issue(
-    @strategy.expand_internal_carrier_tasks(graph, 0, 27),
+    @strategy.expand_internal_carrier_tasks(graph, 0, work),
   )
   assert_true(physical_equal(same, graph))
   assert_true(physical_equal(@strategy.graph_program(same), checked))

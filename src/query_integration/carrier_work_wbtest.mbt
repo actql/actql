@@ -37,18 +37,14 @@ test "Carrier work bounds no-expansion classification and predecessor scans" {
     2,
     10000,
   ).unwrap()
-  // Two stage visits, one Result, two Steps and two ports, one predecessor
-  // edge, the source Stage and its two Steps, its missing predecessor scan,
-  // then one suffix Step: 13 entries. The Content fusion probe visits both
-  // compute Steps. Classifying private outputs also visits the one checked
-  // DataEdge: 13 + 2 + 1 = 16.
-  for work in [0, 3, 8, 10, 11, 12, 13, 14, 15] {
-    assert_true(
-      @strategy.expand_internal_carrier_tasks(graph, 0, work) is Err(WorkLimit),
-    )
-  }
+  // Reusing the two checked Tasks charges only their original interval count.
+  let work = @strategy.graph_task_count(graph)
+  assert_true(
+    @strategy.expand_internal_carrier_tasks(graph, 0, work - 1)
+    is Err(WorkLimit),
+  )
   let same = checkpoint_graph_issue(
-    @strategy.expand_internal_carrier_tasks(graph, 0, 16),
+    @strategy.expand_internal_carrier_tasks(graph, 0, work),
   )
   assert_true(physical_equal(same, graph))
 }

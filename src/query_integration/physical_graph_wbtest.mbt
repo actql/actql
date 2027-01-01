@@ -1115,9 +1115,19 @@ test "physical DAG admits Carrier segmentation before allocation" {
     is Err(@strategy.GraphIssue::TaskLimit),
   )
   assert_true(
-    @strategy.expand_internal_carrier_tasks(expanded, required - 1, 10000)
-    is Ok(_),
+    @strategy.expand_internal_carrier_tasks(
+      expanded,
+      required - 1,
+      required - 1,
+    )
+    is Err(@strategy.GraphIssue::WorkLimit),
   )
+  let same = @strategy.expand_internal_carrier_tasks(
+    expanded,
+    required - 1,
+    required,
+  ).unwrap()
+  assert_true(physical_equal(same, expanded))
 }
 
 ///|
