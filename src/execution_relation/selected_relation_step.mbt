@@ -67,6 +67,6 @@ fn selected_relation_issue(
     UnsupportedDistinctField(name) => UnsupportedRowComparison(step, name)
     Rows(rows) => Rows(step, rows)
     Capture(capture) => Capture(step, capture)
-    InvalidExecution | Completion(_) | Execution(_) => InputSet
+    InputRows | InvalidExecution | Completion(_) | Execution(_) => InputSet
   }
 }

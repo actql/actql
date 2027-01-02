@@ -1078,6 +1078,7 @@ pub(all) enum BoundedBindingRowsIssue {
   Capture(CaptureIssue)
   Completion(TrustedOutputIssue)
   Execution(@bounded.Issue)
+  InputRows
 }
 
 ///|
@@ -4127,9 +4128,13 @@ pub fn start_bounded_binding_rows(
     }
     _ => return Err(InvalidExecution)
   }
-  guard bounded_binding_input_available(input) &&
-    fixed_relation_read_row_count(input) <= max_rows &&
-    completion_preparation_schema(
+  guard bounded_binding_input_available(input) else {
+    return Err(InvalidExecution)
+  }
+  if fixed_relation_read_row_count(input) > max_rows {
+    return Err(InputRows)
+  }
+  guard completion_preparation_schema(
       generated_completion_preparation(generated),
       target,
     )

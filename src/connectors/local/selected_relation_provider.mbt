@@ -34,6 +34,7 @@ fn selected_binding_rows_issue(
   step : Int32,
 ) -> @connector.FixedComputeIssue {
   match issue {
+    @execution.InputRows => @connector.Execution(@execution.InputSet)
     @execution.InputLimit => @connector.Execution(@execution.InputLimit)
     @execution.UnsupportedDistinctField(name) =>
       @connector.Execution(@execution.UnsupportedRowComparison(step, name))

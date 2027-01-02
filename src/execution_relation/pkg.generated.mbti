@@ -2086,6 +2086,7 @@ pub(all) enum BoundedBindingRowsIssue {
   Capture(CaptureIssue)
   Completion(TrustedOutputIssue)
   Execution(@bounded_execution.Issue)
+  InputRows
 }
 
 pub enum BoundedBindingRowsPoll {
