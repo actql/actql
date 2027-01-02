@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {open} from '../../packages/node/index.mjs';
@@ -148,7 +148,9 @@ test('JOIN output guard never publishes a truncated successful result', async ()
 for (const named of [false, true]) {
   test(`explicit single-task Values profile retains ${named ? 'named' : 'anonymous'} multi-task refusal`, async () => {
     await withClient(async (client, reopen) => {
-      const input = program();
+      const input = JSON.parse(await readFile(
+        new URL('./fixtures/segmented-join-program.json', import.meta.url), 'utf8',
+      ));
       await preflight(client, input);
       let original;
       await assert.rejects(client.run(input, named ? {requestId: 'join-refusal'} : {}), error => {

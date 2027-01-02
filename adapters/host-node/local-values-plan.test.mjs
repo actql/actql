@@ -16,29 +16,31 @@ async function compileFixture(file) {
   return {program, tasks, plan: JSON.parse(host.clientValuesHostTaskPlanWire(tasks))};
 }
 
-test('compiled task Plan binds an internal filtered JOIN edge', async () => {
+test('compiled task Plan binds JOIN to the filtered left input and original right input', async () => {
   const {plan} = await compileFixture('./fixtures/segmented-join-program.json');
-  const filtered = plan.nodes.find(node => node.pipeline.steps.some(step =>
-    step.op === 'REL.where'));
-  const joined = plan.nodes.find(node => node.pipeline.steps.some(step =>
-    step.op === 'REL.join'));
-  assert.ok(filtered);
+  const joined = plan.nodes.find(node => node.pipeline.steps.some(step => step.op === 'REL.join'));
   assert.ok(joined);
-  assert.deepEqual(filtered.pipeline.steps.map(step => step.op),
-    ['REL.where']);
-  assert.deepEqual(Object.keys(filtered.input_contracts), ['input_0']);
-  assert.deepEqual(joined.pipeline.steps.map(step => step.op),
-    ['REL.join', 'REL.select']);
-  assert.deepEqual(Object.keys(joined.input_contracts),
-    ['input_0', 'input_1']);
-  assert.deepEqual(joined.pipeline.steps[0].in,
-    ['input_0', 'input_1']);
-  assert.ok(plan.data_edges.some(edge =>
-    edge.from.node_id === filtered.node_id &&
-    edge.from.port === filtered.pipeline.output &&
-    edge.to.node_id === joined.node_id && edge.to.port === 'input_0'));
+  const [filter, join, project] = joined.pipeline.steps;
+  assert.deepEqual(joined.pipeline.steps.map(step => step.op), ['REL.where', 'REL.join', 'REL.select']);
+  assert.deepEqual(Object.keys(joined.input_contracts), ['l', 'r']);
+  assert.deepEqual(filter.in, ['input_0']);
+  assert.deepEqual(join.in, [filter.id, 'input_1']);
+  assert.deepEqual(project.in, [join.id]);
+
+  const incoming = plan.data_edges.filter(edge => edge.to.node_id === joined.node_id);
+  assert.equal(incoming.length, 2);
+  for (const [port, columns] of [['l', ['a']], ['r', ['c', 'd']]]) {
+    const edge = incoming.find(edge => edge.to.port === port);
+    assert.ok(edge);
+    const source = plan.nodes.find(node => node.node_id === edge.from.node_id);
+    assert.ok(source);
+    assert.equal(edge.from.port, source.pipeline.output);
+    const projection = source.pipeline.steps.find(step => step.id === source.pipeline.output);
+    assert.equal(projection?.op, 'REL.select');
+    assert.deepEqual(projection.params.columns, columns);
+  }
   assert.deepEqual(plan.root_refs, [{name: 'answer',
-    ref: {node_id: joined.node_id, port: joined.pipeline.output},
+    ref: {node_id: joined.node_id, port: project.id},
     role: 'requested_result'}]);
 });
 

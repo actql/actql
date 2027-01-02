@@ -103,10 +103,10 @@ selects the **single-task** Values profile. The setting accepts positive signed
 32-bit integers, including ceilings above 10,000 rows. Workload admission still
 applies independent checks for cells, values, bytes, work and Host resources.
 It is not a general increase to the ordinary multi-task
-profile's capacity. A single authored Stage can normalize into several tasks,
-as a two-root Values JOIN does; that Program is refused under this explicit
-profile even when each input contains only one row. Omit the setting to use
-the ordinary profile within its existing limits. See the
+profile's capacity. A single authored Stage can still need several tasks
+after compilation. The explicit profile refuses any Program that needs
+multiple tasks, even when each input fits within the row limit. Omit the
+setting to use the ordinary profile within its existing limits. See the
 [Local Host profile](../../packages/local-node/README.md).
 
 CLI, Local SDK and HTTPS apply that value during authored Values preparation.
