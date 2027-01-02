@@ -743,7 +743,7 @@ test "keyed file locator borrows exact original metadata under bounded lookup wo
     start_client_keyed_file_locator(lookup, request, [foreign_source], [
       Some(foreign_read),
     ])
-    is Err(Assembly("invalid_file_locator_request")),
+    is Err(ForeignLeft),
   )
   assert_eq(client_keyed_lookup_input_work(lookup), before)
   let locator = start_client_keyed_file_locator(lookup, request, [source], [

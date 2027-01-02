@@ -235,7 +235,38 @@ test "Model completion is the checked Content input for a multi-Source Effect" {
   let content = client_task_compilation_terminal_model_content(
     prepared.compiled,
   ).unwrap()
-  assert_true(physical_equal(content.input, initial.output))
+  assert_true(
+    content.model_producer is Some(model) && physical_equal(model, initial),
+  )
+  let graph = prepared_client_graph(occurrence.owner)
+  let (model_task, stage, model_step) = client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let (producer, producer_step) = client_serialization_relation_producer(
+    graph,
+    content.task,
+    content.barrier,
+  ).unwrap()
+  assert_eq(producer_step, model_step + 1)
+  assert_eq(
+    @strategy.graph_stage_operation_task(graph, stage, producer_step),
+    Some(producer),
+  )
+  for
+    (receiver, step, upstream, target) in [
+      (producer, producer_step, model_task, model_step),
+      (content.task, content.step, producer, producer_step),
+    ] {
+    let provenance = @strategy_view.checked_operand_provenance(
+      graph, receiver, step, 0,
+    ).unwrap()
+    let edge = @strategy.graph_data_at(
+      graph,
+      provenance.operand_edge(graph, receiver).unwrap(),
+    ).unwrap()
+    assert_eq(@strategy.data_edge_producer(edge), upstream)
+    assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(target))
+  }
   assert_eq(
     client_task_executable_plan_wire(prepared.compiled.plan),
     client_task_executable_plan_wire(resumed.compiled.plan),

@@ -50,7 +50,12 @@ test "common originals require no Native library or CLI configuration" {
 
 ///|
 test "Native and common assemblers retain identical original bytes" {
-  let common = product_common_test_originals()
+  let common = product_common_bootstrap_originals(
+    "/Users/operator/.actql-local",
+    "2026-10-12T00:00:00.000Z",
+    product_test_assets(),
+    true,
+  ).unwrap()
   let native = product_test_originals()
   for
     (bytes, name) in [

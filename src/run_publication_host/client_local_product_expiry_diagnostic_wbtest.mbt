@@ -34,14 +34,16 @@ test "adoption-time product policy is finite and availability is separate from d
     @publication.result_retention_interval_state(retention, "invalid") is Err(_),
   )
   let read = product_asset_value(product_test_original(originals, "read.json")).unwrap()
+  let selection = product_test_field(read, ["native", "result_read"])
+  assert_true(@canonical.object_field(selection, "expires_at") is None)
   assert_eq(
-    product_test_text(
-      product_test_field(read, ["native", "result_read", "expires_at"]),
-    ),
-    "2026-10-13T00:00:00.000Z",
+    product_test_text(product_test_field(selection, ["run_file"])),
+    "run.json",
   )
-  // This checks the source-selected deadline, not Native's physical read
-  // binding. Native's observed >= expires rule still needs its own acceptance.
+  assert_eq(
+    product_test_text(product_test_field(selection, ["run_policy_profile_cid"])),
+    product_cid(product_test_original(originals, "profile.json")),
+  )
 }
 
 ///|

@@ -1,74 +1,12 @@
 ///|
-fn original_serialization_test_run(
-  run_id~ : String = "original-prefix",
-) -> (
-  PreparedClientProgram,
+fn original_model_read_custody_fixture() -> (
+  ClientModelReadScope,
   ClientCompiledRun,
   @publication.PublicationContract,
   ClientInferPlanGraph,
-  (Int32, Int32),
-) raise {
-  let document =
-    #|{"version":"actql/0.1","id":"original-content-prefix","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":2},{"id":1}]},"as":"seed"},{"serialize":{"format":"jsonl","fields":["id"],"name":"out.jsonl","preserve_order":true,"bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"},{"assert_rows":{"unique_by":["name"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"name","input":{"text":{"field":"name"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["name","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
-  let owner = client_composed_infer_test_program(authored=Some(document))
-  guard prepared_client_serialization_occurrences(owner) is [(task, step)] else {
-    fail("expected one checked Serialization occurrence")
-  }
-  let content = issue_prepared_client_serialization_plan_component(
-    owner,
-    task,
-    step,
-    serialization_plan_test_policy(),
-    2,
-    128,
-    10000,
-    run_materials_limits().sequence,
-    1000000,
-    100000,
-    100,
-  ).unwrap()
-  let occurrence = prepared_client_composed_infer_occurrence(owner).unwrap()
-  let plan = issue_prepared_client_serialized_infer_plan_graph(
-    occurrence,
-    content,
-    client_infer_graph_test_execution(owner, occurrence=Some(occurrence)),
-    run_materials_limits().sequence,
-    1000000,
-    100000,
-    100,
-  ).unwrap()
-  let compilation = issue_prepared_client_multi_infer_compilation(
-    owner,
-    [plan],
-    run_materials_manifests(),
-    client_standard_values_sequence_limits(),
-    1000,
-    1000,
-    1000000,
-    100000,
-    100,
-    source_free_policy=None,
-  ).unwrap()
-  let compiled = issue_client_task_compiled_run(
-    owner,
-    compilation,
-    "sha256:" + "a".repeat(64),
-    "sha256:" + "b".repeat(64),
-    "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  let definition = issue_client_compiled_run_definition(
-    compiled, "content-scope", run_id, "2026-10-13T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  (owner, compiled, definition, plan, (task, step))
-}
-
-///|
-fn original_serialization_test_scope(
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : ClientInferPlanGraph,
-) -> (ClientModelReadScope, @resources.Ledger) {
-  // Independent small lifetime fixture, not an adopted physical profile.
+  @resources.Ledger,
+) {
+  let (compiled, definition, plan) = client_model_read_test_run("original-read")
   let ledger = @resources.create_ledger({
     planning_work: 3,
     attempts: 2,
@@ -81,161 +19,143 @@ fn original_serialization_test_scope(
   let scope = begin_client_model_read_scope(
     compiled, definition, plan, ledger, bootstrap, 3, 1, 0,
   ).unwrap()
-  (scope, ledger)
+  (scope, compiled, definition, plan, ledger)
 }
 
 ///|
-test "original Content prefix borrow binds nominal Program Run Model and compiler coordinates" {
-  let (owner, compiled, definition, plan, (task, step)) = original_serialization_test_run()
-  let (foreign_owner, foreign, foreign_definition, foreign_plan, _) = original_serialization_test_run(
-    run_id="foreign-prefix",
+test "original Model read binds the nominal Program Run and checked Model coordinates" {
+  let (scope, compiled, definition, plan, ledger) = original_model_read_custody_fixture()
+  let (foreign, foreign_definition, foreign_plan) = client_model_read_test_run(
+    "foreign-read",
   )
-  let (scope, ledger) = original_serialization_test_scope(
-    compiled, definition, plan,
+  let original = plan.occurrence
+  let (task, stage, step) = client_infer_occurrence_coordinates(original)
+  assert_eq(
+    @strategy.graph_stage_operation_task(original.owner.graph, stage, step),
+    Some(task),
+  )
+  assert_true(
+    client_infer_plan_graph_matches_occurrence(plan, original.owner, step),
+  )
+  assert_false(
+    client_infer_plan_graph_matches_occurrence(plan, original.owner, step + 1),
+  )
+  assert_false(
+    client_infer_plan_graph_matches_occurrence(plan, foreign_plan.owner, step),
   )
   let before = @resources.ledger_usage(ledger)
-  assert_true(
-    physical_equal(
-      borrow_client_original_serialization_ledger(
-        scope, compiled, definition, plan, owner, task, step,
-      ).unwrap(),
-      ledger,
-    ),
-  )
+  let retained = Ref(None)
+  let retain = read => retained.val = Some(read)
   for
-    (wrong_task, wrong_step) in [
-      (task + 1, step),
-      (task, step - 1),
-      (task, step + 1),
-      (-1, step),
-      (task, -1),
+    (run, contract, component) in [
+      (foreign, definition, plan),
+      (compiled, foreign_definition, plan),
+      (compiled, definition, foreign_plan),
     ] {
     assert_true(
-      borrow_client_original_serialization_ledger(
-        scope, compiled, definition, plan, owner, wrong_task, wrong_step,
+      prepare_claimed_client_model_read(
+        scope, run, contract, component, 7L, 5L, retain,
       )
       is Err(ForeignRun),
     )
   }
-  assert_true(
-    borrow_client_original_serialization_ledger(
-      scope, compiled, definition, plan, foreign_owner, task, step,
-    )
-    is Err(ForeignRun),
-  )
-  assert_true(
-    borrow_client_original_serialization_ledger(
-      scope, foreign, foreign_definition, foreign_plan, foreign_owner, task, step,
-    )
-    is Err(ForeignRun),
-  )
-  assert_true(
-    borrow_client_original_serialization_ledger(
-      scope, compiled, foreign_definition, plan, owner, task, step,
-    )
-    is Err(ForeignRun),
-  )
-  assert_true(
-    borrow_client_original_serialization_ledger(
-      scope, compiled, definition, foreign_plan, owner, task, step,
-    )
-    is Err(ForeignRun),
-  )
+  assert_true(retained.val is None)
   assert_eq(@resources.ledger_usage(ledger), before)
+  let (read, _) = prepare_claimed_client_model_read(
+    scope, compiled, definition, plan, 7L, 5L, retain,
+  ).unwrap()
+  assert_true(retained.val is Some(original) && physical_equal(original, read))
+  settle_client_model_read_checked(read, compiled, definition, plan, true).unwrap()
   assert_true(
     finish_client_model_read_scope(scope, compiled, definition, plan, true).unwrap(),
   )
 }
 
 ///|
-test "original Content prefix refuses descriptor issuance and closed scope before construction" {
-  let (owner, compiled, definition, plan, (task, step)) = original_serialization_test_run()
-  let (scope, ledger) = original_serialization_test_scope(
-    compiled, definition, plan,
-  )
+test "original Model read refuses a second descriptor or a closed scope before funding" {
+  let (scope, compiled, definition, plan, ledger) = original_model_read_custody_fixture()
   let read = prepare_client_model_read(scope, 7L, 5L).unwrap()
   let before = @resources.ledger_usage(ledger)
   assert_true(
-    borrow_client_original_serialization_ledger(
-      scope, compiled, definition, plan, owner, task, step,
-    )
-    is Err(Resource(@resources.ChangedOriginalState)),
+    prepare_client_model_read(scope, 7L, 5L)
+    is Err(Resource(@resources.SpentClaim)),
   )
   assert_eq(@resources.ledger_usage(ledger), before)
-  settle_client_model_read(read, true).unwrap()
+  settle_client_model_read_checked(read, compiled, definition, plan, true).unwrap()
   assert_true(
     finish_client_model_read_scope(scope, compiled, definition, plan, true).unwrap(),
   )
   assert_true(
-    borrow_client_original_serialization_ledger(
-      scope, compiled, definition, plan, owner, task, step,
-    )
-    is Err(Resource(@resources.ChangedOriginalState)),
+    prepare_client_model_read(scope, 7L, 5L)
+    is Err(Resource(@resources.IncompleteInventory)),
   )
 }
 
 ///|
-test "original Content prefix reentry cannot bypass failed pending child cleanup or issued identity" {
-  let (owner, compiled, definition, plan, (task, step)) = original_serialization_test_run()
-  let (scope, ledger) = original_serialization_test_scope(
-    compiled, definition, plan,
-  )
-  let same = borrow_client_original_serialization_ledger(
-    scope, compiled, definition, plan, owner, task, step,
+test "original Model read keeps failed child cleanup and never reissues the issued read" {
+  let (scope, compiled, definition, plan, ledger) = original_model_read_custody_fixture()
+  let (read, _) = prepare_claimed_client_model_read(
+    scope,
+    compiled,
+    definition,
+    plan,
+    7L,
+    5L,
+    _ => (),
   ).unwrap()
-  let child = @resources.reserve_attempt(same, 0L, 7L, 5L).unwrap()
   let before = @resources.ledger_usage(ledger)
   assert_true(
-    borrow_client_original_serialization_ledger(
-      scope, compiled, definition, plan, owner, task, step,
-    )
-    is Err(Resource(@resources.ChangedOriginalState)),
-  )
-  assert_false(
-    finish_client_model_read_scope(scope, compiled, definition, plan, false).unwrap(),
+    settle_client_model_read_checked(read, compiled, definition, plan, false)
+    is Err(Resource(@resources.CleanupPending)),
   )
   assert_eq(@resources.ledger_usage(ledger), before)
-  assert_true(@resources.reservation_open(child))
-  @resources.settle_reservation(same, child).unwrap()
-  // No physical attempt was started. Returning the reserved attempt slot does
-  // not rewind its issued identity or make the original census pristine.
-  assert_eq(@resources.ledger_usage(ledger).attempts, 0)
-  assert_eq(@resources.ledger_usage(ledger).reserved_attempts, 0)
   assert_true(
-    borrow_client_original_serialization_ledger(
-      scope, compiled, definition, plan, owner, task, step,
-    )
-    is Err(Resource(@resources.ChangedOriginalState)),
+    prepare_client_model_read(scope, 7L, 5L)
+    is Err(Resource(@resources.SpentClaim)),
   )
+  settle_client_model_read_checked(read, compiled, definition, plan, true).unwrap()
+  let returned = @resources.ledger_usage(ledger)
+  assert_eq((returned.attempts, returned.reserved_attempts), (0, 0))
+  assert_true(
+    prepare_client_model_read(scope, 7L, 5L)
+    is Err(Resource(@resources.SpentClaim)),
+  )
+  assert_eq(@resources.ledger_usage(ledger), returned)
   assert_true(
     finish_client_model_read_scope(scope, compiled, definition, plan, true).unwrap(),
   )
 }
 
 ///|
-test "original Content prefix reserve failure leaves the same pristine scope retryable" {
-  let (owner, compiled, definition, plan, (task, step)) = original_serialization_test_run()
-  let (scope, ledger) = original_serialization_test_scope(
-    compiled, definition, plan,
-  )
-  let same = borrow_client_original_serialization_ledger(
-    scope, compiled, definition, plan, owner, task, step,
-  ).unwrap()
+test "original Model scope remains retryable after an exact one-byte attempt refusal" {
+  let (scope, compiled, definition, plan, ledger) = original_model_read_custody_fixture()
   let before = @resources.ledger_usage(ledger)
+  let limits = @resources.ledger_limits(ledger)
+  let retained = limits.retained_bytes -
+    before.reserved_retention_bytes -
+    before.held_bytes
+  let execution = limits.execution_bytes - before.reserved_execution_bytes
+  assert_true(retained > 0L && execution > 0L)
   assert_true(
-    @resources.reserve_attempt(same, 0L, 18L, 5L)
+    @resources.reserve_attempt(ledger, 0L, retained + 1L, execution)
     is Err(@resources.RetentionLimit),
   )
   assert_eq(@resources.ledger_usage(ledger), before)
-  assert_true(
-    physical_equal(
-      borrow_client_original_serialization_ledger(
-        scope, compiled, definition, plan, owner, task, step,
-      ).unwrap(),
-      ledger,
-    ),
-  )
+  let (read, _) = prepare_claimed_client_model_read(
+    scope,
+    compiled,
+    definition,
+    plan,
+    retained,
+    execution,
+    _ => (),
+  ).unwrap()
+  let started = @resources.ledger_usage(ledger)
+  assert_eq(started.reserved_retention_bytes, limits.retained_bytes)
+  assert_eq(started.reserved_execution_bytes, limits.execution_bytes)
+  settle_client_model_read_checked(read, compiled, definition, plan, true).unwrap()
   assert_true(
     finish_client_model_read_scope(scope, compiled, definition, plan, true).unwrap(),
   )
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }

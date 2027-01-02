@@ -68,48 +68,42 @@ test "explicit finite install adds profile within existing selected limits" {
     fail("selected originals missing")
   }
   assert_eq(@canonical.array_count(values), 6)
-  let legacy = product_test_originals()
-  let legacy_account = product_test_original(legacy, "account.json")
-  assert_true(legacy_account.contains("\"entry_id\":\"local-result-read\""))
-  assert_true(
-    legacy_account.contains("\"resource\":{\"any_of\":[\"result/answer\"]}"),
-  )
+  let assets = product_test_assets()
+  let common = product_common_bootstrap_originals(
+    "/Users/operator/.actql-local", "2026-10-12T00:00:00.000Z", assets, true,
+  ).unwrap()
   assert_eq(
-    product_test_original(originals, "account.json"),
-    legacy_account
-    .replace(
-      old="\"entry_id\":\"local-result-read\"",
-      new="\"entry_id\":\"local-result-original-read\"",
-    )
-    .replace(
-      old="\"resource\":{\"any_of\":[\"result/answer\"]}",
-      new="\"resource\":{\"any_of\":[\"result\"]}",
-    ),
+    product_test_original(originals, "environment.json"),
+    assets.environment,
   )
-  for name in ["environment.json", "retention.json", "store.json"] {
-    assert_eq(
-      product_test_original(originals, name),
-      product_test_original(legacy, name),
-    )
+  for
+    (name, original) in [
+      ("account.json", common.account),
+      ("retention.json", common.retention_dependencies),
+      ("store.json", common.store),
+    ] {
+    assert_eq(@utf8.encode(product_test_original(originals, name)), original)
   }
-  // The finite profile changes only its declared object quota. All other
-  // Run configuration bytes, policies, manifests and deadlines remain exact.
-  let legacy_run = product_test_original(legacy, "run.json")
-  assert_eq(legacy_run.split("\"store_objects\":8").to_array().length(), 2)
+  let run = product_asset_value(product_test_original(originals, "run.json")).unwrap()
+  let settings = product_test_field(run, ["native", "run"])
   assert_eq(
-    product_test_original(originals, "run.json"),
-    legacy_run.replace_all(
-      old="\"store_objects\":8",
-      new="\"store_objects\":100000",
+    @canonical.stringify_value(
+      product_test_field(settings, ["store_objects"]),
+      32,
+      2,
+      2,
     ),
+    "100000",
   )
-  assert_eq(legacy.length(), 7)
-  assert_false(legacy.any(value => value.0 == "profile.json"))
-  assert_false(legacy.any(value => value.0 == "file-read.json"))
-  assert_true(
-    product_test_original(legacy, "read.json").contains(
-      "\"expires_at\":\"2026-10-13T00:00:00.000Z\"",
+  assert_eq(
+    product_test_text(product_test_field(settings, ["retention_policy_wire"])),
+    product_common_test_bytes(common.retention_policy),
+  )
+  assert_eq(
+    product_test_text(
+      product_test_field(settings, ["source_free", "result_policy_wire"]),
     ),
+    product_common_test_bytes(common.result_policy),
   )
 }
 

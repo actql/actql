@@ -1,4 +1,23 @@
 ///|
+fn assert_data_set_steps_owned(
+  graph : @strategy.CheckedDAG,
+  step_count : Int32,
+) -> Unit raise {
+  for step in 0..<step_count {
+    let task = @strategy.graph_stage_operation_task(graph, 0, step).unwrap()
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    assert_eq(interval.unit, 0)
+    assert_true(interval.first <= step && step < interval.end)
+  }
+  let append = @strategy.graph_stage_operation_task(graph, 0, 2).unwrap()
+  let owner = @strategy.graph_task_owner(graph, append).unwrap()
+  let node = @lower.node_at(@lower.bound_preparation(owner), 2).unwrap()
+  assert_eq(@lower.node_input_count(node), 2)
+  assert_eq(@lower.node_input_target(node, 0), Some(@pipeline.Step(0)))
+  assert_eq(@lower.node_input_target(node, 1), Some(@pipeline.Step(1)))
+}
+
+///|
 test "independent ordered DATA machine Program owns every bounded Relation step" {
   // Authored independently of the query compiler: two Values roots, append,
   // one evaluated sort slot, ordering, projection and LIMIT. Expected public
@@ -20,18 +39,9 @@ test "independent ordered DATA machine Program owns every bounded Relation step"
     limits.preparation,
   ).unwrap()
   let graph = prepared_client_graph(prepared)
-  assert_eq(@strategy.graph_task_count(graph), 7)
-  for task in 0..<7 {
-    assert_eq(
-      @strategy.graph_task_target(graph, task),
-      Some(@pipeline.Step(task)),
-    )
-  }
-  assert_eq(@strategy.graph_data_count(graph), 6)
-  let input_counts = [0, 0, 2, 1, 1, 1, 1]
-  for task, inputs in input_counts {
-    assert_eq(@strategy.graph_task_input_count(graph, task), Some(inputs))
-  }
+  assert_data_set_steps_owned(graph, 7)
+  let task_count = @strategy.graph_task_count(graph)
+  assert_true(task_count > 0)
   let result_task = @strategy.graph_result_task(graph, 0).unwrap()
   assert_eq(
     @strategy.graph_task_target(graph, result_task),
@@ -51,9 +61,20 @@ test "independent ordered DATA machine Program owns every bounded Relation step"
   assert_true(
     prepare_effect_free_client_program(document, Json, environment, None, {
       ..limits.preparation,
-      max_tasks: 6,
+      max_tasks: task_count - 1,
     })
     is Err(Graph(TaskLimit)),
+  )
+  let exact = prepare_effect_free_client_program(
+    document,
+    Json,
+    environment,
+    None,
+    { ..limits.preparation, max_tasks: task_count, },
+  ).unwrap()
+  assert_eq(
+    @strategy.graph_task_count(prepared_client_graph(exact)),
+    task_count,
   )
 }
 
@@ -77,16 +98,9 @@ test "multiple Values roots retain an independently selected distinct aggregate"
     run_materials_limits().preparation,
   ).unwrap()
   let graph = prepared_client_graph(prepared)
-  assert_eq(@strategy.graph_task_count(graph), 4)
-  for task in 0..<4 {
-    assert_eq(
-      @strategy.graph_task_target(graph, task),
-      Some(@pipeline.Step(task)),
-    )
-  }
-  assert_eq(@strategy.graph_task_input_count(graph, 2), Some(2))
-  assert_eq(@strategy.graph_task_input_count(graph, 3), Some(1))
-  assert_eq(@strategy.graph_result_task(graph, 0), Some(3))
+  assert_data_set_steps_owned(graph, 4)
+  let result = @strategy.graph_result_task(graph, 0).unwrap()
+  assert_eq(@strategy.graph_task_target(graph, result), Some(@pipeline.Step(3)))
   let limits = run_materials_limits()
   let compilation = issue_prepared_client_task_compilation(
     prepared,

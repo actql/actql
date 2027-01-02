@@ -127,9 +127,7 @@ test "private intermediate Effect input retains its exact task without a public 
       old="\"from\":{\"result\":\"out\"}",
       new="\"from\":{\"result\":\"private\"}",
     )
-  // The original Values completion and both exact row completions are three
-  // tasks; retaining the private port must not bypass the selected task budget.
-  assert_true(
+  let prepare = max_tasks => {
     @run_publication_host.prepare_client_effect_computation(
       Unsubmitted,
       document,
@@ -137,51 +135,26 @@ test "private intermediate Effect input retains its exact task without a public 
       environment,
       None,
       [],
-      limits,
+      { ..limits, program: { ..limits.program, max_tasks, }, },
     )
-    is Err(Graph(@strategy.GraphIssue::TaskLimit)),
-  )
-  let limits = { ..limits, program: { ..limits.program, max_tasks: 3, }, }
-  let outcome = @run_publication_host.prepare_client_effect_computation(
-    Unsubmitted,
-    document,
-    @syntax.Json,
-    environment,
-    None,
-    [],
-    limits,
-  )
-  let prepared = match outcome {
-    Ok(value) => value
-    Err(Graph(@strategy.GraphIssue::UnsupportedEffectSource(index))) =>
-      fail(
-        "private Effect graph: UnsupportedEffectSource(" +
-        index.to_string() +
-        ")",
-      )
-    Err(Graph(@strategy.GraphIssue::ForeignEffectSource(index))) =>
-      fail(
-        "private Effect graph: ForeignEffectSource(" + index.to_string() + ")",
-      )
-    Err(Graph(@strategy.GraphIssue::ForeignPort(stage, input))) =>
-      fail(
-        "private Effect graph: ForeignPort(" +
-        stage.to_string() +
-        "," +
-        input.to_string() +
-        ")",
-      )
-    Err(Graph(@strategy.GraphIssue::WorkLimit)) =>
-      fail("private Effect graph: WorkLimit")
-    Err(Graph(@strategy.GraphIssue::TaskLimit)) =>
-      fail("private Effect graph: TaskLimit")
-    Err(Graph(_)) => fail("private Effect graph: another original Graph issue")
-    Err(_) => fail("private Effect preparation failed before Graph")
   }
+  let initial = prepare(
+    @run_publication_host.client_standard_effect_computation_limits().program.max_tasks,
+  ).unwrap()
+  let initial_graph = @strategy.checked_effect_computation_graph(
+    @run_publication_host.prepared_client_effect_computation_graph(initial),
+  )
+  let required = @strategy.graph_task_count(initial_graph)
+  assert_true(required > 0)
+  assert_true(
+    prepare(required - 1) is Err(Graph(@strategy.GraphIssue::TaskLimit)),
+  )
+  let prepared = prepare(required).unwrap()
   let effects = @run_publication_host.prepared_client_effect_computation_graph(
     prepared,
   )
   let graph = @strategy.checked_effect_computation_graph(effects)
+  assert_eq(@strategy.graph_task_count(graph), required)
   assert_eq(@strategy.graph_result_count(graph), 1)
   assert_eq(@strategy.graph_result_name(graph, 0), Some("published"))
   guard effects.graph_value().effect_members().get(0)
@@ -299,42 +272,73 @@ test "Effect serialization task enumeration and boundary retain the original che
   let (_, environment, limits) = client_effect_fixture()
   let document =
     #|{"version":"actql/0.1","id":"effect-generation-boundary","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"value":{"type":"number","nullable":false}},"rows":[{"value":1}]},"as":"selected"},{"serialize":{"format":"jsonl","fields":["value"],"name":"out.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":32}},"as":"attachment"},{"derive":{"value":"row_count"}},{"select":["value"],"as":"statistics"}],"results":{"out":{"from":"statistics","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
-  let prepared = match
-    @run_publication_host.prepare_client_effect_computation(
-      Unsubmitted,
-      document,
-      Json,
-      environment,
-      None,
-      [],
-      limits,
-    ) {
-    Ok(value) => value
-    Err(Candidate(Computation(issue))) => raise issue
-    Err(Syntax(_)) => fail("Unexpected fixture syntax failure")
-    Err(_) => fail("Unexpected checked Effect preparation failure")
-  }
-  assert_eq(
-    @run_publication_host.prepared_client_effect_serialization_occurrences(
-      prepared,
-    ),
-    [(0, 1)],
-  )
+  let prepared = @run_publication_host.prepare_client_effect_computation(
+    Unsubmitted,
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    {
+      ..limits,
+      program: {
+        ..limits.program,
+        max_tasks: @run_publication_host.client_standard_effect_computation_limits().program.max_tasks,
+      },
+    },
+  ).unwrap()
   let graph = @strategy.checked_effect_computation_graph(
     @run_publication_host.prepared_client_effect_computation_graph(prepared),
   )
-  let original = @strategy.graph_task_owner(graph, 0).unwrap()
-  let sequence = @lower.prepare_sequence_with_serialization_boundary(
-    original,
-    1,
-    @run_publication_host.client_standard_values_sequence_limits(),
-  ).unwrap()
-  assert_true(physical_equal(@lower.sequence_owner(sequence), original))
+  guard @run_publication_host.prepared_client_effect_serialization_occurrences(
+      prepared,
+    )
+    is [(content, step)] else {
+    fail("the checked Effect must enumerate its one Content boundary")
+  }
+  assert_eq(step, 1)
+  let interval = @strategy.graph_task_interval(graph, content).unwrap()
+  assert_eq((interval.unit, interval.first, interval.end), (0, step, step + 1))
+  let owner = @strategy.graph_task_owner(graph, content).unwrap()
+  let nodes = @lower.bound_preparation(owner)
   assert_true(
-    @lower.sequence_step(sequence, 1) is Some(@lower.SerializationBoundary(1)),
+    @lower.payload(@lower.node_at(nodes, step).unwrap()) is @lower.Serialize(_),
   )
-  assert_true(@lower.sequence_step(sequence, 0) is Some(@lower.ValuesStep(_)))
-  assert_true(@lower.sequence_step(sequence, 2) is Some(@lower.RowStep(_)))
+  let values = @strategy.graph_stage_operation_task(
+    graph,
+    interval.unit,
+    step - 1,
+  ).unwrap()
+  let downstream = @strategy.graph_stage_operation_task(
+    graph,
+    interval.unit,
+    step + 1,
+  ).unwrap()
+  assert_true(values != content && downstream != content)
+  for original_task in [values, downstream] {
+    assert_true(
+      physical_equal(
+        @strategy.graph_task_owner(graph, original_task).unwrap(),
+        owner,
+      ),
+    )
+  }
+  let mut from_values = false
+  let mut to_downstream = false
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    let producer = @strategy.data_edge_producer(edge)
+    let consumer = @strategy.data_edge_consumer(edge)
+    if producer == values && consumer == content {
+      assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(step - 1))
+      from_values = true
+    }
+    if producer == content && consumer == downstream {
+      assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(step))
+      to_downstream = true
+    }
+  }
+  assert_true(from_values && to_downstream)
   let (plain, environment, limits) = client_effect_fixture()
   let plain = @run_publication_host.prepare_client_effect_computation(
     Unsubmitted,

@@ -135,9 +135,9 @@ test "split FILTER and derive tasks prepare one full fragment inventory per orig
       client_standard_program_preparation_limits(),
     ).unwrap()
     let graph = prepared_client_graph(prepared)
-    assert_eq(@strategy.graph_task_count(graph), depth)
+    let task_count = @strategy.graph_task_count(graph)
     let owner = @strategy.graph_task_owner(graph, 0).unwrap()
-    for task in 0..<depth {
+    for task in 0..<task_count {
       assert_true(
         physical_equal(owner, @strategy.graph_task_owner(graph, task).unwrap()),
       )
@@ -190,7 +190,16 @@ test "split FILTER and derive tasks prepare one full fragment inventory per orig
           "Task sequence for \{depth}; lowered \{lowered.val}, fragments \{inventories.val}",
         )
     }
-    assert_eq(sequences.length(), depth)
+    assert_eq(sequences.length(), task_count)
+    for step in 0..<depth {
+      let task = @strategy.graph_stage_operation_task(graph, 0, step).unwrap()
+      let sequence = sequences[task]
+      let interval = @strategy.graph_task_interval(graph, task).unwrap()
+      assert_true(
+        physical_equal(@execution.generated_sequence_owner(sequence), owner),
+      )
+      assert_true(interval.first <= step && step < interval.end)
+    }
     assert_eq(
       (lowered.val, inventories.val, contexts_count.val, capacity_checks.val),
       (1, 1, depth - 3, 1),

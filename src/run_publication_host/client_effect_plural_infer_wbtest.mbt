@@ -114,8 +114,24 @@ test "plural Effect compiler and materials keep both same-Task occurrences and c
       allowed.compilation.compiled.infers[0].occurrence,
     ),
   )
-  assert_eq(client_infer_occurrence_coordinates(originals[0].1), (1, 1, 1))
-  assert_eq(client_infer_occurrence_coordinates(originals[1].1), (2, 2, 1))
+  let graph = @strategy.checked_effect_computation_graph(prepared.graph)
+  for index, stage in [1, 2] {
+    let (task, original_stage, step) = client_infer_occurrence_coordinates(
+      originals[index].1,
+    )
+    assert_eq((original_stage, step), (stage, 1))
+    assert_eq(
+      @strategy.graph_stage_operation_task(graph, stage, step),
+      Some(task),
+    )
+    assert_true(
+      physical_equal(
+        @strategy.graph_task_owner(graph, task).unwrap(),
+        originals[index].1.preparation,
+      ),
+    )
+  }
+  assert_true(originals[0].1.task != originals[1].1.task)
   assert_eq(
     @environment.model_execution_cid(originals[0].0.execution),
     @environment.model_execution_cid(originals[1].0.execution),

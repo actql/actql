@@ -113,7 +113,7 @@ test "product originals grant only the finite source-free Account operations" {
     @authorization.evaluate_account(account, {
       principal: "local-cli",
       connection: "local",
-      resource: "result/answer",
+      resource: @authorization.local_original_result_read_resource,
       operation: "read",
     })
     is @authorization.Allow(_),
@@ -122,6 +122,7 @@ test "product originals grant only the finite source-free Account operations" {
     (principal, connection, resource, operation) in [
       ("foreign", "local", "run", "submit"),
       ("local-cli", "remote", "run", "submit"),
+      ("local-cli", "local", "result/answer", "read"),
       ("local-cli", "local", "result/other", "read"),
       ("local-cli", "local", "source/table", "read"),
       ("local-cli", "local", "run", "resolve"),

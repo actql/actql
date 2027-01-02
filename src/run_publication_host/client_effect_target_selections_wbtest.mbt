@@ -130,6 +130,7 @@ fn target_selection_materials_admit(
   request : ClientRequestIdentity?,
 ) -> Result[ClientEffectRunMaterials, ClientEffectRunMaterialsIssue] {
   let (_, _, effect_limits) = local_update_normalization_fixture()
+  let task_limit = client_standard_effect_computation_limits().program.max_tasks
   admit_client_effect_run_materials(
     wire,
     run_cid,
@@ -137,7 +138,10 @@ fn target_selection_materials_admit(
     { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
     run_materials_manifests(),
     explicit_client_effect_material_limits(run_materials_limits()),
-    effect_limits,
+    {
+      ..effect_limits,
+      program: { ..effect_limits.program, max_tasks: task_limit, },
+    },
     expected_request=request,
     graph=false,
     before_typed_environment=None,

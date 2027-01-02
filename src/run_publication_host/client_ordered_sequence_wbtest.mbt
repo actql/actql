@@ -112,10 +112,23 @@ test "ordered Plan remaps a retained producer edge without rewriting prior slots
     None,
     run_materials_limits().preparation,
   ).unwrap()
-  assert_eq(@strategy.graph_task_count(prepared_client_graph(prepared)), 3)
+  let graph = prepared_client_graph(prepared)
+  let source = @strategy.graph_stage_target_task(graph, 0, @pipeline.Step(0)).unwrap()
+  let producer = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+  let mut attached = false
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if @strategy.data_edge_consumer(edge) == producer {
+      assert_eq(@strategy.data_edge_producer(edge), source)
+      assert_eq(@strategy.data_edge_input(edge), 0)
+      assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(0))
+      attached = true
+    }
+  }
+  assert_true(attached)
   let pipeline = emit_prepared_client_task_pipeline(
     prepared,
-    1,
+    producer,
     run_materials_limits().sequence,
     1000000,
     100000,

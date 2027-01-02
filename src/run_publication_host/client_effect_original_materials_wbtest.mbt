@@ -774,18 +774,19 @@ test "installed Effect measurement and issuance honor both original compiler pro
     let proof = issue_prepared_client_effect_selected_normalization(
       owner,
       allow_source_completion=true,
-    ).unwrap()
-    let issued = compile_selected_client_effect(
-      owner,
-      manifests,
-      proof,
-      [],
-      source_free_policy=None,
     )
     if bytes == 1 {
-      assert_true(issued is Err(_))
+      assert_true(proof is Err(Evidence(@publication.RunEvidenceEncoding)))
+      assert_true(owner.normalization is None)
     } else {
-      let compiled = issued.unwrap()
+      let proof = proof.unwrap()
+      let compiled = compile_selected_client_effect(
+        owner,
+        manifests,
+        proof,
+        [],
+        source_free_policy=None,
+      ).unwrap()
       assert_true(
         physical_equal(client_effect_compilation_owner(compiled), owner),
       )

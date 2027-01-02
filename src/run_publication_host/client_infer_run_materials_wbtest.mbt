@@ -247,11 +247,14 @@ test "saved Common journal admission refuses changed integrity catalogue and occ
     is Err(SubstitutedJournal),
   )
   assert_true(prepared_client_local_normalization_original(prepared) is None)
-  // A journal with additional entries exceeds this SAME audited profile's
-  // measured shape and is refused before allocating a larger evidence tree.
+  // The issued audit measures the exact journal before opening the incoming
+  // wire. A longer journal with an unrequested occurrence is a substitution.
+  let shape = measure_client_local_normalization_construction(audit).unwrap().complete
+  assert_eq(@utf8.encode(common_local_empty_journal).length(), shape.bytes)
+  assert_true(@utf8.encode(common_local_sort_journal).length() > shape.bytes)
   assert_true(
     admit_prepared_client_local_normalization(audit, common_local_sort_journal)
-    is Err(Evidence(@publication.RunEvidenceInvalidWire)),
+    is Err(SubstitutedJournal),
   )
   assert_true(prepared_client_local_normalization_original(prepared) is None)
 }

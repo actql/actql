@@ -104,33 +104,6 @@ test "original Effect Infer KEEP retains the authentic Content producer edge" {
     100000,
     100,
   ).unwrap()
-  let graph = parse_plan_identity_value(
-    component.graph.wire,
-    1000000,
-    100000,
-    100,
-  ).unwrap()
-  guard @canonical.object_field(graph, "data_edges")
-    is Some(@canonical.Array(edges)) else {
-    fail("Missing Content/Model KEEP edges")
-  }
-  let mut kept = 0
-  for edge in @canonical.array_values(edges) {
-    let from = @canonical.object_field(edge, "from").unwrap()
-    let to = @canonical.object_field(edge, "to").unwrap()
-    if @canonical.object_field(to, "node_id")
-      is Some(@canonical.String("task_1_after_infer_4")) {
-      kept += 1
-      if @canonical.object_field(to, "port")
-        is Some(@canonical.String("input_1")) {
-        assert_true(
-          @canonical.object_field(from, "node_id")
-          is Some(@canonical.String("task_1_serialize_1")),
-        )
-      }
-    }
-  }
-  assert_eq(kept, 2)
   let compiled = issue_prepared_client_effect_compilation(
     owner,
     run_materials_manifests(),
@@ -143,6 +116,57 @@ test "original Effect Infer KEEP retains the authentic Content producer edge" {
     infer=Some(component),
     source_free_policy=None,
   ).unwrap()
+  let content = component.serialization.unwrap()
+  let checked = prepared_client_graph(occurrence.owner)
+  let (model_task, stage, model_step) = client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let keep_step = model_step + 1
+  let keep_task = @strategy.graph_stage_operation_task(
+    checked, stage, keep_step,
+  ).unwrap()
+  let executable = parse_plan_identity_value(
+    client_task_executable_plan_wire(compiled.compiled.plan),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  guard @canonical.object_field(executable, "data_edges")
+    is Some(@canonical.Array(edges)) else {
+    fail("Missing Content/Model KEEP edges")
+  }
+  let keep_node = client_compilation_task_node_id(keep_task)
+  let incoming = @canonical.array_values(edges).filter(edge => {
+    let to = @canonical.object_field(edge, "to").unwrap()
+    @canonical.object_field(to, "node_id") is Some(@canonical.String(node)) &&
+    node == keep_node
+  })
+  assert_eq(incoming.length(), 2)
+  for
+    (operand, step, producer, node) in [
+      (0, model_step, model_task, component.output.node_id),
+      (1, content.step, content.task, content.output.node_id),
+    ] {
+    let provenance = @strategy_view.checked_operand_provenance(
+      checked, keep_task, keep_step, operand,
+    ).unwrap()
+    let index = provenance.operand_edge(checked, keep_task).unwrap()
+    let edge = @strategy.graph_data_at(checked, index).unwrap()
+    assert_eq(@strategy.data_edge_producer(edge), producer)
+    assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(step))
+    let (port, _) = client_task_edge_input(checked, edge).unwrap()
+    let matching = incoming.filter(edge => {
+      let from = @canonical.object_field(edge, "from").unwrap()
+      let to = @canonical.object_field(edge, "to").unwrap()
+      @canonical.object_field(from, "node_id")
+      is Some(@canonical.String(source)) &&
+      source == node &&
+      @canonical.object_field(to, "port")
+      is Some(@canonical.String(destination)) &&
+      destination == port
+    })
+    assert_eq(matching.length(), 1)
+  }
   assert_true(
     physical_equal(
       compiled.compiled.serialization.unwrap(),
@@ -516,18 +540,42 @@ fn model_to_content_effect_fixture(
 test "Effect compilation and restoration keep the checked Model output leading to Content" {
   let owner = model_to_content_effect_fixture(false)
   let occurrence = prepared_client_effect_infer_occurrence(owner).unwrap()
-  let (model_task, _, infer_step) = client_infer_occurrence_coordinates(
+  let (model_task, stage, infer_step) = client_infer_occurrence_coordinates(
     occurrence,
   )
   let (content_task, content_step) = client_terminal_model_content_coordinates(
     occurrence,
   ).unwrap()
-  assert_true(model_task < content_task)
+  let graph = @strategy.checked_effect_computation_graph(owner.graph)
+  let row_step = content_step - 1
+  let row_task = @strategy.graph_stage_operation_task(graph, stage, row_step).unwrap()
+  let model_output = client_infer_occurrence_output_step(occurrence).unwrap()
+  assert_true(model_task < row_task && row_task < content_task)
+  assert_eq(model_output, infer_step)
   assert_eq(
-    client_infer_occurrence_output_step(occurrence),
-    Some(content_step - 1),
+    @strategy.graph_stage_operation_task(graph, stage, infer_step),
+    Some(model_task),
   )
-  assert_true(infer_step < content_step - 1)
+  assert_eq(
+    @strategy.graph_stage_operation_task(graph, stage, content_step),
+    Some(content_task),
+  )
+  let mut model_to_row = false
+  let mut row_to_content = false
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    let producer = @strategy.data_edge_producer(edge)
+    let consumer = @strategy.data_edge_consumer(edge)
+    if producer == model_task && consumer == row_task {
+      assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(model_output))
+      model_to_row = true
+    }
+    if producer == row_task && consumer == content_task {
+      assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(row_step))
+      row_to_content = true
+    }
+  }
+  assert_true(model_to_row && row_to_content)
   assert_eq(prepared_client_effect_serialization_occurrences(owner), [
     (content_task, content_step),
   ])
