@@ -33,12 +33,38 @@ test "three original Direct Sources prepare the complete keyed Model graph under
   let occurrence = @publication_host.prepared_client_effect_infer_occurrence(
     prepared,
   ).unwrap()
-  let (_, task, step) = @publication_host.client_infer_occurrence_coordinates(
+  let (task, stage, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
+  assert_eq((stage, step), (3, 4))
   assert_eq(
-    @publication_host.client_infer_occurrence_coordinates(occurrence),
-    (3, 3, 4),
+    @strategy.graph_stage_operation_task(graph, stage, step),
+    Some(task),
+  )
+  assert_true(
+    @strategy.graph_task_interval(graph, task) is Some(interval) &&
+    interval.execution is ModelTask &&
+    interval.first <= step &&
+    step < interval.end,
+  )
+  let checked = @strategy.graph_program(graph)
+  let lookup_checks = []
+  for index in 0..<@checked.source_execution_count(checked) {
+    let check = @checked.source_execution_at(checked, index).unwrap()
+    if @checked.source_execution_kind(check) is @checked.KeyedRequest(_) {
+      lookup_checks.push(check)
+    }
+  }
+  assert_eq(lookup_checks.length(), 1)
+  let lookup = @graph.graph_checked_source_lookup_port(graph, lookup_checks[0]).unwrap()
+  assert_eq(
+    @strategy.graph_stage_operation_task(graph, stage, 2),
+    Some(lookup.consumer),
+  )
+  assert_true(lookup.consumer != task)
+  assert_eq(
+    @strategy.graph_task_input_origin_at(graph, lookup.consumer, lookup.input),
+    Some(@execution.OperationOperand(2, 1)),
   )
   assert_true(
     @strategy.graph_keyed_model_plan_inputs_complete(graph, task, step),
@@ -51,9 +77,13 @@ test "three original Direct Sources prepare the complete keyed Model graph under
     3,
   )
   for slot in 0..<3 {
+    let (source_stage, source_input, capture_task) = @publication_host.client_direct_acquisition_occurrence_at(
+      direct, slot,
+    ).unwrap()
+    assert_eq((source_stage, source_input), (slot, 0))
     assert_eq(
-      @publication_host.client_direct_acquisition_occurrence_at(direct, slot),
-      Some((slot, 0, slot)),
+      @strategy.graph_stage_operation_task(graph, source_stage, 0),
+      Some(capture_task),
     )
   }
   // Graph preparation alone must not conceal a later two-root compiler gate.
@@ -120,7 +150,29 @@ test "three original Direct Sources prepare the complete keyed Model graph under
     500L, 700L, 20, 20, 20,
   ).unwrap()
   assert_true(physical_equal(model.graph, component))
-  let bounded = { ..limits, program: { ..limits.program, max_tasks: 3, }, }
+  let required = @strategy.graph_task_count(graph)
+  let exact = { ..limits, program: { ..limits.program, max_tasks: required, }, }
+  let admitted = @publication_host.prepare_client_effect_computation(
+    Unsubmitted,
+    document,
+    Json,
+    environment,
+    None,
+    [],
+    exact,
+  ).unwrap()
+  assert_eq(
+    @strategy.graph_task_count(
+      @strategy.checked_effect_computation_graph(
+        @publication_host.prepared_client_effect_computation_graph(admitted),
+      ),
+    ),
+    required,
+  )
+  let bounded = {
+    ..exact,
+    program: { ..exact.program, max_tasks: required - 1, },
+  }
   assert_true(
     @publication_host.prepare_client_effect_computation(
       Unsubmitted,

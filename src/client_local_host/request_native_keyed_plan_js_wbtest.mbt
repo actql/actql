@@ -98,10 +98,55 @@ async test "same Request funds actual keyed first Plan and first Effect compiler
           prepared,
         ),
       )
+      let (retained, retained_occurrence) = @publication_host.client_effect_compilation_infer_original(
+        compilation,
+      ).unwrap()
+      assert_true(physical_equal(retained, graph))
       assert_true(
-        @publication_host.client_infer_plan_graph_wire(graph).contains(
-          "actql-lookup-barrier/0.1",
+        @publication_host.client_infer_occurrence_matches_plan(
+          retained_occurrence, graph,
         ),
+      )
+      let (stage, lookup_task, step) = @publication_host.client_keyed_acquisition_coordinates(
+        keyed,
+      ).unwrap()
+      let effect_graph = @strategy.checked_effect_computation_graph(
+        @publication_host.prepared_client_effect_computation_graph(prepared),
+      )
+      let port = @graph.graph_checked_source_lookup_port(
+        effect_graph,
+        @publication_host.client_keyed_acquisition_check(keyed),
+      ).unwrap()
+      assert_eq(port.consumer, lookup_task)
+      assert_eq(
+        @strategy.graph_stage_operation_task(effect_graph, stage, step),
+        Some(lookup_task),
+      )
+      assert_eq(
+        @publication_host.client_infer_plan_lookup_task(retained),
+        Some(lookup_task),
+      )
+      assert_true(
+        physical_equal(
+          @publication_host.client_infer_plan_native_keyed_acquisition(retained).unwrap(),
+          keyed,
+        ),
+      )
+      let plan = @publication_host.client_effect_compilation_plan(compilation)
+      guard @json.parse(
+          @publication_host.client_task_executable_plan_wire(plan),
+        )
+        is Object(body) &&
+        body["required_profiles"] is Array(profiles) else {
+        fail("the issued Effect Plan must retain its required profiles")
+      }
+      assert_true(
+        profiles.any(profile => {
+          profile is Object(fields) &&
+          fields.get("profile_id") is Some(String("actql-lookup/0.1")) &&
+          fields.get("contract_cid") is Some(String(cid)) &&
+          cid == @environment.compiler_lookup_barrier_contract_cid()
+        }),
       )
       assert_false(@resources.return_preparation_body_borrow(borrow).unwrap())
       abort_request_preparation_after_cleanup(parent).unwrap()
