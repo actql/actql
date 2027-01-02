@@ -12,6 +12,7 @@ import {inventory} from './package-release.mjs';
 import {verifyNativeCliRelease} from './native-cli-release.mjs';
 import {observeNativeCliNpmRelease} from './release-registry.mjs';
 import {publicConsumerEnvironment, publicNpmRegistry} from './release-public-install.mjs';
+import {releaseVersion} from './release-version.mjs';
 import {platformKey} from '../packages/native-cli/bin/actql.mjs';
 import {admitInstalledNativeArtifact, requireNativeCohortPackageVersions} from './native-cli-artifact-reader.mjs';
 import {captureNativeMockCommand, mockTemplates, runNativeCliMockScenario} from './native-cli-mock-scenario.mjs';
@@ -31,24 +32,31 @@ type FailureDetails = {name?: unknown; message?: unknown};
 
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 export function nativeCliPublicSelection(args: readonly string[]) {
-  assert(Array.isArray(args) && args.length === 3 && args.every(value => typeof value === 'string'),
-    'usage: test-native-cli-public-install.mjs <fixed-Native-RC> <release.json-SHA256> <new-absolute-receipt.json>');
+  assert(Array.isArray(args) && (args.length === 3 || (args.length === 5 && args[3] === '--fixture-source')) &&
+    args.every(value => typeof value === 'string'),
+    'usage: test-native-cli-public-install.mjs <fixed-Native-RC> <release.json-SHA256> <new-absolute-receipt.json> [--fixture-source <original-source-directory>]');
   assert(isAbsolute(args[0]) && isAbsolute(args[2]), 'Select explicit original RC and new receipt paths');
   assert.match(args[1], /^[a-f0-9]{64}$/u);
   const directory = resolve(args[0]), receiptPath = resolve(args[2]);
   assert(receiptPath !== directory && !receiptPath.startsWith(directory + '/'), 'Keep the fixed RC unchanged');
-  return {directory, manifestSha256: args[1], receiptPath};
+  if (args[4] === undefined) return {directory, manifestSha256: args[1], receiptPath};
+  assert(isAbsolute(args[4]), 'Select the original source by its absolute checkout path');
+  return {directory, manifestSha256: args[1], receiptPath, sourceRepository: resolve(args[4])};
 }
 
-export function nativeCliPublicInstallCommand() {
+export function nativeCliPublicInstallCommand(packageVersion: string) {
+  const version = releaseVersion(packageVersion);
+  assert.equal(version.line, '0.0');
+  assert.equal(version.prerelease, false);
   return ['install', '--save-exact', '--ignore-scripts', '--engine-strict', '--no-audit', '--no-fund',
-    '--registry', publicNpmRegistry, 'actql@0.0.2'];
+    '--registry', publicNpmRegistry, `actql@${version.version}`];
 }
 
 export function admitPublicCliLock<Item extends PackageIdentity>(lock: CliLock,
-  manifest: {packages: readonly Item[]}, platform: string) {
+  manifest: {cohort: {packageVersion: string}; packages: readonly Item[]}, platform: string) {
   assert.equal(lock.lockfileVersion, 3);
-  assert.deepEqual(lock.packages?.['']?.dependencies, {actql: '0.0.2'}, 'Install only the exact public CLI entry');
+  assert.deepEqual(lock.packages?.['']?.dependencies, {actql: manifest.cohort.packageVersion},
+    'Install only the exact public CLI entry');
   const entries = [], selected = `@actql/cli-${platform}`;
   for (const [path, value] of Object.entries(lock.packages)) {
     if (path === '') continue;
@@ -73,12 +81,14 @@ export async function runNativeCliPublicAcceptance(args: readonly string[]) {
   const selection = nativeCliPublicSelection(args), directory = selection.directory;
   await assert.rejects(lstat(selection.receiptPath), {code: 'ENOENT'});
   assert(!process.env.NODE_OPTIONS && !process.env.NODE_PATH, 'Refuse ambient Node injection');
-  const repository = fileURLToPath(new URL('../', import.meta.url)), source = checkoutState(repository);
+  const repository = selection.sourceRepository ?? fileURLToPath(new URL('../', import.meta.url));
+  const source = checkoutState(repository);
   const manifestBytes = await readFile(join(directory, 'release.json'));
   assert.equal(hash(manifestBytes), selection.manifestSha256);
-  const manifest = requireNativeCohortPackageVersions(await verifyNativeCliRelease(directory));
+  const manifest = requireNativeCohortPackageVersions(await verifyNativeCliRelease(directory, {sourceRepository: repository}));
   assert(source.clean && source.revision === manifest.sourceSha, 'Exact clean release fixture source required');
-  assert.equal(manifest.cohort.packageVersion, '0.0.2'); assert.equal(manifest.cohort.registry, publicNpmRegistry);
+  assert.equal(manifest.cohort.registry, publicNpmRegistry);
+  const installCommand = nativeCliPublicInstallCommand(manifest.cohort.packageVersion);
   assert.deepEqual(manifest.packages.map(item => item.name).sort(), ['@actql/cli-darwin-arm64', '@actql/cli-linux-x64-gnu', 'actql']);
   const glibc = process.platform === 'linux' ? (process.report.getReport() as {header: {glibcVersionRuntime?: string}}).header.glibcVersionRuntime : undefined;
   const platform = platformKey({platform: process.platform, arch: process.arch, glibc});
@@ -96,11 +106,11 @@ export async function runNativeCliPublicAcceptance(args: readonly string[]) {
   const cleanup: unknown[] = [];
   const unchanged = async () => {
     assert.deepEqual(await readFile(join(directory, 'release.json')), manifestBytes);
-    assert.deepEqual(await verifyNativeCliRelease(directory), manifest);
+    assert.deepEqual(await verifyNativeCliRelease(directory, {sourceRepository: repository}), manifest);
     assert.deepEqual(checkoutState(repository), source);
   };
   const observe = async () => {
-    const value = await observeNativeCliNpmRelease(directory, selection.manifestSha256);
+    const value = await observeNativeCliNpmRelease(directory, selection.manifestSha256, {sourceRepository: repository});
     publicObservations.push(value);
     assert(value.observations.every(item => item.state === 'present'), 'Every original CLI archive must be public with exact bytes');
   };
@@ -146,14 +156,14 @@ export async function runNativeCliPublicAcceptance(args: readonly string[]) {
     await writeFile(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n', {flag: 'wx'});
     await writeFile(env.npm_config_userconfig, `registry=${publicNpmRegistry}\n@actql:registry=${publicNpmRegistry}\n`, {flag: 'wx'});
     await writeFile(env.npm_config_globalconfig, '', {flag: 'wx'});
-    const installation = await run('npm', nativeCliPublicInstallCommand(), consumer, 180000);
+    const installation = await run('npm', installCommand, consumer, 180000);
     assert.equal(installation.code, 0, installation.stderr); assert.equal(installation.signal, null);
     const launcher = await verifyInstalled(); installed = true;
     env.PATH = ''; env.ACTQL_NATIVE_TIMINGS = '1'; env.ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS = '1';
     for (const command of ['--help', '--version']) {
       const record = await run(process.execPath, [launcher, command]);
       assert.equal(record.code, 0, record.stderr); assert.equal(record.signal, null);
-      if (command === '--version') assert.equal(record.stdout, '0.0.2\n');
+      if (command === '--version') assert.equal(record.stdout, manifest.cohort.packageVersion + '\n');
     }
     for (const template of mockTemplates) scenarios.push(await runNativeCliMockScenario({root, template, launcherTimings: 'required',
       run: (commandArgs, cwd) => run(process.execPath, [launcher, ...commandArgs], cwd)}));
