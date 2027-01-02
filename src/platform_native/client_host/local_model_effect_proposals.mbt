@@ -220,7 +220,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       }
       if held.invocation is None {
         guard held.publication_context is None &&
-          work.completed_observation_originals(limits.output_rows)
+          work.completed_observation_originals()
           is Some((observation, invocation, _, _)) else {
           refuse_model_effect_input("LocalOriginalEffectInvocationUnavailable")
         }

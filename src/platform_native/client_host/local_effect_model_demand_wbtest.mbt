@@ -1067,3 +1067,46 @@ test "Graph rows feeding an Effect Model retain the same resume inventory as ord
     assert_eq(calls.val, 0)
   }
 }
+
+///|
+#cfg(target="js")
+test "File Effect completed observations use the receiving Model row bound" {
+  let (parent, _, _) = product_staging_test_roots()
+  exercise_initial_recovery_open(
+    parent + "/sdk-installation",
+    parent,
+    @node_filesystem.node_local_filesystem(),
+    @local_journal.open_host_journal,
+    (opened, capture, _, _) => {
+      assert_true(opened is Ok(None))
+      let (original, sends) = native_file_effect_model_demand_fixture(2)
+      let models = original._retained_models
+      assert_eq(models.length(), 2)
+      let bounded = models.mapi((index, model) => {
+        ..model,
+        _retained_limits: { ..model._retained_limits, output_rows: index + 1, },
+      })
+      let original = { ..original, _retained_models: bounded, }
+      let works = []
+      original
+      .prepare_mock_effect_model_works(
+        capture.unwrap(),
+        works,
+        "fixture-caller",
+        "fixture-store",
+        () => "2026-11-05T00:00:00.000Z",
+      )
+      .unwrap()
+      assert_eq(works.length(), 2)
+      let first = works[0]
+      let later = works[1]
+      assert_true(first.completed_observation_rows_fit(1))
+      assert_false(first.completed_observation_rows_fit(2))
+      assert_true(later.completed_observation_rows_fit(2))
+      assert_false(later.completed_observation_rows_fit(3))
+      assert_true(first.close().unwrap())
+      assert_true(later.close().unwrap())
+      assert_eq(sends.val, 0)
+    },
+  )
+}

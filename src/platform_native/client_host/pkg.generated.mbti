@@ -1131,7 +1131,7 @@ pub fn NativeClientMockModelWork::borrow_opened_original_model(Self) -> Result[@
 pub fn NativeClientMockModelWork::check_model_output_dependency_ports(Self, Array[Self], Array[@run_publication_host.ClientWholeUnitResultInput]) -> Result[Unit, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::close(Self) -> Result[Bool, NativeClientMockModelIssue]
 pub fn NativeClientMockModelWork::commit_settlement_in_original_read(Self) -> Result[Unit, NativeClientMockModelIssue]
-pub fn NativeClientMockModelWork::completed_observation_originals(Self, Int32) -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue])?
+pub fn NativeClientMockModelWork::completed_observation_originals(Self) -> (@actql/actql/run_publication.RunEvidenceValue, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.RunEvidenceValue], Array[@actql/actql/run_publication.RunEvidenceValue])?
 pub fn NativeClientMockModelWork::drive_http_in_original_read(Self, NativeClientModelHttpCall) -> Result[Bool, NativeClientMockModelIssue]
 pub fn[Issue] NativeClientMockModelWork::drive_native_model_http_step(Self, NativeLocalPackagedRuntime?, @publication_store.Store, (NativeClientMockModelIssue) -> Issue, (NativeClientMockModelIssue) -> Issue, (NativeClientMockModelIssue) -> Issue, missing_call? : (() -> Issue)?) -> Result[@client_local_host.LocalModelDispatchRefusal?, Issue]
 pub fn NativeClientMockModelWork::enable_model_waiting(Self) -> Bool

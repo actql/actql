@@ -172,7 +172,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     max_bytes,
     capture_bytes,
     fn() raise Error {
-      guard producer.completed_observation_originals(limits.output_rows)
+      guard producer.completed_observation_originals()
         is Some((observation, invocation, models, sources)) else {
         raise NativeLocalEffectPreviewIssue::Stage(ModelObservation, None)
       }

@@ -307,28 +307,35 @@ fn NativeClientMockModelWork::retained_observation_issuer(
 }
 
 ///|
+fn NativeClientMockModelWork::completed_observation_rows_fit(
+  self : Self,
+  count : Int32,
+) -> Bool {
+  let output_rows = self._retained_limits.output_rows
+  output_rows >= 0 && count <= output_rows
+}
+
+///|
 /// Borrow the original completed Model observations at the Preview boundary.
 /// The same issuer performs its current check once for this projection; no
 /// capture is replayed, response rehashed or Model/Run issued. The caller's
 /// retained capture operation backs the bounded array before entry.
 pub fn NativeClientMockModelWork::completed_observation_originals(
   self : Self,
-  max_entries : Int32,
 ) -> (
   @publication.RunEvidenceValue,
   @publication.PublicationContract,
   Array[@publication.RunEvidenceValue],
   Array[@publication.RunEvidenceValue],
 )? {
-  guard max_entries >= 0 &&
-    !self.closing &&
+  guard !self.closing &&
     !self.closed &&
     !self.advancing &&
     self.active is Some(active) &&
     self.prepared is Some(prepared) &&
     self.observation is Some(issued) &&
     @model.prepared_model_call_count(prepared) is Some(count) &&
-    count <= max_entries else {
+    self.completed_observation_rows_fit(count) else {
     return None
   }
   self.advancing = true
