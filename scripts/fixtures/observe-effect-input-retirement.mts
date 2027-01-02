@@ -3,6 +3,7 @@ import {createHash} from 'node:crypto';
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {readRunSourceCustody} from './committed-model-settlement.fixture.mjs';
 
 const cid = /^sha256:[0-9a-f]{64}$/u;
 const digest = (bytes: Uint8Array) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
@@ -62,6 +63,47 @@ function originalSettlements(db: DatabaseSync, read: ReturnType<typeof recordRea
     assert.equal(reservation.reserved_bytes, bytes + (unit === text(scope.body) ? scope.body.byteLength : 0));
   }
   return originals;
+}
+
+function observeRunSourceRetirement(db: DatabaseSync, read: ReturnType<typeof recordReader>,
+  definition: string, progress: unknown) {
+  assert(typeof progress === 'string');
+  const positions: unknown[][] = JSON.parse(progress);
+  assert(Array.isArray(positions));
+  const selected = readRunSourceCustody(db, definition);
+  assert.equal(selected.length, positions.length);
+  const sources = selected.flatMap<{key: string; ciphertext: string | null}>(({slot, key, reservationKey, holding, capacity}) => {
+    const position = positions[slot];
+    assert(Array.isArray(position));
+    if (position.length !== 6 || position[3] !== 'received') {
+      assert.equal(holding, undefined);
+      assert.equal(capacity, undefined);
+      return [];
+    }
+    assert(typeof position[4] === 'string');
+    assert.match(position[4], cid);
+    assert.equal(typeof position[5], 'string');
+    assert.match(position[5] as string, /^[1-9][0-9]*$/u);
+    if (holding === undefined) {
+      assert.equal(capacity, undefined);
+      return [{key: reservationKey, ciphertext: null}];
+    }
+    assert.equal(holding.revision, 0);
+    assert(typeof holding.bytes === 'number' && holding.bytes > 0);
+    assert.deepEqual({...capacity}, {bytes: holding.bytes, objects: 1});
+    const original = read('model_evidence_custody', key);
+    return [{key: reservationKey, ciphertext: digest(original.body)}];
+  });
+  assert(sources.length > 0, 'Expected an original Source body to retire');
+  const progressDigest = digest(Buffer.from(progress));
+  const marker = db.prepare(`SELECT revision, body FROM actql_records
+    WHERE namespace = 'model_run_source_retirement' AND record_key = ?`).get(definition);
+  if (marker !== undefined) {
+    assert(marker.body instanceof Uint8Array);
+    assert.equal(marker.revision, 0);
+    assert.equal(text(marker.body), progressDigest.slice(7));
+  }
+  return {progressDigest, retired: marker !== undefined, sources};
 }
 
 export function observeEffectInputRetirement(installation: string, original: Original, material?: string,
@@ -147,6 +189,15 @@ export function observeEffectInputRetirement(installation: string, original: Ori
     const reservations = db.prepare(`SELECT reservation_key, reserved_bytes, reserved_objects FROM actql_capacity
       WHERE namespace = 'publication_payload' ORDER BY reservation_key`).all().map(row => ({
       key: String(row.reservation_key), bytes: Number(row.reserved_bytes), objects: Number(row.reserved_objects)}));
+    const capturedContent = reservations.filter(row => row.key.startsWith('captured-content:')).map(({key}) => {
+      const holding = key.slice('captured-content:'.length);
+      assert.match(holding, cid);
+      const original = read('captured_content', holding);
+      const file = readFileSync(join(installation, 'results', 'captured-content-' + holding.slice(7)));
+      return {key, revision: original.revision, record: digest(original.body), body: digest(file)};
+    });
+    assert(capturedContent.length > 0, 'Expected unrelated captured Content');
+    const sourceRetirement = observeRunSourceRetirement(db, read, definition, record.source_progress);
     const held = reservations.find(row => row.key === material);
     if (body.state !== 'reclaimed') assert.deepEqual(held, {key: material, bytes, objects: 1});
     const custody: {key: string; digest: string}[] = [];
@@ -168,7 +219,7 @@ export function observeEffectInputRetirement(installation: string, original: Ori
         requestCid: body.request_cid, physicalDigest: body.physical_digest, settlements},
       runStatus: state.status, runRevision: Number(run.revision), cancelId,
       state: body.state, payloadRevision: payload.revision, generationPresent, allocationPresent,
-      custody, reservations};
+      custody, reservations, capturedContent, sourceRetirement};
   } finally {db.close();}
 }
 
@@ -178,6 +229,8 @@ export function assertHeldEffectInput(before: Custody) {
   assert.equal(before.state, 'sealed');
   assert.equal(before.generationPresent, true);
   assert.equal(before.allocationPresent, true);
+  assert.equal(before.sourceRetirement.retired, false);
+  assert(before.sourceRetirement.sources.every(({ciphertext}) => ciphertext !== null));
   assert.equal(before.custody.length, 5);
   assert.equal(new Set(before.custody.map(row => row.key.split(':')[0])).size, 5);
 }
@@ -200,6 +253,14 @@ export function assertEffectInputRetired(before: Custody, after: Custody, refuse
   assert.equal(after.generationPresent, false);
   assert.equal(after.allocationPresent, false);
   assert.deepEqual(after.custody, []);
-  const released = new Set([before.identity.material, ...before.custody.map(row => row.key)]);
+  assert.equal(before.sourceRetirement.retired, false);
+  assert(before.sourceRetirement.sources.every(({ciphertext}) => ciphertext !== null));
+  const {progressDigest, sources} = before.sourceRetirement;
+  assert.deepEqual(after.sourceRetirement, {
+    progressDigest, retired: true, sources: sources.map(({key}) => ({key, ciphertext: null})),
+  });
+  assert.deepEqual(after.capturedContent, before.capturedContent);
+  const released = new Set([before.identity.material, ...before.custody.map(row => row.key),
+    ...sources.map(row => row.key)]);
   assert.deepEqual(after.reservations, before.reservations.filter(row => !released.has(row.key)));
 }
