@@ -79,7 +79,8 @@ pub fn client_effect_imported_result_evidence_refs(
         materials.run_definition,
         invocation,
         observation,
-      ) is Err(issue) {
+      )
+      is Err(issue) {
       return Err(issue)
     }
   }
@@ -116,7 +117,8 @@ fn check_client_effect_imported_producer_run(
   if artifact.custody is AcquiredUnit(_) {
     if bind_client_effect_unit_artifact_run_context(
         owner, inputs, artifact, admission, definition, invocation, observation,
-      ) is Err(issue) {
+      )
+      is Err(issue) {
       return Err(issue)
     }
   }

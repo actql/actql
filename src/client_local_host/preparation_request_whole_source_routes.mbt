@@ -195,12 +195,16 @@ fn[I] select_funded_request_source_routes(
   let count = @publication_host.client_direct_acquisition_occurrence_count(
     direct,
   )
-  guard count > 0 && count <= bound else {
-    raise Preparation(Policy)
-  }
+  guard count > 0 && count <= bound else { raise Preparation(Policy) }
   let sources = prepare_request_source_routes(
-    prepared, direct, demand, requirement_for, phase,
-    bytes => reserve_request_domain_graph_construction(owner, input, prepared, bytes),
+    prepared,
+    direct,
+    demand,
+    requirement_for,
+    phase,
+    bytes => {
+      reserve_request_domain_graph_construction(owner, input, prepared, bytes)
+    },
   )
   (direct, sources)
 }
@@ -217,12 +221,13 @@ fn prepare_request_source_routes(
   phase : ClientRequestPreparationPhase,
   reserve : (Int64) -> Unit raise ClientRequestProgramPlanIssue,
 ) -> Array[@sourceviews.SourceAcquisitionRoute] raise ClientRequestProgramPlanIssue {
-  let count = @publication_host.client_direct_acquisition_occurrence_count(direct)
+  let count = @publication_host.client_direct_acquisition_occurrence_count(
+    direct,
+  )
   let select_query = phase == ProgramPlanReserved
   guard request_whole_source_route_scan_count(prepared, direct) is Some(scans) &&
-    request_whole_source_route_frontier_bytes(
-      count, scans, select_query~,
-    ) is Some(bytes) else {
+    request_whole_source_route_frontier_bytes(count, scans, select_query~)
+    is Some(bytes) else {
     raise Preparation(Policy)
   }
   reserve(bytes)

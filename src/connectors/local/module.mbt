@@ -567,13 +567,17 @@ pub fn local_module_managed_start_capacity(
     // The node proof is also useful when a default receipt already exists.
     let owner = @execution.generated_sequence_owner(sequence)
     let priced_output = local_prepaid_relation_demand(
-      sequence,
-      limits.rows.output_values,
-      () => None,
-      (step, port, target) => local_received_rows(inputs, owner, step, port, target),
-    ).map(demand => {
-      local_prepaid_output_values(limits.rows.output_values, demand).max_nodes
-    }).filter(nodes => nodes < limits.rows.output_values.max_nodes)
+        sequence,
+        limits.rows.output_values,
+        () => None,
+        (step, port, target) => {
+          local_received_rows(inputs, owner, step, port, target)
+        },
+      )
+      .map(demand => {
+        local_prepaid_output_values(limits.rows.output_values, demand).max_nodes
+      })
+      .filter(nodes => nodes < limits.rows.output_values.max_nodes)
     let ceiling = if start is Some(_) {
       start
     } else if priced_output is Some(_) {
@@ -594,17 +598,21 @@ pub fn local_module_managed_start_capacity(
       priced.execution_bytes <= ceiling.execution_bytes {
       // A standing startup receipt still owns its original retained amount.
       // Deduct only work made unnecessary by the checked constructor bounds.
-      let retained = start.map(value => value.retained_bytes).unwrap_or(
-        priced.retained_bytes,
-      )
+      let retained = start
+        .map(value => value.retained_bytes)
+        .unwrap_or(priced.retained_bytes)
       let repriced = @execution.checked_preparation_add_product(
-        priced.execution_bytes, retained - priced.retained_bytes, 1L,
+        priced.execution_bytes,
+        retained - priced.retained_bytes,
+        1L,
       ).bind(executing => @execution.execution_capacity(retained, executing))
       if repriced is Some(capacity) &&
         capacity.execution_bytes <= ceiling.execution_bytes &&
-        (start is Some(_) ||
+        (
+          start is Some(_) ||
           capacity.retained_bytes < ceiling.retained_bytes ||
-          capacity.execution_bytes < ceiling.execution_bytes) {
+          capacity.execution_bytes < ceiling.execution_bytes
+        ) {
         return Some({
           capacity,
           operation_entries: entries,
@@ -635,7 +643,10 @@ fn local_module_default_output_start_capacity(
     return None
   }
   let output = installed.execution.rows.output_values
-  let output = { ..output, max_nodes: priced_output.unwrap_or(output.max_nodes), }
+  let output = {
+    ..output,
+    max_nodes: priced_output.unwrap_or(output.max_nodes),
+  }
   let child_execution = {
     ..installed.execution,
     rows: { ..installed.execution.rows, output_values: output, },

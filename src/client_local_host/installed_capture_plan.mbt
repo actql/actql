@@ -934,7 +934,10 @@ priv enum InstalledCheckedSourceReceipt {
     @row_source_host.RowSourceCapture,
   )
   CheckedBorrowedQuery(Int32, @query.CapturedInputSource)
-  CheckedRestoredSource(ClientAccountedSourceCapture, @query.CapturedInputSource)
+  CheckedRestoredSource(
+    ClientAccountedSourceCapture,
+    @query.CapturedInputSource,
+  )
   CheckedWholeRows(
     ClientInstalledSourceRead,
     @row_source_host.RowSourceCapture,
@@ -961,15 +964,23 @@ fn installed_restored_source_matches(
       physical_equal(capacity.requirement, requirement) &&
       installed_pending_query_original(decision, requirement) is Some(query) &&
       @query.captured_source_matches_query(source, query)
-    (WholeCustody(acquisition, _), @graph.Supply(_) | @graph.OrderedCandidate(_)) =>
+    (WholeCustody(acquisition, _), @graph.Supply(_) | @graph.OrderedCandidate(_)
+    ) =>
       prepared_installed_managed_whole_source_capacity(plan, occurrence)
       is Some(capacity) &&
       physical_equal(capacity.acquisition, acquisition) &&
       decision.matches_whole_read(capacity.original) &&
-      @query.captured_source_matches_selected_acquisition(source, capacity.original)
+      @query.captured_source_matches_selected_acquisition(
+        source,
+        capacity.original,
+      )
     _ => false
   }
-  if matches { Some(source) } else { None }
+  if matches {
+    Some(source)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -1027,7 +1038,9 @@ fn check_installed_pending_source_receipt(
         require_installed_source_read_current(read) is Ok(_) &&
         read.capture is Some(RestoredInput(original)) &&
         physical_equal(original, restored) &&
-        installed_restored_source_matches(run, plan, decision, occurrence, restored)
+        installed_restored_source_matches(
+          run, plan, decision, occurrence, restored,
+        )
         is Some(source) else {
         return Err(PendingCaptureRead)
       }
@@ -1182,21 +1195,33 @@ fn complete_installed_pending_source_capture(
         CheckedRestoredSource(original, source) => {
           let completed = match original.input_custody {
             QueryCustody(_) =>
-              @strategy.complete_borrowed_captured_acquisition(run, task, source)
-              .map_err(issue => PendingWholeInput(Run(issue)))
-              .bind(_ => retain_accounted_client_source_capture_task(original, run, task)
-                .map_err(issue => PendingRestoredInput(issue)))
-            WholeCustody(_) =>
-              @strategy.complete_planned_captured_source(
-                run, task, acquisition, source, order_residual=None,
+              @strategy.complete_borrowed_captured_acquisition(
+                run, task, source,
               )
               .map_err(issue => PendingWholeInput(Run(issue)))
               .bind(_ => {
-                if original.input_dag is Some(previous) && physical_equal(previous, run) {
+                retain_accounted_client_source_capture_task(original, run, task).map_err(issue => {
+                    PendingRestoredInput(issue)
+                  },
+                )
+              })
+            WholeCustody(_) =>
+              @strategy.complete_planned_captured_source(
+                run,
+                task,
+                acquisition,
+                source,
+                order_residual=None,
+              )
+              .map_err(issue => PendingWholeInput(Run(issue)))
+              .bind(_ => {
+                if original.input_dag is Some(previous) &&
+                  physical_equal(previous, run) {
                   Ok(())
                 } else {
-                  retain_accounted_client_source_capture_input(original, run, task)
-                  .map_err(issue => PendingRestoredInput(issue))
+                  retain_accounted_client_source_capture_input(
+                    original, run, task,
+                  ).map_err(issue => PendingRestoredInput(issue))
                 }
               })
           }
@@ -1256,7 +1281,9 @@ fn installed_pending_source_receipt_original(
         ledger, holding,
       ) &&
       @query.captured_source_available(input) => original
-    Some(RestoredInput(restored)) as original if accounted_client_source_capture_source(restored)
+    Some(RestoredInput(restored)) as original if accounted_client_source_capture_source(
+        restored,
+      )
       is Some(_) => original
     _ => None
   }

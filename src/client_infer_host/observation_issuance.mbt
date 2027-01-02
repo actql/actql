@@ -333,9 +333,9 @@ fn original_observation_source_matches(
   right : @publication.ModelSourceObservation,
 ) -> Bool {
   @publication.run_evidence_value_identity(left.source) ==
-    @publication.run_evidence_value_identity(right.source) &&
+  @publication.run_evidence_value_identity(right.source) &&
   @publication.run_evidence_value_identity(left.input) ==
-    @publication.run_evidence_value_identity(right.input) &&
+  @publication.run_evidence_value_identity(right.input) &&
   left.started_at == right.started_at &&
   left.completed_at == right.completed_at
 }

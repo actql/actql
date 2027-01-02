@@ -523,14 +523,22 @@ fn client_composed_keyed_original_current(
   .map(host => {
     let run = @strategy.captured_effect_run_dag(host)
     let graph = @strategy.captured_dag_graph(run)
-    guard client_keyed_acquisition_coordinates(value.keyed) is Some((_, task, _)) &&
+    guard client_keyed_acquisition_coordinates(value.keyed)
+      is Some((_, task, _)) &&
       bound_client_keyed_source_port(value.keyed, graph)
       is Some((ordinal, _, decisions)) &&
       decisions.lookup_left_acquisitions(ordinal) is Some(left) else {
       return false
     }
     client_composed_keyed_host_inputs_match(
-      host, plan, task, scope.ledger, left, value.sources, value.host_sources, value.inputs,
+      host,
+      plan,
+      task,
+      scope.ledger,
+      left,
+      value.sources,
+      value.host_sources,
+      value.inputs,
     )
   })
   .unwrap_or(true) &&
@@ -813,7 +821,12 @@ fn client_composed_keyed_retained_observation_sources_match(
     is Some((ordinal, _, decisions)) &&
     decisions.lookup_left_acquisitions(ordinal) is Some(left) &&
     client_composed_keyed_host_source_inventory_match(
-      host, original_plan, lookup.ledger, left, original.sources, original.host_sources,
+      host,
+      original_plan,
+      lookup.ledger,
+      left,
+      original.sources,
+      original.host_sources,
     ) else {
     return false
   }
@@ -1207,9 +1220,11 @@ fn client_composed_keyed_host_source_inventory_match(
     return false
   }
   for rank, source in sources {
-    guard acquisitions.get(rank).bind(index => decisions.at(index)) is Some(decision) &&
+    guard acquisitions.get(rank).bind(index => decisions.at(index))
+      is Some(decision) &&
       decision.direct_read_index() is Some(slot) &&
-      client_direct_acquisition_occurrence_at(direct, slot) is Some((stage, input, task)) &&
+      client_direct_acquisition_occurrence_at(direct, slot)
+      is Some((stage, input, task)) &&
       originals.get(rank) is Some(original) &&
       client_keyed_source_origin_matches(
         plan.owner,
@@ -1316,23 +1331,35 @@ pub fn prepare_client_original_composed_keyed_host_input_left(
     compiled.compilation is Effects(allowed) &&
     physical_equal(effect, allowed.compilation.owner) &&
     client_infer_occurrence_matches_keyed_source(plan.occurrence, keyed) &&
-    @strategy.captured_effect_run_matches_preparation(host, run, plan.owner.graph) &&
+    @strategy.captured_effect_run_matches_preparation(
+      host,
+      run,
+      plan.owner.graph,
+    ) &&
     physical_equal(@strategy.captured_dag_ledger(run), scope.ledger) &&
-    bound_client_keyed_source_port(keyed, graph) is Some((ordinal, _, decisions)) &&
+    bound_client_keyed_source_port(keyed, graph)
+    is Some((ordinal, _, decisions)) &&
     decisions.lookup_left_acquisitions(ordinal) is Some(left) else {
     return Err(LeftProducer)
   }
   let rows = Array(capacity=left.length())
   for acquisition in left {
-    guard decisions.at(acquisition).bind(decision => decision.direct_read_index())
-      .bind(row_at) is Some(row) else {
+    guard decisions
+      .at(acquisition)
+      .bind(decision => decision.direct_read_index())
+      .bind(row_at)
+      is Some(row) else {
       return Err(LeftRunInputs(ForeignRun))
     }
     rows.push(row)
   }
   let sources = rows.filter_map(@row_host.row_captured_input_source)
   guard sources.length() == rows.length() &&
-    @row_host.borrow_row_captured_input_originals(rows, scope.ledger, max_entries)
+    @row_host.borrow_row_captured_input_originals(
+      rows,
+      scope.ledger,
+      max_entries,
+    )
     is Some(captures) &&
     client_captured_source_originals(captures) is Some(originals) &&
     @row_host.row_captured_inputs_borrowed_available(captures, scope.ledger) &&

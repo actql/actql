@@ -764,7 +764,10 @@ fn NativeWholeModelProducerFunding::issue_whole_model_producer(
   }
   let invocation = match modeled {
     None => {
-      guard @host.select_client_direct_acquisition_occurrences(self.compiled.owner, 1000000)
+      guard @host.select_client_direct_acquisition_occurrences(
+          self.compiled.owner,
+          1000000,
+        )
         is Ok(direct) else {
         return Err(native_whole_model_binding_issue(SourceInvocation))
       }
@@ -778,9 +781,15 @@ fn NativeWholeModelProducerFunding::issue_whole_model_producer(
           return Err(native_whole_model_binding_issue(SourceInvocation))
         }
         // S10 funds and lends only the completed Unit's acknowledged receipts.
-        match work.prepare_managed_whole_source_evidence(
-          managed, slots, 65536, 8192, 0L, model_source_bindings=plans.length(),
-        ) {
+        match
+          work.prepare_managed_whole_source_evidence(
+            managed,
+            slots,
+            65536,
+            8192,
+            0L,
+            model_source_bindings=plans.length(),
+          ) {
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
@@ -1080,17 +1089,8 @@ fn NativeWholeModelResultStage::stage_model_result_dependencies(
       }
       match
         funding.issue_whole_model_producer(
-          managed,
-          selected,
-          configuration,
-          plans,
-          source_work,
-          origin,
-          unit,
-          producer,
-          inputs,
-          quantum,
-          max_rounds,
+          managed, selected, configuration, plans, source_work, origin, unit, producer,
+          inputs, quantum, max_rounds,
         ) {
         Ok(_) => ()
         Err(issue) => return Err(issue)

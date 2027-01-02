@@ -883,7 +883,11 @@ fn retained_compute_case(
   let producer_dependency = match effect_materials {
     Some((materials, _)) =>
       Some(
-        retained_effect_producer_dependency(source_owner, materials, acquired.unwrap()),
+        retained_effect_producer_dependency(
+          source_owner,
+          materials,
+          acquired.unwrap(),
+        ),
       )
     None => None
   }
@@ -1237,7 +1241,8 @@ fn retained_compute_case(
   assert_eq(journal.destination_capacity_usage().unwrap().reserved_objects, 0L)
   @execution.cancel_completed_relation_export_receipt(receipt)
   @execution.cancel_completed_output_export(source_export)
-  if producer_dependency is Some({ inputs, receipt: dependency_receipt, pins, .. }) {
+  if producer_dependency
+    is Some({ inputs, receipt: dependency_receipt, pins, .. }) {
     if provider && !provider_artifact_bound.val {
       // This observation case retains the producer pin itself instead of
       // passing it through the complete Effect capture helper above.

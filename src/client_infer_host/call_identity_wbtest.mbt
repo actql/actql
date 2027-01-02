@@ -280,7 +280,10 @@ test "normal Infer owner identifies its own completed prefix before scoped dispa
       })
     }).unwrap()
     let active = fixture_start_from_checked_task(
-      prepared, Physical(provider), standard_limits(), plan=Some(plan),
+      prepared,
+      Physical(provider),
+      standard_limits(),
+      plan=Some(plan),
     ).unwrap()
     assert_true(fixture_finish(active) is Complete(_, ..))
     assert_eq(calls.val, 1)
@@ -334,7 +337,10 @@ test "scoped response observation is private until sealed and survives output st
       })
     }).unwrap()
     let active = fixture_start_from_checked_task(
-      prepared, Physical(provider), standard_limits(), plan=Some(plan),
+      prepared,
+      Physical(provider),
+      standard_limits(),
+      plan=Some(plan),
     ).unwrap()
     let mut reached = false
     for _ in 0..<2000 {
@@ -395,7 +401,10 @@ test "scoped Infer identity cancellation retains input and makes no model call" 
     Err(@model.ProviderError)
   }).unwrap()
   let active = fixture_start_from_checked_task(
-    prepared, Physical(provider), standard_limits(), plan=Some(plan),
+    prepared,
+    Physical(provider),
+    standard_limits(),
+    plan=Some(plan),
   ).unwrap()
   for _ in 0..<20000 {
     if identity_pending(active) {

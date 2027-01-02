@@ -1207,7 +1207,13 @@ test "a managed Result uses the same checked loan before and after commit" {
   let right_edge = right.operand_edge(graph, 1).unwrap()
   let proves_effect_result = (port, edge, view) => {
     captured_effect_result_operand_matches(
-      run, port, edge, 1, view, 4, graph_data_count(graph),
+      run,
+      port,
+      edge,
+      1,
+      view,
+      4,
+      graph_data_count(graph),
     )
   }
   let matches = (port, view) => {

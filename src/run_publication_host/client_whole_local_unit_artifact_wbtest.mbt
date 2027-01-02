@@ -1013,13 +1013,7 @@ fn check_ordinary_whole_local_unit_handoff(
     let selected = @strategy.graph_result_occurrence(run_graph, result).unwrap()
     let port = @execution.managed_result_occurrence_port(selected)
     @checked.prepare_local_result_source_policy(
-      program,
-      unit,
-      port,
-      100000,
-      65536,
-      8192,
-      64,
+      program, unit, port, 100000, 65536, 8192, 64,
     ).unwrap()
   }
   let (policy, remaining_work) = modeled_policy(occurrence.stage, first_export)

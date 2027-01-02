@@ -182,7 +182,9 @@ fn NativeLocalSiteReadScope::values_http_access(
     current: () => {
       if self.phase is OriginalReadBorrowed {
         self.access.base.require_work_current(
-          start, source=self.access.source, observe_fresh_run=true,
+          start,
+          source=self.access.source,
+          observe_fresh_run=true,
         )
         is Ok(_)
       } else {

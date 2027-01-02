@@ -1315,7 +1315,9 @@ async test "the original mixed VALUES and File Result retains both original inpu
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared, authority, "mixed-terminal-content",
   ).unwrap()
-  let content : Ref[(ClientLocalContentStep, ClientSerializationOutputDemand)?] = Ref(None)
+  let content : Ref[(ClientLocalContentStep, ClientSerializationOutputDemand)?] = Ref(
+    None,
+  )
   let returns = Ref(0)
   let terminal = prepare_request_terminal_content_provider(
     parent,
@@ -1439,7 +1441,10 @@ async test "the original mixed VALUES and File Result retains both original inpu
   let captured = capture_installed_whole_source_read(read).unwrap()
   let captured_source = @row_source_host.row_capture_source(captured).unwrap()
   let (setup, _, _) = open_installed_managed_capture_host(
-    run, prepared, request, [captured_source],
+    run,
+    prepared,
+    request,
+    [captured_source],
   )
   let foreign_compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
@@ -1449,7 +1454,8 @@ async test "the original mixed VALUES and File Result retains both original inpu
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let foreign_definition = @publication_host.issue_client_compiled_run_definition(
-    foreign_compiled, "mixed-terminal-content", "original", "2026-11-27T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
+    foreign_compiled, "mixed-terminal-content", "original", "2026-11-27T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let observed : Ref[Error?] = Ref(None)
   let settlements = Ref(0)
@@ -1474,25 +1480,28 @@ async test "the original mixed VALUES and File Result retains both original inpu
           return Ok(ModelComplete)
         }
         if progress.settlement is Some(1) {
-          return Ok(ModelAwaitPhysical(() => {
-            settlements.val += 1
-            try {
-              let (step, demand) = content.val.unwrap()
-              settle_terminal_content_for_test(
-                step, demand, compiled, definition, foreign_definition,
-                authority, "one.jsonl", 1,
-                b"{\"outcome\":\"from-values\",\"source_name\":\"first\"}\n",
-              )
-              Ok(())
-            } catch {
-              issue => {
-                observed.val = Some(issue)
-                Err(Fenced)
+          return Ok(
+            ModelAwaitPhysical(() => {
+              settlements.val += 1
+              try {
+                let (step, demand) = content.val.unwrap()
+                settle_terminal_content_for_test(
+                  step, demand, compiled, definition, foreign_definition, authority,
+                  "one.jsonl", 1, b"{\"outcome\":\"from-values\",\"source_name\":\"first\"}\n",
+                )
+                Ok(())
+              } catch {
+                issue => {
+                  observed.val = Some(issue)
+                  Err(Fenced)
+                }
               }
-            }
-          }))
+            }),
+          )
         }
-        if progress.waiting || progress.await_io || progress.settlement is Some(_) {
+        if progress.waiting ||
+          progress.await_io ||
+          progress.settlement is Some(_) {
           return Err(UnsupportedGraph)
         }
         Ok(ModelYield)
@@ -1502,9 +1511,7 @@ async test "the original mixed VALUES and File Result retains both original inpu
   let completed : Result[
     (LocalValuesExecution, Array[(Int32, Double)]),
     (LocalValuesExecutionFailure, Unit?),
-  ] = drive_scheduled_local_tasks(
-    scope, _ => Ok(()), () => 0.0, () => true,
-  )
+  ] = drive_scheduled_local_tasks(scope, _ => Ok(()), () => 0.0, () => true)
   if observed.val is Some(issue) {
     raise issue
   }
@@ -1512,7 +1519,8 @@ async test "the original mixed VALUES and File Result retains both original inpu
   assert_eq(settlements.val, 1)
   assert_true(
     @strategy.source_inputs_dag_matches_original(
-      @strategy.captured_dag_graph(execution.run), checked_graph,
+      @strategy.captured_dag_graph(execution.run),
+      checked_graph,
     ),
   )
   assert_true(@strategy.captured_task_completed(execution.run, task))

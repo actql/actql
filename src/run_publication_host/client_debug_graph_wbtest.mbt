@@ -302,6 +302,8 @@ test "a Lookup in the first Task requires both original ports for the downstream
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
   assert_eq(@strategy.graph_task_input_count(graph, lookup), Some(2))
   assert_true(@strategy.graph_keyed_model_plan_inputs_complete(graph, model, 1))
-  assert_false(@strategy.graph_keyed_model_plan_inputs_complete(graph, model, 0))
+  assert_false(
+    @strategy.graph_keyed_model_plan_inputs_complete(graph, model, 0),
+  )
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
 }

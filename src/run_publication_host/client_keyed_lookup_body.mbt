@@ -376,7 +376,8 @@ fn scan_keyed_lookup_identity_bodies(
   let logical_bytes = @execution.logical_relation_usage(logical).0
   let schema_bytes = @execution.relation_schema_usage(schema).0
   let dependency_bytes = @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES
-  if logical_bytes > dependency_bytes || schema_bytes > dependency_bytes - logical_bytes {
+  if logical_bytes > dependency_bytes ||
+    schema_bytes > dependency_bytes - logical_bytes {
     return Err(Assembly("body_dependency_limit"))
   }
   @execution.cancel_completed_relation_identity_scan(scan) |> ignore

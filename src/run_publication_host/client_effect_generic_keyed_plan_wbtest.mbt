@@ -385,7 +385,10 @@ test "a Pure Result with two checked Lookups refuses installed acquisition befor
   let earlier = Map::from_iter(original.iter())
   earlier["id"] = "earlier"
   published["previous"] = { "from": { "stage": "earlier", "result": "out" } }
-  program["stages"] = Json::array([Json::object(earlier), Json::object(original)])
+  program["stages"] = Json::array([
+    Json::object(earlier),
+    Json::object(original),
+  ])
   let prepared = prepare()
   let graph = prepared_client_graph(prepared)
   assert_eq(@strategy.graph_result_count(graph), 2)

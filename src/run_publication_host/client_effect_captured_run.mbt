@@ -98,7 +98,8 @@ pub fn visit_client_effect_captured_plan_wires(
   emit : (String, String) -> Unit,
   before_wire~ : ((Int32, Int32, Int32) -> Bool)? = None,
 ) -> Result[Unit, ClientEffectCapturedRunIssue] {
-  if max_bytes < 1 || max_bytes > @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES {
+  if max_bytes < 1 ||
+    max_bytes > @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES {
     return Err(Encoding)
   }
   let checked_preview = @strategy.captured_effect_preview_owner(preview)

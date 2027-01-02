@@ -1431,19 +1431,21 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
       Ok(value) => value
       Err(issue) => return Err(SavedEffectAnswerAdoption(Journal(issue)))
     }
-    self.terminal_source = Some((
-      {
-        capture: journal,
-        host,
-        store,
-        request: review.selected.request,
-        definition_cid: review.selected.run_definition_cid,
-        store_binding,
-      },
-      review.selected,
-      review.answer_origin,
-      review.namespace_id,
-    ))
+    self.terminal_source = Some(
+      (
+        {
+          capture: journal,
+          host,
+          store,
+          request: review.selected.request,
+          definition_cid: review.selected.run_definition_cid,
+          store_binding,
+        },
+        review.selected,
+        review.answer_origin,
+        review.namespace_id,
+      ),
+    )
   }
   let application_children = self.application is Some(work) &&
     (

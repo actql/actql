@@ -8,7 +8,11 @@ pub struct NativeLocalModelReadOwnership {
   scopes : Array[@host.ClientModelReadScope]
   reads : Array[@host.ClientModelReadPreparation?]
   priv mut whole_inputs : NativeLocalWholeModelInputs?
-  priv mut whole_results : (@strategy.CapturedDAG, Int32, NativeWholeModelResultInputs)?
+  priv mut whole_results : (
+    @strategy.CapturedDAG,
+    Int32,
+    NativeWholeModelResultInputs,
+  )?
   priv mut terminal_content : NativeLocalScheduledContent?
   mut returned : Bool
 }

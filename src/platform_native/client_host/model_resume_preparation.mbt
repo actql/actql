@@ -109,8 +109,7 @@ fn restore_recorded_effect_queries(
       current() else {
       return Err(BindingMismatch)
     }
-    let body = match
-      bodies.observe_source(decision.occurrence_address()) {
+    let body = match bodies.observe_source(decision.occurrence_address()) {
       Ok(UnopenedSource) => continue
       Ok(SavedSourceBody(original)) if original.ordinal == ordinal =>
         original.body

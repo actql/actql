@@ -105,10 +105,14 @@ fn fixture_start_from_checked_task(
 ) -> Result[Execution, Issue] {
   let retained = match source {
     Physical(_) => Some(source)
-    Replay(read) => @model.retain_verified_model_capture(read).map(value => Replay(value))
+    Replay(read) =>
+      @model.retain_verified_model_capture(read).map(value => Replay(value))
     Restored(read) =>
-      @publication.retain_model_capture_bundle_read(read).map(value => Restored(value))
-    RestoredSlots(read) => @model.retain_model_slot_replay(read).map(value => RestoredSlots(value))
+      @publication.retain_model_capture_bundle_read(read).map(value => {
+        Restored(value)
+      })
+    RestoredSlots(read) =>
+      @model.retain_model_slot_replay(read).map(value => RestoredSlots(value))
   }
   guard retained is Some(source) else {
     return Err(Model(@model.OutputIdentity))
@@ -125,14 +129,16 @@ fn fixture_start_from_checked_task(
     request,
     limits,
     plan,
-    limits => @input.start_client_composed_infer_input(
-      occurrence,
-      prefix,
-      fixture_checked_model_input(prepared, occurrence, limits),
-      limits.input,
-      limits.measurement,
-      limits.mapping,
-    ),
+    limits => {
+      @input.start_client_composed_infer_input(
+        occurrence,
+        prefix,
+        fixture_checked_model_input(prepared, occurrence, limits),
+        limits.input,
+        limits.measurement,
+        limits.mapping,
+      )
+    },
   )
   if started is Err(_) {
     match source {
@@ -340,7 +346,11 @@ fn fixture_array_start(
       observed_at: "2026-10-01T00:00:00.000Z",
     })
   }).unwrap()
-  fixture_start_from_checked_task(fixture_array_prepared(), Physical(provider), limits).unwrap()
+  fixture_start_from_checked_task(
+    fixture_array_prepared(),
+    Physical(provider),
+    limits,
+  ).unwrap()
 }
 
 ///|

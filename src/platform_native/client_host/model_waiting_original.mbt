@@ -43,7 +43,6 @@ fn NativeClientMockModelWork::prepare_waiting_in_original_read(
   authorities : Array[@checkpoint.ReviewerAuthority],
   installed_limits : @host.ClientModelCheckpointLimits,
   fund : (Int32, Int32, Int32) -> Bool,
-
 ) -> Result[NativeModelWaitingOriginal, NativeClientMockModelIssue] {
   if !self.awaiting_model_approval() {
     return Err(ForeignOriginal)

@@ -98,7 +98,8 @@ pub fn NativeClientMockModelWork::prepare_model_run_observation(
     plans,
     effect_group~,
     effect_store=None,
-    generations~, completed_sources~,
+    generations~,
+    completed_sources~,
   )
 }
 
@@ -163,7 +164,8 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
   guard @infer.original_model_observation_requirements(
       owners,
       plans,
-      generations~, completed_sources~,
+      generations~,
+      completed_sources~,
     )
     is Some((limits, bytes)) &&
     @execution.execution_capacity(bytes, bytes) is Some(issuer) &&
@@ -230,7 +232,8 @@ fn NativeClientMockModelWork::prepare_owned_model_run_observation(
     owners,
     capacity,
     limits,
-    generations~, completed_sources~,
+    generations~,
+    completed_sources~,
   )
   .map_err(issue => NativeClientMockModelIssue::Model(issue))
   .map(issued => self.observation = Some(issued))

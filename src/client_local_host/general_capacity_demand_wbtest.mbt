@@ -405,7 +405,9 @@ test "bounded contract node proof preserves nullable empty work depth and opaque
     nullable=false,
     max_items=Some(2147483647L),
   ).unwrap()
-  assert_true(@admitted.contract_value_node_bound(overflow, Ref(100), 100) is None)
+  assert_true(
+    @admitted.contract_value_node_bound(overflow, Ref(100), 100) is None,
+  )
   let json_contract = @contract.primitive(JsonType, nullable=false)
   assert_true(
     @admitted.contract_value_node_bound(json_contract, Ref(100), 100) is None,
@@ -415,7 +417,9 @@ test "bounded contract node proof preserves nullable empty work depth and opaque
     nullable=false,
     max_name_bytes=100,
   ).unwrap()
-  assert_true(@admitted.contract_value_node_bound(content, Ref(100), 100) is None)
+  assert_true(
+    @admitted.contract_value_node_bound(content, Ref(100), 100) is None,
+  )
 }
 
 ///|
@@ -638,7 +642,10 @@ test "Decimal node demand preserves original coefficient and input wire backing"
         2L * units.to_int64() + 2L * body.owned_decimal_scratch_utf16_units <=
         decoded + node - retained,
       )
-      assert_eq(@admitted.contract_value_node_bound(original, Ref(1), 0), Some(1L))
+      assert_eq(
+        @admitted.contract_value_node_bound(original, Ref(1), 0),
+        Some(1L),
+      )
     }
   }
 }
@@ -670,13 +677,20 @@ test "checked ResourceRef node demand follows the original closed scalar envelop
     // not a scalar cell. No issuer/current callback or reference is created.
     assert_eq(@admitted.contract_value_node_bound(original, work, 0), Some(9L))
     assert_eq(work.val, 0)
-    assert_true(@admitted.contract_value_node_bound(original, Ref(0), 0) is None)
-    assert_true(@admitted.contract_value_node_bound(original, Ref(1), -1) is None)
+    assert_true(
+      @admitted.contract_value_node_bound(original, Ref(0), 0) is None,
+    )
+    assert_true(
+      @admitted.contract_value_node_bound(original, Ref(1), -1) is None,
+    )
     let repeated = @contract.array_contract(
       original,
       nullable=false,
       max_items=Some(2L),
     ).unwrap()
-    assert_eq(@admitted.contract_value_node_bound(repeated, Ref(2), 1), Some(19L))
+    assert_eq(
+      @admitted.contract_value_node_bound(repeated, Ref(2), 1),
+      Some(19L),
+    )
   }
 }

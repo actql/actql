@@ -548,9 +548,7 @@ fn[P] NativeClientMockModelWork::stage_model_output_dependencies(
   funding : @resources.PreparationDependencyFunding[P],
 ) -> Result[Unit, NativeClientMockModelIssue] {
   self
-  .prepare_model_dependency_ports(
-    works, declared, dag, borrow, funding,
-  )
+  .prepare_model_dependency_ports(works, declared, dag, borrow, funding)
   .bind(originals => {
     self
     .with_scheduled_model_original_read(
@@ -1120,11 +1118,7 @@ pub fn NativeClientMockModelWork::check_model_output_dependency_ports(
     self.output_dependencies is Some(staged) &&
     staged.egress is Some(_) &&
     native_retained_model_dependency_readers_current(staged) &&
-    native_retained_model_dependencies_match(
-      staged,
-      works,
-      staged.ports,
-    ) &&
+    native_retained_model_dependencies_match(staged, works, staged.ports) &&
     staged.ports.all(port => {
       match port.input {
         WholeModelInput(original) =>

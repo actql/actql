@@ -95,28 +95,37 @@ fn NativeLookupSourceWrite::require_original(
     source.entry.address is @strategy_view.LookupInput(..) else {
     return Err(ForeignRun)
   }
-  journal.retained(request, reads=Some(reads), observe_fresh_run=true).bind(selected => {
+  journal
+  .retained(request, reads=Some(reads), observe_fresh_run=true)
+  .bind(selected => {
     guard selected is Some(record) &&
       record.dispatch_reserved &&
       record.physical_start_claimed &&
       !record.cancellation_requested() &&
       start.owns_source_write(record) &&
-      @publication.publication_contract_identity(record.definition) == definition_cid &&
+      @publication.publication_contract_identity(record.definition) ==
+      definition_cid &&
       record.source_progress is Some(wire) else {
       return Err(ForeignRun)
     }
     match (compiled.compilation, start) {
       (@host.Effects(_), _) if record.effect_material_originals is Some(_) => ()
-      (@host.Tasks(_), FirstValuesStart(first)) if first.origin is FirstPhysicalStart(_, Some(materials)) &&
-          record.effect_material_originals is None &&
-          record.task_materials_cid == Some(materials) => ()
-      (@host.Tasks(_), ResumedModelValuesStart(_)) if record.effect_material_originals is None &&
-          record.task_materials_cid is Some(_) => ()
+      (@host.Tasks(_), FirstValuesStart(first)) if first.origin
+        is FirstPhysicalStart(_, Some(materials)) &&
+        record.effect_material_originals is None &&
+        record.task_materials_cid == Some(materials) => ()
+      (@host.Tasks(_), ResumedModelValuesStart(_)) if record.effect_material_originals
+        is None &&
+        record.task_materials_cid is Some(_) => ()
       _ => return Err(ForeignRun)
     }
-    match validate_native_client_run_binding(
-      request, compiled.owner, compiled, definition,
-    ) {
+    match
+      validate_native_client_run_binding(
+        request,
+        compiled.owner,
+        compiled,
+        definition,
+      ) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
@@ -127,7 +136,8 @@ fn NativeLookupSourceWrite::require_original(
       @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
       @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
       (bytes, nodes, depth) => fund(bytes, nodes, depth) is Ok(_),
-    ).bind(progress => progress.observe(source.entry.address))
+    )
+    .bind(progress => progress.observe(source.entry.address))
     .map_err(native_source_progress_issue)
     .bind(position => {
       if position is @host.StartedUnconfirmed(revision) &&
@@ -151,12 +161,12 @@ fn NativeClientMockModelWork::persist_lookup_activation_for_graph(
     !self.closed &&
     !self.advancing &&
     self.lookup_entries is Some(entries) &&
-    @host.client_infer_plan_native_keyed_acquisition(graph)
-    .bind(keyed => {
+    @host.client_infer_plan_native_keyed_acquisition(graph).bind(keyed => {
       @strategy_view.checked_source_occurrence_address(
         @host.client_keyed_acquisition_check(keyed),
       )
-    }) == Some(source.entry.address) else {
+    }) ==
+    Some(source.entry.address) else {
     return Err(ForeignOriginal)
   }
   for entry in entries {

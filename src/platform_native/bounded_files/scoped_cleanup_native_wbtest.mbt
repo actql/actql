@@ -15,7 +15,10 @@ test "unconfirmed Reader keeps its original parent through bounded cleanup retry
   assert_true(mark_bounded_reader_unknown(reader))
   let failure = close_bounded_root_after_failure(
     root,
-    close_failed_bounded_reader(reader, @filesystem.Read("original read failed")),
+    close_failed_bounded_reader(
+      reader,
+      @filesystem.Read("original read failed"),
+    ),
   )
   assert_true(
     failure.issue() is Cleanup(@filesystem.Read("original read failed"), _),

@@ -269,10 +269,10 @@ fn InstalledLocalRuntime::close_checkpoint_answer(
               .map_err(installed_saved_effect_answer_issue)
               .bind(_ => {
                 effect
-                  .retain_effect_stop_before_store_return(
-                    work.publication_store.operation,
-                  )
-                  .map_err(issue => Adoption(issue))
+                .retain_effect_stop_before_store_return(
+                  work.publication_store.operation,
+                )
+                .map_err(issue => Adoption(issue))
               })
               .bind(_ => {
                 work.publication_store

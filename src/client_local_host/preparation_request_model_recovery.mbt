@@ -835,7 +835,11 @@ fn[I] prepare_request_recovered_model_plan(
   // The receiver geometry and both physical budget vectors coexist on the
   // same Request. Restored rows leave the two transport entries at zero.
   guard @execution.preparation_array_representation(
-      if whole is Some(_) { 3L } else { 0L },
+      if whole is Some(_) {
+        3L
+      } else {
+        0L
+      },
       3L * captures.to_int64(),
       false,
     ).bind(@execution.preparation_representation_cost)
@@ -847,11 +851,13 @@ fn[I] prepare_request_recovered_model_plan(
     Err(issue) => raise Preparation(Capacity(issue))
     Ok(extents) => extents
   }
-  guard @execution.checked_preparation_add_product(base_r, retained, 1L)
-    .bind(total => @execution.checked_preparation_add_product(total, receiving_controls, 1L))
+  guard @execution.checked_preparation_add_product(base_r, retained, 1L).bind(total => {
+      @execution.checked_preparation_add_product(total, receiving_controls, 1L)
+    })
     is Some(total_r) &&
-    @execution.checked_preparation_add_product(base_e, execution, 1L)
-    .bind(total => @execution.checked_preparation_add_product(total, receiving_controls, 1L))
+    @execution.checked_preparation_add_product(base_e, execution, 1L).bind(total => {
+      @execution.checked_preparation_add_product(total, receiving_controls, 1L)
+    })
     is Some(total_e) else {
     raise Preparation(Policy)
   }
@@ -945,8 +951,14 @@ fn[I] prepare_request_recovered_model_plan(
           PendingWhole(capacity, transfer, scratch) =>
             (Some(capacity.complete), transfer, scratch)
           PendingQuery(capacity, transfer, scratch) =>
-            (@execution.execution_capacity(capacity.retained_bytes, capacity.execution_bytes),
-             transfer, scratch)
+            (
+              @execution.execution_capacity(
+                capacity.retained_bytes,
+                capacity.execution_bytes,
+              ),
+              transfer,
+              scratch,
+            )
         }
         guard amount is Some(capacity) else { raise Preparation(Policy) }
         receiving.push(

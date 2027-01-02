@@ -105,7 +105,6 @@ fn private_evidence_layout(
   let e = envelope_bytes.to_int64()
   let json = @publication.private_evidence_envelope_json_construction()
   {
-
     retained: {
       // PrivateEffectEvidenceCustody(16 fields), its two-reference typed
       // wrapper, Result/Some and returned child-vector slot. The terminal

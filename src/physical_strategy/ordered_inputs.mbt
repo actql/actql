@@ -9,9 +9,7 @@ fn ordered_data_inputs_complete(
   if captured_prefix < 0 {
     return false
   }
-  let excluded = task => {
-    task < captured_prefix || captured_task(task)
-  }
+  let excluded = task => task < captured_prefix || captured_task(task)
   let seen : Array[Array[Bool]] = []
   for count in input_counts {
     if count < 0 && !excluded(seen.length()) {
@@ -260,7 +258,9 @@ fn graph_source_plan_inputs_complete(
     graph.data,
     supplied_slots=slots.iter(),
     captured_prefix=0,
-    captured_task=task => graph.capture_task_before_source_bindings(task, slots[:]),
+    captured_task=task => {
+      graph.capture_task_before_source_bindings(task, slots[:])
+    },
   )
 }
 

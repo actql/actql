@@ -1199,9 +1199,7 @@ fn[Issue] NativeClientMockModelWork::settle_original_model_step_with_input(
     }
     self.persist_settlement_evidence_in_original_read(store).map_err(issue)
   })
-  .bind(_ => {
-    self.commit_original_model_settlement(initial_input).map_err(issue)
-  })
+  .bind(_ => self.commit_original_model_settlement(initial_input).map_err(issue))
   .bind(_ => {
     in_request(() => {
       self.acknowledge_saved_settlement().map(_ => true).map_err(issue)

@@ -67,7 +67,10 @@ fn NativeClientMockModelWork::persist_original_lookup_page(
     !self.advancing &&
     self.lookup_entries is Some(entries) &&
     recorded_lookup_page_entry(
-      entries, page.call_slot_cid, source.entry, page.batch_index,
+      entries,
+      page.call_slot_cid,
+      source.entry,
+      page.batch_index,
     )
     is Some(entry) &&
     entry.activation_body is Some(activation_body) &&

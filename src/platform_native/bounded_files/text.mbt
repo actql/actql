@@ -123,14 +123,15 @@ fn close_failed_bounded_reader(
 ) -> NativeBoundedTextFailure {
   match reader.close() {
     Ok(_) => bounded_text_failure(Filesystem(issue))
-    Err(cleanup) => {
-      original_issue: Cleanup(issue, cleanup),
-      reader: Some(reader),
-      rejected_reader: None,
-      root: None,
-      rejected_root: None,
-      original_root_cleanup_issue: None,
-    }
+    Err(cleanup) =>
+      {
+        original_issue: Cleanup(issue, cleanup),
+        reader: Some(reader),
+        rejected_reader: None,
+        root: None,
+        rejected_root: None,
+        original_root_cleanup_issue: None,
+      }
   }
 }
 
@@ -293,9 +294,7 @@ fn read_bounded_text_file_selected(
       root, name, max_bytes, ordinary_name, prepare_payload, project_identity,
     ) {
     Ok(bytes) => bytes
-    Err(failure) => {
-      return Err(close_bounded_root_after_failure(root, failure))
-    }
+    Err(failure) => return Err(close_bounded_root_after_failure(root, failure))
   }
   match root.close() {
     Ok(_) => decode_bounded_text(bytes, trim_newline)
@@ -404,11 +403,17 @@ pub fn read_observed_text_from_current_root(
   prepare_payload : (Int64) -> Bool,
   max_bytes~ : Int64 = 2147483518L,
 ) -> Result[String, NativeBoundedTextFailure] {
-  root.require_current_original_read().map_err(issue => {
-    bounded_text_failure(Filesystem(issue))
-  }).bind(_ => {
+  root
+  .require_current_original_read()
+  .map_err(issue => bounded_text_failure(Filesystem(issue)))
+  .bind(_ => {
     read_bounded_text_payload(
-      root, name, max_bytes, false, Some(prepare_payload), None,
+      root,
+      name,
+      max_bytes,
+      false,
+      Some(prepare_payload),
+      None,
     ).bind(bytes => decode_bounded_text(bytes, false))
   })
 }

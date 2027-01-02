@@ -160,13 +160,19 @@ fn NativeLocalFileEffectWork::model_lookup_source(
     }
     _ => refuse_model_effect_content(unavailable)
   }
-  guard origin.resolve_read_profile(checked_profile)
-    is Some((_, physical)) else {
+  guard origin.resolve_read_profile(checked_profile) is Some((_, physical)) else {
     refuse_model_effect_content(unavailable)
   }
   // The Request still carries the compiled component's exact profile. The
   // installed origin owns the physical View lent after the body comparison.
-  { item, origin, checked_profile, physical, reader, access: { base, source, }, }
+  {
+    item,
+    origin,
+    checked_profile,
+    physical,
+    reader,
+    access: { base, source, },
+  }
 }
 
 ///|
@@ -180,11 +186,7 @@ fn NativeLocalFileEffectWork::prepare_model_lookup_sources(
   if items.is_empty() {
     return []
   }
-  guard operation.effect_original_access(
-      start,
-      policy,
-      self.first.definition,
-    )
+  guard operation.effect_original_access(start, policy, self.first.definition)
     is Some(base) else {
     refuse_model_effect_content("LocalOriginalSourceCaptureUnavailable")
   }

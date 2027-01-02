@@ -916,9 +916,10 @@ fn NativeLocalRequestSourceReaders::select(
   }
   let purpose = match self.purpose {
     ResumeSourcePlanning(progress) =>
-      match progress.observe(
-        @strategy_view.DirectInput(stage=subject.stage, input=subject.input),
-      ) {
+      match
+        progress.observe(
+          @strategy_view.DirectInput(stage=subject.stage, input=subject.input),
+        ) {
         Ok(@host.Received(_)) => RestoreSourcePlanning
         Ok(@host.NotStarted) => ExecutionSourcePlanning
         _ => raise FilePreparationStop(Selection)
@@ -932,13 +933,7 @@ fn NativeLocalRequestSourceReaders::select(
         raise FilePreparationStop(Selection)
       }
       let physical = if restored { None } else { port }
-      installed_row_reader(
-        physical,
-        profile,
-        source_ref,
-        contract_cid,
-        purpose,
-      )
+      installed_row_reader(physical, profile, source_ref, contract_cid, purpose)
     }
     None => {
       if restored {
@@ -1667,7 +1662,9 @@ fn NativeLocalModelSource::recovery_readers(
 ) -> NativeLocalRequestSourceReaders {
   self.readers(
     self.catalog.adopted,
-    RecoverInputs(progress, original => registered_request_reader(original, root, None)),
+    RecoverInputs(progress, original => {
+      registered_request_reader(original, root, None)
+    }),
   )
 }
 

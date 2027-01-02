@@ -205,7 +205,9 @@ test "Whole Model siblings bind the same ordered observations at their own recei
     .bind()
     .unwrap()
   let decisions = graph.bound_source_decisions().unwrap()
-  fn open(captures : Array[@query.CapturedInputSource]) -> @strategy.CapturedDAG raise {
+  fn open(
+    captures : Array[@query.CapturedInputSource],
+  ) -> @strategy.CapturedDAG raise {
     let ledger = @resources.create_ledger({
       planning_work: 100000,
       attempts: 10,
@@ -229,7 +231,10 @@ test "Whole Model siblings bind the same ordered observations at their own recei
       ).unwrap()
       assert_true(
         @strategy.captured_source_input_original_matches(
-          run, port.consumer, port.input, source,
+          run,
+          port.consumer,
+          port.input,
+          source,
         ),
       )
     }
@@ -488,7 +493,8 @@ test "a Result from the same Task cannot lend a different Model step" {
   ).unwrap()
   let mut imported = None
   for index, edge in graph.data_iter() {
-    if @strategy.graph_task_unit_index(graph, edge.consumer) == Some(later.stage) &&
+    if @strategy.graph_task_unit_index(graph, edge.consumer) ==
+      Some(later.stage) &&
       edge.producer == producer &&
       @strategy_view.graph_result_input_port(graph, index) is Ok(Some(_)) {
       imported = Some(edge)

@@ -456,11 +456,7 @@ fn retain_captured_result_input_view(
   }
   let read = match
     prepare_captured_pending_data_edge_read(
-      run,
-      edge,
-      source,
-      max_entries,
-      max_name_bytes,
+      run, edge, source, max_entries, max_name_bytes,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

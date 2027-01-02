@@ -109,7 +109,8 @@ pub fn start_installed_effect_keyed_capture_input(
     owner.source_free_captured is Some(dag) &&
     physical_equal(dag, @strategy.captured_effect_run_dag(host)) &&
     @publication_host.bound_client_keyed_source_port(
-      keyed, @strategy.captured_dag_graph(dag),
+      keyed,
+      @strategy.captured_dag_graph(dag),
     )
     is Some((lookup, port, decisions)) &&
     decisions.lookup_left_acquisitions(lookup) is Some(left_sources) &&

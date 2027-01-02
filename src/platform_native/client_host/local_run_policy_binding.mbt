@@ -64,15 +64,13 @@ fn NativeLocalRunPolicyBinding::submission_namespace(self : Self) -> String? {
   if self.sdk_publication_store() is Some(installation) {
     return Some(installation.namespace_id)
   }
-  try {
-    Some(
-      read_policy_text(
-        local_run_policy_run_fields(self.run_file.body),
-        "namespace_id",
-        128,
-      ),
-    )
-  } catch {
+  Some(
+    read_policy_text(
+      local_run_policy_run_fields(self.run_file.body),
+      "namespace_id",
+      128,
+    ),
+  ) catch {
     LocalReadPolicyStop(_) => None
   }
 }

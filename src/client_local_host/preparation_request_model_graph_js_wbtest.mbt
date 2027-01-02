@@ -868,7 +868,10 @@ test "source-free Model and terminal Content admit the same Request and reject m
 
 ///|
 test "one acquired Model adopts the original Query module on the same Request Scope" {
-  let f = request_serialized_model_fixture(single_capture=true, serialized=false)
+  let f = request_serialized_model_fixture(
+    single_capture=true,
+    serialized=false,
+  )
   assert_true(f.graph.serialization is None)
   assert_eq(
     @publication_host.prepared_client_captured_prefix_count(f.prepared),
@@ -1896,7 +1899,10 @@ test "Request Node Model read cannot refresh or claim after capacity changes on 
 
 ///|
 test "Request acquired Node Model binds original provider and physical Plan on the same parent before Scope" {
-  let f = request_serialized_model_fixture(single_capture=true, serialized=false)
+  let f = request_serialized_model_fixture(
+    single_capture=true,
+    serialized=false,
+  )
   let provider = @execution.execution_capacity(7L, 9L).unwrap()
   let calls = Ref(0)
   // A missing original provider cannot enter any Query/module constructor.
@@ -2524,8 +2530,7 @@ fn capture_model_csv_query(
 
 ///|
 let csv_model_query_interval : (String, String) = (
-  "2026-11-12T00:00:00.000Z",
-  "2026-11-12T00:00:02.000Z",
+  "2026-11-12T00:00:00.000Z", "2026-11-12T00:00:02.000Z",
 )
 
 ///|
@@ -2565,9 +2570,21 @@ fn csv_model_query_receipt(
     f.request,
   )
   let evidence = @row_source_host.issue_row_source_evidence(
-    acquisition, capture, identity, logical, authority, data_policy, csv_model_query_interval.1,
+    acquisition,
+    capture,
+    identity,
+    logical,
+    authority,
+    data_policy,
+    csv_model_query_interval.1,
   ).unwrap()
-  { source, identity, original: @publication_host.Query(requirement), logical, evidence, }
+  {
+    source,
+    identity,
+    original: @publication_host.Query(requirement),
+    logical,
+    evidence,
+  }
 }
 
 ///|
@@ -3900,7 +3917,10 @@ async fn run_csv_model_publication(
   )
   assert_true(
     @publication_host.client_model_read_scope_live(
-      scope, f.compiled, f.definition, f.graph,
+      scope,
+      f.compiled,
+      f.definition,
+      f.graph,
     ),
   )
   let model_quantities = @resources.quantity_usage(ledger)
@@ -3910,7 +3930,10 @@ async fn run_csv_model_publication(
   // for the original Model Read to return later.
   assert_true(
     @publication_host.client_model_read_scope_live(
-      scope, f.compiled, f.definition, f.graph,
+      scope,
+      f.compiled,
+      f.definition,
+      f.graph,
     ),
   )
   assert_eq(@resources.quantity_usage(ledger), model_quantities)
@@ -4705,10 +4728,7 @@ fn check_request_model_task_views(
     physical_equal(@execution.generated_sequence_owner(prefix), owner),
   )
   assert_true(
-    @publication_host.client_infer_boundary_sequence_matches(
-      occurrence,
-      prefix,
-    ),
+    @publication_host.client_infer_boundary_sequence_matches(occurrence, prefix),
   )
   assert_true(suffix is None)
   let result_task = @strategy.graph_result_task(graph, 0).unwrap()
@@ -4787,7 +4807,11 @@ test "plain Model factory receives input views of its actual checked Task" {
     let calls = ticks.val
     let (prefix, suffix) = views.val.unwrap()
     check_request_model_task_views(
-      original, f.occurrence, prefix, suffix, nonterminal,
+      original,
+      f.occurrence,
+      prefix,
+      suffix,
+      nonterminal,
     )
     assert_eq(ticks.val, calls)
     assert_eq(
@@ -5030,7 +5054,11 @@ test "two Source singleton Model component keeps its backed original prefix and 
     assert_eq(original.captures.length(), 2)
     assert_true(physical_equal(f.parent.program_captured.unwrap(), original))
     check_request_model_task_views(
-      original, f.occurrence, prefix.val.unwrap(), suffix.val, nonterminal,
+      original,
+      f.occurrence,
+      prefix.val.unwrap(),
+      suffix.val,
+      nonterminal,
     )
     assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
     abort_request_preparation_after_cleanup(f.parent).unwrap()
@@ -5893,7 +5921,8 @@ test "two Model Request adopts one module and all original scopes with one aggre
     scan = Int32::max(scan, visits)
   }
   assert_true(scan > 0)
-  let local_work = 2 * (scan + tasks * 17 + 4 * tasks + tasks * tasks * edges + 2)
+  let local_work = 2 *
+    (scan + tasks * 17 + 4 * tasks + tasks * tasks * edges + 2)
   assert_true(selected_module.limits.planning_work >= local_work)
   // One configured module demand, two Model demands, total read partitions,
   // and the independent same-parent bootstrap exactly once.
@@ -7389,24 +7418,51 @@ fn request_captured_models_original_case(
       .unwrap()
     })
     let (_, captured, _) = open_installed_managed_pending_capture_host(
-      adopted, materials.prepared, request, keyed=None,
+      adopted,
+      materials.prepared,
+      request,
+      keyed=None,
     )
     assert_eq(@strategy.next_captured_task(captured), Some(0))
-    let decisions = @strategy.captured_dag_graph(captured).bound_source_decisions().unwrap()
+    let decisions = @strategy.captured_dag_graph(captured)
+      .bound_source_decisions()
+      .unwrap()
     let (first, _) = decisions.direct_entry(0).unwrap()
     let (second, _) = decisions.direct_entry(1).unwrap()
     assert_true(
-      install_restored_pending_source_capture(adopted, captured, 0, second, restored[0])
+      install_restored_pending_source_capture(
+        adopted,
+        captured,
+        0,
+        second,
+        restored[0],
+      )
       is Err(PendingCaptureRead),
     )
-    install_restored_pending_source_capture(adopted, captured, 0, first, restored[0]).unwrap()
+    install_restored_pending_source_capture(
+      adopted,
+      captured,
+      0,
+      first,
+      restored[0],
+    ).unwrap()
     assert_true(installed_pending_source_receipt_original(adopted, 1) is None)
-    install_restored_pending_source_capture(adopted, captured, 1, second, restored[1]).unwrap()
+    install_restored_pending_source_capture(
+      adopted,
+      captured,
+      1,
+      second,
+      restored[1],
+    ).unwrap()
     for slot, value in restored {
       let receipt = installed_pending_source_receipt_original(adopted, slot).unwrap()
-      assert_true(receipt is RestoredInput(selected) && physical_equal(selected, value))
+      assert_true(
+        receipt is RestoredInput(selected) && physical_equal(selected, value),
+      )
       let (ordinal, _) = decisions.direct_entry(slot).unwrap()
-      complete_installed_pending_source_capture(adopted, captured, 0, ordinal, receipt).unwrap()
+      complete_installed_pending_source_capture(
+        adopted, captured, 0, ordinal, receipt,
+      ).unwrap()
       assert_true(accounted_client_source_capture_input(value) is Some(_))
     }
     assert_true(

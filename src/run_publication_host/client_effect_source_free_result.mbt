@@ -486,7 +486,8 @@ fn checked_effect_computed_unit_policy(
     }
     PublishedResult(selected) => {
       let graph = @strategy.checked_effect_computation_graph(owner.graph)
-      guard selected.matches(graph) && selected.requires_public_result_evidence(unit) else {
+      guard selected.matches(graph) &&
+        selected.requires_public_result_evidence(unit) else {
         return Err(ForeignDefinition)
       }
     }

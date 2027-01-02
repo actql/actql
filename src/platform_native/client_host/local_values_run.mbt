@@ -1202,7 +1202,10 @@ fn select_native_local_source_inputs(
   model : NativeLocalModelRoute?,
   site : NativeLocalSiteInventory?,
   project : NativeLocalFileRun,
-) -> Result[NativeLocalInstalledPureInputs?, NativeLocalInstalledPureInputsIssue] {
+) -> Result[
+  NativeLocalInstalledPureInputs?,
+  NativeLocalInstalledPureInputsIssue,
+] {
   let catalog = project.input_catalog(file, site, installed)
   let resident = if model is Some(_) {
     None
@@ -1244,7 +1247,8 @@ fn select_native_local_source_inputs(
               )
             _ => Ok(None)
           }
-        None if has_source_inventory => return Ok(Some(Sources(normalization, resident)))
+        None if has_source_inventory =>
+          return Ok(Some(Sources(normalization, resident)))
         None => ()
       }
     }
@@ -1313,7 +1317,8 @@ pub fn NativeLocalJournalCapture::select_original_submission_inputs(
     return match selected {
       Ok(Some(original)) => Ok(original)
       // A description outside the selected original is not proof of absence.
-      Err(KeyedSourceNotInstalled) if site is Some(_) && selected_site is None &&
+      Err(KeyedSourceNotInstalled) if site is Some(_) &&
+        selected_site is None &&
         model_route is Some(route) => Err(ModelSourceUnavailable(route))
       Err(issue) => Err(issue)
       Ok(None) =>

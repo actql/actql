@@ -245,12 +245,15 @@ fn NativeClientRelationFileWork::capture_source_publication_originals(
     ManagedWholeRelationFiles(owner, sources, _) => (owner, sources.length())
     _ => return Err(Configuration)
   }
-  guard (self.source.count)() == count else {
-    return Err(Configuration)
-  }
+  guard (self.source.count)() == count else { return Err(Configuration) }
   self
   .capture_managed_publication_sources(
-    owner, count, self.source.capture, max_wire_bytes, max_nodes, result_controls,
+    owner,
+    count,
+    self.source.capture,
+    max_wire_bytes,
+    max_nodes,
+    result_controls,
   )
   .map(sources => (owner, sources))
 }

@@ -118,7 +118,9 @@ test "mixed old and current evidence replays original rows without new dispatch"
     prepared,
     Restored(saved),
     standard_limits(),
-    plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
+    plan=Some(
+      fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L),
+    ),
   ).unwrap()
   assert_true(@publication.release_model_capture_bundle_read(saved))
   let completed = fixture_finish(replay)
@@ -220,7 +222,9 @@ test "mixed saved evidence refuses changed input without new dispatch" {
     prepared,
     Restored(saved),
     standard_limits(),
-    plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
+    plan=Some(
+      fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L),
+    ),
   ).unwrap()
   assert_true(@publication.release_model_capture_bundle_read(saved))
   assert_true(
@@ -259,7 +263,9 @@ test "current capture replays reported, zero and absent usage without fabricatin
       prepared,
       Restored(saved),
       standard_limits(),
-      plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
+      plan=Some(
+        fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L),
+      ),
     ).unwrap()
     assert_true(@publication.release_model_capture_bundle_read(saved))
     guard fixture_finish(replay) is Complete(output, ..) else {
@@ -327,7 +333,9 @@ test "nullable replay cancellation keeps custody and publishes no partial output
     prepared,
     Restored(saved),
     standard_limits(),
-    plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
+    plan=Some(
+      fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L),
+    ),
   ).unwrap()
   assert_true(@publication.release_model_capture_bundle_read(saved))
   let mut reached = false
@@ -374,7 +382,9 @@ test "nullable metadata replay has quantum independent result and logical work" 
       prepared,
       Restored(saved),
       standard_limits(),
-      plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
+      plan=Some(
+        fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L),
+      ),
     ).unwrap()
     let mut complete = false
     for _ in 0..<2000 {
@@ -426,7 +436,9 @@ test "nullable saved capture still rejects either changed response hash" {
       prepared,
       Restored(saved),
       standard_limits(),
-      plan=Some(fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L)),
+      plan=Some(
+        fixture_checked_model_plan(occurrence, attempts=2, wire_bytes=133072L),
+      ),
     ).unwrap()
     assert_true(@publication.release_model_capture_bundle_read(saved))
     assert_true(

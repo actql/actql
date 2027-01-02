@@ -330,7 +330,8 @@ fn build_client_keyed_native_captured_page(
   let logical_bytes = @execution.logical_relation_usage(logical).0
   let schema_bytes = @execution.relation_schema_usage(schema).0
   let dependency_bytes = @publication.CAPTURED_EFFECT_DEPENDENCY_MAX_BYTES
-  if logical_bytes > dependency_bytes || schema_bytes > dependency_bytes - logical_bytes {
+  if logical_bytes > dependency_bytes ||
+    schema_bytes > dependency_bytes - logical_bytes {
     return Err(Assembly("native_page_dependency_limit"))
   }
   let constructed = with_measured_keyed_protocol_construction(

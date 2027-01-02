@@ -273,12 +273,20 @@ test "published Result retains its private checked import chain beside a sibling
     assert_true(prepared_client_effect_published_store_selected(prepared))
     let original = prepared_client_effect_computation_graph(prepared)
     let graph = @strategy.checked_effect_computation_graph(original)
-    let store_receives_private = graph.data_iter().any(edge => {
-      @strategy.graph_task_unit_index(graph, @strategy.data_edge_producer(edge)) ==
-      Some(1) &&
-      @strategy.graph_task_unit_index(graph, @strategy.data_edge_consumer(edge)) ==
-      Some(3)
-    })
+    let store_receives_private = graph
+      .data_iter()
+      .any(edge => {
+        @strategy.graph_task_unit_index(
+          graph,
+          @strategy.data_edge_producer(edge),
+        ) ==
+        Some(1) &&
+        @strategy.graph_task_unit_index(
+          graph,
+          @strategy.data_edge_consumer(edge),
+        ) ==
+        Some(3)
+      })
     assert_eq(store_receives_private, shared)
     assert_eq(@strategy.graph_result_count(graph), 1)
     let public_task = @strategy.graph_result_task(graph, 0).unwrap()
@@ -322,7 +330,9 @@ test "published STORE binds a prior Result to the original Content operand" {
   }
   let owner = prepare(document)
   let result_units = @strategy.checked_effect_result_units(
-    prepared_client_effect_computation_graph(owner), 65536, 64,
+    prepared_client_effect_computation_graph(owner),
+    65536,
+    64,
   ).unwrap()
   assert_true(result_units.requires_results(1))
   assert_false(result_units.requires_public_result_evidence(1))

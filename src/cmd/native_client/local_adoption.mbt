@@ -115,7 +115,8 @@ async fn execute_native_local_adoption(
   } else {
     None
   }
-  if operation == "explain" && optional(child, "run") is None &&
+  if operation == "explain" &&
+    optional(child, "run") is None &&
     cursor is Some(settings) {
     let selection = @local_host.native_local_check_environment_only(settings) catch {
       @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
@@ -165,12 +166,18 @@ async fn execute_native_local_adoption(
       stop("PackagedLocalRuntimeChanged")
     }
     local_product_require_same_runtime_wire(
-      original.read_adoption_original(selected_root, "runtime.json", max_size=Some(65536L)),
+      original.read_adoption_original(
+        selected_root,
+        "runtime.json",
+        max_size=Some(65536L),
+      ),
       @run_host.client_native_local_runtime_original(runtime.manifest),
     )
   }
   let (environment_file, evidence_cid) = local_configuration(configuration)
-  let environment = original.read_adoption_original(selected_root, environment_file)
+  let environment = original.read_adoption_original(
+    selected_root, environment_file,
+  )
   let check_environment = local_command_check_environment(
     operation,
     child,

@@ -37,12 +37,7 @@ pub fn NativeLocalJournalCapture::resolve_local_submission_name_in_original_read
       return Err(Journal(AuthorizationDenied))
     }
     let (key, index) = match
-      native_client_submitted_name_index(
-        namespace_id,
-        principal,
-        name,
-        scope,
-      ) {
+      native_client_submitted_name_index(namespace_id, principal, name, scope) {
       Ok(value) => value
       Err(issue) => return Err(Journal(issue))
     }

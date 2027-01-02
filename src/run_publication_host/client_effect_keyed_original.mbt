@@ -265,8 +265,9 @@ pub fn client_effect_keyed_lookup_sources_match(
     return false
   }
   for rank, source in original.sources {
-    guard client_keyed_native_direct_index(original, rank)
-      .bind(slot => sources.get(slot))
+    guard client_keyed_native_direct_index(original, rank).bind(slot => {
+        sources.get(slot)
+      })
       is Some(adopted) &&
       physical_equal(adopted, source) else {
       return false

@@ -557,11 +557,15 @@ test "Project contents lends the admitted listing and response profile only to i
   )
   assert_true(
     registered_native_model_content_origin(
-      declaration, content.source_ref, listing.view_cid,
-    ) is None,
+      declaration,
+      content.source_ref,
+      listing.view_cid,
+    )
+    is None,
   )
   guard @json.parse(wire) is Object(body) else { fail("adopted read profile") }
-  body.remove(@publication.publication_contract_identity_field(profile)) |> ignore
+  body.remove(@publication.publication_contract_identity_field(profile))
+  |> ignore
   body["request_schema_cid"] = Json::string("sha256:" + "b".repeat(64))
   let foreign = @publication.seal_publication_contract(
     @publication.publication_contract_name(profile),
@@ -691,12 +695,20 @@ test "declared listing lends its rebound Model profile and physical evidence wit
     physical_equal(original.profile, binding._retained_read_profile.contract()),
   )
   let restored = @publication.admit_file_read_profile_contract(
-    @publication.publication_contract_json(original.profile), 16384, 1024, 20,
+    @publication.publication_contract_json(original.profile),
+    16384,
+    1024,
+    20,
   ).unwrap()
   assert_false(physical_equal(original.profile, restored))
   let (current, physical) = original.resolve_read_profile(restored).unwrap()
-  assert_true(physical_equal(current, binding._retained_read_profile.contract()))
-  assert_eq(physical, binding._retained_read_profile.physical_source_body().unwrap())
+  assert_true(
+    physical_equal(current, binding._retained_read_profile.contract()),
+  )
+  assert_eq(
+    physical,
+    binding._retained_read_profile.physical_source_body().unwrap(),
+  )
   let duplicate = { ..origins, declared: Some([file, file]), }
   assert_false(
     effect_lookup_selection(duplicate).unwrap()(
@@ -848,12 +860,23 @@ test "Lookup page adoption follows the committed slot and its own batch after or
     let index = if physical_equal(original, second) { 1 } else { 0 }
     assert_true(
       physical_equal(
-        recorded_lookup_page_entry(entries, original.slot_cid, original.source, index).unwrap(),
+        recorded_lookup_page_entry(
+          entries,
+          original.slot_cid,
+          original.source,
+          index,
+        ).unwrap(),
         original,
       ),
     )
     assert_true(
-      recorded_lookup_page_entry(entries, original.slot_cid, original.source, index + 1) is None,
+      recorded_lookup_page_entry(
+        entries,
+        original.slot_cid,
+        original.source,
+        index + 1,
+      )
+      is None,
     )
   }
   assert_true(recorded_lookup_page_entry(entries, "foreign", source, 0) is None)

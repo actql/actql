@@ -17,25 +17,33 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
   let before = @resources.ledger_usage(f.parent.ledger)
   assert_true(
     !terminal_serialization_run_matches(
-      run, f.request, f.prepared, foreign.compiled, f.definition,
+      run,
+      f.request,
+      f.prepared,
+      foreign.compiled,
+      f.definition,
     ),
   )
   assert_true(
     !terminal_serialization_run_matches(
-      run, foreign.request, f.prepared, f.compiled, f.definition,
+      run,
+      foreign.request,
+      f.prepared,
+      f.compiled,
+      f.definition,
     ),
   )
   assert_eq(@resources.ledger_usage(f.parent.ledger), before)
   terminal_output_fixture_cleanup(foreign)
   let demand = selected.terminal_output.unwrap()
   let prefix = start_installed_managed_serialization_prefix(
-    run, f.prepared, selected,
+    run,
+    f.prepared,
+    selected,
   ).unwrap()
   let entered = @resources.ledger_usage(f.parent.ledger)
   assert_true(
-    start_installed_managed_serialization_prefix(
-      run, f.prepared, selected,
-    )
+    start_installed_managed_serialization_prefix(run, f.prepared, selected)
     is Err(AlreadyBound),
   )
   assert_eq(@resources.ledger_usage(f.parent.ledger), entered)
@@ -295,7 +303,9 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
   result_export.finish().unwrap() |> ignore
   assert_eq(result_export.row_count().unwrap(), 1)
   result_export.cancel()
-  assert_true(cleanup_installed_managed_serialization_prefix(run, selected).unwrap())
+  assert_true(
+    cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
+  )
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
@@ -381,9 +391,7 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
         available - selected.limits.execution_bytes + 1L,
       ).unwrap()
       assert_true(
-        start_installed_managed_serialization_prefix(
-          run, f.prepared, selected,
-        )
+        start_installed_managed_serialization_prefix(run, f.prepared, selected)
         is Err(SerializationPrefix(Physical(ExecutionLimit))),
       )
       assert_true(run.serialization_prefix is None)
@@ -394,7 +402,9 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
     }
     let demand = selected.terminal_output.unwrap()
     let prefix = start_installed_managed_serialization_prefix(
-      run, f.prepared, selected,
+      run,
+      f.prepared,
+      selected,
     ).unwrap()
     let mut completed = None
     for _ in 0..<1000 {
@@ -424,7 +434,11 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
       graph.barrier,
       output,
     ).unwrap()
-    let limits = terminal_test_measured_limits(graph.barrier, read, demand.limits)
+    let limits = terminal_test_measured_limits(
+      graph.barrier,
+      read,
+      demand.limits,
+    )
     assert_eq(limits.export_limits.max_rows, count)
     let encoder = @publication_host.start_client_serialization_encoder(
       graph.barrier,
@@ -497,7 +511,9 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
       assert_true(terminal_test_bytes(encoder, input, count).1)
       @publication.cancel_content_byte_encoder(encoder)
     }
-    assert_true(cleanup_installed_managed_serialization_prefix(run, selected).unwrap())
+    assert_true(
+      cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
+    )
     retire_installed_managed_run(run).unwrap()
     assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
   }
@@ -518,15 +534,26 @@ fn terminal_test_measured_limits(
     if result.unwrap() is Some(geometry) {
       let (usage, nodes) = input.geometry_usage(geometry).unwrap()
       let other = @execution.prepare_serialization_input_read(
-        barrier, input.output(),
+        barrier,
+        input.output(),
       ).unwrap()
       assert_true(other.geometry_usage(geometry) is None)
       let measured = size_measured_serialization_workspace(
-        barrier, input.row_count().unwrap(), limits, usage, nodes,
+        barrier,
+        input.row_count().unwrap(),
+        limits,
+        usage,
+        nodes,
       ).unwrap()
       assert_eq(measured.generation_bytes, limits.generation_bytes)
-      assert_true(measured.export_limits.payload_wire.max_bytes <= limits.export_limits.payload_wire.max_bytes)
-      assert_true(measured.export_limits.payload_wire.max_nodes <= limits.export_limits.payload_wire.max_nodes)
+      assert_true(
+        measured.export_limits.payload_wire.max_bytes <=
+        limits.export_limits.payload_wire.max_bytes,
+      )
+      assert_true(
+        measured.export_limits.payload_wire.max_nodes <=
+        limits.export_limits.payload_wire.max_nodes,
+      )
       break measured
     }
   } nobreak {

@@ -318,16 +318,23 @@ pub fn start_rows_to_graph(
     return Err(GraphWorkspaceLimit)
   }
   let bounded_limits = match
-    graph_construction_input_limits(prepared, inputs.length(), index => {
-      let input = inputs[index]
-      if !@execution.producer_read_matches_operation_input(input, owner, step, index) {
-        return Err(InvalidGraphKernel)
-      }
-      if !@execution.producer_read_available(input) {
-        return Err(GraphInputUnavailable)
-      }
-      Ok(@execution.producer_read_row_count(input))
-    }, limits) {
+    graph_construction_input_limits(
+      prepared,
+      inputs.length(),
+      index => {
+        let input = inputs[index]
+        if !@execution.producer_read_matches_operation_input(
+            input, owner, step, index,
+          ) {
+          return Err(InvalidGraphKernel)
+        }
+        if !@execution.producer_read_available(input) {
+          return Err(GraphInputUnavailable)
+        }
+        Ok(@execution.producer_read_row_count(input))
+      },
+      limits,
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

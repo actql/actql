@@ -119,7 +119,8 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
           false
         })
         unavailable_rejected.val = @execution.prepare_serialization_input_read(
-            step.barrier, unavailable,
+            step.barrier,
+            unavailable,
           )
           is Err(InputUnavailable)
         content.val = Some((step, demand))
@@ -210,8 +211,8 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
                 try {
                   let (step, demand) = content.val.unwrap()
                   settle_terminal_content_for_test(
-                    step, demand, compiled, definition, foreign_definition,
-                    authority, "rows.jsonl", 2, b"{\"id\":1}\n{\"id\":2}\n",
+                    step, demand, compiled, definition, foreign_definition, authority,
+                    "rows.jsonl", 2, b"{\"id\":1}\n{\"id\":2}\n",
                   )
                   Ok(())
                 } catch {
@@ -285,7 +286,10 @@ fn settle_terminal_content_for_test(
     row_count,
   )
   let completion = client_local_content_byte_completion(step).unwrap()
-  assert_eq((completion.row_count, completion.size_bytes), (row_count, expected.length()))
+  assert_eq(
+    (completion.row_count, completion.size_bytes),
+    (row_count, expected.length()),
+  )
   assert_eq(completion.content_cid, "sha256:" + @sha.hex(expected))
   let limits = demand.limits
   let evidence = @publication_host.bind_client_serialization_input_identity(

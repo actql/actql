@@ -2,13 +2,19 @@
 priv enum NativeRelationSourceCapture {
   RowCapture(@rows.RowSourceCapture)
   BorrowedCapture(@resident.ResidentOpenedSourceInput)
-  RestoredCapture(@local.ClientAccountedSourceCapture, NativeRecoveredModelFileSnapshot)
+  RestoredCapture(
+    @local.ClientAccountedSourceCapture,
+    NativeRecoveredModelFileSnapshot,
+  )
 }
 
 ///|
 priv struct NativeRelationFileSources {
   count : () -> Int32
-  capture : (Int32) -> Result[NativeRelationSourceCapture, NativeClientSourceWorkIssue]
+  capture : (Int32) -> Result[
+    NativeRelationSourceCapture,
+    NativeClientSourceWorkIssue,
+  ]
   close : () -> Bool
 }
 
@@ -294,7 +300,8 @@ fn NativeClientRelationFileWork::close_physical_children(self : Self) -> Bool {
     return false
   }
   self.physical_children_closed = retire_managed_relation_file_ports(
-    self.access, self.prepared,
+    self.access,
+    self.prepared,
   )
   self.physical_children_closed
 }

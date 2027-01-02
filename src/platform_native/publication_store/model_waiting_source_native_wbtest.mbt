@@ -132,7 +132,6 @@ test "Whole Model source holdings restore each occurrence and its encrypted byte
   crypto.close_checked().unwrap()
 }
 
-
 ///|
 test "a resumable Source body retains the original capture wire limit" {
   let exact = 2_000_000
@@ -142,11 +141,14 @@ test "a resumable Source body retains the original capture wire limit" {
   assert_eq(
     captured.extent,
     @publication.private_evidence_record_bytes(
-      exact, extent=@publication.SourceCapture,
+      exact,
+      extent=@publication.SourceCapture,
     ).unwrap(),
   )
   assert_true(
-    prepare_native_model_waiting_source_capture(Bytes::makei(exact + 1, _ => b'x'))
+    prepare_native_model_waiting_source_capture(
+      Bytes::makei(exact + 1, _ => b'x'),
+    )
     is Err(InvalidConfiguration),
   )
 }

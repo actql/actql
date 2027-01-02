@@ -512,8 +512,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     with_task_turn=Some(task_turn),
     with_task_boundary_turn=Some(boundary_turn),
     after_commit=Some(fn(task) {
-      guard self.completed_effect_publication_unit(captured, task)
-        is Some(unit) else {
+      guard self.completed_effect_publication_unit(captured, task) is Some(unit) else {
         return true
       }
       try {

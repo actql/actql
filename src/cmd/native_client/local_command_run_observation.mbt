@@ -292,7 +292,8 @@ fn LocalCommandPreparationOriginal::close_run_observation(
       }
     }
     self.cleanup_stage = "registered-effect-stop"
-    if answer.retain_effect_stop_before_store_return(Some(original.operation)) is Err(issue) {
+    if answer.retain_effect_stop_before_store_return(Some(original.operation))
+      is Err(issue) {
       return Err(CommandAdoption(issue))
     }
   }

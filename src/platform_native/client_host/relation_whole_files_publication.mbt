@@ -439,16 +439,22 @@ fn NativeClientRelationFileWork::verify_file_source_receipts_in_original_read(
   work : NativeClientMockModelWork,
   required : @set.Set[@strategy_view.SourceOccurrenceAddress],
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
-  guard physical_equal(work.capture, self.access.base.operation.receiver.capture) else {
+  guard physical_equal(
+    work.capture,
+    self.access.base.operation.receiver.capture,
+  ) else {
     return Err(FileWorkSourceBinding)
   }
-  let checked = self.access.base.with_run_lookup_in_original_read(run => {
-    match run {
-      Retained(record) =>
-        Some(work.verify_original_source_receipts(record, required))
-      _ => None
-    }
-  }, source=self.access.source)
+  let checked = self.access.base.with_run_lookup_in_original_read(
+    run => {
+      match run {
+        Retained(record) =>
+          Some(work.verify_original_source_receipts(record, required))
+        _ => None
+      }
+    },
+    source=self.access.source,
+  )
   match checked {
     Ok(Some(Ok(_))) => Ok(())
     Ok(Some(Err(issue))) => Err(Journal(issue))
@@ -472,9 +478,10 @@ fn NativeClientRelationFileWork::bind_file_model_source_receipts(
     physical_equal(graph, work.graph) &&
     physical_equal(work.compiled, self.compiled) &&
     physical_equal(work.definition, self.definition) &&
-    @host.client_infer_occurrence_source_receipts(graph.occurrence) is Ok(required) &&
-    @host.client_infer_required_direct_source_slots(graph.occurrence) is Ok(slots)
-    else {
+    @host.client_infer_occurrence_source_receipts(graph.occurrence)
+    is Ok(required) &&
+    @host.client_infer_required_direct_source_slots(graph.occurrence)
+    is Ok(slots) else {
     return Err(FileWorkSourceBinding)
   }
   match self.verify_file_source_receipts_in_original_read(work, required) {
@@ -493,10 +500,15 @@ fn NativeClientRelationFileWork::bind_file_model_source_receipts(
     is Some(result_controls) else {
     return Err(FileWorkSourceBinding)
   }
-  let evidence = match self.prepare_managed_whole_source_evidence(
-    managed, slots, 65536, 8192, result_controls,
-    model_source_bindings=reads.graphs.length(),
-  ) {
+  let evidence = match
+    self.prepare_managed_whole_source_evidence(
+      managed,
+      slots,
+      65536,
+      8192,
+      result_controls,
+      model_source_bindings=reads.graphs.length(),
+    ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -504,17 +516,29 @@ fn NativeClientRelationFileWork::bind_file_model_source_receipts(
     Some(lookup) =>
       match self.access.source.managed_keyed_source() {
         Some(plan) if @host.client_infer_occurrence_matches_keyed_source(
-            graph.occurrence, plan.acquisition,
+            graph.occurrence,
+            plan.acquisition,
           ) => {
           guard @host.client_keyed_lookup_native_completion(lookup)
             is Some(completion) &&
             @publication.model_lookup_receipt_interval(completion.receipt)
             is Some((_, completed)) &&
-            @host.issue_client_keyed_lookup_observation(lookup, evidence.scope, completed)
+            @host.issue_client_keyed_lookup_observation(
+              lookup,
+              evidence.scope,
+              completed,
+            )
             is Ok(observed) else {
             return Err(FileWorkSourceBinding)
           }
-          (Some(observed), if completed >= evidence.completed { completed } else { evidence.completed })
+          (
+            Some(observed),
+            if completed >= evidence.completed {
+              completed
+            } else {
+              evidence.completed
+            },
+          )
         }
         _ => (None, evidence.completed)
       }
@@ -522,27 +546,41 @@ fn NativeClientRelationFileWork::bind_file_model_source_receipts(
   }
   if keyed is None && reads.whole_inputs is Some(held) {
     for earlier in 0..<index {
-      guard held.sources.get(earlier) is Some(PreparedFileModelSources(Some(previous))) &&
+      guard held.sources.get(earlier)
+        is Some(PreparedFileModelSources(Some(previous))) &&
         @host.borrow_client_infer_inherited_source_scope(
-          previous, graph.occurrence, evidence.receipts,
-        ) is Some(scope) else {
+          previous,
+          graph.occurrence,
+          evidence.receipts,
+        )
+        is Some(scope) else {
         continue
       }
-      return self.require_current().bind(_ => {
-        if reads.retain_file_model_sources(index, Some(scope)) {
-          Ok(())
-        } else {
-          Err(FileWorkSourceBinding)
-        }
-      })
+      return self
+        .require_current()
+        .bind(_ => {
+          if reads.retain_file_model_sources(index, Some(scope)) {
+            Ok(())
+          } else {
+            Err(FileWorkSourceBinding)
+          }
+        })
     }
   }
   guard @host.admit_client_infer_source_receipts(
-    graph.occurrence, evidence.receipts, evidence.scope, evidence.started, completed_at, keyed~,
-  ) is Ok(original) else {
+      graph.occurrence,
+      evidence.receipts,
+      evidence.scope,
+      evidence.started,
+      completed_at,
+      keyed~,
+    )
+    is Ok(original) else {
     return Err(FileWorkSourceBinding)
   }
-  self.require_current().bind(_ => {
+  self
+  .require_current()
+  .bind(_ => {
     if reads.retain_file_model_sources(index, Some(original)) {
       Ok(())
     } else {
@@ -557,7 +595,10 @@ fn NativeClientRelationFileWork::bind_file_model_source_receipts(
 fn NativeClientRelationFileWork::completed_model_observation_sources(
   self : Self,
   leader : NativeClientMockModelWork,
-) -> Result[Array[@publication.ModelSourceObservation], NativeClientSourceWorkIssue] {
+) -> Result[
+  Array[@publication.ModelSourceObservation],
+  NativeClientSourceWorkIssue,
+] {
   guard self.execution is Some(_) &&
     self.run is Some(run) &&
     self.whole_evidence is Some(evidence) &&
@@ -647,7 +688,8 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
   guard leader.observation_original() is Some((observation, invocation)) &&
     leader.bindable_publication_inputs(issued) is Some((inputs, _) as material) &&
     @infer.observation_issuance_source_originals(issued) is Some(sources) &&
-    @infer.observation_issuance_source_interval(issued) is Some((started_at, completed_at)) &&
+    @infer.observation_issuance_source_interval(issued)
+    is Some((started_at, completed_at)) &&
     started_at == original.started &&
     sources.length() == originals.length() else {
     return Err(SourceBindingMismatch)
@@ -691,14 +733,7 @@ pub fn NativeClientRelationFileWork::bind_model_publication(
     // retires the same aliases before returning the issuer's reservation.
     leader.publication_inputs = Some(material)
     self.publication_original = Some(
-      (
-        sources,
-        logicals,
-        observation,
-        invocation,
-        inputs,
-        original.policy,
-      ),
+      (sources, logicals, observation, invocation, inputs, original.policy),
     )
     self.require_current().map_err(issue => Work(issue))
   })

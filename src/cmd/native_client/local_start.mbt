@@ -240,8 +240,13 @@ async fn local_submission_start(
   }
   try {
     let run = business.run_installation
-    let refusal_policy = () =>
-      local_run_policy_binding(business.original, capture, business.configuration)
+    let refusal_policy = () => {
+      local_run_policy_binding(
+        business.original,
+        capture,
+        business.configuration,
+      )
+    }
     let preparation_refusal : @local_host.NativeLocalSubmissionPreparationRefusal? = match
       (business.input_refusal, business.model_compilation) {
       (Some(problem), _) => Some(InitialInput(refusal_policy(), problem))
@@ -404,7 +409,9 @@ async fn local_submission_start(
       prepared, scope, reference,
     ).unwrap_or_else(() => stop("LocalRequestIdentityUnavailable"))
     let policy_binding = local_run_policy_binding(
-      business.original, capture, business.configuration,
+      business.original,
+      capture,
+      business.configuration,
     )
     local_run_prepared_computation(
       business, settings, sqlite, policy_binding, run, prepared, request, original,
