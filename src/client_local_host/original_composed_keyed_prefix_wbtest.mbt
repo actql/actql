@@ -939,13 +939,6 @@ async fn original_composed_keyed_consumer(
   } else {
     "a.pdf"
   }
-  let page = @utf8.encode(
-    "[{\"name\":\"a.pdf\",\"resource\":" +
-    original_keyed_child_resource(0) +
-    ",\"version\":\"v1\",\"media_type\":\"application/pdf\",\"path\":" +
-    Json::string(listing_path).stringify() +
-    ",\"size_bytes\":8,\"modified_at\":null}]",
-  )
   let runs = []
   let captures = []
   let requirements = []
@@ -1051,6 +1044,22 @@ async fn original_composed_keyed_consumer(
         reference_issuer=Some(issuer),
       ).unwrap()
     }
+    // Both ancestors contribute the name. The Lookup uses the left Result's
+    // version, so only that original listing can locate the selected file.
+    let version = if restored && shared_source_producers && task == 1 {
+      "v2"
+    } else {
+      "v1"
+    }
+    let page = @utf8.encode(
+      "[{\"name\":\"a.pdf\",\"resource\":" +
+      original_keyed_child_resource(0) +
+      ",\"version\":" +
+      Json::string(version).stringify() +
+      ",\"media_type\":\"application/pdf\",\"path\":" +
+      Json::string(listing_path).stringify() +
+      ",\"size_bytes\":8,\"modified_at\":null}]",
+    )
     assert_eq(@row_source_host.accept_row_run_page(run, page).unwrap(), 1)
     @row_source_host.finish_row_run(run).unwrap()
     @row_source_host.begin_row_capture(run).unwrap()
@@ -3083,14 +3092,32 @@ async fn original_composed_keyed_consumer(
     for capture in captures {
       assert_true(@row_source_host.row_capture_original_read(capture) is None)
     }
-    let source = sources[0]
-    let read = @query.captured_source_original_input_read(source).unwrap()
+    let original_inputs = closed_inputs.mapi((rank, _) => {
+      let slot = @publication_host.client_keyed_native_source_index(
+        lookup, rank,
+      ).unwrap()
+      closed_inputs[slot]
+    })
+    let listings = original_inputs.map(input => {
+      @row_source_host.row_captured_input_source(input).unwrap()
+    })
+    let reads = original_inputs.map(
+      @row_source_host.row_captured_input_original_read,
+    )
+    assert_true(reads.all(read => read is Some(_)))
     let before = @resources.ledger_usage(ledger)
+    assert_true(
+      @publication_host.start_client_keyed_file_locator(
+        lookup,
+        request,
+        [listings[1], listings[0]],
+        reads,
+      )
+      is Err(@publication_host.ForeignLeft),
+    )
+    assert_eq(@resources.ledger_usage(ledger), before)
     let locator = @publication_host.start_client_keyed_file_locator(
-      lookup,
-      request,
-      [source],
-      [Some(read)],
+      lookup, request, listings, reads,
     ).unwrap()
     defer @publication_host.cancel_client_keyed_file_locator(locator)
     let mut found = None
