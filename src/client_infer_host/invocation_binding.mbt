@@ -37,13 +37,6 @@ pub fn bind_run(
     @publication_host.client_compiled_run_has_infer(compiled, plan) else {
     return Err(ForeignRun)
   }
-  if active.serialized_generation is Some(generation) &&
-    @publication_host.client_serialization_generation_capture_for(
-      generation, compiled, definition,
-    )
-    is None {
-    return Err(ForeignRun)
-  }
   if active.saved_call_scope is Some(saved) &&
     !@publication_host.client_infer_saved_call_scope_matches_run(
       saved, compiled, definition,
@@ -88,7 +81,6 @@ pub fn bind_dispatch_admission(
     active.advancing ||
     !(active.phase is Input) ||
     !execution_input_unadvanced(active) ||
-    !(active.source is Physical(_)) ||
     active.dispatch_admission is Some(_) {
     return Err(IncompleteExecution)
   }

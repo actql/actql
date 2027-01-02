@@ -135,13 +135,6 @@ fn complete_model_slots(
   if !state.unknown_calls.is_empty() {
     return @bounded.Failed(UnknownCalls, 1, 1)
   }
-  if state.source is RestoredSlots(read) {
-    guard model_slot_replay_count(read) == Some(state.progress.slot) &&
-      read.storage.bundle is Some(bundle) &&
-      @publication.model_capture_bundle_count(bundle) == state.captures.length() else {
-      return @bounded.Failed(OutputIdentity, 1, 1)
-    }
-  }
   let captures = match state.slot_window {
     Some(window) => {
       guard window.export_captures is Some(exported) &&

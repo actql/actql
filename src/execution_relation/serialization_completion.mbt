@@ -407,42 +407,6 @@ pub fn advance_completed_serialization_measure(
 }
 
 ///|
-/// Prepare the checked pure segment after this authentic Content completion.
-/// The source stays with its existing generation/Store owner. No encoder is
-/// invoked and no Model call is authorized by constructing this view.
-pub fn prepare_serialization_infer_input_segment(
-  input : CompletedOutput,
-  infer_step : Int32,
-  limits : @lower.SequenceLimits,
-  max_work : Int32,
-  max_entries : Int32,
-) -> GeneratedSequence? {
-  guard completed_output_available(input) &&
-    input.target is @pipeline.Step(step) &&
-    input.completion.serialization_output == Some(step) else {
-    return None
-  }
-  let sequence = match
-    @lower.prepare_serialization_infer_input_sequence(
-      @lower.sequence_owner(input.completion.sequence),
-      step,
-      infer_step,
-      limits,
-    ) {
-    Ok(value) => value
-    Err(_) => return None
-  }
-  prepare_serialization_consumer_segment_sequence(
-    input,
-    sequence,
-    step,
-    infer_step - 1,
-    max_work,
-    max_entries,
-  )
-}
-
-///|
 /// Bind ordinary Relation consumers to the same live completed generation.
 /// No metadata-only or restored encoder completion may substitute for this
 /// borrowed output. Physical holding and cleanup stay with its existing owner.

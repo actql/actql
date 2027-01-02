@@ -11,7 +11,7 @@ test "Model Resource cut advances only the same durable link and request" {
   let (_, definition_cid, _) = @publication.model_invocation_scope_run(scope)
   let state_cid = "sha256:" + "a".repeat(64)
   let request = @publication_host.prepare_source_free_client_request_identity(
-    active.prepared.unwrap(),
+    active.occurrence.owner,
     state_cid,
     "resource-cut",
   ).unwrap()

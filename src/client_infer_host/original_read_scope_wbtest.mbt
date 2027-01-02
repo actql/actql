@@ -45,7 +45,8 @@ test "original read scope configures quantities and checked ceilings before read
 ///|
 test "original read scope reaches Model through the same configured Ledger" {
   let prepared = fixture_prepared()
-  let plan = call_identity_plan(prepared)
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let (compiled, definition) = original_input_capacity_run(prepared, plan)
   let limits = standard_limits()
   let quantity = fixture_quantity_capacity(66L, 1000L)
@@ -65,9 +66,6 @@ test "original read scope reaches Model through the same configured Ledger" {
   let calls = Ref(0)
   let active = original_funded_start_from_read(
     prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
     original_funded_start_provider(calls),
     limits,
     compiled,

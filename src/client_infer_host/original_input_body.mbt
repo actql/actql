@@ -112,8 +112,7 @@ fn prepare_original_infer_scope_snapshot(
   // Pay before the existing Read hands off to Model; export never grows a
   // handed-off/Ready owner or quotes by policy maxima.
   guard active.identity is Some(identity) else { return Err(InvalidAdvance) }
-  guard active.original_preparation is Some(original) &&
-    original.read is Claimed(consumer) &&
+  guard active.original_preparation is Some({ consumer, .. }) &&
     active.run_binding is Some(bound) &&
     active.plan is Some(plan) &&
     @input.client_infer_completed_input(active.input) is Some(input) else {
@@ -168,8 +167,7 @@ fn grow_original_infer_identity_body_capacity(
     !active.cancelled &&
     !active.reclaimed &&
     active.identity_body is Some(body) &&
-    active.original_preparation is Some(original) &&
-    original.read is Claimed(consumer) &&
+    active.original_preparation is Some({ consumer, .. }) &&
     active.run_binding is Some(bound) &&
     active.plan is Some(plan) else {
     return Err(InvalidAdvance)

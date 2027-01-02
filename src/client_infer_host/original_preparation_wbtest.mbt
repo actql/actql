@@ -2,6 +2,7 @@
 fn original_preparation_test_start(
   calls : Ref[Int32],
   limits~ : Limits = standard_limits(),
+  provider~ : @model.ModelProvider = original_funded_start_provider(calls),
 ) -> Execution {
   let prepared = fixture_prepared(
     source=infer_fixture_program.replace(
@@ -27,11 +28,10 @@ fn original_preparation_test_start(
     plan,
     prefix,
     fixture_checked_model_input(prepared, occurrence, limits),
-    original_funded_start_provider(calls),
+    provider,
     limits,
   ).unwrap()
-  // The cases below exercise the explicit original-read bind and handoff.
-  // Keep it independent of constructing and binding the checked Run.
+  // Build the checked Run before issuing its original Read.
   bind_run(active, compiled, definition).unwrap()
   active
 }
@@ -72,6 +72,40 @@ fn original_preparation_test_read(
 }
 
 ///|
+fn enter_original_preparation_fixture(
+  active : Execution,
+  read : @publication_host.ClientModelReadPreparation,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+) -> Result[@publication_host.ClientModelReadConsumer, Issue] {
+  let { compiled, definition, } = active.run_binding.unwrap()
+  let plan = active.plan.unwrap()
+  let consumer = match
+    @publication_host.claim_client_model_read_preparation(
+      read, compiled, definition, plan, 7L, 5L,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(OriginalCapacity(@publication_host.Read(issue)))
+  }
+  enter_original_model_preparation(
+    active.occurrence,
+    compiled,
+    definition,
+    plan,
+    consumer,
+    7L,
+    5L,
+    retained_bytes,
+    execution_bytes,
+  ).map(_ => {
+    retain_original_model_preparation(
+      active, compiled, definition, consumer, retained_bytes, execution_bytes,
+    )
+    consumer
+  })
+}
+
+///|
 fn original_preparation_test_release(
   ledger : @resources.Ledger,
   read : @publication_host.ClientModelReadPreparation,
@@ -93,7 +127,7 @@ test "original preparation actual Identity keeps same Ledger and Model owns used
     spent_planning=true,
   )
   let quantities = @resources.quantity_usage(ledger)
-  bind_original_model_preparation(active, read, 100L, 5L).unwrap()
+  enter_original_preparation_fixture(active, read, 100L, 5L).unwrap() |> ignore
   while active.model is None {
     guard advance(active, 1).unwrap() is Continue(..) else {
       abort("normal prefix and Identity must reach original Model startup")
@@ -146,13 +180,11 @@ test "original preparation actual Identity keeps same Ledger and Model owns used
 ///|
 test "original preparation refused start retains unused seal until exact input cleanup" {
   let calls = Ref(0)
-  let active = original_preparation_test_start(calls)
-  // A different installed Ledger limit is not repaired by reissuing a Ledger.
-  let (ledger, read) = original_preparation_test_read(active, ledger_limits={
-    ..active.limits.model.ledger,
-    planning_work: active.limits.model.ledger.planning_work - 1,
-  })
-  bind_original_model_preparation(active, read, 100L, 5L).unwrap()
+  // Issue the seal, then refuse the async provider without physical admission.
+  let provider = @model.install_async_model_provider("models/fixture").unwrap()
+  let active = original_preparation_test_start(calls, provider~)
+  let (ledger, read) = original_preparation_test_read(active)
+  enter_original_preparation_fixture(active, read, 100L, 5L).unwrap() |> ignore
   while active.rows is None {
     guard advance(active, 1).unwrap() is Continue(..) else {
       abort("the actual prefix must prepare original rows")
@@ -162,7 +194,7 @@ test "original preparation refused start retains unused seal until exact input c
   let input_use = @relation.acquire_prepared_infer_rows(rows).unwrap()
   assert_true(
     fixture_finish(active, initial_work=active.work)
-    is Failed(Model(@model.RequestIdentity), ..),
+    is Failed(Model(@model.InvalidProvider), ..),
   )
   assert_eq(calls.val, 0)
   assert_true(active.model is None)
@@ -190,22 +222,38 @@ test "original preparation grant refusal preserves original read without an esca
   let active = original_preparation_test_start(calls)
   let (ledger, read) = original_preparation_test_read(active)
   let before = @resources.ledger_usage(ledger)
-  bind_original_model_preparation(
+  // The component admits this purpose, but the original Read cannot fund it.
+  let ceiling = active.limits.model.ledger.retained_bytes
+  let consumer = enter_original_preparation_fixture(
     active,
     read,
-    active.limits.model.ledger.retained_bytes + 1L,
+    ceiling - 9L,
     5L,
   ).unwrap()
-  assert_true(fixture_finish(active) is Failed(OriginalCapacity(_), ..))
+  assert_true(
+    fixture_finish(active)
+    is Failed(
+      OriginalCapacity(
+        @publication_host.Read(
+          @publication_host.Resource(
+            @resources.Resource(@resources.RetentionLimit),
+          ),
+        ),
+      ),
+      ..
+    ),
+  )
   assert_true(active.original_preparation.unwrap().startup is None)
   assert_eq(@resources.ledger_usage(ledger), before)
   let bound = active.run_binding.unwrap()
   assert_true(
-    @publication_host.client_model_read_available(
-      read,
+    @publication_host.client_model_read_consumer_available(
+      consumer,
       bound.compiled,
       bound.definition,
       active.plan.unwrap(),
+      7L,
+      5L,
     ),
   )
   assert_eq(calls.val, 0)
@@ -221,14 +269,23 @@ test "original preparation rejects foreign and repeated binding before any hando
   let (ledger, read) = original_preparation_test_read(other)
   let before = @resources.ledger_usage(ledger)
   assert_true(
-    bind_original_model_preparation(active, read, 100L, 5L)
+    enter_original_preparation_fixture(active, read, 100L, 5L)
     is Err(OriginalCapacity(_)),
   )
   assert_eq(@resources.ledger_usage(ledger), before)
-  bind_original_model_preparation(other, read, 100L, 5L).unwrap()
+  let consumer = enter_original_preparation_fixture(other, read, 100L, 5L).unwrap()
   assert_true(
-    bind_original_model_preparation(other, read, 100L, 5L)
-    is Err(InvalidAdvance),
+    enter_original_preparation_fixture(other, read, 100L, 5L)
+    is Err(
+      OriginalCapacity(
+        @publication_host.Read(
+          @publication_host.Resource(@resources.SpentClaim),
+        ),
+      ),
+    ),
+  )
+  assert_true(
+    physical_equal(other.original_preparation.unwrap().consumer, consumer),
   )
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_true(cancel(other))
@@ -251,7 +308,7 @@ test "original preparation exhausted token inventory refuses before send and ret
     active,
     reservation_slots=2,
   )
-  bind_original_model_preparation(active, read, 100L, 5L).unwrap()
+  enter_original_preparation_fixture(active, read, 100L, 5L).unwrap() |> ignore
   assert_true(
     fixture_finish(active)
     is Failed(Model(@model.Ledger(@resources.RetentionLimit)), ..),
@@ -282,7 +339,8 @@ test "original proof retention one byte short refuses before any Entry or send" 
     let active = original_preparation_test_start(calls, limits~)
     let (ledger, read) = original_preparation_test_read(active)
     require_model_call_entry(active).unwrap()
-    bind_original_model_preparation(active, read, 100L, 5L).unwrap()
+    enter_original_preparation_fixture(active, read, 100L, 5L).unwrap()
+    |> ignore
     (active, ledger, read)
   }
   let (original, ledger, read) = prepare(base.model.ledger.retained_bytes)
@@ -328,7 +386,8 @@ test "original preparation keeps all prepared rows for full and partial false ma
     let (ledger, read) = original_preparation_test_read(active)
     active.durable_calls = true
     active.model_send_mask = Some(mask)
-    bind_original_model_preparation(active, read, 100L, 5L).unwrap()
+    enter_original_preparation_fixture(active, read, 100L, 5L).unwrap()
+    |> ignore
     while active.model is None {
       guard advance(active, 1).unwrap() is Continue(..) else {
         abort("all admitted rows must reach original startup before a send")

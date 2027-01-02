@@ -220,13 +220,68 @@ fn serialized_infer_fixture_output(
 }
 
 ///|
+// The checked Relation Task borrows the existing Content output. Its
+// completion is the ordinary Model receiving input and remains with the
+// predecessor until the mapper returns its borrow.
+fn content_fixture_predecessor_inputs(
+  occurrence : @publication_host.ClientInferOccurrence,
+  content : @relation.CompletedOutput,
+  limits : Limits,
+) -> Array[@local.ManagedProviderInput] {
+  let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
+  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let bound = @relation.bind_completed_operation_input(
+    owner,
+    step - 1,
+    0,
+    owner,
+    content,
+  ).unwrap()
+  let read = @relation.prepare_producer_read(
+    owner,
+    bound,
+    limits.input.rows.metadata_entries,
+    limits.measurement.max_bytes,
+  ).unwrap()
+  [@local.managed_provider_relation_input(read)]
+}
+
+///|
+fn content_fixture_model_input(
+  prepared : @publication_host.PreparedClientProgram,
+  output : @relation.CompletedOutput,
+  segment : @relation.GeneratedSequence,
+  limits : Limits,
+) -> (
+  @input.ClientInferInputExecution,
+  @local.ManagedProviderExecution,
+  @local.ManagedProviderInput,
+) {
+  let (occurrence, boundary) = original_composed_test_input(prepared)
+  let (producer, completed) = fixture_complete_checked_relation(
+    segment,
+    content_fixture_predecessor_inputs(occurrence, output, limits),
+    limits,
+  )
+  let input = fixture_model_input_from_output(occurrence, completed, limits)
+  let active = @input.start_client_composed_infer_input(
+    occurrence,
+    boundary,
+    [input],
+    limits.input,
+    limits.measurement,
+    limits.mapping,
+  ).unwrap()
+  (active, producer, input)
+}
+
+///|
 test "actual serialized Content reaches checked Infer mapping without replaying the producer" {
   for quantum in [1, 7] {
     let prepared = serialized_infer_fixture_program()
     let (output, candidate, live) = serialized_infer_fixture_output(prepared)
-    let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
-      prepared,
-    ).unwrap()
     let limits = standard_limits()
     assert_true(
       @input.prepare_client_infer_prefix(
@@ -238,23 +293,13 @@ test "actual serialized Content reaches checked Infer mapping without replaying 
       )
       is None,
     )
-    let segment = if quantum == 1 {
-      @relation.prepare_serialization_consumer_segment(
-        output,
-        2,
-        @publication_host.client_standard_values_sequence_limits(),
-        100000,
-        10000,
-      ).unwrap()
-    } else {
-      @relation.prepare_serialization_infer_input_segment(
-        output,
-        3,
-        @publication_host.client_standard_values_sequence_limits(),
-        100000,
-        10000,
-      ).unwrap()
-    }
+    let segment = @relation.prepare_serialization_consumer_segment(
+      output,
+      2,
+      @publication_host.client_standard_values_sequence_limits(),
+      100000,
+      10000,
+    ).unwrap()
     for terminal in [0, 1, 3, 4] {
       assert_true(
         @relation.prepare_serialization_consumer_segment(
@@ -277,15 +322,9 @@ test "actual serialized Content reaches checked Infer mapping without replaying 
     assert_true(
       @relation.execute_generated_sequence(segment, [], limits.input) is Err(_),
     )
-    let active = @input.start_client_serialized_infer_input(
-      occurrence,
-      segment,
-      1,
-      output,
-      limits.input,
-      limits.measurement,
-      limits.mapping,
-    ).unwrap()
+    let (active, producer, _) = content_fixture_model_input(
+      prepared, output, segment, limits,
+    )
     let mut rows = None
     for _ in 0..<10000 {
       match @input.advance_client_infer_input(active, quantum).unwrap() {
@@ -326,6 +365,7 @@ test "actual serialized Content reaches checked Infer mapping without replaying 
     assert_true(@relation.release_prepared_infer_rows_use(consumer))
     assert_true(@input.cleanup_client_infer_input(active) is Ok(true))
     assert_true(@input.cleanup_client_infer_input(active) is Ok(true))
+    assert_true(@local.cleanup_managed_provider(producer).unwrap())
     assert_true(@relation.completed_output_available(output))
     live.val = false
     assert_false(@relation.completed_output_available(output))
@@ -340,9 +380,9 @@ test "serialized Infer completion uses its selected prefix before a later checke
     prepared,
   ).unwrap()
   let limits = standard_limits()
-  let segment = @relation.prepare_serialization_infer_input_segment(
+  let segment = @relation.prepare_serialization_consumer_segment(
     output,
-    3,
+    2,
     @publication_host.client_standard_values_sequence_limits(),
     100000,
     10000,
@@ -380,15 +420,9 @@ test "serialized Infer completion uses its selected prefix before a later checke
   ).unwrap()
   let selected = @relation.select_generated_sequence_range(whole, 2, 2).unwrap()
   assert_true(@lower.sequence_count(semantic) > 3)
-  let active = @input.start_client_serialized_infer_input(
-    occurrence,
-    segment,
-    1,
-    output,
-    limits.input,
-    limits.measurement,
-    limits.mapping,
-  ).unwrap()
+  let (active, producer, _) = content_fixture_model_input(
+    prepared, output, segment, limits,
+  )
   let mut rows = None
   for _ in 0..<10000 {
     match @input.advance_client_infer_input(active, 7).unwrap() {
@@ -413,6 +447,7 @@ test "serialized Infer completion uses its selected prefix before a later checke
     is None,
   )
   assert_true(@input.cleanup_client_infer_input(active).unwrap())
+  assert_true(@local.cleanup_managed_provider(producer).unwrap())
   assert_true(@relation.prepare_infer_completion(selected, rows, 3) is None)
   assert_true(@relation.completed_output_available(output))
   live.val = false
@@ -428,22 +463,22 @@ test "completed Infer mapping rejects equal foreign owners and keeps borrowed cl
     @input.client_infer_completed_input(producer).unwrap(),
     () => live.val,
   )
-  let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
-    prepared,
-  ).unwrap()
-  let foreign = @publication_host.prepared_client_composed_infer_occurrence(
-    fixture_prepared(),
-  ).unwrap()
+  let (occurrence, prefix) = original_composed_test_input(prepared)
+  let (foreign, other_prefix) = original_composed_test_input(fixture_prepared())
   let limits = standard_limits()
-  assert_true(
-    @input.start_client_completed_infer_input(foreign, output, limits.mapping)
-    is Err(Mapping(ForeignInput)),
-  )
-  let active = @input.start_client_completed_infer_input(
-    occurrence,
-    output,
-    limits.mapping,
-  ).unwrap()
+  let inputs = [fixture_model_input_from_output(occurrence, output, limits)]
+  let start = (candidate, sequence) => {
+    @input.start_client_composed_infer_input(
+      candidate,
+      sequence,
+      inputs,
+      limits.input,
+      limits.measurement,
+      limits.mapping,
+    )
+  }
+  assert_true(start(foreign, other_prefix) is Err(Mapping(ForeignInput)))
+  let active = start(occurrence, prefix).unwrap()
   assert_true(@input.cleanup_client_infer_input(active) is Ok(false))
   assert_true(@input.cancel_client_infer_input(active))
   assert_true(
@@ -457,85 +492,70 @@ test "completed Infer mapping rejects equal foreign owners and keeps borrowed cl
   // separate facts. Narrow that original lifetime through its installed fence.
   live.val = false
   assert_false(@relation.completed_output_available(output))
-  assert_true(
-    @input.start_client_completed_infer_input(
-      occurrence,
-      output,
-      limits.mapping,
-    )
-    is Err(Mapping(InputUnavailable)),
-  )
+  assert_true(start(occurrence, prefix) is Err(Mapping(InputUnavailable)))
 }
 
 ///|
-test "serialized Infer refuses foreign occurrences and revoked Content after positive work" {
+test "checked Content predecessor refuses foreign reads and revocation after positive work" {
   let prepared = serialized_infer_fixture_program()
   let (output, _, live) = serialized_infer_fixture_output(prepared)
-  let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
-    prepared,
-  ).unwrap()
-  let foreign = @publication_host.prepared_client_composed_infer_occurrence(
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let (foreign, foreign_boundary) = original_composed_test_input(
     serialized_infer_fixture_program(),
-  ).unwrap()
+  )
   let limits = standard_limits()
-  let sequence = @relation.prepare_serialization_infer_input_segment(
+  let segment = @relation.prepare_serialization_consumer_segment(
     output,
-    3,
+    2,
     @publication_host.client_standard_values_sequence_limits(),
     100000,
     10000,
   ).unwrap()
+  let (active, producer, input) = content_fixture_model_input(
+    prepared, output, segment, limits,
+  )
   assert_true(
-    @input.start_client_serialized_infer_input(
+    @input.start_client_composed_infer_input(
       foreign,
-      sequence,
-      1,
-      output,
+      foreign_boundary,
+      [input],
       limits.input,
       limits.measurement,
       limits.mapping,
     )
-    is Err(UnsupportedProgram),
+    is Err(Mapping(ForeignInput)),
   )
-  let active = @input.start_client_serialized_infer_input(
-    occurrence,
-    sequence,
-    1,
-    output,
-    limits.input,
-    limits.measurement,
-    limits.mapping,
-  ).unwrap()
-  guard @input.advance_client_infer_input(active, 1).unwrap() is Continue(work~) else {
-    abort("expected positive bounded suffix work")
-  }
-  assert_true(work > 0L)
+  assert_true(@input.cancel_client_infer_input(active))
+  assert_true(
+    @input.advance_client_infer_input(active, 1).unwrap() is Stopped(..),
+  )
+  assert_true(@input.cleanup_client_infer_input(active).unwrap())
+  assert_true(@local.cleanup_managed_provider(producer).unwrap())
+
+  let pending = fixture_start_checked_relation(
+    segment,
+    content_fixture_predecessor_inputs(occurrence, output, limits),
+    limits,
+  )
+  assert_true(
+    @local.advance_managed_provider(pending, 1).unwrap() is @local.Continue(..),
+  )
+  assert_true(@local.managed_provider_cumulative_work(pending).unwrap() > 0L)
   live.val = false
   let mut refused = false
   for _ in 0..<10000 {
-    match @input.advance_client_infer_input(active, 1).unwrap() {
-      Continue(..) => ()
-      Failed(_, ..) => {
+    match @local.advance_managed_provider(pending, 1) {
+      Ok(@local.Continue(..)) => ()
+      Ok(@local.Failed(_, ..)) | Err(_) => {
         refused = true
         break
       }
-      _ => abort("revoked original Content cannot complete mapping")
+      _ => abort("revoked original Content cannot complete its checked Task")
     }
   }
   assert_true(refused)
-  assert_true(@input.client_infer_completed_input(active) is None)
-  assert_true(@input.cleanup_client_infer_input(active) is Ok(true))
-  assert_true(@input.cleanup_client_infer_input(active) is Ok(true))
-  assert_true(
-    @relation.prepare_serialization_infer_input_segment(
-      output,
-      3,
-      @publication_host.client_standard_values_sequence_limits(),
-      100000,
-      10000,
-    )
-    is None,
-  )
+  assert_true(@local.cleanup_managed_provider(pending).unwrap())
+  assert_true(@local.cleanup_managed_provider(pending).unwrap())
   assert_true(
     @relation.prepare_serialization_consumer_segment(
       output,
@@ -553,37 +573,31 @@ test "serialized Infer cancellation and mapping exhaustion preserve generation c
   for cancel in [true, false] {
     let prepared = serialized_infer_fixture_program()
     let (output, _, live) = serialized_infer_fixture_output(prepared)
-    let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
-      prepared,
-    ).unwrap()
     let limits = standard_limits()
-    let sequence = @relation.prepare_serialization_infer_input_segment(
+    let segment = @relation.prepare_serialization_consumer_segment(
       output,
-      3,
+      2,
       @publication_host.client_standard_values_sequence_limits(),
       100000,
       10000,
     ).unwrap()
-    let active = @input.start_client_serialized_infer_input(
-      occurrence,
-      sequence,
-      1,
-      output,
-      limits.input,
-      limits.measurement,
-      if cancel {
-        limits.mapping
-      } else {
-        { ..limits.mapping, max_work: 0, }
-      },
-    ).unwrap()
-    guard @input.advance_client_infer_input(active, 1).unwrap()
-      is Continue(work~) else {
-      abort("expected positive suffix work before stopping")
+    let mapper = if cancel {
+      limits.mapping
+    } else {
+      { ..limits.mapping, max_work: 0, }
     }
-    assert_true(work > 0L)
+    let (active, producer, _) = content_fixture_model_input(
+      prepared,
+      output,
+      segment,
+      { ..limits, mapping: mapper, },
+    )
+    assert_true(@local.managed_provider_cumulative_work(producer).unwrap() > 0L)
     assert_true(@input.cleanup_client_infer_input(active) is Ok(false))
     if cancel {
+      assert_true(
+        @input.advance_client_infer_input(active, 1).unwrap() is Continue(..),
+      )
       assert_true(@input.cancel_client_infer_input(active))
     }
     let mut ended = false
@@ -607,6 +621,7 @@ test "serialized Infer cancellation and mapping exhaustion preserve generation c
     assert_true(ended)
     assert_true(@input.cleanup_client_infer_input(active) is Ok(true))
     assert_true(@input.cleanup_client_infer_input(active) is Ok(true))
+    assert_true(@local.cleanup_managed_provider(producer).unwrap())
     assert_true(@relation.completed_output_available(output))
     assert_true(live.val)
     live.val = false

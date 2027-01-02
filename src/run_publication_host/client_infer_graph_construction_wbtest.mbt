@@ -32,13 +32,6 @@ test "terminal Content keeps adopted Source capture on the preceding Model task"
   ).unwrap()
   assert_eq(prepared_client_captured_prefix_count(prepared), 1)
   assert_terminal_model_content_edge(prepared, 1, 1)
-  let physical = @strategy.prepare_source_inputs_dag(prepared.graph, [
-    prepare_client_source_acquisition(prepared, 0, 0).unwrap(),
-  ]).unwrap()
-  assert_true(
-    @strategy.source_inputs_dag_matches_original(physical, prepared.graph),
-  )
-  assert_eq(@strategy.graph_task_target(physical, 0), Some(@pipeline.Step(1)))
   let policy = @checked.prepare_serialization_output_source_policy(
     @strategy.graph_program(prepared.graph),
     0,
@@ -56,6 +49,7 @@ test "terminal Content keeps adopted Source capture on the preceding Model task"
   )
   assert_true(policy.unknown_provenance)
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  assert_terminal_model_source_receipt(prepared, occurrence)
   let execution = client_infer_graph_test_execution(
     prepared,
     occurrence=Some(occurrence),
@@ -153,6 +147,106 @@ test "terminal Content keeps adopted Source capture on the preceding Model task"
   assert_eq(model_to_content, 1)
   assert_terminal_model_content_materials(prepared, compilation, model)
   assert_terminal_model_content_input_evidence(prepared, compilation, model)
+}
+
+///|
+fn assert_terminal_model_source_receipt(
+  prepared : PreparedClientProgram,
+  occurrence : ClientInferOccurrence,
+) -> Unit raise {
+  let graph = prepared.graph
+  let needed = client_infer_occurrence_source_receipts(occurrence).unwrap()
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  assert_eq(client_direct_acquisition_occurrence_count(direct), 1)
+  let (stage, input, task) = client_direct_acquisition_occurrence_at(direct, 0).unwrap()
+  assert_eq(needed.length(), 1)
+  assert_true(needed.contains(@strategy_view.DirectInput(stage~, input~)))
+  let (_, operand) = client_infer_occurrence_operand_edge(occurrence, graph).unwrap()
+  assert_eq(operand.producer, task)
+  assert_eq(operand.target, @pipeline.Step(0))
+
+  let live = Ref(true)
+  let (source, identity, acquisition, logical, receipt) = mixed_whole_infer_capture(
+    prepared, 0, live,
+  )
+  let contract = client_standard_values_sequence_limits()
+  let assessment = @planning.assess_checked_source_pushdown(
+    WholeInputRoute(acquisition),
+    @strategy.graph_task_owner(graph, task).unwrap(),
+    None,
+    {
+      work: 1000000,
+      bindings: contract.max_bindings,
+      name_bytes: contract.max_name_bytes,
+      expression: contract.expressions,
+    },
+  ).unwrap()
+  let bound = plan_client_source_decisions(
+      direct,
+      [@strategy_view.OriginalRead(acquisition, assessment)],
+      1000000,
+    )
+    .unwrap()
+    .bind()
+    .unwrap()
+  let decisions = bound.bound_source_decisions().unwrap()
+  let (ordinal, decision) = decisions.direct_entry(0).unwrap()
+  guard decision.delivery is @strategy_view.Supply([port]) else {
+    fail("the adopted Source must supply its checked receiving port")
+  }
+  assert_eq(port.consumer, task)
+  assert_eq(port.source_input, input)
+  assert_true(bound.source_receipt_requires_body(ordinal) is Ok(true))
+  let (ledger, frame) = logical_cleanup_ledger(
+    () => (),
+    acquired_payload=30000L,
+  )
+  let run = @strategy.open_pending_source_inputs_dag(bound, ledger).unwrap()
+  let sources = admit_client_infer_composed_whole_sources(
+    occurrence,
+    decisions,
+    [source],
+    [identity],
+    [acquisition],
+    [logical],
+    [receipt],
+    "sha256:" + "a".repeat(64),
+    "2026-11-12T00:00:00.000Z",
+    "2026-11-12T00:00:02.000Z",
+  ).unwrap()
+  assert_false(client_infer_composed_whole_sources_match_run(sources, run))
+  @strategy.complete_planned_captured_source(
+    run,
+    port.consumer,
+    ordinal,
+    source,
+    order_residual=None,
+  ).unwrap()
+  assert_true(client_infer_composed_whole_sources_match_run(sources, run))
+  let (other, other_identity, _, _, _) = mixed_whole_infer_capture(
+    prepared,
+    0,
+    Ref(true),
+  )
+  assert_eq(
+    @query.captured_source_relation_logical_cid(other_identity),
+    @query.captured_source_relation_logical_cid(identity),
+  )
+  assert_false(
+    @strategy.captured_source_input_original_matches(
+      run,
+      port.consumer,
+      port.input,
+      other,
+    ),
+  )
+  @strategy.stop_captured_dag(run)
+  assert_true(@strategy.captured_dag_cleanup_complete(run))
+  assert_false(client_infer_composed_whole_sources_match_run(sources, run))
+  assert_true(@query.captured_source_available(source))
+  live.val = false
+  assert_false(@query.captured_source_available(source))
+  @resources.stop_imported_child_ledger(frame).unwrap()
 }
 
 ///|
@@ -410,27 +504,56 @@ fn assert_terminal_model_content_edge(
   let content_step = model_step + 1
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
   assert_eq(@strategy.graph_captured_prefix(graph), captured_prefix)
-  assert_eq(client_infer_occurrence_coordinates(occurrence), (0, 0, model_step))
+  let model_task = @strategy.graph_stage_operation_task(graph, 0, model_step).unwrap()
+  let content_task = @strategy.graph_stage_operation_task(
+    graph, 0, content_step,
+  ).unwrap()
+  assert_eq(
+    client_infer_occurrence_coordinates(occurrence),
+    (model_task, 0, model_step),
+  )
   assert_eq(client_infer_occurrence_output_step(occurrence), Some(model_step))
   assert_eq(prepared_client_serialization_occurrences(prepared), [
-    (1, content_step),
+    (content_task, content_step),
   ])
-  assert_eq(@strategy.graph_task_count(graph), 2)
-  assert_eq(@strategy.graph_task_input_count(graph, 1), Some(1))
-  assert_eq(@strategy.graph_data_count(graph), 1)
-  let input = @strategy.graph_data_at(graph, 0).unwrap()
-  assert_eq(@strategy.data_edge_producer(input), 0)
-  assert_eq(@strategy.data_edge_consumer(input), 1)
-  assert_eq(@strategy.data_edge_target(input), @pipeline.Step(model_step))
-  assert_eq(@strategy.data_edge_operation_input(input), Some((content_step, 0)))
-  assert_eq(@strategy.graph_result_count(graph), 1)
-  assert_eq(@strategy.graph_result_task(graph, 0), Some(1))
+  assert_true(model_task < content_task)
+  assert_eq(@strategy.graph_task_input_count(graph, content_task), Some(1))
   let barrier = prepare_client_serialization(
     prepared,
-    1,
+    content_task,
     content_step,
     max_work=10000,
   ).unwrap()
+  let owner = @lower.serialization_owner(barrier)
+  let slot = @strategy_view.graph_task_operation_receiving_slot(
+    graph, content_task, owner, content_step, 0,
+  ).unwrap()
+  let incoming = @strategy_view.graph_task_output_ports(graph, model_task)
+    .unwrap()
+    .iter()
+    .filter_map(port => {
+      match port {
+        @strategy_view.TaskDataOutput(edge) if edge.consumer == content_task =>
+          Some(edge)
+        _ => None
+      }
+    })
+    .collect()
+  assert_eq(incoming.length(), 1)
+  let edge = incoming[0]
+  assert_eq(edge.producer, model_task)
+  assert_eq(edge.input, slot)
+  assert_eq(edge.target, @pipeline.Step(model_step))
+  assert_eq(edge.operation_input, Some((content_step, 0)))
+  let (producer_task, producer_step) = client_serialization_relation_producer(
+    graph, content_task, barrier,
+  ).unwrap()
+  assert_eq((producer_task, producer_step), (model_task, model_step))
+  assert_true(
+    client_serialization_relation_producer(graph, model_task, barrier) is None,
+  )
+  assert_eq(@strategy.graph_result_count(graph), 1)
+  assert_eq(@strategy.graph_result_task(graph, 0), Some(content_task))
   let sequence = @lower.prepare_sequence_with_infer_boundary(
     @lower.serialization_owner(barrier),
     model_step,
@@ -447,11 +570,7 @@ fn assert_terminal_model_content_edge(
   let order = @lower.prepare_serialization_input_sequence(
     barrier,
     client_standard_values_sequence_limits(),
-    producer=client_serialization_relation_producer(
-      occurrence.owner.graph,
-      1,
-      barrier,
-    ).map(producer => producer.1),
+    producer=Some(producer_step),
   ).unwrap()
   assert_true(@lower.sequence_matches_serialization_sort(order, barrier))
   for index in 0..<=model_step {
@@ -611,8 +730,29 @@ test "Model Graph keeps its original post-Infer lowering through measured suffix
   let construction = measure_installed_client_composed_infer_graph_construction(
     occurrence, execution, limits, 100000, 10000, 100,
   ).unwrap()
-  assert_eq(construction.pipeline_inputs.length(), 2)
-  let suffix = construction.pipeline_inputs[1]
+  let checked = prepared.graph
+  let (model_task, stage, model_step) = client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let suffix_step = model_step + 1
+  let suffix_task = @strategy.graph_stage_operation_task(
+    checked, stage, suffix_step,
+  ).unwrap()
+  assert_eq(client_infer_occurrence_output_step(occurrence), Some(model_step))
+  assert_true(model_task < suffix_task)
+  let suffix = prepare_prepared_client_task_pipeline_input(
+    prepared, suffix_task, limits,
+  ).unwrap()
+  assert_eq(
+    (suffix.first_sequence_step, suffix.sequence_end),
+    (suffix_step, suffix_step + 1),
+  )
+  assert_true(
+    construction.pipeline_inputs.all(input => input.end_step < suffix_step),
+  )
+  let suffix_geometry = measure_prepared_client_task_fragment_construction(
+    prepared, suffix_task, limits, 100000, 10000, 100,
+  ).unwrap()
   let emission = suffix.emission.unwrap()
   let graph = issue_installed_client_composed_infer_plan_graph(
     occurrence,
@@ -623,13 +763,86 @@ test "Model Graph keeps its original post-Infer lowering through measured suffix
     100,
     construction=Some(construction),
   ).unwrap()
-  assert_true(physical_equal(suffix.emission.unwrap(), emission))
   let original = issue_installed_client_composed_infer_plan_graph(
     occurrence, execution, limits, 100000, 10000, 100,
   ).unwrap()
   assert_eq(graph.graph.wire, original.graph.wire)
   assert_eq(graph.output.wire, original.output.wire)
   assert_eq(graph.result_producers, original.result_producers)
+  let fragment = issue_prepared_client_task_fragment(
+    prepared, suffix_task, limits, 100000, 10000, 100,
+  ).unwrap()
+  assert_true(physical_equal(suffix.emission.unwrap(), emission))
+  assert_eq(
+    (fragment.node_id, fragment.output_port),
+    (suffix_geometry.node_id, suffix_geometry.output_port),
+  )
+  assert_compilation_geometry_covers(
+    suffix_geometry.fragment,
+    parse_plan_identity_value(fragment.wire, 100000, 10000, 100).unwrap(),
+  )
+  let plan = issue_prepared_client_multi_infer_task_plan_graph(
+    prepared,
+    [graph],
+    limits,
+    100000,
+    10000,
+    100,
+    source_free_policy=None,
+  ).unwrap()
+  let encoded = parse_plan_identity_value(plan.wire, 100000, 10000, 100).unwrap()
+  guard @canonical.object_field(encoded, "nodes")
+    is Some(@canonical.Array(nodes)) &&
+    @canonical.array_values(nodes)
+    .iter()
+    .find_first(node => {
+      @canonical.object_field(node, "node_id") is Some(@canonical.String(id)) &&
+      id == fragment.node_id
+    })
+    is Some(emitted_suffix) else {
+    fail("missing the checked suffix Fragment")
+  }
+  assert_eq(
+    @canonical.stringify_value(emitted_suffix, 100000, 10000, 100),
+    fragment.wire,
+  )
+  let slot = @strategy_view.graph_task_operation_receiving_slot(
+    checked,
+    suffix_task,
+    suffix.owner,
+    suffix_step,
+    0,
+  ).unwrap()
+  guard @canonical.object_field(encoded, "data_edges")
+    is Some(@canonical.Array(edges)) else {
+    fail("missing the original Model to suffix edge")
+  }
+  let incoming = @canonical.array_values(edges)
+    .iter()
+    .filter(edge => {
+      @canonical.object_field(edge, "to").bind(to => {
+        @canonical.object_field(to, "node_id")
+      })
+      is Some(@canonical.String(node)) &&
+      node == fragment.node_id
+    })
+    .collect()
+  assert_eq(incoming.length(), 1)
+  let from = @canonical.object_field(incoming[0], "from").unwrap()
+  let to = @canonical.object_field(incoming[0], "to").unwrap()
+  assert_true(
+    @canonical.object_field(from, "node_id") is Some(@canonical.String(node)) &&
+    node == graph.output.node_id,
+  )
+  assert_true(
+    @canonical.object_field(from, "port") is Some(@canonical.String(port)) &&
+    port == graph.output.output_port,
+  )
+  assert_true(
+    @canonical.object_field(to, "port") is Some(@canonical.String(port)) &&
+    port == client_task_input_label(slot),
+  )
+  assert_eq(@strategy.graph_result_task(checked, 0), Some(suffix_task))
 }
 
 ///|

@@ -289,6 +289,7 @@ fn original_keyed_version_content(
       compiled,
       plan,
       generation,
+      source_contracts.original.value.contracts,
       execution,
       measurement,
       original=if same_ledger_consumer {

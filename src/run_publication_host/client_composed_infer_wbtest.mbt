@@ -49,6 +49,164 @@ fn original_infer_graph_parts_fixture() -> (
 }
 
 ///|
+fn assert_composed_infer_task(
+  prepared : PreparedClientProgram,
+  occurrence : ClientInferOccurrence,
+  unit : Int32,
+  step : Int32,
+) -> Int32 raise {
+  let graph = prepared_client_graph(prepared)
+  let task = @strategy.graph_stage_operation_task(graph, unit, step).unwrap()
+  let interval = @strategy.graph_task_interval(graph, task).unwrap()
+  assert_eq(client_infer_occurrence_coordinates(occurrence), (task, unit, step))
+  assert_eq(
+    (interval.unit, interval.first, interval.end),
+    (unit, step, step + 1),
+  )
+  assert_true(client_infer_occurrence_matches(occurrence, prepared))
+  task
+}
+
+///|
+fn assert_composed_infer_input(
+  graph : @strategy.CheckedDAG,
+  producer : Int32,
+  target : @pipeline.Target,
+  consumer : Int32,
+  origin : @execution.TaskInputOrigin,
+) -> Int32 raise {
+  let selected = []
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if @strategy.data_edge_consumer(edge) == consumer &&
+      @strategy_view.data_edge_input_origin(edge) == origin {
+      assert_eq(@strategy.data_edge_producer(edge), producer)
+      assert_eq(@strategy_view.data_edge_target(edge), target)
+      assert_eq(
+        @strategy.graph_task_input_origin_at(
+          graph,
+          consumer,
+          @strategy.data_edge_input(edge),
+        ),
+        Some(origin),
+      )
+      assert_true(
+        @strategy_view.graph_data_producer_target_matches(graph, edge),
+      )
+      selected.push(index)
+    }
+  }
+  assert_eq(selected.length(), 1)
+  selected[0]
+}
+
+///|
+fn composed_infer_wire_ref(
+  ref_value : @canonical.CanonicalValue,
+  node : String,
+  port : String,
+) -> Bool {
+  @canonical.object_field(ref_value, "node_id") is Some(@canonical.String(id)) &&
+  id == node &&
+  @canonical.object_field(ref_value, "port") is Some(@canonical.String(name)) &&
+  name == port
+}
+
+///|
+fn assert_composed_infer_wire_edge(
+  edges : Array[@canonical.CanonicalValue],
+  source : ClientTaskFragmentNode,
+  destination : ClientTaskFragmentNode,
+  port : String,
+) -> Unit raise {
+  assert_eq(
+    edges
+    .filter(edge => {
+      @canonical.object_field(edge, "from") is Some(from) &&
+      composed_infer_wire_ref(from, source.node_id, source.output_port) &&
+      @canonical.object_field(edge, "to") is Some(to) &&
+      composed_infer_wire_ref(to, destination.node_id, port) &&
+      @canonical.object_field(edge, "contract_cid")
+      is Some(@canonical.String(cid)) &&
+      cid == source.output_contract_cid
+    })
+    .length(),
+    1,
+  )
+}
+
+///|
+fn composed_infer_test_fragment(
+  prepared : PreparedClientProgram,
+  task : Int32,
+) -> ClientTaskFragmentNode {
+  issue_prepared_client_task_fragment(
+    prepared,
+    task,
+    run_materials_limits().sequence,
+    100000,
+    10000,
+    100,
+  ).unwrap()
+}
+
+///|
+fn assert_composed_infer_plan_input(
+  plan : @canonical.CanonicalValue,
+  graph : @strategy.CheckedDAG,
+  index : Int32,
+  source : ClientTaskFragmentNode,
+  receiver : ClientTaskFragmentNode,
+) -> Unit raise {
+  let input = select_client_task_plan_input(graph, index, None).unwrap()
+  guard @canonical.object_field(plan, "data_edges")
+    is Some(@canonical.Array(plan_edges)) else {
+    fail("missing compiled data edges")
+  }
+  let edges = @canonical.array_values(plan_edges)
+  match
+    issue_client_task_result_input_projection(input, source, 100000, 10000, 100).unwrap() {
+    None =>
+      assert_composed_infer_wire_edge(
+        edges,
+        source,
+        receiver,
+        input.destination_port,
+      )
+    Some(projection) => {
+      guard @canonical.object_field(plan, "nodes")
+        is Some(@canonical.Array(plan_nodes)) else {
+        fail("missing compiled nodes")
+      }
+      let nodes = @canonical.array_values(plan_nodes)
+      let expected = client_task_result_input_projection_edge(
+        projection,
+        receiver.node_id,
+        input.destination_port,
+        100000,
+        10000,
+        100,
+      ).unwrap()
+      for
+        (original, actual) in [
+          (projection.node, nodes),
+          (projection.edge, edges),
+          (expected, edges),
+        ] {
+        let wire = @canonical.stringify_value(original, 100000, 10000, 100)
+        let mut occurrences = 0
+        for value in actual {
+          if @canonical.stringify_value(value, 100000, 10000, 100) == wire {
+            occurrences += 1
+          }
+        }
+        assert_eq(occurrences, 1)
+      }
+    }
+  }
+}
+
+///|
 test "a Model completion supplies the checked fused WHERE and SELECT interval" {
   let document =
     #|{"version":"actql/0.1","id":"model-filter-suffix","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"hello"}]}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}}},{"filter":"id = 'a'"},{"select":["id","outcome","value"],"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
@@ -126,9 +284,17 @@ test "Model component graph retains its original arrays and completed writer geo
   assert_eq(nodes.length(), 2)
   assert_eq(edges.length(), 1)
   assert_true(roots.is_empty())
+  let task = assert_composed_infer_task(prepared, component.occurrence, 0, 2)
+  assert_eq(client_infer_plan_graph_coordinates(component), (task, 0, 2))
   assert_true(
     @canonical.object_field(nodes[1], "node_id") is Some(@canonical.String(id)) &&
-    id == "task_0_infer_2",
+    id == component.output.node_id,
+  )
+  assert_composed_infer_wire_edge(
+    edges,
+    component.input,
+    component.output,
+    "input_0",
   )
   let compiled = issue_prepared_client_multi_infer_compilation(
     prepared,
@@ -386,8 +552,9 @@ test "two independent INFER Units retain distinct logical occurrences for the sa
   assert_true(prepared_client_composed_infer_occurrence(prepared) is None)
   let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
   assert_eq(occurrences.length(), 2)
-  assert_eq(client_infer_occurrence_coordinates(occurrences[0]), (1, 1, 1))
-  assert_eq(client_infer_occurrence_coordinates(occurrences[1]), (2, 2, 1))
+  let first = assert_composed_infer_task(prepared, occurrences[0], 1, 1)
+  let second = assert_composed_infer_task(prepared, occurrences[1], 2, 1)
+  assert_true(first != second)
   assert_eq(
     client_infer_occurrence_target_name(occurrences[0]),
     Some("first_assessment"),
@@ -631,18 +798,80 @@ test "common graph retains both independent Model barriers and rejects incomplet
     @canonical.object_field(graph, "root_refs") is Some(@canonical.Array(roots)) else {
     fail("complete two-INFER graph")
   }
-  assert_eq(@canonical.array_values(nodes).length(), 6)
-  assert_eq(@canonical.array_values(edges).length(), 6)
-  let ids = @canonical.array_values(nodes).map(node => {
-    guard @canonical.object_field(node, "node_id")
-      is Some(@canonical.String(id)) else {
-      abort("Model graph node identity")
-    }
-    id
-  })
-  assert_true(ids.contains("task_1_infer_1"))
-  assert_true(ids.contains("task_2_infer_1"))
+  let checked_graph = prepared_client_graph(prepared)
+  let combine = @strategy.graph_stage_operation_task(checked_graph, 3, 0).unwrap()
+  let receiver = composed_infer_test_fragment(prepared, combine)
+  let shared = @strategy.graph_stage_operation_task(checked_graph, 0, 0).unwrap()
+  let shared_fragment = composed_infer_test_fragment(prepared, shared)
+  for index, component in components {
+    let unit = index + 1
+    let model = assert_composed_infer_task(
+      prepared,
+      occurrences[index],
+      unit,
+      1,
+    )
+    let predecessor = @strategy.graph_stage_operation_task(
+      checked_graph, unit, 0,
+    ).unwrap()
+    let model_input = assert_composed_infer_input(
+      checked_graph,
+      predecessor,
+      @pipeline.Step(0),
+      model,
+      @execution.OperationOperand(1, 0),
+    )
+    let producer = composed_infer_test_fragment(prepared, predecessor)
+    let imported_input = assert_composed_infer_input(
+      checked_graph,
+      shared,
+      @pipeline.Step(0),
+      predecessor,
+      @execution.OperationOperand(0, 0),
+    )
+    assert_composed_infer_plan_input(
+      graph, checked_graph, imported_input, shared_fragment, producer,
+    )
+    assert_composed_infer_plan_input(
+      graph,
+      checked_graph,
+      model_input,
+      producer,
+      component.input,
+    )
+    assert_eq(
+      @canonical.array_values(nodes)
+      .filter(node => {
+        @canonical.object_field(node, "node_id") is Some(@canonical.String(id)) &&
+        id == component.output.node_id
+      })
+      .length(),
+      1,
+    )
+    assert_composed_infer_wire_edge(
+      @canonical.array_values(edges),
+      component.input,
+      component.output,
+      "input_0",
+    )
+    let into_join = assert_composed_infer_input(
+      checked_graph,
+      model,
+      @pipeline.Step(1),
+      combine,
+      @execution.DeclaredInput(index),
+    )
+    assert_composed_infer_plan_input(
+      graph,
+      checked_graph,
+      into_join,
+      component.output,
+      receiver,
+    )
+  }
   assert_eq(@canonical.array_values(roots).length(), 1)
+  assert_eq(@strategy.graph_result_task(checked_graph, 0), Some(combine))
+  assert_eq(@strategy.graph_result_name(checked_graph, 0), Some("answer"))
   let compilation = issue_prepared_client_multi_infer_compilation(
     prepared,
     components,
@@ -1834,7 +2063,8 @@ test "joined task uses the existing Model barrier compiler with both inputs" {
     10000,
     100,
   ).unwrap()
-  assert_eq(client_infer_plan_graph_coordinates(issued), (2, 2, 2))
+  let model = assert_composed_infer_task(prepared, occurrence, 2, 2)
+  assert_eq(client_infer_plan_graph_coordinates(issued), (model, 2, 2))
   assert_true(client_infer_plan_graph_matches(issued, prepared, execution))
   assert_true(
     @checked.infer_item_limit_matches(
@@ -1857,14 +2087,59 @@ test "joined task uses the existing Model barrier compiler with both inputs" {
   assert_eq(@canonical.array_values(edges).length(), 1)
   assert_eq(@canonical.array_values(roots).length(), 1)
   assert_true(
-    @canonical.object_field(nodes[1], "node_id")
-    is Some(@canonical.String("task_2_infer_2")),
+    @canonical.object_field(nodes[1], "node_id") is Some(@canonical.String(id)) &&
+    id == issued.output.node_id,
   )
-  let inputs = @canonical.object_field(nodes[0], "input_contracts").unwrap()
-  assert_true(@canonical.object_field(inputs, "left_rows") is Some(_))
-  assert_true(@canonical.object_field(inputs, "right_rows") is Some(_))
-  assert_eq(issued.input.node_id, "task_2_before_infer_2")
-  assert_eq(issued.output.node_id, "task_2_infer_2")
+  assert_composed_infer_wire_edge(
+    @canonical.array_values(edges),
+    issued.input,
+    issued.output,
+    "input_0",
+  )
+  let checked_graph = prepared_client_graph(prepared)
+  let join = @strategy.graph_stage_operation_task(checked_graph, 2, 0).unwrap()
+  assert_eq(
+    @strategy.graph_stage_operation_task(checked_graph, 2, 1),
+    Some(join),
+  )
+  let receiving = assert_composed_infer_input(
+    checked_graph,
+    join,
+    @pipeline.Step(1),
+    model,
+    @execution.OperationOperand(2, 0),
+  )
+  assert_eq(client_infer_checked_receiving_edge(occurrence), Some(receiving))
+  let join_fragment = composed_infer_test_fragment(prepared, join)
+  let join_node = parse_plan_identity_value(
+    join_fragment.wire,
+    100000,
+    10000,
+    100,
+  ).unwrap()
+  let inputs = @canonical.object_field(join_node, "input_contracts").unwrap()
+  let join_owner = @strategy.graph_task_owner(checked_graph, join).unwrap()
+  let join_preparation = @lower.bound_preparation(join_owner)
+  let join_operation = @lower.node_at(join_preparation, 0).unwrap()
+  for index, name in ["left_rows", "right_rows"] {
+    assert_eq(
+      @lower.node_input_target(join_operation, index),
+      Some(@pipeline.Input(index)),
+    )
+    assert_eq(@lower.input_id(join_preparation, index), Some(name))
+    let producer = @strategy.graph_stage_operation_task(checked_graph, index, 0).unwrap()
+    let edge = assert_composed_infer_input(
+      checked_graph,
+      producer,
+      @pipeline.Step(0),
+      join,
+      @execution.OperationOperand(0, index),
+    )
+    let input = select_client_task_plan_input(checked_graph, edge, None).unwrap()
+    assert_true(
+      @canonical.object_field(inputs, input.destination_port) is Some(_),
+    )
+  }
   assert_true(
     issue_prepared_client_composed_infer_plan_graph(
       occurrence,
@@ -1914,8 +2189,53 @@ test "common graph connects independent producers to JOIN and the Model barrier"
     @canonical.object_field(graph, "root_refs") is Some(@canonical.Array(roots)) else {
     fail("complete common composed graph")
   }
-  assert_eq(@canonical.array_values(nodes).length(), 4)
-  assert_eq(@canonical.array_values(edges).length(), 3)
+  let checked_graph = prepared_client_graph(prepared)
+  let model = assert_composed_infer_task(prepared, occurrence, 2, 2)
+  let join = @strategy.graph_stage_operation_task(checked_graph, 2, 0).unwrap()
+  let joined = composed_infer_test_fragment(prepared, join)
+  for unit in 0..<2 {
+    let producer = @strategy.graph_stage_operation_task(checked_graph, unit, 0).unwrap()
+    let input = assert_composed_infer_input(
+      checked_graph,
+      producer,
+      @pipeline.Step(0),
+      join,
+      @execution.OperationOperand(0, unit),
+    )
+    let original = composed_infer_test_fragment(prepared, producer)
+    assert_composed_infer_plan_input(
+      graph, checked_graph, input, original, joined,
+    )
+  }
+  let model_input = assert_composed_infer_input(
+    checked_graph,
+    join,
+    @pipeline.Step(1),
+    model,
+    @execution.OperationOperand(2, 0),
+  )
+  assert_composed_infer_plan_input(
+    graph,
+    checked_graph,
+    model_input,
+    joined,
+    component.input,
+  )
+  assert_eq(
+    @canonical.array_values(nodes)
+    .filter(node => {
+      @canonical.object_field(node, "node_id") is Some(@canonical.String(id)) &&
+      id == component.output.node_id
+    })
+    .length(),
+    1,
+  )
+  assert_composed_infer_wire_edge(
+    @canonical.array_values(edges),
+    component.input,
+    component.output,
+    "input_0",
+  )
   let roots = @canonical.array_values(roots)
   assert_eq(roots.length(), 1)
   assert_true(
@@ -1923,9 +2243,13 @@ test "common graph connects independent producers to JOIN and the Model barrier"
     is Some(@canonical.String("answer")),
   )
   let from = @canonical.object_field(roots[0], "ref").unwrap()
+  assert_eq(@strategy.graph_result_task(checked_graph, 0), Some(model))
   assert_true(
-    @canonical.object_field(from, "node_id")
-    is Some(@canonical.String("task_2_infer_2")),
+    composed_infer_wire_ref(
+      from,
+      component.output.node_id,
+      component.output.output_port,
+    ),
   )
   assert_true(
     issue_prepared_client_composed_task_plan_graph(
@@ -2365,7 +2689,36 @@ test "two acquired roots JOIN INFER KEEP and downstream Effect compile together"
     Err(_) => fail("acquired composed Effect preparation")
   }
   let occurrence = prepared_client_effect_infer_occurrence(owner).unwrap()
-  assert_eq(client_infer_occurrence_coordinates(occurrence), (2, 2, 3))
+  let graph = prepared_client_graph(occurrence.owner)
+  let model = assert_composed_infer_task(occurrence.owner, occurrence, 2, 3)
+  let join = @strategy.graph_stage_operation_task(graph, 2, 0).unwrap()
+  let model_input = assert_composed_infer_input(
+    graph,
+    join,
+    @pipeline.Step(2),
+    model,
+    @execution.OperationOperand(3, 0),
+  )
+  assert_eq(client_infer_checked_receiving_edge(occurrence), Some(model_input))
+  let keep = @strategy.graph_stage_operation_task(graph, 2, 4).unwrap()
+  ignore(
+    assert_composed_infer_input(
+      graph,
+      model,
+      @pipeline.Step(3),
+      keep,
+      @execution.OperationOperand(4, 0),
+    ),
+  )
+  ignore(
+    assert_composed_infer_input(
+      graph,
+      join,
+      @pipeline.Step(2),
+      keep,
+      @execution.OperationOperand(4, 1),
+    ),
+  )
   assert_true(
     issue_prepared_client_effect_compilation(
       owner,
@@ -2418,7 +2771,23 @@ test "two acquired roots JOIN INFER KEEP and downstream Effect compile together"
   )
   assert_eq(compilation.compiled.result_names, ["published"])
   // Both independent captures remain prerequisites of the actual JOIN task.
-  assert_eq(@strategy.graph_captured_prefix(occurrence.owner.graph), 2)
+  for unit in 0..<2 {
+    let capture = @strategy.graph_stage_target_task(
+      graph,
+      unit,
+      @pipeline.Step(1),
+    ).unwrap()
+    assert_true(graph.is_capture_task(capture))
+    ignore(
+      assert_composed_infer_input(
+        graph,
+        capture,
+        @pipeline.Step(1),
+        join,
+        @execution.OperationOperand(0, unit),
+      ),
+    )
+  }
   let allowed = issue_client_effect_allowed_run(
     compilation,
     "sha256:" + "a".repeat(64),
@@ -2633,10 +3002,28 @@ test "plural inventory keeps both original Model positions inside one checked Un
   assert_eq(@checked.checked_infer_model_input_at(predecessor, 0), Some((0, 2)))
   let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
   assert_eq(prepared_client_composed_infer_count(prepared), Some(2))
-  assert_eq(occurrences.map(client_infer_occurrence_coordinates), [
-    (0, 0, 2),
-    (4, 0, 6),
-  ])
+  let first = assert_composed_infer_task(prepared, occurrences[0], 0, 2)
+  let second = assert_composed_infer_task(prepared, occurrences[1], 0, 6)
+  let graph = prepared_client_graph(prepared)
+  let suffix = @strategy.graph_stage_operation_task(graph, 0, 3).unwrap()
+  ignore(
+    assert_composed_infer_input(
+      graph,
+      first,
+      @pipeline.Step(2),
+      suffix,
+      @execution.OperationOperand(3, 0),
+    ),
+  )
+  let receiver = @strategy.graph_stage_target_task(graph, 0, @pipeline.Step(5)).unwrap()
+  let input = assert_composed_infer_input(
+    graph,
+    receiver,
+    @pipeline.Step(5),
+    second,
+    @execution.OperationOperand(6, 0),
+  )
+  assert_eq(client_infer_checked_receiving_edge(occurrences[1]), Some(input))
   assert_true(
     occurrences.all(occurrence => {
       client_infer_occurrence_matches(occurrence, prepared)
@@ -2662,18 +3049,26 @@ test "the second Model retains its checked receiving edge in the same Unit" {
   assert_eq(@checked.checked_infer_model_input_at(waiting, 0), Some((0, 2)))
   let graph = prepared_client_graph(prepared)
   let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
-  assert_eq(occurrences.map(client_infer_occurrence_coordinates), [
-    (0, 0, 2),
-    (2, 0, 4),
-  ])
+  let first = assert_composed_infer_task(prepared, occurrences[0], 0, 2)
+  let second = assert_composed_infer_task(prepared, occurrences[1], 0, 4)
+  let between = @strategy.graph_stage_operation_task(graph, 0, 3).unwrap()
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
-  assert_eq(@strategy.graph_data_count(graph), 2)
-  for index in 0..<2 {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    assert_eq(@strategy.data_edge_producer(edge), index)
-    assert_eq(@strategy.data_edge_consumer(edge), index + 1)
-    assert_eq(@strategy.data_edge_operation_input(edge), Some((3 + index, 0)))
-  }
+  ignore(
+    assert_composed_infer_input(
+      graph,
+      first,
+      @pipeline.Step(2),
+      between,
+      @execution.OperationOperand(3, 0),
+    ),
+  )
+  let receiver = assert_composed_infer_input(
+    graph,
+    between,
+    @pipeline.Step(3),
+    second,
+    @execution.OperationOperand(4, 0),
+  )
   let bounds = run_materials_limits()
   let components = occurrences.map(occurrence => {
     issue_installed_client_composed_infer_plan_graph(
@@ -2719,11 +3114,14 @@ test "the second Model retains its checked receiving edge in the same Unit" {
       0,
       components[0],
     )
-    is Some(InternalOperation(1, edge)) else {
+    is Some(InternalOperation(index, edge)) else {
     fail("the actual checked receiving edge must be internal")
   }
   assert_eq(@strategy.data_edge_operation_input(edge), Some((4, 0)))
-  assert_true(physical_equal(edge, @strategy.graph_data_at(graph, 1).unwrap()))
+  assert_eq(index, receiver)
+  assert_true(
+    physical_equal(edge, @strategy.graph_data_at(graph, receiver).unwrap()),
+  )
   let foreign = client_composed_infer_test_program(authored=Some(authored))
   let foreign_occurrence = prepared_client_composed_infer_occurrences(foreign).unwrap()[0]
   let foreign_producer = issue_installed_client_composed_infer_plan_graph(
@@ -2769,8 +3167,11 @@ test "the second Model retains its checked receiving edge in the same Unit" {
     is Err(ForeignOwner),
   )
   let plan = compile(components).unwrap()
-  assert_true(plan.wire.contains("task_0_infer_2"))
-  assert_true(plan.wire.contains("task_2_infer_4"))
+  for component in components {
+    assert_true(
+      plan.wire.contains("\"node_id\":\"" + component.output.node_id + "\""),
+    )
+  }
   assert_true(compile([components[0], components[0]]) is Err(UnsupportedGraph))
 }
 
@@ -2805,18 +3206,28 @@ test "two AQL Model occurrences retain the original KEEP input and compile" {
   ).unwrap()
   let graph = prepared_client_graph(prepared)
   let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
-  assert_eq(occurrences.map(client_infer_occurrence_coordinates), [
-    (5, 0, 5),
-    (13, 0, 13),
-  ])
-  let keep_producers = []
-  for index in 0..<@strategy.graph_data_count(graph) {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    if @strategy.data_edge_consumer(edge) == 6 {
-      keep_producers.push(@strategy.data_edge_producer(edge))
-    }
-  }
-  assert_eq(keep_producers, [5, 4])
+  let first = assert_composed_infer_task(prepared, occurrences[0], 0, 5)
+  ignore(assert_composed_infer_task(prepared, occurrences[1], 0, 13))
+  let keep = @strategy.graph_stage_operation_task(graph, 0, 6).unwrap()
+  let prior = @strategy.graph_stage_target_task(graph, 0, @pipeline.Step(4)).unwrap()
+  ignore(
+    assert_composed_infer_input(
+      graph,
+      first,
+      @pipeline.Step(5),
+      keep,
+      @execution.OperationOperand(6, 0),
+    ),
+  )
+  ignore(
+    assert_composed_infer_input(
+      graph,
+      prior,
+      @pipeline.Step(4),
+      keep,
+      @execution.OperationOperand(6, 1),
+    ),
+  )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
   let bounds = run_materials_limits()
   let sequence = client_standard_values_sequence_limits()

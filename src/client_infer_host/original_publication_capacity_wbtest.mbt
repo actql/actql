@@ -149,14 +149,11 @@ test "original publication capacity rejects foreign scope legacy Model and inval
   }
   assert_eq(@resources.ledger_usage(ledger), before)
   let legacy_prepared = fixture_prepared()
-  let legacy_plan = call_identity_plan(legacy_prepared)
-  let legacy = start(
+  let (occurrence, _) = original_composed_test_input(legacy_prepared)
+  let legacy_plan = fixture_checked_model_plan(occurrence)
+  let legacy = fixture_start_from_checked_task(
     legacy_prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
     original_funded_start_provider(Ref(0)),
-    @publication_host.client_infer_plan_graph_request_cid(legacy_plan),
     standard_limits(),
     plan=Some(legacy_plan),
   ).unwrap()

@@ -8,9 +8,7 @@ fn original_infer_publication_owner_current(active : Execution) -> Bool {
     active.rows is Some(_) &&
     active.model is Some(_) &&
     active.call_scope is Some(_) &&
-    active.original_preparation is Some(original) &&
-    original.startup is Some(_) &&
-    original.read is Claimed(consumer) &&
+    active.original_preparation is Some({ consumer, startup: Some(_), .. }) &&
     active.run_binding is Some(bound) &&
     active.plan is Some(plan) else {
     return false

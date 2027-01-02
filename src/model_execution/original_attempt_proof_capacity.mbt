@@ -184,9 +184,7 @@ fn prepare_original_model_attempt_proof(
   slot : Int32,
   slot_cid : String,
 ) -> Result[Unit, ModelExecutionIssue] {
-  if state.original_startup is None ||
-    !model_slot_send_eligible(state, slot) ||
-    !(state.source is Provider(_)) {
+  if state.original_startup is None || !model_slot_send_eligible(state, slot) {
     return Ok(())
   }
   // This one call has actually completed preparation. A Task/item/token

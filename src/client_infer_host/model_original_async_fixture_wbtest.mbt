@@ -3,7 +3,11 @@
 // cleanup acknowledgements remain explicit fixture doubles, not public funding.
 test "original async fixture keeps its preconfigured read Ledger through Unknown cleanup" {
   let original : Ref[
-    (@resources.Ledger, @publication_host.ClientModelReadPreparation)?,
+    (
+      @resources.Ledger,
+      @publication_host.ClientModelReadPreparation,
+      @publication_host.ClientModelReadConsumer,
+    )?,
   ] = Ref(None)
   let calls = Ref(0)
   let polls = Ref(0)
@@ -24,11 +28,11 @@ test "original async fixture keeps its preconfigured read Ledger through Unknown
         active,
         quantities=Some(active.quantity_capacity.unwrap().limits),
       )
-      bind_original_model_preparation(active, read, 100L, 5L).unwrap()
-      original.val = Some((ledger, read))
+      let consumer = enter_original_preparation_fixture(active, read, 100L, 5L).unwrap()
+      original.val = Some((ledger, read, consumer))
     }),
   )
-  let (ledger, read) = original.val.unwrap()
+  let (ledger, read, consumer) = original.val.unwrap()
   let binding = active.run_binding.unwrap()
   let preparation = active.original_preparation.unwrap()
   let prepared = prepared_call_set(active).unwrap()
@@ -56,15 +60,17 @@ test "original async fixture keeps its preconfigured read Ledger through Unknown
   // Handoff consumes read availability without retiring its reservation.
   // Retained custody must not be mistaken for another allocation/claim grant.
   assert_false(
-    @publication_host.client_model_read_available(
-      read,
+    @publication_host.client_model_read_consumer_available(
+      consumer,
       binding.compiled,
       binding.definition,
       active.plan.unwrap(),
+      7L,
+      5L,
     ),
   )
   assert_true(physical_equal(active.original_preparation.unwrap(), preparation))
-  assert_true(preparation.read is Bound(same) && physical_equal(same, read))
+  assert_true(physical_equal(preparation.consumer, consumer))
   assert_eq(
     @resources.ledger_usage(ledger).reserved_retention_bytes,
     before.reserved_retention_bytes,

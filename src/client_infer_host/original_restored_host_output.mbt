@@ -16,8 +16,7 @@ fn original_host_output_matches(
   active.phase is Terminal &&
   active.completed is Some(completed) &&
   physical_equal(held.output, completed) &&
-  active.original_preparation is Some(original) &&
-  original.read is Claimed(_) &&
+  active.original_preparation is Some(_) &&
   active.run_binding is Some(binding) &&
   physical_equal(binding.compiled, compiled) &&
   physical_equal(binding.definition, definition) &&

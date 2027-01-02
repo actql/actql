@@ -47,13 +47,9 @@ test "dispatched usage survives invalid responses cancellation and cleanup" {
     } else {
       base
     }
-    let active = start(
+    let active = fixture_start_from_checked_task(
       fixture_prepared(source=two),
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
       provider,
-      "sha256:" + "1".repeat(64),
       limits,
     ).unwrap()
     reference.val = Some(active)

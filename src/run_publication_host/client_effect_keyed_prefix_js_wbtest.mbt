@@ -976,14 +976,38 @@ async test "split keyed Effect reports missing output without its managed predec
 
 ///|
 async test "split keyed Effect refuses a managed predecessor from another output slot" {
-  check_split_whole_keyed_predecessors(ForeignProducer)
+  check_split_whole_keyed_predecessors(ForeignOutput)
 }
 
 ///|
 priv enum SplitKeyedPredecessorBorrow {
   SameDAG
   NoBorrow
-  ForeignProducer
+  ForeignOutput
+}
+
+///|
+fn split_keyed_managed_read_port(
+  dag : @strategy.CapturedDAG,
+  edge : @strategy_view.DataEdge,
+  borrow : @strategy.CapturedManagedRelationRead,
+) -> (@execution.ManagedCompletedOutput[Int32], @execution.CompletedOutput) raise {
+  let (managed, output) = borrow(edge.producer).unwrap()
+  assert_true(
+    @strategy.captured_managed_task_output_matches(
+      dag,
+      edge.producer,
+      edge.target,
+      managed,
+    ),
+  )
+  let original = @execution.managed_completed_output_original_occurrence(
+    managed,
+  ).unwrap()
+  assert_true(
+    @execution.completed_output_occurrence_matches_original(original, output),
+  )
+  (managed, output)
 }
 
 ///|
@@ -1085,6 +1109,9 @@ async fn check_split_whole_keyed_predecessors(
     max_depth: 20,
     max_rows: 3,
   }
+  let mut acquired_sources = 0
+  let mut accepted_source_pages = 0
+  let mut source_page_bytes = 0L
   let labels = if one_source { ["first"] } else { ["first", "second"] }
   for stage, label in labels {
     let requests = @context.program_identity_stage_requests(identity, stage).unwrap()
@@ -1137,6 +1164,7 @@ async fn check_split_whole_keyed_predecessors(
       20000L,
       20000L,
     ).unwrap()
+    acquired_sources += 1
     let resource = keyed_work_resource()
     let issuer = @values.bind_reference_issuer((_, wire) => wire == resource, _ => {
       true
@@ -1163,6 +1191,8 @@ async fn check_split_whole_keyed_predecessors(
       @row_host.accept_charged_row_run_page(run, charge, body).unwrap(),
       1,
     )
+    accepted_source_pages += 1
+    source_page_bytes += body.length().to_int64()
     @row_host.finish_row_run(run).unwrap()
     @row_host.begin_row_capture(run).unwrap()
     for _ in 0..<10000 {
@@ -1245,7 +1275,6 @@ async fn check_split_whole_keyed_predecessors(
     .unwrap()
     .bind()
     .unwrap()
-  let (_, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
   assert_true(
     @strategy.open_source_inputs_effect_run_dag(
       checked, graph, captures, ledger,
@@ -1265,10 +1294,30 @@ async fn check_split_whole_keyed_predecessors(
     checked, physical, captures, ledger,
   ).unwrap()
   let dag = @strategy.captured_effect_run_dag(host)
-  let (lookup, _, decisions) = bound_client_keyed_source_port(
-    keyed,
-    @strategy.captured_dag_graph(dag),
+  let bound_graph = @strategy.captured_dag_graph(dag)
+  let (lookup, right, decisions) = bound_client_keyed_source_port(
+    keyed, bound_graph,
   ).unwrap()
+  let task = right.consumer
+  let (_, _, join) = client_keyed_acquisition_coordinates(keyed).unwrap()
+  let receiver = @strategy.graph_task_owner(bound_graph, task).unwrap()
+  let left_input = @strategy_view.graph_task_operation_receiving_slot(
+    bound_graph, task, receiver, join, 0,
+  ).unwrap()
+  assert_true(left_input != right.input)
+  let left_edges = bound_graph
+    .data_iter()
+    .filter(edge => edge.consumer == task && edge.input == left_input)
+    .collect()
+  let left_edge = if one_source {
+    assert_true(left_edges.is_empty())
+    None
+  } else {
+    guard left_edges is [edge] else {
+      fail("the Lookup did not retain its unique checked left edge")
+    }
+    Some(edge)
+  }
   let left = decisions.lookup_left_acquisitions(lookup).unwrap()
   assert_eq(
     left
@@ -1277,18 +1326,40 @@ async fn check_split_whole_keyed_predecessors(
     .collect(),
     labels.mapi((index, _) => Some(index)),
   )
-  assert_eq(@strategy.next_captured_task(dag), Some(0))
-  assert_true(!@strategy.captured_task_completed(dag, 0))
-  if !one_source {
-    assert_false(@strategy.captured_task_completed(dag, 1))
+  let supplied_from = []
+  for acquisition in left {
+    guard decisions.at(acquisition)
+      is Some({ delivery: @strategy_view.Supply(ports), .. }) else {
+      fail("the original Whole listing did not retain its checked supply ports")
+    }
+    assert_false(ports.is_empty())
+    supplied_from.push(ports)
   }
-  for stage, source in captures {
+  for rank, source in captures {
     let read = @query.captured_source_original_input_read(source).unwrap()
-    assert_true(@strategy.source_input_dag_matches_read_at(dag, read, stage))
-    if !one_source {
-      assert_false(
-        @strategy.source_input_dag_matches_read_at(dag, read, 1 - stage),
+    for port in supplied_from[rank] {
+      assert_false(@strategy.captured_task_completed(dag, port.consumer))
+      assert_true(
+        @strategy.source_input_dag_matches_read_at(dag, read, port.consumer),
       )
+      assert_true(
+        @strategy.captured_source_input_original_matches(
+          dag,
+          port.consumer,
+          port.input,
+          source,
+        ),
+      )
+      if !one_source {
+        assert_false(
+          @strategy.captured_source_input_original_matches(
+            dag,
+            port.consumer,
+            port.input,
+            captures[1 - rank],
+          ),
+        )
+      }
     }
   }
   let execution = string_try_number_execution_limits()
@@ -1309,7 +1380,22 @@ async fn check_split_whole_keyed_predecessors(
     prepared, host, execution, measurement, wire,
   )
   let checked = Ref(false)
-  let attempts_before_lookup = @resources.ledger_usage(ledger).attempts
+  assert_eq(
+    (acquired_sources, accepted_source_pages),
+    (labels.length(), labels.length()),
+  )
+  let pending_predecessors = []
+  let first_compute = @strategy.captured_compute_first_task(dag)
+  for index in first_compute..<task {
+    if !@strategy.captured_task_completed(dag, index) {
+      pending_predecessors.push(index)
+    }
+  }
+  let usage_before_scope = @resources.ledger_usage(ledger)
+  assert_eq(usage_before_scope.transferred_bytes, source_page_bytes)
+  let completed_predecessors = []
+  let usage_at_receiver = Ref(None)
+  let usage_after_receiver = Ref(None)
   let receive : (Int32, @strategy.CapturedManagedRelationRead) -> (async () -> Result[
     Unit,
     @local_query_time.LocalValuesExecutionIssue,
@@ -1317,33 +1403,78 @@ async fn check_split_whole_keyed_predecessors(
     guard pending == task else { return None }
     Some(fn() noraise {
       try {
+        usage_at_receiver.val = Some(@resources.ledger_usage(ledger))
         assert_eq(@strategy.next_captured_task(dag), Some(task))
+        assert_eq(completed_predecessors, pending_predecessors)
+        for predecessor in pending_predecessors {
+          assert_true(@strategy.captured_task_completed(dag, predecessor))
+        }
         if !one_source {
-          for producer, source in captures {
-            assert_true(@strategy.captured_task_completed(dag, producer))
+          for rank, source in captures {
+            for port in supplied_from[rank] {
+              assert_true(@strategy.captured_task_completed(dag, port.consumer))
+              assert_false(
+                @strategy.captured_source_input_original_matches(
+                  dag,
+                  port.consumer,
+                  port.input,
+                  source,
+                ),
+              )
+              assert_true(
+                @strategy.captured_source_input_original_matches(
+                  dag,
+                  port.consumer,
+                  port.input,
+                  source,
+                  after_completion=true,
+                ),
+              )
+              assert_false(
+                @strategy.captured_source_input_original_matches(
+                  dag,
+                  port.consumer,
+                  port.input,
+                  captures[1 - rank],
+                  after_completion=true,
+                ),
+              )
+            }
+          }
+        }
+        let requested_outputs = []
+        let lend = match selection {
+          SameDAG => Some(borrow)
+          NoBorrow => None
+          ForeignOutput => {
+            let edge = left_edge.unwrap()
+            let sibling_edge = bound_graph
+              .data_iter()
+              .find_first(candidate => candidate.consumer == edge.producer)
+              .unwrap()
+            assert_true(edge.producer != sibling_edge.producer)
+            let (managed, _) = split_keyed_managed_read_port(dag, edge, borrow)
+            let (_, sibling) = split_keyed_managed_read_port(
+              dag, sibling_edge, borrow,
+            )
+            let original_occurrence = @execution.managed_completed_output_original_occurrence(
+              managed,
+            ).unwrap()
             assert_false(
-              @strategy.captured_source_input_original_matches(
-                dag, producer, 0, source,
+              @execution.completed_output_occurrence_matches_original(
+                original_occurrence, sibling,
               ),
             )
-            assert_true(
-              @strategy.captured_source_input_original_matches(
-                dag,
-                producer,
-                0,
-                source,
-                after_completion=true,
-              ),
-            )
-            assert_false(
-              @strategy.captured_source_input_original_matches(
-                dag,
-                producer,
-                0,
-                captures[1 - producer],
-                after_completion=true,
-              ),
-            )
+            // Keep the checked Task and managed completion. Substitute only
+            // the physical output lent by another real port in this same DAG.
+            Some(producer => {
+              requested_outputs.push(producer)
+              if producer == edge.producer {
+                Some((managed, sibling))
+              } else {
+                None
+              }
+            })
           }
         }
         let found = prepare_client_effect_bound_keyed_left(
@@ -1357,11 +1488,7 @@ async fn check_split_whole_keyed_predecessors(
           sequences[task],
           execution.rows.operation_entries,
           measurement.max_bytes,
-          match selection {
-            SameDAG => Some(borrow)
-            NoBorrow => None
-            ForeignProducer => Some(producer => borrow(1 - producer))
-          },
+          lend,
         )
         match selection {
           NoBorrow => {
@@ -1370,7 +1497,8 @@ async fn check_split_whole_keyed_predecessors(
               @strategy.captured_dag_failure(dag) is Some((_, MissingOutput)),
             )
           }
-          ForeignProducer => {
+          ForeignOutput => {
+            assert_eq(requested_outputs, [left_edge.unwrap().producer])
             assert_true(found is Err(ForeignLeft))
             assert_true(
               @strategy.captured_dag_failure(dag) is Some((_, ForeignCandidate)),
@@ -1378,6 +1506,23 @@ async fn check_split_whole_keyed_predecessors(
           }
           SameDAG => {
             let left = found.unwrap()
+            assert_true(
+              @execution.producer_read_matches_operation_input(
+                left.read,
+                receiver,
+                join,
+                0,
+              ),
+            )
+            if left_edge is Some(edge) {
+              let (_, output) = split_keyed_managed_read_port(dag, edge, borrow)
+              assert_true(
+                @execution.producer_read_matches_completed_output(
+                  left.read,
+                  output,
+                ),
+              )
+            }
             assert_eq(client_keyed_left_read_rows(left), Some(labels.length()))
             let unrelated = captured_inputs.copy()
             unrelated.push(captured_inputs[0])
@@ -1419,6 +1564,7 @@ async fn check_split_whole_keyed_predecessors(
             }
           }
         }
+        usage_after_receiver.val = Some(@resources.ledger_usage(ledger))
         checked.val = true
         // These predecessor tests never issue the right-side request.
         Err(@local_query_time.Fenced)
@@ -1437,10 +1583,38 @@ async fn check_split_whole_keyed_predecessors(
     _ => Ok(()),
     () => 0.0,
     () => true,
+    observe_task=Some((predecessor, duration) => {
+      if duration is Some(_) {
+        completed_predecessors.push(predecessor)
+      }
+    }),
   )
-  assert_true(outcome is Err(_))
+  guard outcome is Err((failure, None)) else {
+    fail("the scheduled Lookup should stop at the fixture fence")
+  }
+  match @local_query_time.local_values_execution_failure_issue(failure) {
+    @local_query_time.Fenced => ()
+    @local_query_time.Compute(issue) => raise issue
+    _ => fail("the scheduled Lookup stopped before the fixture fence")
+  }
   assert_true(checked.val)
-  assert_eq(@resources.ledger_usage(ledger).attempts, attempts_before_lookup)
+  let entered = usage_at_receiver.val.unwrap()
+  let returned = usage_after_receiver.val.unwrap()
+  let final_usage = @resources.ledger_usage(ledger)
+  // Only the original pending compute predecessors may start before the
+  // receiver. No further attempt or transfer may occur during its fenced read.
+  assert_eq(
+    entered.attempts - usage_before_scope.attempts,
+    pending_predecessors.length(),
+  )
+  assert_eq(returned.attempts, entered.attempts)
+  assert_eq(final_usage.attempts, entered.attempts)
+  assert_eq(returned.transferred_bytes, entered.transferred_bytes)
+  assert_eq(final_usage.transferred_bytes, entered.transferred_bytes)
+  assert_eq(
+    final_usage.uncertain_transfer_bytes,
+    entered.uncertain_transfer_bytes,
+  )
   if one_source && restore_first {
     assert_true(runs.is_empty())
     assert_true(receiving is Some(_))

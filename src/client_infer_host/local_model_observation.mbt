@@ -187,7 +187,6 @@ pub fn borrow_original_live_model_relations(
 ) -> (@relation.CompletedOutput, @relation.CompletedOutput)? {
   let active = held.owner
   guard original_host_output_matches(held, compiled, definition, plan) &&
-    active.source is Physical(_) &&
     active.saved_call_scope is None &&
     active.call_scope is Some(scope) &&
     active.output is Some(preparation) &&
@@ -256,7 +255,6 @@ pub fn borrow_original_model_observation_relations(
     )
   }
   guard original_host_output_matches(held, compiled, definition, plan) &&
-    active.source is Physical(_) &&
     active.call_scope is Some(scope) &&
     active.output is Some(preparation) &&
     @input.client_infer_completed_input(active.input) is Some(input) &&
@@ -680,7 +678,7 @@ pub fn issue_original_whole_model_unit_invocation(
   @publication_host.ClientEffectLocalInvocationIssue,
 ] {
   guard held.owner.call_scope is Some(call) &&
-    held.owner.original_preparation is Some({ read: Claimed(consumer), .. }) &&
+    held.owner.original_preparation is Some({ consumer, .. }) &&
     @publication_host.client_model_read_scope_handed_off_from(
       scope,
       consumer,

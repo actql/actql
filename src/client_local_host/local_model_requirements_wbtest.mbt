@@ -30,7 +30,7 @@ fn model_requirements_quote(
 
 ///|
 test "ordinary requirements refuse a later-stage captured Model occurrence" {
-  let (prepared, _, _, _) = original_prefix_execution_fixture(source=true)
+  let prepared = original_prefix_prepared_fixture(source=true)
   let occurrences = @publication_host.prepared_client_composed_infer_occurrences(
     prepared,
   ).unwrap()
@@ -46,21 +46,21 @@ test "ordinary requirements refuse a later-stage captured Model occurrence" {
 }
 
 ///|
-test "ordinary requirements refuse a task-zero Model after several steps" {
-  let (prepared, _, _, _) = original_prefix_execution_fixture()
+test "ordinary requirements refuse a first-stage Model after several steps" {
+  let prepared = original_prefix_prepared_fixture()
   let occurrences = @publication_host.prepared_client_composed_infer_occurrences(
     prepared,
   ).unwrap()
   assert_eq(occurrences.length(), 1)
-  let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
+  let (task, stage, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrences[0],
   )
-  assert_eq(task, 0)
-  assert_true(
-    step >
-    @strategy.graph_task_count(
-      @publication_host.prepared_client_graph(prepared),
-    ),
+  let graph = @publication_host.prepared_client_graph(prepared)
+  assert_eq(stage, 0)
+  assert_true(step > 1)
+  assert_eq(
+    @strategy.graph_stage_operation_task(graph, stage, step),
+    Some(task),
   )
   assert_eq(
     @publication_host.prepared_client_captured_prefix_count(prepared),

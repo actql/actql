@@ -1,4 +1,14 @@
 ///|
+/// The stored leaves of one attempt. The original Scope verifies their
+/// evidence chain before a saved slot is restored.
+pub(all) struct ModelAttemptRecords {
+  attempt : @publication.RunEvidenceValue
+  accounting : @publication.RunEvidenceValue
+  outcome : @publication.RunEvidenceValue
+  authority : @publication.RunEvidenceValue
+}
+
+///|
 /// Verified individual original, not a synthesized complete ObservationSet.
 /// The Store owner authenticates custody before supplying its admitted leaves.
 priv struct RestoredModelCall {
@@ -85,7 +95,8 @@ pub fn restore_prepared_model_call(
       is Err(_) {
       return Err(OutputIdentity)
     }
-  } else if saved_model_failure(outcome) is None ||
+  } else if bundle is Some(_) ||
+    saved_model_failure(outcome) is None ||
     @publication.verify_model_slot_no_response_failure(binding, outcome)
     is Err(_) {
     return Err(OutputIdentity)
@@ -247,12 +258,7 @@ fn advance_partial_model_restore(
     )
   }
   state.restored_binding = Some(saved.binding)
-  begin_restored_model_response(
-    state,
-    saved.bundle.unwrap(),
-    prepared,
-    record_index=0,
-  )
+  begin_restored_model_response(state, saved.bundle.unwrap(), prepared)
 }
 
 ///|
@@ -289,4 +295,24 @@ fn model_state_has_unknown_calls(state : ModelState, unsent : Int32?) -> Bool {
       _ => false
     }
   })
+}
+
+///|
+fn saved_model_failure(outcome : String) -> ModelSlotFailure? {
+  match outcome {
+    "failed:rate_limit" => Some(ProviderFailure(RateLimit))
+    "failed:timeout" => Some(ProviderFailure(Timeout))
+    "failed:provider_error" => Some(ProviderFailure(ProviderError))
+    "failed:refusal" => Some(ProviderFailure(Refusal))
+    "failed:schema_invalid" => Some(ProviderFailure(SchemaInvalid))
+    "failed:safety_rejected" => Some(ProviderFailure(SafetyRejected))
+    "failed:truncated" => Some(ProviderFailure(Truncated))
+    "failed:budget_exceeded" => Some(TokenBudgetExceeded)
+    _ => None
+  }
+}
+
+///|
+pub fn saved_model_failure_is_overrun(outcome : String) -> Bool? {
+  saved_model_failure(outcome).map(failure => failure is TokenBudgetExceeded)
 }

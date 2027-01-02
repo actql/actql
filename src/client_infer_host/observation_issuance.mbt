@@ -365,9 +365,7 @@ pub fn start_complete_original_observation_issuance(
   if plans.length() != owners.length() {
     return Err(Model(@model.OutputIdentity))
   }
-  // This compiler currently retains at most one Content component. Require
-  // its actual completion or authenticated recovered token attached to the
-  // original Model owner, not a caller's claim that generation succeeded.
+  // Admit a generation from this Run before checking its terminal Model output.
   let content_count = if @publication_host.client_compiled_run_serialization(
       bound.compiled,
     )
@@ -376,38 +374,21 @@ pub fn start_complete_original_observation_issuance(
   } else {
     0
   }
-  if generations.length() != content_count {
-    return Err(Model(@model.OutputIdentity))
-  }
-  for generation in generations {
-    if @publication_host.client_serialization_generation_capture_for(
+  if generations.length() != content_count ||
+    !generations.all(generation => {
+      @publication_host.client_serialization_generation_capture_for(
         generation,
         bound.compiled,
         bound.definition,
       )
-      is None ||
-      (
-        !original_model_terminal_generations_match(
-          owners,
-          bound.compiled,
-          generations,
-        ) &&
-        !owners.any(active => {
-          if active.serialized_generation is Some(original) &&
-            physical_equal(original, generation) {
-            return true
-          }
-          @publication_host.client_serialization_generation_output_for(
-            generation,
-            bound.compiled,
-          )
-          is Some(output) &&
-          active.serialized_output is Some(original) &&
-          @relation.completed_output_same_occurrence(output, original)
-        })
-      ) {
-      return Err(Model(@model.OutputIdentity))
-    }
+      is Some(_)
+    }) ||
+    !original_model_terminal_generations_match(
+      owners,
+      bound.compiled,
+      generations,
+    ) {
+    return Err(Model(@model.OutputIdentity))
   }
   let mut count = 0
   for index in 0..<owners.length() {

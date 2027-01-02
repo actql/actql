@@ -10,7 +10,6 @@ pub fn borrow_original_live_host_output(
 ) -> (@relation.CompletedOutput, @model.ModelExecution)? {
   let active = held.owner
   guard original_host_output_matches(held, compiled, definition, plan) &&
-    active.source is Physical(_) &&
     active.saved_call_scope is None &&
     active.call_scope is Some(scope) &&
     @input.client_infer_completed_input(active.input) is Some(input) &&
@@ -107,8 +106,7 @@ pub fn original_whole_model_egress(
   @publication_host.ClientInferEgressIssue,
 ] {
   let active = held.owner
-  guard active.source is Physical(_) &&
-    borrow_original_completed_host_output(held, compiled, definition, plan)
+  guard borrow_original_completed_host_output(held, compiled, definition, plan)
     is Some((borrowed, _)) &&
     @relation.completed_output_available(borrowed) &&
     active.call_scope is Some(call) &&
@@ -156,8 +154,7 @@ pub fn preconsumer_effect_model_egress_original(
     return Err(ForeignOwner)
   }
   let active = held.owner
-  guard active.source is Physical(_) &&
-    borrow_original_completed_host_output(
+  guard borrow_original_completed_host_output(
       held,
       value.compiled,
       value.definition,
@@ -202,7 +199,6 @@ pub fn preconsumer_model_unit_output_matches(
   held : OutputUse,
   plan : @publication_host.ClientInferPlanGraph,
 ) -> Bool {
-  held.owner.source is Physical(_) &&
   value.outputs.any(output => {
     physical_equal(output.input.held, held) &&
     physical_equal(output.input.plan, plan)

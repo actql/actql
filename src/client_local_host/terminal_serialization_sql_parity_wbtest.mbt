@@ -185,57 +185,10 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       )
       is Err(TaskBinding(ForeignRun)),
     )
-    let observed : Ref[Error?] = Ref(None)
-    let settlements = Ref(0)
-    let execution = execute_source_free_local_tasks_guarded(
-      setup,
-      16,
-      100000,
-      () => true,
-      scheduled_model=Some((selected, operations) => {
-        if selected != task {
-          return None
-        }
-        Some(quantum => {
-          let progress = match (operations.advance)(quantum) {
-            Ok(value) => value
-            Err(issue) => return Err(Driver(issue))
-          }
-          if progress.complete {
-            return Ok(ModelComplete)
-          }
-          if progress.settlement is Some(1) {
-            return Ok(
-              ModelAwaitPhysical(() => {
-                settlements.val += 1
-                try {
-                  let (step, demand) = content.val.unwrap()
-                  settle_terminal_content_for_test(
-                    step, demand, compiled, definition, foreign_definition, authority,
-                    "rows.jsonl", 2, b"{\"id\":1}\n{\"id\":2}\n",
-                  )
-                  Ok(())
-                } catch {
-                  issue => {
-                    observed.val = Some(issue)
-                    Err(Fenced)
-                  }
-                }
-              }),
-            )
-          }
-          if progress.waiting ||
-            progress.await_io ||
-            progress.settlement is Some(_) {
-            return Err(UnsupportedGraph)
-          }
-          Ok(ModelYield)
-        })
-      }),
+    let (execution, settlements, _) = drive_terminal_content_for_test(
+      setup, task, content, compiled, definition, foreign_definition, authority,
+      "rows.jsonl", 2, b"{\"id\":1}\n{\"id\":2}\n", quantum=16,
     )
-    if observed.val is Some(issue) {
-      raise issue
-    }
     assert_true(unavailable_rejected.val)
     if row_guard {
       guard execution is Err(failure) else {
@@ -247,13 +200,13 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       )
       let (step, demand) = content.val.unwrap()
       assert_eq(demand.generation_rows, 1)
-      assert_eq(settlements.val, 0)
+      assert_eq(settlements, 0)
       assert_true(client_local_content_byte_completion(step) is None)
       assert_true(client_local_content_step_generation(step) is None)
       assert_true(retry_local_values_execution_failure_cleanup(failure))
     } else {
       let original = execution.unwrap()
-      assert_eq(settlements.val, 1)
+      assert_eq(settlements, 1)
       assert_true(@strategy.captured_task_completed(original.run, task))
       assert_true(original.close())
     }
@@ -265,6 +218,82 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
     @resources.retire_backed_execution_live_child_after_owner_ack(access, input).unwrap()
     retire_installed_managed_run(run).unwrap()
   }
+}
+
+///|
+fn drive_terminal_content_for_test(
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  task : Int32,
+  content : Ref[(ClientLocalContentStep, ClientSerializationOutputDemand)?],
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  foreign_definition : @publication.PublicationContract,
+  authority : String,
+  name : String,
+  rows : Int32,
+  expected : Bytes,
+  quantum~ : Int32,
+) -> (
+  Result[LocalValuesExecution, LocalValuesExecutionFailure],
+  Int32,
+  @publication_host.ClientSerializationGeneration?,
+) raise {
+  let observed : Ref[Error?] = Ref(None)
+  let settlements = Ref(0)
+  let generation = Ref(None)
+  let execution = execute_source_free_local_tasks_guarded(
+    setup,
+    quantum,
+    100000,
+    () => true,
+    scheduled_model=Some((selected, operations) => {
+      if selected != task {
+        return None
+      }
+      Some(quantum => {
+        let progress = match (operations.advance)(quantum) {
+          Ok(value) => value
+          Err(issue) => return Err(Driver(issue))
+        }
+        if progress.complete {
+          return Ok(ModelComplete)
+        }
+        if progress.settlement is Some(1) {
+          return Ok(
+            ModelAwaitPhysical(() => {
+              settlements.val += 1
+              try {
+                let (step, demand) = content.val.unwrap()
+                settle_terminal_content_for_test(
+                  step, demand, compiled, definition, foreign_definition, authority,
+                  name, rows, expected,
+                )
+                // The installed caller retains this generation before the
+                // provider relinquishes its transient output owner.
+                generation.val = client_local_content_step_generation(step)
+                Ok(())
+              } catch {
+                issue => {
+                  observed.val = Some(issue)
+                  Err(Fenced)
+                }
+              }
+            }),
+          )
+        }
+        if progress.waiting ||
+          progress.await_io ||
+          progress.settlement is Some(_) {
+          return Err(UnsupportedGraph)
+        }
+        Ok(ModelYield)
+      })
+    }),
+  )
+  if observed.val is Some(issue) {
+    raise issue
+  }
+  (execution, settlements.val, generation.val)
 }
 
 ///|
@@ -370,4 +399,88 @@ fn settle_terminal_content_for_test(
     )
     is Ok(_),
   )
+}
+
+///|
+fn prepare_live_terminal_content_for_test(
+  f : RequestSerializationPlanFixture,
+  ports : ClientTerminalModelContentPorts,
+) -> ClientInstalledManagedRun raise {
+  prepare_request_source_free_terminal_module(
+    f.parent,
+    f.input,
+    (f.request, f.compiled, f.definition),
+    f.contracts,
+    ports,
+    _ => [],
+  )
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  begin_request_program_managed_run(f.parent, f.request).unwrap()
+}
+
+///|
+fn open_live_terminal_content_for_test(
+  f : RequestSerializationPlanFixture,
+  run : ClientInstalledManagedRun,
+  request : @publication_host.ClientRequestIdentity,
+) -> Result[@builtin.ConfiguredComputeHost[@strategy.RunIssue]?, ClientInstalledManagedRunIssue] {
+  let installed = f.contracts.original
+  open_installed_managed_source_free_host(
+    run,
+    f.prepared,
+    request,
+    f.contracts,
+    installed.values_body,
+    installed.fragment_body,
+    installed.ordered_body,
+    false,
+  )
+}
+
+///|
+fn drive_live_terminal_content_for_test(
+  f : RequestSerializationPlanFixture,
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  content : Ref[(ClientLocalContentStep, ClientSerializationOutputDemand)?],
+  name : String,
+  rows : Int32,
+  expected : Bytes,
+) -> (
+  Result[LocalValuesExecution, LocalValuesExecutionFailure],
+  Int32,
+  @publication_host.ClientSerializationGeneration?,
+) raise {
+  let component = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
+  let foreign_compiled = @publication_host.issue_client_task_compiled_run(
+    f.prepared, f.compilation, "sha256:" + "c".repeat(64),
+    "sha256:" + "b".repeat(64), "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let foreign = @publication_host.issue_client_compiled_run_definition(
+    foreign_compiled, "another-terminal-run", "changed-original", "2026-10-31T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  drive_terminal_content_for_test(
+    setup, component.task, content, f.compiled, f.definition, foreign,
+    "sha256:" + "a".repeat(64), name, rows, expected, quantum=1024,
+  )
+}
+
+///|
+fn terminal_content_test_ports(
+  content : Ref[(ClientLocalContentStep, ClientSerializationOutputDemand)?],
+  starts : Ref[Int32],
+  physical : ClientLocalContentPhysicalPort,
+) -> ClientTerminalModelContentPorts {
+  {
+    physical,
+    retain: (step, demand) => {
+      starts.val += 1
+      guard content.val is None &&
+        step.producer.bind(@execution.producer_read_original_output) is Some(_) else {
+        return false
+      }
+      content.val = Some((step, demand))
+      true
+    },
+  }
 }

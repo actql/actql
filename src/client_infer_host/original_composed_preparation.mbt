@@ -67,13 +67,7 @@ pub fn start_original_composed(
     prior_input_work~,
   ).map(active => {
     retain_original_model_preparation(
-      active,
-      compiled,
-      definition,
-      consumer,
-      model_retained_bytes,
-      model_execution_bytes,
-      shared_mock=true,
+      active, compiled, definition, consumer, model_retained_bytes, model_execution_bytes,
     )
     active.identity_body = identity_body
 
@@ -234,13 +228,7 @@ pub fn[R : @input.ClientInferRetainedRows] start_original_restored_composed_rows
   }
   started.map(active => {
     retain_original_model_preparation(
-      active,
-      compiled,
-      definition,
-      consumer,
-      model_retained_bytes,
-      model_execution_bytes,
-      shared_mock=true,
+      active, compiled, definition, consumer, model_retained_bytes, model_execution_bytes,
     )
     active.identity_body = identity_body
 
@@ -324,7 +312,7 @@ pub fn original_composed_model_journal_matches(
   definition : @publication.PublicationContract,
 ) -> Bool {
   !active.reclaimed &&
-  active.original_preparation is Some({ read: Claimed(_), .. }) &&
+  active.original_preparation is Some(_) &&
   active.run_binding is Some(binding) &&
   physical_equal(binding.compiled, compiled) &&
   physical_equal(binding.definition, definition) &&

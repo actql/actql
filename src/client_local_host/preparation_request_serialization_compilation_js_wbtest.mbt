@@ -17,6 +17,8 @@ struct RequestSerializationPlanFixture {
   ]
   request : @publication_host.ClientRequestIdentity
   compiled : @publication_host.ClientCompiledRun
+  contracts : ClientInstalledSequenceContracts
+  compilation : @publication_host.ClientTaskCompilation
   definition : @publication.PublicationContract
   execution : @execution.SequenceExecutionLimits
   measurement : @execution.FixedInputGuardMeasureLimits
@@ -128,6 +130,8 @@ fn request_serialization_plan_fixture(
     holder,
     request,
     compiled,
+    contracts,
+    compilation,
     definition,
     execution,
     measurement,
@@ -135,137 +139,100 @@ fn request_serialization_plan_fixture(
 }
 
 ///|
-fn request_serialization_preparation_fixture(
-  current~ : () -> Bool = () => true,
-  before_plan~ : (ClientRequestPreparation[Array[Int32]], Array[Int32]) -> Unit = (
-    _,
-    _,
-  ) => (),
-  construct_plan~ : (
-    () -> Result[
-      ClientInstalledManagedSerializationPreparation,
-      ClientInstalledManagedRunIssue,
-    ],
-  ) -> ClientInstalledManagedSerializationPreparation raise = construct => {
-    construct().unwrap()
-  },
-) -> (
-  ClientRequestPreparation[Array[Int32]],
-  Array[Int32],
-  @publication_host.PreparedClientProgram,
-  ClientInstalledManagedSerializationPreparation,
-  @publication_host.ClientRequestIdentity,
-) raise {
-  let fixture = request_serialization_plan_fixture(current~)
-  let {
-    parent,
-    input,
-    prepared,
-    holder,
-    request,
-    compiled,
-    definition,
-    execution,
-    measurement,
-  } = fixture
-  before_plan(parent, input)
-  let selected = construct_plan(() => {
-    prepare_request_serialization_plan(
-      parent,
-      input,
-      request,
-      compiled,
-      definition,
-      execution,
-      measurement,
-      None,
-    )
-  })
-  assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
-  (parent, input, prepared, selected, request)
-}
-
-///|
 test "Content Plan retains its own record and limits only after both same-parent byte bounds admit them" {
-  // The selected record keeps ten original references and the terminal
-  // demand slot, empty for this preparation. LedgerLimits keeps six scalar
-  // words. Both records have one header; the domain links are already funded.
-  let added = 2L * 16L + 11L * 8L + 6L * 8L
+  let added_r = request_serialization_output_retained_controls +
+    terminal_result_controls
+  let added_e = request_serialization_output_execution_controls +
+    terminal_result_construction
   for retention in [true, false] {
-    let owner : Ref[ClientRequestPreparation[Array[Int32]]?] = Ref(None)
-    let original_input : Ref[Array[Int32]?] = Ref(None)
-    let blocker : Ref[@resources.CapacityReservation?] = Ref(None)
-    let before : Ref[(Int64, Int64)] = Ref((0L, 0L))
-    let spent = Ref(0L)
-    let (parent, input, _, selected, _) = request_serialization_preparation_fixture(
-      before_plan=(parent, input) => {
-        owner.val = Some(parent)
-        original_input.val = Some(input)
-        let capacity = parent.program_capacity.unwrap()
-        let extents = @resources.preparation_capacity_working_extents(
-          capacity, input,
-        ).unwrap()
-        before.val = extents
-        spent.val = parent.program_artifact_work_spent
-        let limits = @resources.ledger_limits(parent.ledger)
-        blocker.val = Some(
-          @resources.reserve_capacity(
-            parent.ledger,
-            if retention {
-              limits.retained_bytes - extents.0 - added + 1L
-            } else {
-              0L
-            },
-            if retention {
-              0L
-            } else {
-              limits.execution_bytes - extents.1 - added + 1L
-            },
-          ).unwrap(),
-        )
-      },
-      construct_plan=construct => {
-        let parent = owner.val.unwrap()
-        let input = original_input.val.unwrap()
-        let result = construct()
-        assert_true(
-          if retention {
-            result is Err(Preparation(Resource(RetentionLimit)))
-          } else {
-            result is Err(Preparation(Resource(ExecutionLimit)))
-          },
-        )
-        assert_true(parent.program_content is NoContent)
-        assert_true(parent.program_content_request is None)
-        assert_true(parent.phase == ContentPlanReserved)
-        assert_eq(parent.program_artifact_work_spent, spent.val)
-        assert_eq(
-          @resources.preparation_capacity_working_extents(
-            parent.program_capacity.unwrap(),
-            input,
-          ),
-          Ok(before.val),
-        )
-        @resources.settle_capacity(parent.ledger, blocker.val.unwrap()).unwrap()
-        let selected = construct().unwrap()
-        assert_eq(
-          @resources.preparation_capacity_working_extents(
-            parent.program_capacity.unwrap(),
-            input,
-          ),
-          Ok((before.val.0 + added, before.val.1 + added)),
-        )
-        assert_eq(parent.program_artifact_work_spent, spent.val)
-        selected
-      },
+    let f = request_serialization_plan_fixture(captured_document=true)
+    let capacity = f.parent.program_capacity.unwrap()
+    let before = @resources.preparation_capacity_working_extents(
+      capacity,
+      f.input,
+    ).unwrap()
+    let limits = @resources.ledger_limits(f.parent.ledger)
+    let (used_r, used_e) = (
+      @resources.ledger_usage(f.parent.ledger).reserved_retention_bytes,
+      @resources.ledger_usage(f.parent.ledger).reserved_execution_bytes,
     )
+    let blocker = @resources.reserve_capacity(
+      f.parent.ledger,
+      if retention {
+        limits.retained_bytes - used_r - added_r + 1L
+      } else {
+        0L
+      },
+      if retention {
+        0L
+      } else {
+        limits.execution_bytes - used_e - added_e + 1L
+      },
+    ).unwrap()
+    let borrower_calls = Ref(0)
+    let stopped = () => true
+    let ports : ClientTerminalModelContentPorts = {
+      physical: { cancel: stopped, stopped, cleanup: () => Ok(true), },
+      retain: (_, _) => {
+        borrower_calls.val += 1
+        false
+      },
+    }
+    let prepare = () => {
+      prepare_request_terminal_content_provider(
+        f.parent,
+        f.input,
+        f.prepared,
+        (f.request, f.compiled, f.definition),
+        f.contracts,
+        ports,
+      )
+    }
+    let spent = f.parent.program_artifact_work_spent
+    let refused = Ok(prepare()) catch { issue => Err(issue) }
     assert_true(
-      parent.program_content is SerializationContent(original) &&
-      physical_equal(original, selected),
+      if retention {
+        refused is Err(Module(Preparation(Capacity(Resource(RetentionLimit)))))
+      } else {
+        refused is Err(Module(Preparation(Capacity(Resource(ExecutionLimit)))))
+      },
     )
-    abort_request_preparation_after_cleanup(parent).unwrap()
-    assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
-    assert_true(physical_equal(original_input.val.unwrap(), input))
+    assert_true(f.parent.phase == ContentPlanReserved)
+    assert_eq(f.parent.program_artifact_work_spent, spent)
+    assert_eq(
+      @resources.preparation_capacity_working_extents(capacity, f.input),
+      Ok(before),
+    )
+    @resources.settle_capacity(f.parent.ledger, blocker).unwrap()
+    let exact = @resources.reserve_capacity(
+      f.parent.ledger,
+      if retention {
+        limits.retained_bytes - used_r - added_r
+      } else {
+        0L
+      },
+      if retention {
+        0L
+      } else {
+        limits.execution_bytes - used_e - added_e
+      },
+    ).unwrap()
+    let selected = prepare()
+    assert_true(f.parent.phase == ProgramPlanReserved)
+    assert_true(
+      @publication_host.client_compiled_run_serialization(f.compiled)
+      is Some(original) &&
+      physical_equal(original, selected.component),
+    )
+    assert_eq(
+      @resources.preparation_capacity_working_extents(capacity, f.input),
+      Ok((before.0 + added_r, before.1 + added_e)),
+    )
+    assert_eq(f.parent.program_artifact_work_spent, spent)
+    assert_eq(borrower_calls.val, 0)
+    @resources.settle_capacity(f.parent.ledger, exact).unwrap()
+    terminal_output_fixture_cleanup(f)
+    assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
   }
 }
 
@@ -337,181 +304,129 @@ test "Content Plan growth fences original-current reentry and retains its failed
 
 ///|
 test "same Request source-free Content adopts one compiler and starts its retained prefix once with one current observation" {
-  let calls = Ref(0)
-  let during_start : Ref[ClientInstalledManagedRun?] = Ref(None)
-  let reentry_fenced = Ref(false)
-  let (parent, input, prepared, selected, request) = request_serialization_preparation_fixture(current=() => {
-      calls.val += 1
-      if during_start.val is Some(run) {
-        reentry_fenced.val = retire_installed_managed_run(run)
-          is Err(CleanupPending)
+  let current_checks = Ref(0)
+  let opening : Ref[ClientInstalledManagedRun?] = Ref(None)
+  let retirement_fenced = Ref(0)
+  let f = request_serialization_plan_fixture(captured_document=true, current=() => {
+    current_checks.val += 1
+    if opening.val is Some(run) {
+      if retire_installed_managed_run(run) is Err(CleanupPending) {
+        retirement_fenced.val += 1
       }
-      true
-    },
-  )
-  let ledger = parent.ledger
-  let spent = parent.program_artifact_work_spent
-  assert_true(spent > 0L)
-  guard parent.program_compilation is Some(@publication_host.Tasks(compilation)) else {
-    fail("retained compiler original")
-  }
-  assert_true(
-    @publication_host.client_compiled_run_matches_tasks(
-      selected._observed_compiled,
-      prepared,
-      compilation,
-    ),
-  )
-  let before = @resources.ledger_usage(ledger)
-  complete_request_serialization_preparation(parent, input, selected).unwrap()
-  let run = begin_request_content_managed_run(parent, request).unwrap()
-  assert_true(run.ledger is Some(original) && physical_equal(original, ledger))
-  assert_true(
-    run.content is SerializationContent(original) &&
-    physical_equal(original, selected),
-  )
-  assert_true(
-    installed_managed_serialization_run_matches(
-      run,
-      request,
-      prepared,
-      selected._observed_compiled,
-      selected._observed_definition,
-    ),
-  )
-  assert_false(
-    terminal_serialization_run_matches(
-      run,
-      request,
-      prepared,
-      selected._observed_compiled,
-      selected._observed_definition,
-    ),
-  )
-  assert_eq(parent.program_artifact_work_spent, spent)
-  assert_eq(@resources.ledger_usage(ledger).attempts, before.attempts)
-  let observed = calls.val
-  during_start.val = Some(run)
-  let prefix = start_installed_managed_serialization_prefix(
-    run, prepared, selected,
-  ).unwrap()
-  during_start.val = None
-  assert_eq(calls.val, observed + 1)
-  assert_true(reentry_fenced.val)
-  assert_true(physical_equal(prefix.ledger, ledger))
-  assert_true(
-    run.serialization_prefix is Some(original) &&
-    physical_equal(original, prefix),
-  )
-  let after_start = @resources.ledger_usage(ledger)
-  assert_true(
-    start_installed_managed_serialization_prefix(run, prepared, selected)
-    is Err(AlreadyBound),
-  )
-  assert_eq(calls.val, observed + 1)
-  assert_eq(@resources.ledger_usage(ledger), after_start)
-  assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
-  let mut output : @execution.CompletedOutput? = None
-  let mut polls = 0
-  while output is None && polls < 1000 {
-    polls += 1
-    match advance_client_serialization_prefix(prefix, 1).unwrap() {
-      @local.Complete(value, ..) => output = Some(value)
-      @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
-      _ => fail("original source-free prefix did not complete")
     }
-  }
-  let output = output.unwrap()
-  assert_eq(@execution.completed_row_count(output), 2)
-  assert_eq(
-    @execution.completed_output_row_wire(output, 0, 10000, 1000, 100).unwrap(),
-    "{\"id\":2}",
-  )
-  assert_eq(
-    @execution.completed_output_row_wire(output, 1, 10000, 1000, 100).unwrap(),
-    "{\"id\":1}",
-  )
-  assert_true(client_serialization_prefix_work(prefix).unwrap() > 0L)
+    true
+  })
+  let spent = f.parent.program_artifact_work_spent
+  assert_true(spent > 0L)
+  let compiler = f.compilation
+  let content = Ref(None)
+  let starts = Ref(0)
+  let returns = Ref(0)
+  let ports = terminal_content_test_ports(content, starts, {
+    cancel: () => true,
+    stopped: () => true,
+    cleanup: () => {
+      returns.val += 1
+      Ok(true)
+    },
+  })
+  let run = prepare_live_terminal_content_for_test(f, ports)
+  assert_eq(f.parent.program_artifact_work_spent, spent)
   assert_true(
-    cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
+    run.ledger is Some(original) && physical_equal(original, f.parent.ledger),
   )
+  assert_true(
+    installed_managed_run_compilation_original(run, f.prepared)
+    is Some(@publication_host.Tasks(original)) &&
+    physical_equal(original, compiler),
+  )
+  let before = current_checks.val
+  check_installed_managed_run(run, f.prepared, f.request).unwrap()
+  assert_eq(current_checks.val, before + 1)
+  opening.val = Some(run)
+  let setup = open_live_terminal_content_for_test(f, run, f.request)
+    .unwrap()
+    .unwrap()
+  opening.val = None
+  assert_true(retirement_fenced.val > 0)
+  let usage = @resources.ledger_usage(f.parent.ledger)
+  assert_true(
+    open_live_terminal_content_for_test(f, run, f.request) is Err(AlreadyBound),
+  )
+  assert_eq(@resources.ledger_usage(f.parent.ledger), usage)
+  let (execution, settlements, _) = drive_live_terminal_content_for_test(
+    f, setup, content, "out.jsonl", 2, b"{\"id\":2}\n{\"id\":1}\n",
+  )
+  assert_eq((starts.val, settlements), (1, 1))
+  let execution = execution.unwrap()
+  assert_true(execution.close())
+  assert_eq(returns.val, 1)
   retire_installed_managed_run(run).unwrap()
-  let retired = @resources.ledger_usage(ledger)
-  assert_eq(retired.live_reservations, 0)
-  assert_eq(retired.reserved_retention_bytes, 0L)
-  assert_eq(retired.reserved_execution_bytes, 0L)
-  assert_eq(retired.attempts, after_start.attempts)
   assert_true(
-    start_installed_managed_serialization_prefix(run, prepared, selected)
-    is Err(ForeignOriginal),
+    open_live_terminal_content_for_test(f, run, f.request) is Err(Retired),
   )
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
 
 ///|
 test "source-free Content refuses changed originals and retains an unreturned or pending prefix until its actual ACK" {
-  let (parent, input, prepared, selected, request) = request_serialization_preparation_fixture()
-  let changed = {
-    ..selected,
-    request: @publication_host.prepare_source_free_client_request_identity(
-      prepared,
-      "sha256:" + "a".repeat(64),
-      "other-request",
-    ).unwrap(),
-  }
-  let before = request_preparation_accounting(parent)
+  let f = request_serialization_plan_fixture(captured_document=true)
+  let foreign = @publication_host.prepare_source_free_client_request_identity(
+    f.prepared,
+    "sha256:" + "a".repeat(64),
+    "other-request",
+  ).unwrap()
+  let ack = Ref(false)
+  let successful_returns = Ref(0)
+  let starts = Ref(0)
+  let returns = Ref(0)
+  let content = Ref(None)
+  let ports = terminal_content_test_ports(content, starts, {
+    cancel: () => true,
+    stopped: () => true,
+    cleanup: () => {
+      returns.val += 1
+      if ack.val {
+        successful_returns.val += 1
+      }
+      Ok(ack.val)
+    },
+  })
+  let run = prepare_live_terminal_content_for_test(f, ports)
+  let before = @resources.ledger_usage(f.parent.ledger)
   assert_true(
-    complete_request_serialization_preparation(parent, input, changed)
-    is Err(ForeignOriginal),
+    open_live_terminal_content_for_test(f, run, foreign) is Err(ForeignOriginal),
   )
-  assert_eq(request_preparation_accounting(parent), before)
-  complete_request_serialization_preparation(parent, input, selected).unwrap()
-  let run = begin_request_content_managed_run(parent, request).unwrap()
-  assert_true(
-    start_installed_managed_serialization_prefix(run, prepared, changed)
-    is Err(ForeignOriginal),
+  assert_eq(starts.val, 0)
+  assert_eq(@resources.ledger_usage(f.parent.ledger), before)
+  let setup = open_live_terminal_content_for_test(f, run, f.request)
+    .unwrap()
+    .unwrap()
+  let (execution, settlements, _) = drive_live_terminal_content_for_test(
+    f, setup, content, "out.jsonl", 2, b"{\"id\":2}\n{\"id\":1}\n",
   )
-  // An unreturned constructor has no physical stop proof. Keep its original
-  // reservation and block Run retirement until the SAME child actually ACKs.
-  let reservation = @resources.reserve_attempt(parent.ledger, 0L, 7L, 5L).unwrap()
-  let prefix : ClientSerializationPrefix = {
-    child: None,
-    ledger: parent.ledger,
-    reservation,
-    final_work: None,
-    cleanup_busy: false,
-    child_cleaned: false,
-    released: false,
-    pending_start: false,
-    workspace_failure: None,
-  }
-  run.serialization_prefix = Some(prefix)
-  assert_false(
-    cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
-  )
+  assert_eq((starts.val, settlements), (1, 1))
+  let execution = execution.unwrap()
+  let (original, _) = content.val.unwrap()
+  assert_true(client_local_content_step_generation(original) is Some(_))
+  // The scheduler has a logical completion. The physical return is
+  // still pending until this same port accepts cleanup.
+  assert_eq((returns.val, successful_returns.val), (1, 0))
+  assert_false(execution.close())
+  assert_eq((returns.val, successful_returns.val), (2, 0))
+  assert_false(original.physical_cleaned)
+  assert_true(original.generation is Some(_))
+  assert_true(@resources.ledger_usage(f.parent.ledger).live_reservations > 0)
   assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
-  assert_true(@resources.reservation_open(reservation))
-  let closes = Ref(0)
-  prefix.child = Some(
-    @local.managed_provider_execution(
-      _ => Ok(@local.managed_provider_continue(1L, 1L)),
-      () => true,
-      () => true,
-      () => {
-        closes.val += 1
-        Ok(closes.val > 1)
-      },
-    ),
-  )
-  assert_false(
-    cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
-  )
-  assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
-  assert_true(
-    cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
-  )
-  assert_eq(closes.val, 2)
+  ack.val = true
+  assert_true(execution.close())
+  assert_eq(successful_returns.val, 1)
+  assert_true(original.generation is None && original.cleaned)
+  let after_ack = returns.val
+  assert_true(execution.close())
+  assert_eq((starts.val, returns.val, successful_returns.val), (1, after_ack, 1))
   retire_installed_managed_run(run).unwrap()
-  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
 
 ///|

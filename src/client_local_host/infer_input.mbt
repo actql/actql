@@ -44,51 +44,6 @@ pub enum ClientInferInputPoll {
 }
 
 ///|
-/// Start only a source-free, exact checked prefix. The installed registry is
-/// admitted by the same preparation used by ordinary Local execution.
-pub fn start_client_infer_input(
-  prepared : @publication_host.PreparedClientProgram,
-  task : Int32,
-  step : Int32,
-  installed_contracts : ClientInstalledSequenceContracts,
-  values_body : String,
-  execution : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
-  mapping : @execution.InferPreparationLimits,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
-  if mapping.max_work < 0 || execution.max_work < 0 {
-    return Err(InvalidLimits)
-  }
-  // This entry owns an empty input list. Acquired prefixes must be started
-  // with their actual captured input owner, never through the empty route.
-  if @publication_host.client_infer_prefix_owner(prepared, task, step) is None {
-    return Err(UnsupportedProgram)
-  }
-  guard prepare_client_infer_prefix(
-      prepared,
-      task,
-      step,
-      installed_contracts,
-      values_body,
-      fragment_body~,
-      ordered_body~,
-    )
-    is Some(sequence) else {
-    return Err(UnsupportedProgram)
-  }
-  start_client_infer_input_sequence(
-    sequence,
-    step,
-    [],
-    execution,
-    measurement,
-    mapping,
-  )
-}
-
-///|
 fn start_client_infer_input_sequence(
   sequence : @execution.GeneratedSequence,
   step : Int32,
@@ -332,35 +287,6 @@ pub fn start_client_composed_infer_input(
 }
 
 ///|
-/// Consume an authentic completion at this checked Model occurrence without
-/// replaying its producer. The caller retains that producer's existing custody
-/// through Model settlement; cleanup here releases only the mapping, not the
-/// borrowed output. A structurally equal Program or caller-authored rows cannot
-/// substitute for the exact owner and input target checked below.
-pub fn start_client_completed_infer_input(
-  occurrence : @publication_host.ClientInferOccurrence,
-  output : @execution.CompletedOutput,
-  limits : @execution.InferPreparationLimits,
-) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
-  if limits.max_work < 0 {
-    return Err(InvalidLimits)
-  }
-  let (owner, step, target, expressions) = match
-    completed_infer_input_expressions(occurrence) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let bound = match
-    @execution.bind_infer_completed_input(expressions, owner, target, output) {
-    Ok(value) => value
-    Err(issue) => return Err(Mapping(issue))
-  }
-  start_bound_completed_infer_input(
-    owner, step, target, expressions, output, bound, limits,
-  )
-}
-
-///|
 fn completed_infer_input_expressions(
   occurrence : @publication_host.ClientInferOccurrence,
 ) -> Result[
@@ -444,82 +370,6 @@ pub fn client_infer_completion_preparation(
     None =>
       @execution.prepare_completed_infer_completion(rows, active.infer_step)
   }
-}
-
-///|
-/// The generation owner supplies its authentic Content metadata completion.
-/// Execute only the selected checked suffix (for example key validation) and
-/// then use the same Infer mapper. Earlier coordinates cannot run as Compute.
-pub fn start_client_serialized_infer_input(
-  occurrence : @publication_host.ClientInferOccurrence,
-  sequence : @execution.GeneratedSequence,
-  serialization_step : Int32,
-  output : @execution.CompletedOutput,
-  execution : @execution.SequenceExecutionLimits,
-  measurement : @execution.FixedInputGuardMeasureLimits,
-  mapping : @execution.InferPreparationLimits,
-) -> Result[ClientInferInputExecution, ClientInferInputIssue] {
-  let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
-  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
-    occurrence,
-  )
-  if !physical_equal(owner, @execution.generated_sequence_owner(sequence)) ||
-    serialization_step < 0 ||
-    serialization_step + 1 >= step ||
-    @execution.generated_sequence_step_count(sequence) !=
-    step - serialization_step - 1 ||
-    !@execution.completed_output_matches_port(
-      output,
-      owner,
-      @pipeline.Step(serialization_step),
-    ) {
-    return Err(UnsupportedProgram)
-  }
-  guard @lower.sequence_step(
-      @execution.generated_prepared_sequence(sequence),
-      serialization_step,
-    )
-    is Some(@lower.CompletedProducerBoundary(_)) else {
-    return Err(UnsupportedProgram)
-  }
-  let inputs : Array[@local.ManagedProviderInput] = []
-  for index in 0..<@execution.generated_sequence_step_count(sequence) {
-    let consumer = serialization_step + 1 + index
-    guard @execution.generated_sequence_step_index_at(sequence, index) ==
-      Some(consumer) &&
-      @lower.node_at(@lower.bound_preparation(owner), consumer) is Some(node) else {
-      return Err(UnsupportedProgram)
-    }
-    for port in 0..<@lower.node_input_count(node) {
-      guard @lower.node_input_target(node, port) is Some(@pipeline.Step(target)) else {
-        return Err(UnsupportedProgram)
-      }
-      if target > serialization_step {
-        continue
-      }
-      let bound = match
-        @execution.bind_completed_operation_input(
-          owner, consumer, port, owner, output,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(ProducerBinding(issue))
-      }
-      let read = match
-        @execution.prepare_producer_read(
-          owner,
-          bound,
-          execution.rows.operation_entries,
-          measurement.max_bytes,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(ProducerRead(issue))
-      }
-      inputs.push(@local.managed_provider_relation_input(read))
-    }
-  }
-  start_client_infer_input_sequence(
-    sequence, step, inputs, execution, measurement, mapping,
-  )
 }
 
 ///|

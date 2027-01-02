@@ -90,7 +90,7 @@ fn start_structured_raw_fixture(limits : Limits) -> Execution {
   ).unwrap()
   fixture_start_from_checked_task(
     prepared,
-    Physical(@model.install_async_model_provider("models/fixture").unwrap()),
+    @model.install_async_model_provider("models/fixture").unwrap(),
     limits,
     plan=Some(plan),
   ).unwrap()
@@ -137,7 +137,7 @@ fn structured_raw_fixture_plan(
     },
     endpoint: installation.endpoint,
   }
-  guard active.source is Physical(original) else { abort("fixture Provider") }
+  let original = active.provider
   let capability = if registered {
     @model.register_installed_sdk_structured_model_capability(
       original, binding, configuration, selected, profile,

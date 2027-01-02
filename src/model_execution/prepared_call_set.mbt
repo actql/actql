@@ -219,8 +219,7 @@ pub fn bind_prepared_model_scope(
   if !(value.send_admission is BeforeFirstEntry) {
     return Err(RequestIdentity)
   }
-  if value.owner.state.source is Provider(provider) &&
-    provider.invocation is OriginalMock(original) &&
+  if value.owner.state.provider.invocation is OriginalMock(original) &&
     !original_mock_scope_matches(original, scope) {
     return Err(RequestIdentity)
   }

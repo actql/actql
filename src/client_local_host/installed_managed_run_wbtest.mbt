@@ -144,7 +144,7 @@ test "local Mock quote does not relabel ordinary Compute or serialized Model as 
   let models = @publication_host.prepared_client_composed_infer_occurrences(
     serialized,
   ).unwrap()
-  let (foreign, _, _, _) = original_prefix_execution_fixture()
+  let foreign = original_prefix_prepared_fixture()
   let foreign_models = @publication_host.prepared_client_composed_infer_occurrences(
     foreign,
   ).unwrap()

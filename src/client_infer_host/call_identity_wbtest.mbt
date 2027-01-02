@@ -21,15 +21,16 @@ fn call_identity_fixture_with_plan(
   String,
 ) raise {
   let limits = standard_limits()
-  let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
-    prepared,
-  ).unwrap()
+  let (occurrence, prefix) = original_composed_test_input(prepared)
   let completed = fixture_completed_model_predecessor(
     prepared, occurrence, limits,
   )
-  let input = @input.start_client_completed_infer_input(
+  let input = @input.start_client_composed_infer_input(
     occurrence,
-    completed,
+    prefix,
+    [fixture_model_input_from_output(occurrence, completed, limits)],
+    limits.input,
+    limits.measurement,
     limits.mapping,
   ).unwrap()
   let mut rows = None
@@ -101,8 +102,17 @@ fn fixture_completed_model_predecessor(
   occurrence : @publication_host.ClientInferOccurrence,
   limits : Limits,
 ) -> @relation.CompletedOutput {
+  let sequence = fixture_model_predecessor_sequence(prepared, occurrence)
+  fixture_complete_checked_relation(sequence, [], limits).1
+}
+
+///|
+fn fixture_model_predecessor_sequence(
+  prepared : @publication_host.PreparedClientProgram,
+  occurrence : @publication_host.ClientInferOccurrence,
+) -> @relation.GeneratedSequence {
   let graph = @publication_host.prepared_client_graph(prepared)
-  let (task, unit, step) = @publication_host.client_infer_occurrence_coordinates(
+  let (task, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
   let mut producer = None
@@ -114,14 +124,14 @@ fn fixture_completed_model_predecessor(
       guard producer is None else {
         abort("one original input of the fixture Model")
       }
-      producer = Some(@strategy.data_edge_producer(edge))
+      producer = Some(
+        (@strategy.data_edge_producer(edge), @strategy.data_edge_target(edge)),
+      )
     }
   }
-  let producer = producer.unwrap()
-  // The preceding Step belongs to the producer rather than the Model's Task.
-  guard @strategy.graph_stage_operation_task(graph, unit, step - 1) ==
-    Some(producer) else {
-    abort("the preceding authored Step belongs to the original producer Task")
+  let (producer, target) = producer.unwrap()
+  guard @strategy.graph_task_target(graph, producer) == Some(target) else {
+    abort("the producer must own the original receiving edge target")
   }
   let sequences = @input.prepare_client_local_sequences(
     prepared,
@@ -130,7 +140,7 @@ fn fixture_completed_model_predecessor(
     None,
     None,
   ).unwrap()
-  fixture_complete_checked_relation(sequences[producer], [], limits).1
+  sequences[producer]
 }
 
 ///|
@@ -139,19 +149,7 @@ fn fixture_complete_checked_relation(
   inputs : Array[@local.ManagedProviderInput],
   limits : Limits,
 ) -> (@local.ManagedProviderExecution, @relation.CompletedOutput) {
-  let provider = @local.local_bounded_relation_provider(
-    limits.input,
-    limits.measurement,
-    sequence,
-  ).unwrap()
-  let execution = @local.start_managed_provider_with_inputs_and_execution(
-    provider,
-    sequence,
-    inputs,
-    limits.input.rows.max_rows,
-    limits.measurement.max_bytes,
-    limits.input,
-  ).unwrap()
+  let execution = fixture_start_checked_relation(sequence, inputs, limits)
   // Continue must report positive work. Bound this synchronous fixture by
   // the original producer allowance, including the last poll's work.
   let work_limit = limits.input.max_work.to_int64()
@@ -170,6 +168,27 @@ fn fixture_complete_checked_relation(
     }
   }
   abort("original fixture producer exhausted its work allowance")
+}
+
+///|
+fn fixture_start_checked_relation(
+  sequence : @relation.GeneratedSequence,
+  inputs : Array[@local.ManagedProviderInput],
+  limits : Limits,
+) -> @local.ManagedProviderExecution {
+  let provider = @local.local_bounded_relation_provider(
+    limits.input,
+    limits.measurement,
+    sequence,
+  ).unwrap()
+  @local.start_managed_provider_with_inputs_and_execution(
+    provider,
+    sequence,
+    inputs,
+    limits.input.rows.max_rows,
+    limits.measurement.max_bytes,
+    limits.input,
+  ).unwrap()
 }
 
 ///|
@@ -281,7 +300,7 @@ test "normal Infer owner identifies its own completed prefix before scoped dispa
     }).unwrap()
     let active = fixture_start_from_checked_task(
       prepared,
-      Physical(provider),
+      provider,
       standard_limits(),
       plan=Some(plan),
     ).unwrap()
@@ -338,7 +357,7 @@ test "scoped response observation is private until sealed and survives output st
     }).unwrap()
     let active = fixture_start_from_checked_task(
       prepared,
-      Physical(provider),
+      provider,
       standard_limits(),
       plan=Some(plan),
     ).unwrap()
@@ -402,7 +421,7 @@ test "scoped Infer identity cancellation retains input and makes no model call" 
   }).unwrap()
   let active = fixture_start_from_checked_task(
     prepared,
-    Physical(provider),
+    provider,
     standard_limits(),
     plan=Some(plan),
   ).unwrap()
@@ -429,7 +448,7 @@ test "scoped Infer identity cancellation retains input and makes no model call" 
   assert_true(
     fixture_start_from_checked_task(
       fixture_prepared(source~, environment_wire~),
-      Physical(provider),
+      provider,
       standard_limits(),
       plan=Some(plan),
     )

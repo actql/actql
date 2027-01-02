@@ -15,45 +15,6 @@ struct OriginalModelStartup {
 }
 
 ///|
-// The consuming owner obtains scope/rows from the current bind_run execution
-// after its Identity scan. This issuer retains no generic-origin shortcut
-// and accepts no independently reissued Ledger or quantity aggregate.
-pub fn prepare_original_model_startup(
-  read : @publication_host.ClientModelReadPreparation,
-  compiled : @publication_host.ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : @publication_host.ClientInferPlanGraph,
-  scope : @publication_host.ClientInferCallScope,
-  rows : @relation.PreparedInferRows,
-  retained_bytes : Int64,
-  execution_bytes : Int64,
-) -> Result[
-  OriginalModelStartup,
-  @publication_host.ClientModelInputCapacityIssue,
-] {
-  if retained_bytes <= 0L || execution_bytes < 0L {
-    return Err(Read(Resource(@resources.Resource(@resources.InvalidCharge))))
-  }
-  let (ledger, capacity) = match
-    @publication_host.handoff_client_model_read_input_capacity(
-      read, compiled, definition, plan, scope, rows, retained_bytes, execution_bytes,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  Ok({
-    rows,
-    scope: Some(scope),
-    ledger,
-    capacity,
-    retained_bytes,
-    execution_bytes,
-    shared_mock: None,
-    used: false,
-  })
-}
-
-///|
 /// Continue the one-shot early consumer through the same original input guard
 /// and Ledger. This does not issue dispatch permission or release read custody.
 pub fn prepare_original_model_consumer_startup(
@@ -111,7 +72,7 @@ pub fn start_original_model_execution(
 ) -> Result[ModelExecution, ModelExecutionIssue] {
   start_model_owned(
     rows,
-    Provider(provider),
+    provider,
     fixed_request_cid,
     limits,
     Some(call_scope),

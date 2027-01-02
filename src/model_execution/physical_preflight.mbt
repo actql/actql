@@ -472,9 +472,7 @@ fn advance_model_physical_preflight(
       @bounded.Continue(1, 1)
     }
     Ok(PreflightPrepared(plan)) => {
-      guard state.source is Provider(provider) else {
-        return @bounded.Failed(InvalidProvider, 1, 1)
-      }
+      let provider = state.provider
       match (provider.invocation, plan.invocation) {
         (SynchronousFixture(_), Synchronous(_)) => ()
         (AsynchronousPhysical, Asynchronous(_)) =>

@@ -24,6 +24,7 @@ fn original_keyed_typed_content_input(
   compiled : @publication_host.ClientCompiledRun,
   plan : @publication_host.ClientInferPlanGraph,
   generation : @publication_host.ClientSerializationGeneration,
+  contracts : @execution.RegisteredRelationContracts,
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   original~ : (
@@ -39,9 +40,9 @@ fn original_keyed_typed_content_input(
   let output = @publication_host.client_serialization_generation_output_for(
     generation, compiled,
   ).unwrap()
-  let segment = @execution.prepare_serialization_infer_input_segment(
+  let segment = @execution.prepare_serialization_consumer_segment(
     output,
-    9,
+    8,
     @publication_host.client_standard_values_sequence_limits(),
     100000,
     10000,
@@ -94,8 +95,68 @@ fn original_keyed_typed_content_input(
       Some(consumer)
     }
   }
-  let active = start_client_serialized_infer_input(
-    occurrence, segment, 7, output, execution, measurement, mapping,
+  let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
+  let (_, _, infer_step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let read_at = (step, output) => {
+    let bound = @execution.bind_completed_operation_input(
+      owner, step, 0, owner, output,
+    ).unwrap()
+    let read = @execution.prepare_producer_read(
+      owner,
+      bound,
+      execution.rows.metadata_entries,
+      measurement.max_bytes,
+    ).unwrap()
+    @local.managed_provider_relation_input(read)
+  }
+  let provider = @local.local_bounded_relation_provider(
+    execution, measurement, segment,
+  ).unwrap()
+  let prefix = @local.start_managed_provider_with_inputs_and_execution(
+    provider,
+    segment,
+    [read_at(infer_step - 1, output)],
+    execution.rows.max_rows,
+    measurement.max_bytes,
+    execution,
+  ).unwrap()
+  let predecessor = for _ in 0..<execution.max_work {
+    match @local.advance_managed_provider(prefix, 7).unwrap() {
+      @local.Continue(..) => ()
+      @local.Complete(value, ..) => break value
+      _ =>
+        fail(
+          "the checked Relation predecessor must borrow the generated Content",
+        )
+    }
+  } nobreak {
+    fail(
+      "the checked Relation predecessor must complete within its original work",
+    )
+  }
+  let checked_boundary = @lower.prepare_sequence_for_task_interval(
+    owner,
+    infer_step,
+    infer_step + 1,
+    @publication_host.client_standard_values_sequence_limits(),
+  ).unwrap()
+  let boundary = @execution.prepare_generated_sequence(
+    contracts,
+    checked_boundary,
+    [],
+    [],
+    100000,
+    10000,
+  ).unwrap()
+  let active = start_client_composed_infer_input(
+    occurrence,
+    boundary,
+    [read_at(infer_step, predecessor)],
+    execution,
+    measurement,
+    mapping,
   ).unwrap()
   let mut rows = None
   for _ in 0..<100000 {
@@ -209,11 +270,12 @@ fn original_keyed_typed_content_input(
   let rows_use = @execution.acquire_prepared_infer_rows(rows).unwrap()
   assert_false(cleanup_client_infer_input(active).unwrap())
   assert_true(active.mapping is Some(_))
-  assert_true(active.prefix is Some(_))
+  assert_true(@execution.completed_output_available(predecessor))
   assert_true(active.sequence is Some(_))
   assert_true(@execution.prepared_infer_rows_value(rows, 0, 0) is Some(_))
   assert_true(@execution.release_prepared_infer_rows_use(rows_use))
   assert_true(cleanup_client_infer_input(active).unwrap())
+  assert_true(@local.cleanup_managed_provider(prefix).unwrap())
   assert_true(client_infer_completed_input(active) is None)
   assert_true(@execution.prepared_infer_rows_value(rows, 0, 0) is None)
   assert_true(@execution.prepared_infer_rows_key(rows, 0, 0) is None)

@@ -15,6 +15,7 @@ fn original_input_capacity_compiled(
   prepared : @publication_host.PreparedClientProgram,
   plan : @publication_host.ClientInferPlanGraph,
   sequence_limits~ : @lower.SequenceLimits = @publication_host.client_standard_values_sequence_limits(),
+  prepare_expires_at~ : String = "2099-01-01T00:00:00.000Z",
 ) -> @publication_host.ClientCompiledRun {
   let manifests = @publication_host.admit_client_compilation_manifests(
     @environment.compiler_grammar_manifest_wire(),
@@ -47,7 +48,7 @@ fn original_input_capacity_compiled(
     compilation,
     "sha256:" + "a".repeat(64),
     "sha256:" + "b".repeat(64),
-    "2099-01-01T00:00:00.000Z",
+    prepare_expires_at,
   ).unwrap()
 }
 

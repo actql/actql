@@ -49,9 +49,6 @@ fn original_funded_start_provider(calls : Ref[Int32]) -> @model.ModelProvider {
 ///|
 fn original_funded_start_from_read(
   prepared : @publication_host.PreparedClientProgram,
-  step : Int32,
-  registry : @input.ClientInstalledSequenceContracts,
-  values : String,
   provider : @model.ModelProvider,
   limits : Limits,
   compiled : @publication_host.ClientCompiledRun,
@@ -70,16 +67,29 @@ fn original_funded_start_from_read(
     Ok(value) => value
     Err(issue) => return Err(OriginalCapacity(@publication_host.Read(issue)))
   }
-  start_original_model_preparation(
-    prepared, step, registry, values, provider, limits, compiled, definition, plan,
-    consumer, read_retained_bytes, read_execution_bytes, model_retained_bytes, model_execution_bytes,
+  let (occurrence, prefix) = original_composed_test_input(prepared)
+  start_original_composed(
+    occurrence,
+    plan,
+    prefix,
+    fixture_checked_model_input(prepared, occurrence, limits),
+    provider,
+    limits,
+    compiled,
+    definition,
+    consumer,
+    read_retained_bytes,
+    read_execution_bytes,
+    model_retained_bytes,
+    model_execution_bytes,
   )
 }
 
 ///|
 test "original funded start refuses envelope before input and retains same read" {
   let prepared = fixture_prepared()
-  let plan = call_identity_plan(prepared)
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -93,24 +103,11 @@ test "original funded start refuses envelope before input and retains same read"
       (8L, 5L, @resources.RetentionLimit),
       (7L, 6L, @resources.ExecutionLimit),
     ] {
-    // Malformed input would fail in the old start-before-bind path. The exact
-    // original token guard must refuse first without creating an input owner.
+    // The original token must refuse before allocating the checked input owner.
     assert_true(
       original_funded_start_from_read(
-        prepared,
-        2,
-        infer_fixture_installed_contracts(),
-        "not JSON",
-        provider,
-        limits,
-        compiled,
-        definition,
-        plan,
-        read,
-        retention,
-        execution,
-        100L,
-        5L,
+        prepared, provider, limits, compiled, definition, plan, read, retention,
+        execution, 100L, 5L,
       )
       is Err(
         OriginalCapacity(
@@ -130,23 +127,10 @@ test "original funded start refuses envelope before input and retains same read"
     )
   }
   let active = original_funded_start_from_read(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    provider,
-    limits,
-    compiled,
-    definition,
-    plan,
-    read,
-    7L,
-    5L,
-    100L,
-    5L,
+    prepared, provider, limits, compiled, definition, plan, read, 7L, 5L, 100L, 5L,
   ).unwrap()
   assert_eq(active.work, 0L)
-  assert_true(active.original_preparation.unwrap().read is Claimed(_))
+  assert_true(active.original_preparation is Some(_))
   assert_eq(@resources.ledger_usage(ledger), before)
   assert_true(cancel(active))
   assert_true(fixture_finish(active) is Stopped(..))
@@ -158,7 +142,8 @@ test "original funded start refuses envelope before input and retains same read"
 ///|
 test "original funded start rejects different prepared occurrence and spent read" {
   let prepared = fixture_prepared()
-  let plan = call_identity_plan(prepared)
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -169,20 +154,7 @@ test "original funded start rejects different prepared occurrence and spent read
   let before = @resources.ledger_usage(ledger)
   assert_true(
     original_funded_start_from_read(
-      other,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      provider,
-      limits,
-      compiled,
-      definition,
-      plan,
-      read,
-      7L,
-      5L,
-      100L,
-      5L,
+      other, provider, limits, compiled, definition, plan, read, 7L, 5L, 100L, 5L,
     )
     is Err(OriginalCapacity(@publication_host.ForeignInput)),
   )
@@ -195,19 +167,7 @@ test "original funded start rejects different prepared occurrence and spent read
   )
   assert_true(
     original_funded_start_from_read(
-      prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
-      provider,
-      limits,
-      compiled,
-      definition,
-      plan,
-      read,
-      7L,
-      5L,
-      100L,
+      prepared, provider, limits, compiled, definition, plan, read, 7L, 5L, 100L,
       5L,
     )
     is Err(OriginalCapacity(_)),
@@ -220,7 +180,8 @@ test "original funded start rejects different prepared occurrence and spent read
 ///|
 test "original funded start used seal retains same Ledger through output release" {
   let prepared = fixture_prepared()
-  let plan = call_identity_plan(prepared)
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -228,20 +189,7 @@ test "original funded start used seal retains same Ledger through output release
     prepared, plan, limits,
   )
   let active = original_funded_start_from_read(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    provider,
-    limits,
-    compiled,
-    definition,
-    plan,
-    read,
-    7L,
-    5L,
-    100L,
-    5L,
+    prepared, provider, limits, compiled, definition, plan, read, 7L, 5L, 100L, 5L,
   ).unwrap()
   assert_true(fixture_finish(active) is Complete(_, ..))
   assert_eq(calls.val, 1)
@@ -268,7 +216,8 @@ test "original funded start used seal retains same Ledger through output release
 ///|
 test "original funded start cannot allocate twice from the same early read grant" {
   let prepared = fixture_prepared()
-  let plan = call_identity_plan(prepared)
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -276,37 +225,11 @@ test "original funded start cannot allocate twice from the same early read grant
     prepared, plan, limits,
   )
   let first = original_funded_start_from_read(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    provider,
-    limits,
-    compiled,
-    definition,
-    plan,
-    read,
-    7L,
-    5L,
-    100L,
-    5L,
+    prepared, provider, limits, compiled, definition, plan, read, 7L, 5L, 100L, 5L,
   ).unwrap()
   let before = @resources.ledger_usage(ledger)
   let second = original_funded_start_from_read(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    provider,
-    limits,
-    compiled,
-    definition,
-    plan,
-    read,
-    7L,
-    5L,
-    100L,
-    5L,
+    prepared, provider, limits, compiled, definition, plan, read, 7L, 5L, 100L, 5L,
   )
   let duplicated = second is Ok(_)
   // Retire both possible original children before reporting this counterexample.
@@ -330,7 +253,8 @@ test "original funded start cannot allocate twice from the same early read grant
 ///|
 test "original funded start aliased consumer enters once and keeps original read cleanup" {
   let prepared = fixture_prepared()
-  let plan = call_identity_plan(prepared)
+  let (occurrence, prefix) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -342,16 +266,15 @@ test "original funded start aliased consumer enters once and keeps original read
   ).unwrap()
   let before = @resources.ledger_usage(ledger)
   let quantities = @resources.quantity_usage(ledger)
-  let active = start_original_model_preparation(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
+  let active = start_original_composed(
+    occurrence,
+    plan,
+    prefix,
+    fixture_checked_model_input(prepared, occurrence, limits),
     provider,
     limits,
     compiled,
     definition,
-    plan,
     consumer,
     7L,
     5L,
@@ -359,21 +282,20 @@ test "original funded start aliased consumer enters once and keeps original read
     5L,
   ).unwrap()
   assert_true(
-    active.original_preparation.unwrap().read is Claimed(actual) &&
-    physical_equal(actual, consumer),
+    physical_equal(active.original_preparation.unwrap().consumer, consumer),
   )
-  // The malformed input would prove a second input owner was constructed.
+  // A foreign prefix would reach input validation if entry ran twice.
+  let (_, foreign_prefix) = original_composed_test_input(fixture_prepared())
   assert_true(
-    start_original_model_preparation(
-      prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      "not JSON",
+    start_original_composed(
+      occurrence,
+      plan,
+      foreign_prefix,
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,
       definition,
-      plan,
       consumer,
       7L,
       5L,
@@ -419,7 +341,8 @@ test "original funded start aliased consumer enters once and keeps original read
 ///|
 test "original funded start input refusal spends same ticket without losing original custody" {
   let prepared = fixture_prepared()
-  let plan = call_identity_plan(prepared)
+  let (occurrence, prefix) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
@@ -429,37 +352,36 @@ test "original funded start input refusal spends same ticket without losing orig
   let consumer = @publication_host.claim_client_model_read_preparation(
     read, compiled, definition, plan, 7L, 5L,
   ).unwrap()
+  let (_, foreign_prefix) = original_composed_test_input(fixture_prepared())
   let before = @resources.ledger_usage(ledger)
   assert_true(
-    start_original_model_preparation(
-      prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      "not JSON",
+    start_original_composed(
+      occurrence,
+      plan,
+      foreign_prefix,
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,
       definition,
-      plan,
       consumer,
       7L,
       5L,
       100L,
       5L,
     )
-    is Err(Input(_)),
+    is Err(Input(@input.UnsupportedProgram)),
   )
   assert_true(
-    start_original_model_preparation(
-      prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
+    start_original_composed(
+      occurrence,
+      plan,
+      prefix,
+      fixture_checked_model_input(prepared, occurrence, limits),
       provider,
       limits,
       compiled,
       definition,
-      plan,
       consumer,
       7L,
       5L,
@@ -487,40 +409,20 @@ test "original funded start input refusal spends same ticket without losing orig
 ///|
 test "original funded start failed Model retains unused seal through input cleanup" {
   let prepared = fixture_prepared()
-  let plan = call_identity_plan(prepared)
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let plan = fixture_checked_model_plan(occurrence)
   let limits = standard_limits()
   let calls = Ref(0)
   let provider = original_funded_start_provider(calls)
   let (compiled, definition, ledger, read) = original_funded_start_read(
-    prepared,
-    plan,
-    {
-      ..limits,
-      model: {
-        ..limits.model,
-        ledger: {
-          ..limits.model.ledger,
-          planning_work: limits.model.ledger.planning_work - 1,
-        },
-      },
-    },
+    prepared, plan, limits,
   )
   let active = original_funded_start_from_read(
-    prepared,
-    2,
-    infer_fixture_installed_contracts(),
-    infer_fixture_values,
-    provider,
-    limits,
-    compiled,
-    definition,
-    plan,
-    read,
-    7L,
-    5L,
-    100L,
-    5L,
+    prepared, provider, limits, compiled, definition, plan, read, 7L, 5L, 100L, 5L,
   ).unwrap()
+  // An unconfigured parent cannot cover the selected component quantities.
+  // The composed owner must retain its unused seal until the input is returned.
+  bind_quantity_capacity(active, fixture_quantity_capacity(66L, 1000L)).unwrap()
   while active.rows is None {
     assert_true(advance(active, 1).unwrap() is Continue(..))
   }

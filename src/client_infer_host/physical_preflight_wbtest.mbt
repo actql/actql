@@ -8,7 +8,7 @@ fn physical_preflight_fixture(
   tokens~ : Int64 = 33L,
   cleanup_blocked~ : Ref[Bool] = Ref(false),
 ) -> Unit {
-  guard active.source is Physical(provider) else { abort("physical fixture") }
+  let provider = active.provider
   bind_quantity_capacity(active, fixture_quantity_capacity(66L, 1000L)).unwrap()
   bind_physical_preflight(active, request => {
     events.push("start:" + request.slot.to_string())
@@ -219,7 +219,7 @@ test "typed physical failure keeps consumed work through failed cleanup and retr
 test "evaluation retains the invoked physical originals only while the adopted owner is live" {
   let calls = Ref(0)
   let active = contract_capacity_start(calls, 2, 133072L)
-  guard active.source is Physical(provider) else { abort("physical fixture") }
+  let provider = active.provider
   let sent : Array[String] = []
   bind_quantity_capacity(active, fixture_quantity_capacity(66L, 1000L)).unwrap()
   bind_physical_preflight(active, request => {
@@ -264,7 +264,7 @@ test "evaluation retains the invoked physical originals only while the adopted o
 test "prepared physical originals can be retained without invoking or granting a call" {
   let calls = Ref(0)
   let active = contract_capacity_start(calls, 2, 133072L)
-  guard active.source is Physical(provider) else { abort("physical fixture") }
+  let provider = active.provider
   require_model_call_entry(active).unwrap()
   bind_quantity_capacity(active, fixture_quantity_capacity(66L, 1000L)).unwrap()
   bind_physical_preflight(active, request => {
@@ -320,7 +320,7 @@ test "prepared physical originals can be retained without invoking or granting a
 test "optional physical Evidence overflow stays missing without changing ordinary calls" {
   let calls = Ref(0)
   let active = contract_capacity_start(calls, 2, 133072L)
-  guard active.source is Physical(provider) else { abort("physical fixture") }
+  let provider = active.provider
   bind_quantity_capacity(active, fixture_quantity_capacity(66L, 1000L)).unwrap()
   bind_physical_preflight(active, request => {
     Ok({

@@ -207,14 +207,6 @@ priv enum ModelPhase {
 }
 
 ///|
-priv enum ModelSource {
-  Provider(ModelProvider)
-  Replay(VerifiedModelCapture)
-  Restored(@publication.ModelCaptureBundleRead)
-  RestoredSlots(ModelSlotReplayRead)
-}
-
-///|
 // Progress belongs to the existing Model owner, not another execution/session.
 // A bounded installed window retains each original Entry/Call separately.
 // The selected reference is only a scan/work cursor, never every Slot's state.
@@ -236,7 +228,7 @@ struct ModelState {
   rows : @relation.PreparedInferRows
   input_use : @relation.InferRowsUse
   task : @environment.ModelTaskContract
-  source : ModelSource
+  provider : ModelProvider
   fixed_request_cid : String
   limits : ModelExecutionLimits
   quantity_capacity : ModelQuantityCapacity?
@@ -456,14 +448,6 @@ fn advance_model_step(
   }
   state.work += 1
   if state.progress.phase is ReserveSlots {
-    // Replay owns a read of an already checked observation. It must neither
-    // reserve another physical attempt nor re-enter a provider on failure.
-    if state.source is Replay(_) ||
-      state.source is Restored(_) ||
-      state.source is RestoredSlots(_) {
-      state.progress.phase = PrepareRequests
-      return @bounded.Continue(1, 1)
-    }
     if state.reservation_next_slot <
       @relation.prepared_infer_rows_count(state.rows) {
       let ordinal = state.reservation_next_slot
@@ -575,9 +559,7 @@ fn advance_model_step(
       Err(issue) => return @bounded.Failed(issue, 1, 1)
       Ok(None) => return @bounded.Continue(1, 1)
       Ok(Some(evidence)) => {
-        let restored_slot = state.source is RestoredSlots(_) ||
-          state.restored_calls.contains(state.progress.slot)
-        let restored = state.source is Restored(_) || restored_slot
+        let restored = state.restored_calls.contains(state.progress.slot)
         if restored &&
           (
             state.restored_evidence is None ||
@@ -588,7 +570,7 @@ fn advance_model_step(
           ) {
           return @bounded.Failed(OutputIdentity, 1, 1)
         }
-        if restored_slot {
+        if restored {
           guard state.restored_binding is Some(binding) else {
             return @bounded.Failed(OutputIdentity, 1, 1)
           }
@@ -645,18 +627,7 @@ fn advance_model_step(
     }
     return @bounded.Continue(1, 1)
   }
-  if state.source is Replay(capture) {
-    return advance_model_capture_replay(state, capture, prepared)
-  }
-  if state.source is Restored(capture) {
-    return begin_restored_model_response(state, capture, prepared)
-  }
-  if state.source is RestoredSlots(read) {
-    return begin_restored_model_slot(state, read, prepared)
-  }
-  guard state.source is Provider(provider) else {
-    return @bounded.Failed(OutputIdentity, 1, 1)
-  }
+  let provider = state.provider
   guard model_slot_send_eligible(state, state.progress.slot) &&
     state.reservations.get(state.progress.slot) is Some(reservation) else {
     return @bounded.Failed(CallEntryRefused, 1, 1)
@@ -1016,7 +987,7 @@ pub fn start_model_execution(
 ) -> Result[ModelExecution, ModelExecutionIssue] {
   start_model_owned(
     rows,
-    Provider(provider),
+    provider,
     fixed_request_cid,
     limits,
     call_scope,
@@ -1032,7 +1003,7 @@ pub fn start_model_execution(
 ///|
 fn start_model_owned(
   rows : @relation.PreparedInferRows,
-  source : ModelSource,
+  provider : ModelProvider,
   fixed_request_cid : String,
   limits : ModelExecutionLimits,
   call_scope : @publication_host.ClientInferCallScope?,
@@ -1050,8 +1021,7 @@ fn start_model_owned(
   // the original Run and pre-root startup before retaining inputs. Dispatch
   // is bound after the same request inventory is prepared, as for durable I/O;
   // its original acknowledgement remains mandatory before invocation.
-  if source is Provider(provider) &&
-    provider.invocation is OriginalMock(original) {
+  if provider.invocation is OriginalMock(original) {
     if !original_mock_provider_matches(original, provider, task) ||
       original.users == 2147483647 ||
       call_scope is None ||
@@ -1066,12 +1036,10 @@ fn start_model_owned(
     @publication_host.client_infer_egress_matches_scope(admission, scope)) {
     return Err(Egress(@publication_host.ForeignOwner))
   }
-  if physical_preflight is Some(_) &&
-    (!(source is Provider(_)) || quantity_capacity is None) {
+  if physical_preflight is Some(_) && quantity_capacity is None {
     return Err(InvalidLimits)
   }
-  if source is Provider(provider) &&
-    provider.invocation is AsynchronousPhysical &&
+  if provider.invocation is AsynchronousPhysical &&
     (!durable_calls || physical_preflight is None || quantity_capacity is None) {
     return Err(InvalidProvider)
   }
@@ -1100,8 +1068,7 @@ fn start_model_owned(
     ) {
     return Err(RequestIdentity)
   }
-  if source is Provider(provider) &&
-    provider.invocation is OriginalMock(original) &&
+  if provider.invocation is OriginalMock(original) &&
     !(call_scope is Some(scope) &&
     @environment.model_mock_execution_matches(
       original.profile.unwrap(),
@@ -1118,16 +1085,12 @@ fn start_model_owned(
   let count = @relation.prepared_infer_rows_count(rows)
   // Task admission does not enable a native Decision transport in this
   // synchronous profile. Refuse before acquiring inputs or creating a Ledger.
-  if source is Provider(provider) &&
-    (
-      provider.invocation is SynchronousFixture(_) ||
-      provider.invocation is OriginalMock(_)
-    ) &&
-    @environment.model_task_kind(task) == @environment.Decision {
+  let synchronous = provider.invocation is SynchronousFixture(_) ||
+    provider.invocation is OriginalMock(_)
+  if synchronous && @environment.model_task_kind(task) == @environment.Decision {
     return Err(InvalidProvider)
   }
-  if source is Provider(provider) &&
-    provider.provider_id != @environment.model_task_connector(task) {
+  if provider.provider_id != @environment.model_task_connector(task) {
     return Err(InvalidProvider)
   }
   if count > limits.max_items ||
@@ -1147,17 +1110,13 @@ fn start_model_owned(
   if original_startup is Some(original) &&
     (
       prepared_capacity is Some(_) ||
-      !(source is Provider(_)) ||
       !original_model_startup_matches(
         original,
         rows,
         call_scope,
         limits,
         quantity_capacity,
-        match source {
-          Provider(provider) => Some(provider)
-          _ => None
-        },
+        Some(provider),
       )
     ) {
     return Err(RequestIdentity)
@@ -1171,8 +1130,7 @@ fn start_model_owned(
       }
   }
   if quantity_capacity is Some(capacity) {
-    if !(source is Provider(_)) ||
-      capacity.per_attempt.tokens < 0L ||
+    if capacity.per_attempt.tokens < 0L ||
       capacity.per_attempt.cost_units < 0L ||
       capacity.per_attempt.duration_ms < 0L ||
       capacity.per_attempt.tokens > 9007199254740991L ||
@@ -1215,8 +1173,7 @@ fn start_model_owned(
   if original_startup is Some(original) {
     original.used = true
   }
-  if source is Provider(provider) &&
-    provider.invocation is OriginalMock(original) {
+  if provider.invocation is OriginalMock(original) {
     // Bind the checked Task from the same original rows only on a successful
     // startup. An equal re-parsed Task cannot replace this original later.
     original.task = Some(task)
@@ -1227,7 +1184,7 @@ fn start_model_owned(
     rows,
     input_use,
     task,
-    source,
+    provider,
     fixed_request_cid,
     limits,
     quantity_capacity,
@@ -1584,17 +1541,7 @@ fn cleanup_model_execution_owned(
         }
       }
       execution.state.restored_calls.clear()
-      if execution.state.source is Replay(capture) {
-        capture.owner.state.output_uses -= 1
-      }
-      if execution.state.source is Restored(capture) {
-        @publication.release_model_capture_bundle_read(capture) |> ignore
-      }
-      if execution.state.source is RestoredSlots(read) {
-        release_model_slot_replay(read) |> ignore
-      }
-      if execution.state.source is Provider(provider) &&
-        provider.invocation is OriginalMock(original) {
+      if execution.state.provider.invocation is OriginalMock(original) {
         original.users -= 1
         if original.users == 0 {
           // The last execution returned its checked Task. The installed mock
@@ -1777,8 +1724,8 @@ fn ModelAttemptTransfer::bytes(self : Self) -> Int64 {
 /// entry accounting and saved-attempt census. Typed answer custody and the
 /// attempt still count even when the installed operation has no transport.
 fn original_model_attempt_transfer(state : ModelState) -> ModelAttemptTransfer {
-  match state.source {
-    Provider({ invocation: OriginalMock(_), .. }) => NoTransport
+  match state.provider.invocation {
+    OriginalMock(_) => NoTransport
     _ =>
       TransportAttempt(
         state.limits.max_request_bytes + state.limits.max_response_bytes,

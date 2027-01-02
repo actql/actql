@@ -12,19 +12,6 @@ fn keyed_capture_parent_fixture(
   @row_source_host.RowDeclaration,
   @publication_host.ClientKeyedAcquisition,
 ) raise {
-  let (declaration, wire) = original_keyed_declaration_environment(
-    relation_versions=true,
-  )
-  guard @json.parse(wire) is Object(body) &&
-    body.get("evidence_bundle_cid") is Some(String(environment_cid)) else {
-    fail("original environment identity")
-  }
-  let environment = @publication_host.admit_client_check_environment(
-    wire,
-    environment_cid,
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-  ).unwrap()
   let document =
     #|{"version":"actql/0.1","id":"keyed-parent","stages":[{"id":"read","inputs":{"contents":{"connector":"content-fixture","resource":"contents"},"files":{"connector":"content-fixture","resource":"files"}},"steps":[{"from":"files","filter":"name IS NOT NULL","as":"matched"},{"from":"matched","select":["name","resource","version"],"as":"selected"},{"join":{"left":"selected","with":"contents","kind":"inner","on":[{"left":"resource","right":"resource"},{"left":"version","right":"version"}],"select":{"name":"left.name","content":"right.content"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["name","content"]}}}],"results":{"rows":{"from":{"stage":"read","result":"rows"}}}}
   let document = if named_left {
@@ -39,6 +26,33 @@ fn keyed_capture_parent_fixture(
   } else {
     document
   }
+  install_keyed_capture_parent(document, current)
+}
+
+///|
+fn install_keyed_capture_parent(
+  document : String,
+  current : () -> Bool,
+) -> (
+  ClientRequestPreparation[Array[Int32]],
+  ClientInstalledManagedRun,
+  ClientInstalledManagedCapturePlan,
+  @row_source_host.RowDeclaration,
+  @publication_host.ClientKeyedAcquisition,
+) raise {
+  let (declaration, wire) = original_keyed_declaration_environment(
+    relation_versions=true,
+  )
+  guard @json.parse(wire) is Object(body) &&
+    body.get("evidence_bundle_cid") is Some(String(environment_cid)) else {
+    fail("original environment identity")
+  }
+  let environment = @publication_host.admit_client_check_environment(
+    wire,
+    environment_cid,
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
   let (parent, child, _, input) = registration_parent_fixture(
     current~,
     text=document,
@@ -57,96 +71,10 @@ fn keyed_capture_parent_fixture(
       prepared,
     ),
   )
-  reserve_request_program_plan(parent, input).unwrap()
-  let request = @publication_host.prepare_source_free_client_request_identity(
-    prepared,
-    "sha256:" + "a".repeat(64),
-    "keyed-parent",
-  ).unwrap()
-  let keyed = @publication_host.select_client_installed_keyed_source(prepared)
-    .unwrap()
-    .unwrap()
-  let direct = @publication_host.select_client_direct_acquisition_occurrences(
-    prepared,
-    @publication_host.client_standard_program_preparation_limits().max_graph_work,
-  ).unwrap()
-  let (stage, source, _) = @publication_host.client_direct_acquisition_occurrence_at(
-    direct, 0,
-  ).unwrap()
-  let contracts = prepare_installed_sequence_contracts(
-    source_query_original_registry,
-    source_query_original_values,
-    Some(source_query_original_fragment),
-    None,
-  ).unwrap()
-  let requirement = prepare_local_query_requirement(
-    prepared,
-    stage,
-    source,
-    contracts,
-    source_query_original_values,
-    Some(source_query_original_fragment),
-    None,
-  ).unwrap()
-  let acquisition = @row_source_host.prepare_row_acquisition(
-    declaration,
-    requirement,
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
-    read_limits=None,
-  ).unwrap()
-  let capacity = installed_row_capture_capacity(acquisition).unwrap()
-  let plan = prepare_installed_managed_capture_plan(
-    prepared,
-    request,
-    [capacity],
-    [4096L],
-    [2048L],
-    contracts,
-    source_query_original_values,
-    Some(source_query_original_fragment),
-    None,
-    retained_output=false,
-    provider_factory=_ => [],
-  ).unwrap()
-  complete_request_capture_preparation(parent, input, plan).unwrap()
-  let owner = begin_request_capture_managed_run(parent, request).unwrap()
+  let (owner, plan, keyed) = install_prepared_keyed_capture_parent(
+    parent, input, prepared, declaration,
+  )
   (parent, owner, plan, declaration, keyed)
-}
-
-///|
-fn keyed_capture_parent_compiled(
-  prepared : @publication_host.PreparedClientProgram,
-) -> (@publication_host.ClientCompiledRun, @publication.PublicationContract) {
-  let limits = @publication_host.client_standard_pure_compilation_limits()
-  let manifests = @publication_host.admit_client_compilation_manifests(
-    @environment.compiler_grammar_manifest_wire(),
-    @environment.compiler_barrier_contract_manifest_wire(),
-    limits.max_wire_bytes,
-    limits.max_nodes,
-    limits.max_depth,
-  ).unwrap()
-  let compilation = @publication_host.issue_prepared_client_task_compilation(
-    prepared,
-    manifests,
-    @publication_host.prepared_client_values_sequence_limits(prepared),
-    limits.max_facts,
-    limits.max_witnesses,
-    limits.max_wire_bytes,
-    limits.max_nodes,
-    limits.max_depth,
-  ).unwrap()
-  let compiled = @publication_host.issue_client_task_compiled_run(
-    prepared,
-    compilation,
-    "sha256:" + "a".repeat(64),
-    "sha256:" + "b".repeat(64),
-    "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  let definition = @publication_host.issue_client_compiled_run_definition(
-    compiled, "local", "keyed-parent", "2026-12-30T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
-  ).unwrap()
-  (compiled, definition)
 }
 
 ///|
@@ -238,47 +166,8 @@ fn capture_keyed_parent_listing(
   @row_source_host.RowRun,
   @row_source_host.RowSourceCapture,
 ) raise {
-  let (read, _, acquisition, _) = begin_installed_managed_capture_source_read(
-    owner,
-    plan.prepared,
-    plan.request,
-    declaration,
-    0,
-  ).unwrap()
-  let rows = start_component_query_rows(
-    read,
-    acquisition,
-    "keyed-parent-empty",
-    _ => true,
-    4096L,
-    2048L,
-  ).unwrap()
   let issuer = @admitted.bind_reference_issuer((_, _) => false, _ => false)
-  // This fixture selected 2048 execution bytes above. Its page cannot borrow
-  // the separate 4096-byte transfer allowance as execution backing.
-  @row_source_host.begin_row_run(
-    rows,
-    2048,
-    3,
-    3,
-    reference_issuer=Some(issuer),
-  ).unwrap()
-  let bytes = @utf8.encode("[]")
-  let charged = @row_source_host.charge_row_run_page(rows, bytes).unwrap()
-  @row_source_host.accept_charged_row_run_page(rows, charged, bytes).unwrap()
-  |> ignore
-  @row_source_host.finish_row_run(rows).unwrap()
-  @row_source_host.begin_row_capture(rows).unwrap()
-  let mut complete = false
-  for _ in 0..<10000 {
-    if @row_source_host.advance_row_capture(rows, 1).unwrap().0 {
-      complete = true
-      break
-    }
-  }
-  assert_true(complete)
-  let capture = @row_source_host.capture_row_run(rows).unwrap()
-  (read, rows, capture)
+  capture_keyed_parent_rows(owner, plan, declaration, b"[]", issuer, 0)
 }
 
 ///|

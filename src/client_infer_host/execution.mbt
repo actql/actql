@@ -47,14 +47,6 @@ enum Phase {
 }
 
 ///|
-enum Source {
-  Physical(@model.ModelProvider)
-  Replay(@model.VerifiedModelCapture)
-  Restored(@publication.ModelCaptureBundleRead)
-  RestoredSlots(@model.ModelSlotReplayRead)
-}
-
-///|
 pub enum Poll {
   Continue(work~ : Int64)
   AwaitIo(work~ : Int64)
@@ -102,7 +94,7 @@ pub struct Execution {
   prepared : @publication_host.PreparedClientProgram?
   occurrence : @publication_host.ClientInferOccurrence
   input : @input.ClientInferInputExecution
-  source : Source
+  provider : @model.ModelProvider
   fixed_request_cid : String
   step : Int32
   plan : @publication_host.ClientInferPlanGraph?
@@ -139,8 +131,6 @@ pub struct Execution {
   mut egress_admission : @publication_host.ClientInferEgressAdmission?
   mut final_quantity_usage : @resources.QuantityUsage?
   composed_sources : @publication_host.ClientInferComposedSources?
-  mut serialized_output : @relation.CompletedOutput?
-  mut serialized_generation : @publication_host.ClientSerializationGeneration?
 }
 
 ///|
@@ -148,247 +138,6 @@ pub struct OutputUse {
   owner : Execution
   output : @relation.CompletedOutput
   mut released : Bool
-}
-
-///|
-/// The original Program must prepare and execute its own input prefix. No
-/// caller can substitute finished rows or a separately assembled completion.
-pub fn start(
-  prepared : @publication_host.PreparedClientProgram,
-  step : Int32,
-  sequence_contracts : @input.ClientInstalledSequenceContracts,
-  values : String,
-  provider : @model.ModelProvider,
-  fixed_request_cid : String,
-  limits : Limits,
-  plan~ : @publication_host.ClientInferPlanGraph? = None,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-) -> Result[Execution, Issue] {
-  start_owned(
-    prepared,
-    step,
-    sequence_contracts,
-    values,
-    Physical(provider),
-    fixed_request_cid,
-    limits,
-    plan,
-    fragment_body~,
-    ordered_body~,
-  )
-}
-
-///|
-/// Consume the authentic checked Content producer once. Its Store lifetime
-/// remains with the caller; this owner retains only the existing bounded
-/// input mapping/suffix and still requires ordinary Run/dispatch admission.
-pub fn start_serialized(
-  prepared : @publication_host.PreparedClientProgram,
-  step : Int32,
-  plan : @publication_host.ClientInferPlanGraph,
-  output : @relation.CompletedOutput,
-  provider : @model.ModelProvider,
-  limits : Limits,
-) -> Result[Execution, Issue] {
-  guard @publication_host.prepared_client_infer_execution_occurrence(
-      prepared, step,
-    )
-    is Some(occurrence) &&
-    @publication_host.client_infer_occurrence_matches_plan(occurrence, plan) &&
-    @publication_host.client_infer_plan_graph_serialization(plan) is Some(_) else {
-    return Err(Input(@input.UnsupportedProgram))
-  }
-  if @publication_host.client_infer_occurrence_has_checked_sources(occurrence) {
-    return Err(CallScope(ForeignInput))
-  }
-  start_serialized_occurrence(
-    prepared, occurrence, plan, output, provider, limits,
-  )
-}
-
-///|
-fn start_serialized_occurrence(
-  prepared : @publication_host.PreparedClientProgram,
-  occurrence : @publication_host.ClientInferOccurrence,
-  plan : @publication_host.ClientInferPlanGraph,
-  output : @relation.CompletedOutput,
-  provider : @model.ModelProvider,
-  limits : Limits,
-) -> Result[Execution, Issue] {
-  guard @publication_host.client_infer_plan_graph_serialization(plan)
-    is Some(component) else {
-    return Err(Input(@input.UnsupportedProgram))
-  }
-  let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
-    occurrence,
-  )
-  let (task, producer) = @publication_host.client_serialization_plan_graph_coordinates(
-    component,
-  )
-  let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
-  if task != @publication_host.client_infer_occurrence_coordinates(occurrence).0 ||
-    producer >= step ||
-    !@relation.completed_output_matches_port(
-      output,
-      owner,
-      @pipeline.Step(producer),
-    ) {
-    return Err(CallScope(ForeignInput))
-  }
-  start_occurrence(
-    occurrence,
-    Some(prepared),
-    Physical(provider),
-    @publication_host.client_infer_plan_graph_request_cid(plan),
-    limits,
-    Some(plan),
-    limits => {
-      if producer + 1 == step {
-        @input.start_client_completed_infer_input(
-          occurrence,
-          output,
-          limits.mapping,
-        )
-      } else {
-        guard @relation.prepare_serialization_infer_input_segment(
-            output,
-            step,
-            @publication_host.prepared_client_values_sequence_limits(prepared),
-            limits.input.max_work,
-            limits.input.rows.metadata_entries,
-          )
-          is Some(segment) else {
-          return Err(@input.UnsupportedProgram)
-        }
-        @input.start_client_serialized_infer_input(
-          occurrence,
-          segment,
-          producer,
-          output,
-          limits.input,
-          limits.measurement,
-          limits.mapping,
-        )
-      }
-    },
-  ).map(active => {
-    active.serialized_output = Some(output)
-    active
-  })
-}
-
-///|
-/// Reconstruction follows the ordinary bounded prefix and identity scan.
-/// It cannot redispatch: the only model source is an existing checked capture.
-pub fn start_replay(
-  prepared : @publication_host.PreparedClientProgram,
-  step : Int32,
-  sequence_contracts : @input.ClientInstalledSequenceContracts,
-  values : String,
-  capture : @model.VerifiedModelCapture,
-  limits : Limits,
-  plan : @publication_host.ClientInferPlanGraph,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-) -> Result[Execution, Issue] {
-  guard @model.retain_verified_model_capture(capture) is Some(retained) else {
-    return Err(Model(@model.OutputIdentity))
-  }
-  let started = start_owned(
-    prepared,
-    step,
-    sequence_contracts,
-    values,
-    Replay(retained),
-    @publication_host.client_infer_plan_graph_request_cid(plan),
-    limits,
-    Some(plan),
-    fragment_body~,
-    ordered_body~,
-  )
-  if started is Err(_) {
-    @model.release_verified_model_capture(retained) |> ignore
-  }
-  started
-}
-
-///|
-/// A fresh normal Program executes its prefix before verifying saved capture
-/// records. No provider is installed in this operation or used as a fallback.
-pub fn start_restored_replay(
-  prepared : @publication_host.PreparedClientProgram,
-  step : Int32,
-  sequence_contracts : @input.ClientInstalledSequenceContracts,
-  values : String,
-  capture : @publication.ModelCaptureBundleRead,
-  limits : Limits,
-  plan : @publication_host.ClientInferPlanGraph,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-) -> Result[Execution, Issue] {
-  guard @publication.retain_model_capture_bundle_read(capture) is Some(retained) else {
-    return Err(Model(@model.OutputIdentity))
-  }
-  let started = start_owned(
-    prepared,
-    step,
-    sequence_contracts,
-    values,
-    Restored(retained),
-    @publication_host.client_infer_plan_graph_request_cid(plan),
-    limits,
-    Some(plan),
-    fragment_body~,
-    ordered_body~,
-  )
-  if started is Err(_) {
-    @publication.release_model_capture_bundle_read(retained) |> ignore
-  }
-  started
-}
-
-///|
-/// Complete saved slot inventory and the separate successful-response bundle
-/// follow the same normal Program input path. This cannot dispatch a model.
-pub fn start_restored_slot_replay(
-  prepared : @publication_host.PreparedClientProgram,
-  step : Int32,
-  sequence_contracts : @input.ClientInstalledSequenceContracts,
-  values : String,
-  read : @model.ModelSlotReplayRead,
-  limits : Limits,
-  plan : @publication_host.ClientInferPlanGraph,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-) -> Result[Execution, Issue] {
-  guard @model.retain_model_slot_replay(read) is Some(retained) else {
-    return Err(Model(@model.OutputIdentity))
-  }
-  let started = start_owned(
-    prepared,
-    step,
-    sequence_contracts,
-    values,
-    RestoredSlots(retained),
-    @publication_host.client_infer_plan_graph_request_cid(plan),
-    limits,
-    Some(plan),
-    fragment_body~,
-    ordered_body~,
-  )
-  if started is Err(_) {
-    @model.release_model_slot_replay(retained) |> ignore
-  }
-  started
-}
-
-///|
-/// A synchronization point for physical progress, not evidence authority.
-pub fn restoring(active : Execution) -> Bool {
-  active.phase is Model &&
-  active.model is Some(model) &&
-  @model.model_execution_restoring(model)
 }
 
 ///|
@@ -405,53 +154,10 @@ pub fn acquire_outcomes(active : Execution) -> @model.ModelOutcomeRead? {
 }
 
 ///|
-fn start_owned(
-  prepared : @publication_host.PreparedClientProgram,
-  step : Int32,
-  sequence_contracts : @input.ClientInstalledSequenceContracts,
-  values : String,
-  source : Source,
-  fixed_request_cid : String,
-  limits : Limits,
-  plan : @publication_host.ClientInferPlanGraph?,
-  fragment_body~ : String? = None,
-  ordered_body~ : String? = None,
-) -> Result[Execution, Issue] {
-  guard @publication_host.prepared_client_infer_execution_occurrence(
-      prepared, step,
-    )
-    is Some(occurrence) else {
-    return Err(Input(@input.UnsupportedProgram))
-  }
-  start_occurrence(
-    occurrence,
-    Some(prepared),
-    source,
-    fixed_request_cid,
-    limits,
-    plan,
-    limits => {
-      @input.start_client_infer_input(
-        prepared,
-        0,
-        step,
-        sequence_contracts,
-        values,
-        limits.input,
-        limits.measurement,
-        limits.mapping,
-        fragment_body~,
-        ordered_body~,
-      )
-    },
-  )
-}
-
-///|
 fn start_occurrence(
   occurrence : @publication_host.ClientInferOccurrence,
   prepared : @publication_host.PreparedClientProgram?,
-  source : Source,
+  provider : @model.ModelProvider,
   fixed_request_cid : String,
   limits : Limits,
   plan : @publication_host.ClientInferPlanGraph?,
@@ -488,11 +194,8 @@ fn start_occurrence(
     ) {
     return Err(Model(@model.RequestIdentity))
   }
-  // Saved-only replay has a Plan for identity, but no physical attempt
-  // to admit. Its retained Ledger bounds remain in force.
-  let physical_plan = if source is Physical(_) { plan } else { None }
   let model = match
-    select_infer_execution_limits(occurrence, physical_plan, limits.model) {
+    select_infer_execution_limits(occurrence, plan, limits.model) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -510,9 +213,7 @@ fn start_occurrence(
     occurrence,
     input,
     composed_sources,
-    serialized_output: None,
-    serialized_generation: None,
-    source,
+    provider,
     fixed_request_cid,
     step,
     plan,
@@ -596,7 +297,7 @@ pub fn start_composed(
   start_occurrence(
     occurrence,
     None,
-    Physical(provider),
+    provider,
     @publication_host.client_infer_plan_graph_request_cid(plan),
     limits,
     Some(plan),
@@ -884,147 +585,74 @@ fn begin_model(active : Execution) -> Poll {
     Ok(_) => ()
   }
   let mut model_limits = active.limits.model
-  let started = match active.source {
-    Physical(provider) =>
-      if active.original_preparation is Some(original) {
-        guard active.run_binding is Some(bound) &&
-          active.plan is Some(plan) &&
-          active.call_scope is Some(scope) else {
-          return fail(active, InvalidAdvance)
-        }
-        if original.read is Claimed(consumer) {
-          let quoted = match
-            @publication_host.client_model_read_consumer_model_limits(
-              consumer,
-              bound.compiled,
-              bound.definition,
-              plan,
-            ) {
-            Err(issue) =>
-              return fail(
-                active,
-                OriginalCapacity(@publication_host.Read(issue)),
-              )
-            Ok(value) => value
-          }
-          if quoted is Some(ledger) {
-            // Reuse the same installed Plan allowance. Logical item/work and
-            // request bounds stay on the checked Model limits; the existing
-            // Model startup still checks its contract and parent capacity.
-            model_limits = { ..model_limits, ledger, }
-          }
-        }
-        // The seal is retained before attempting startup. A refused start must
-        // not lose its unconsumed original capacity or input cleanup custody.
-        let issued = match original.read {
-          Bound(read) =>
-            @model.prepare_original_model_startup(
-              read,
-              bound.compiled,
-              bound.definition,
-              plan,
-              scope,
-              rows,
-              original.retained_bytes,
-              original.execution_bytes,
-            )
-          Claimed(consumer) =>
-            if original.shared_mock {
-              @model.prepare_original_model_provider_consumer_startup(
-                consumer,
-                bound.compiled,
-                bound.definition,
-                plan,
-                scope,
-                rows,
-                provider,
-                model_limits,
-                original.retained_bytes,
-                original.execution_bytes,
-              )
-            } else {
-              @model.prepare_original_model_consumer_startup(
-                consumer,
-                bound.compiled,
-                bound.definition,
-                plan,
-                scope,
-                rows,
-                original.retained_bytes,
-                original.execution_bytes,
-              )
-            }
-        }
-        let startup = match issued {
-          Ok(value) => value
-          Err(issue) => return fail(active, OriginalCapacity(issue))
-        }
-        original.startup = Some(startup)
-        @model.start_original_model_execution(
-          startup,
-          rows,
-          provider,
-          active.fixed_request_cid,
-          model_limits,
-          scope,
-          dispatch_admission=active.dispatch_admission,
-          durable_calls=active.durable_calls,
-          send_mask=active.model_send_mask,
-          quantity_capacity=active.quantity_capacity,
-          physical_preflight=active.physical_preflight,
-          egress_admission=active.egress_admission,
-        )
-      } else {
-        @model.start_model_execution(
-          rows,
-          provider,
-          active.fixed_request_cid,
-          active.limits.model,
-          call_scope=active.call_scope,
-          dispatch_admission=active.dispatch_admission,
-          durable_calls=active.durable_calls,
-          send_mask=active.model_send_mask,
-          quantity_capacity=active.quantity_capacity,
-          physical_preflight=active.physical_preflight,
-          egress_admission=active.egress_admission,
-        )
-      }
-    Replay(capture) => {
-      guard active.call_scope is Some(scope) else {
-        return fail(active, Model(@model.OutputIdentity))
-      }
-      @model.start_model_capture_replay(
-        rows,
-        scope,
-        capture,
-        active.limits.model,
-      )
+  let provider = active.provider
+  let started = if active.original_preparation is Some(original) {
+    guard active.run_binding is Some(bound) &&
+      active.plan is Some(plan) &&
+      active.call_scope is Some(scope) else {
+      return fail(active, InvalidAdvance)
     }
-    Restored(capture) => {
-      guard active.call_scope is Some(scope) else {
-        return fail(active, Model(@model.OutputIdentity))
-      }
-      @model.start_restored_model_capture_replay(
-        rows,
-        scope,
-        capture,
-        active.fixed_request_cid,
-        active.limits.model,
-      )
+    let quoted = match
+      @publication_host.client_model_read_consumer_model_limits(
+        original.consumer,
+        bound.compiled,
+        bound.definition,
+        plan,
+      ) {
+      Err(issue) =>
+        return fail(active, OriginalCapacity(@publication_host.Read(issue)))
+      Ok(value) => value
     }
-    RestoredSlots(read) => {
-      guard active.call_scope is Some(scope) else {
-        return fail(active, Model(@model.OutputIdentity))
-      }
-      @model.start_restored_model_slot_replay(
-        rows,
-        scope,
-        read,
-        active.fixed_request_cid,
-        active.limits.model,
-        compiled_run=active.run_binding.map(value => value.compiled),
-      )
+    if quoted is Some(ledger) {
+      // Work and request ceilings stay with the checked Model limits.
+      model_limits = { ..model_limits, ledger, }
     }
+    // Retain the seal even when startup refuses the already-entered consumer.
+    let issued = @model.prepare_original_model_provider_consumer_startup(
+      original.consumer,
+      bound.compiled,
+      bound.definition,
+      plan,
+      scope,
+      rows,
+      provider,
+      model_limits,
+      original.retained_bytes,
+      original.execution_bytes,
+    )
+    let startup = match issued {
+      Ok(value) => value
+      Err(issue) => return fail(active, OriginalCapacity(issue))
+    }
+    original.startup = Some(startup)
+    @model.start_original_model_execution(
+      startup,
+      rows,
+      provider,
+      active.fixed_request_cid,
+      model_limits,
+      scope,
+      dispatch_admission=active.dispatch_admission,
+      durable_calls=active.durable_calls,
+      send_mask=active.model_send_mask,
+      quantity_capacity=active.quantity_capacity,
+      physical_preflight=active.physical_preflight,
+      egress_admission=active.egress_admission,
+    )
+  } else {
+    @model.start_model_execution(
+      rows,
+      provider,
+      active.fixed_request_cid,
+      active.limits.model,
+      call_scope=active.call_scope,
+      dispatch_admission=active.dispatch_admission,
+      durable_calls=active.durable_calls,
+      send_mask=active.model_send_mask,
+      quantity_capacity=active.quantity_capacity,
+      physical_preflight=active.physical_preflight,
+      egress_admission=active.egress_admission,
+    )
   }
   active.model = match started {
     Ok(value) => Some(value)
@@ -1234,7 +862,6 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
             10000,
             100,
             sources=active.composed_sources,
-            generation=active.serialized_generation,
             result_inputs~,
           )
       }
@@ -1243,9 +870,7 @@ fn advance_child(active : Execution, quantum : Int32) -> Poll {
         Err(issue) => return fail(active, CallScope(issue))
       }
       active.call_scope = Some(scope)
-      if active.source is Physical(_) &&
-        active.original_preparation is Some(original) &&
-        original.shared_mock {
+      if active.original_preparation is Some(_) {
         active.whole_terminal = match
           @publication_host.claim_original_whole_model_terminal(scope) {
           Ok(value) => value
@@ -1496,8 +1121,7 @@ pub fn cancel(active : Execution) -> Bool {
   if active.reclaimed || active.phase is Terminal {
     return false
   }
-  if active.original_preparation is Some(original) &&
-    original.read is Claimed(consumer) {
+  if active.original_preparation is Some({ consumer, .. }) {
     match @publication_host.stop_client_model_read_consumer(consumer) {
       Ok(_) => ()
       Err(_) => return false
@@ -1893,8 +1517,7 @@ pub fn cleanup(active : Execution) -> Result[Bool, Issue] {
   }
   // Refusal retains every original child and borrow before cleanup mutates it.
   // Stopping this ticket is not physical cleanup or reservation settlement.
-  if active.original_preparation is Some(original) &&
-    original.read is Claimed(consumer) {
+  if active.original_preparation is Some({ consumer, .. }) {
     match @publication_host.stop_client_model_read_consumer(consumer) {
       Ok(_) => ()
       Err(issue) => return Err(OriginalCapacity(@publication_host.Read(issue)))
@@ -1949,15 +1572,6 @@ pub fn cleanup(active : Execution) -> Result[Bool, Issue] {
           Err(issue) => return Err(Model(issue))
         }
       }
-      if active.source is Replay(capture) {
-        @model.release_verified_model_capture(capture) |> ignore
-      }
-      if active.source is Restored(capture) {
-        @publication.release_model_capture_bundle_read(capture) |> ignore
-      }
-      if active.source is RestoredSlots(read) {
-        @model.release_model_slot_replay(read) |> ignore
-      }
       active.rows = None
       retire_whole_model_terminal(active)
       active.call_scope = None
@@ -1970,10 +1584,6 @@ pub fn cleanup(active : Execution) -> Result[Bool, Issue] {
       active.dispatch_admission = None
       active.physical_preflight = None
       active.egress_admission = None
-      // Release only our borrowed root after the existing input owner settles.
-      // Reclamation of the generated bytes remains with their original owner.
-      active.serialized_output = None
-      active.serialized_generation = None
       // Core retirement does not prove original FD/Store cleanup. The original
       // read owner retains this stopped ticket until its own physical cleanup
       // settles the read and severs both nominal back-references.

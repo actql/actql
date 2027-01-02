@@ -14,7 +14,7 @@ test "Model prepared capacity: every masked row remains prepared before dispatch
     }).unwrap()
     let active = start_model_owned(
       rows,
-      Provider(provider),
+      provider,
       "sha256:" + "a".repeat(64),
       prepared_capacity_test_limits(100L + eligible.to_int64() * attempt_bytes),
       None,

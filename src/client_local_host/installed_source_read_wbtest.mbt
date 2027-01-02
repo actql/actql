@@ -101,7 +101,6 @@ test "Source read consumer identity without an admitted Run is unavailable" {
 // These component cases supply rows directly, with no installed reader to
 // quote or return. Use the real accounted RowHost and its managed Source
 // owner; an installed read still starts through its selected provider.
-#cfg(target="js")
 fn start_component_query_rows(
   read : ClientInstalledSourceRead,
   acquisition : @row_source_host.RowAcquisition,

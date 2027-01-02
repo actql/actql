@@ -523,8 +523,7 @@ fn take_model_http_dispatch_entry(
     entry.prepared.scope is Some(scope) &&
     @publication.model_invocation_scope_provider_cid(scope) ==
     @publication.run_evidence_value_identity(capability.binding) &&
-    entry.prepared.owner.state.source is Provider(provider) &&
-    physical_equal(provider, capability.provider) else {
+    physical_equal(entry.prepared.owner.state.provider, capability.provider) else {
     return Err(Dispatch(CallEntryRefused))
   }
   check_model_physical_call_dispatch_current(

@@ -1,43 +1,10 @@
 ///|
-/// Restore a saved observation, never a model request. The authenticated Store
-/// read establishes private physical custody; this owner separately checks
-/// the records against fresh input, request, task, key and typed result.
-pub fn start_restored_model_capture_replay(
-  rows : @relation.PreparedInferRows,
-  scope : @publication_host.ClientInferCallScope,
-  capture : @publication.ModelCaptureBundleRead,
-  fixed_request_cid : String,
-  limits : ModelExecutionLimits,
-) -> Result[ModelExecution, ModelExecutionIssue] {
-  if @publication.model_capture_bundle_count(capture) !=
-    @relation.prepared_infer_rows_count(rows) {
-    return Err(OutputIdentity)
-  }
-  guard @publication.retain_model_capture_bundle_read(capture) is Some(retained) else {
-    return Err(OutputIdentity)
-  }
-  let started = start_model_owned(
-    rows,
-    Restored(retained),
-    fixed_request_cid,
-    limits,
-    Some(scope),
-  )
-  if started is Err(_) {
-    @publication.release_model_capture_bundle_read(retained) |> ignore
-  }
-  started
-}
-
-///|
 fn begin_restored_model_response(
   state : ModelState,
   capture : @publication.ModelCaptureBundleRead,
   prepared : PreparedModelRequest,
-  record_index~ : Int32 = state.progress.slot,
 ) -> @bounded.KernelStep[ModelCaptureBundle, ModelExecutionIssue] {
-  let record = match
-    @publication.model_capture_bundle_record(capture, record_index) {
+  let record = match @publication.model_capture_bundle_record(capture, 0) {
     Ok(value) => value
     Err(issue) => return @bounded.Failed(InvocationEvidence(issue), 1, 1)
   }
@@ -126,12 +93,4 @@ fn advance_restored_model_response(
       @bounded.Continue(1, 1)
     }
   }
-}
-
-///|
-/// Diagnostic progress only. It cannot certify accepted replay or custody.
-pub fn model_execution_restoring(execution : ModelExecution) -> Bool {
-  !execution.state.reclaimed &&
-  !@bounded.session_stopped(execution.session) &&
-  execution.state.progress.phase is RestoreResponse(_, _, _)
 }

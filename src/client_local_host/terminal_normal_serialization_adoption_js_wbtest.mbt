@@ -2,241 +2,79 @@
 test "normal terminal Serialization encodes the same admitted ordered input and retires" {
   let text =
     #|{"version":"actql/0.1","id":"mock-terminal-content","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1},{"id":2}]},"as":"seed"},{"serialize":{"format":"jsonl","fields":["id"],"name":"two.jsonl","preserve_order":true,"bounds":{"max_rows":2,"max_bytes":64}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
-  let f = request_serialization_plan_fixture(text~, max_bytes=64)
-  let selected = prepare_request_terminal_serialization_plan(
-    f.parent,
-    f.input,
-    f.request,
-    f.compiled,
-    f.definition,
+  let f = request_serialization_plan_fixture(
+    text~,
+    max_bytes=64,
+    captured_document=true,
+  )
+  let content = Ref(None)
+  let starts = Ref(0)
+  let returns = Ref(0)
+  let ports = terminal_content_test_ports(content, starts, {
+    cancel: () => true,
+    stopped: () => true,
+    cleanup: () => {
+      returns.val += 1
+      Ok(true)
+    },
+  })
+  let run = prepare_live_terminal_content_for_test(f, ports)
+  let foreign = request_serialization_plan_fixture(
+    text~,
+    max_bytes=64,
+    captured_document=true,
+  )
+  let other_request = @publication_host.prepare_source_free_client_request_identity(
+    f.prepared,
+    "sha256:" + "a".repeat(64),
+    "other-terminal-request",
   ).unwrap()
-  complete_request_serialization_preparation(f.parent, f.input, selected).unwrap()
-  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
-  let run = begin_request_content_managed_run(f.parent, f.request).unwrap()
-  let foreign = request_serialization_plan_fixture(text~, max_bytes=64)
   let before = @resources.ledger_usage(f.parent.ledger)
   assert_true(
-    !terminal_serialization_run_matches(
+    open_live_terminal_content_for_test(f, run, other_request)
+    is Err(ForeignOriginal),
+  )
+  assert_eq(@resources.ledger_usage(f.parent.ledger), before)
+  let setup = open_live_terminal_content_for_test(f, run, f.request)
+    .unwrap()
+    .unwrap()
+  let expected = b"{\"id\":1}\n{\"id\":2}\n"
+  let (executed, settlements, generation) = drive_live_terminal_content_for_test(
+    f, setup, content, "two.jsonl", 2, expected,
+  )
+  assert_eq((starts.val, settlements), (1, 1))
+  let executed = executed.unwrap()
+  let (_, demand) = content.val.unwrap()
+  let generation = generation.unwrap()
+  assert_true(
+    issue_scheduled_source_free_content_invocation(
       run,
-      f.request,
       f.prepared,
       foreign.compiled,
       f.definition,
-    ),
+      executed.run,
+      generation,
+      65536,
+      8192,
+      64,
+    )
+    is Err(ForeignOriginal),
   )
-  assert_true(
-    !terminal_serialization_run_matches(
+  terminal_output_fixture_cleanup(foreign)
+  let publish = () => {
+    issue_scheduled_source_free_content_invocation(
       run,
-      foreign.request,
       f.prepared,
       f.compiled,
       f.definition,
-    ),
-  )
-  assert_eq(@resources.ledger_usage(f.parent.ledger), before)
-  terminal_output_fixture_cleanup(foreign)
-  let demand = selected.terminal_output.unwrap()
-  let prefix = start_installed_managed_serialization_prefix(
-    run,
-    f.prepared,
-    selected,
-  ).unwrap()
-  let entered = @resources.ledger_usage(f.parent.ledger)
-  assert_true(
-    start_installed_managed_serialization_prefix(run, f.prepared, selected)
-    is Err(AlreadyBound),
-  )
-  assert_eq(@resources.ledger_usage(f.parent.ledger), entered)
-  let mut completed : @execution.CompletedOutput? = None
-  for _ in 0..<1000 {
-    match advance_client_serialization_prefix(prefix, 1).unwrap() {
-      @local.Complete(value, ..) => {
-        completed = Some(value)
-        break
-      }
-      @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
-      _ => fail("original terminal prefix did not complete")
-    }
-  }
-  let output = completed.unwrap()
-  let graph = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
-  let read = @execution.prepare_serialization_input_read(graph.barrier, output).unwrap()
-  let limits = terminal_test_measured_limits(graph.barrier, read, demand.limits)
-  assert_eq(limits.export_limits.max_rows, 2)
-  let encoder = @publication_host.start_client_serialization_encoder(
-    graph.barrier,
-    max_rows=demand.generation_rows,
-    max_bytes=limits.generation_bytes,
-    max_value_nodes=limits.generation_nodes,
-    max_value_depth=limits.generation_depth,
-    max_frames=limits.generation_frames,
-  ).unwrap()
-  let input = @publication_host.bind_client_serialization_input_read(
-    graph.barrier,
-    read,
-    encoder,
-    None,
-  ).unwrap()
-  assert_eq(@publication_host.client_serialization_input_rows(input), 2)
-  let encoded = StringBuilder()
-  for phase in 0..<=2 {
-    if phase > 0 {
-      @publication_host.start_client_serialization_input_row(input, phase - 1).unwrap()
-    }
-    let mut ready = false
-    for _ in 0..<1000 {
-      match @publication.advance_content_bytes(encoder, 7) {
-        ContentBytesContinue(piece, ..) => encoded.write_string(piece)
-        ContentBytesReady(piece, ..) => {
-          encoded.write_string(piece)
-          ready = true
-          break
-        }
-        ContentBytesFailed(_, ..) => fail("original terminal encoding failed")
-      }
-    }
-    assert_true(ready)
-  }
-  let output = @publication.finish_content_bytes(encoder).unwrap()
-  assert_eq(encoded.to_string(), "{\"id\":1}\n{\"id\":2}\n")
-  assert_eq((output.row_count, output.size_bytes), (2, 18))
-  assert_eq(
-    output.content_cid,
-    "sha256:c63f6dd68b68601e7315ea40d28bc34e55379e4fa65f82b1d32228429aeafcde",
-  )
-  let export_limits = limits.export_limits
-  let scan = @publication_host.start_client_serialization_input_identity(
-    input,
-    export_limits.values,
-    export_limits.payload_wire,
-    export_limits.logical_wire,
-    export_limits.schema,
-    10000,
-    limits.identity_slots,
-  ).unwrap()
-  let mut scanned = false
-  for _ in 0..<1000 {
-    if @execution.advance_completed_relation_identity_scan(scan, 7).unwrap().0 {
-      scanned = true
-      break
-    }
-  }
-  assert_true(scanned)
-  let receipt = @execution.finish_completed_relation_identity_scan(scan).unwrap()
-  let evidence = @publication_host.bind_client_serialization_input_identity(
-    f.compiled,
-    input,
-    receipt,
-    limits.contract_bytes,
-    limits.contract_nodes,
-    limits.contract_depth,
-  ).unwrap()
-  @execution.cancel_completed_relation_export_receipt(receipt)
-  @execution.cancel_completed_relation_identity_scan(scan) |> ignore
-  let reference_limits : @admitted.ReferenceLimits = {
-    max_bytes: limits.reference_bytes,
-    max_nodes: limits.reference_nodes,
-    max_depth: limits.reference_depth,
-    max_text_units: limits.reference_bytes,
-  }
-  let scope = @publication_host.client_request_authority_scope_cid(f.request)
-  let candidate = @publication.prepare_generated_content_reference(
-    encoder,
-    {
-      content_store_id: "terminal-content-fixture",
-      content_store_cid: "sha256:" + "1".repeat(64),
-      workspace_scope_cid: scope,
-      storage_scope: "workspace",
-      retention_class: "local-content",
-      expires_at: None,
-      availability_evidence_cid: "sha256:" + "2".repeat(64),
-      effective_data_policy_cid: @publication.captured_effect_dependency_body_cid(
-        graph.policy,
-      ),
-      data_classification: @publication.captured_effective_data_policy_classification(
-        graph.policy,
-      ).unwrap(),
-      issuer_contract_cid: "sha256:" + "3".repeat(64),
-      capture_authority_cid: scope,
-    },
-    reference_limits,
-  ).unwrap()
-  let candidate_wire = @publication.generated_content_reference_wire(candidate)
-  let issuer = @admitted.bind_reference_issuer(
-    (_, wire) => wire == candidate_wire,
-    _ => true,
-  )
-  let reference = @publication.issue_generated_content_reference(
-    candidate, issuer, reference_limits,
-  ).unwrap()
-  // One input Number and its row/Relation envelope have four value nodes.
-  // The terminal Content result still has five fields plus its envelope.
-  assert_true(
-    @publication_host.complete_client_serialization_generation(
-      f.compiled,
-      f.definition,
-      input,
-      evidence,
-      candidate,
-      reference,
-      () => true,
-      { ..export_limits.values, max_nodes: 4, },
-      256,
-    )
-    is Err(Output(Admission(CaptureLimit))),
-  )
-  let result_limits = demand.result_limits.unwrap()
-  let generation = @publication_host.complete_client_serialization_generation(
-    f.compiled,
-    f.definition,
-    input,
-    evidence,
-    candidate,
-    reference,
-    () => true,
-    result_limits.values,
-    256,
-  ).unwrap()
-  assert_true(
-    issue_program_terminal_serialization_invocation(
-      run,
-      foreign.request,
-      f.compiled,
-      f.definition,
+      executed.run,
       generation,
-      demand,
       65536,
       8192,
       64,
     )
-    is Err(ForeignOriginal),
-  )
-  let replaced_demand = { ..demand, limits, }
-  assert_true(
-    issue_program_terminal_serialization_invocation(
-      run,
-      f.request,
-      f.compiled,
-      f.definition,
-      generation,
-      replaced_demand,
-      65536,
-      8192,
-      64,
-    )
-    is Err(ForeignOriginal),
-  )
-  let (observation, invocation, content) = issue_program_terminal_serialization_invocation(
-    run,
-    f.request,
-    f.compiled,
-    f.definition,
-    generation,
-    demand,
-    65536,
-    8192,
-    64,
-  ).unwrap()
+  }
+  let (observation, invocation) = publish().unwrap()
   assert_eq(
     @publication.run_evidence_value_name(observation),
     "observation_set",
@@ -245,32 +83,12 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
     @publication.publication_contract_name(invocation),
     "run_invocation",
   )
-  assert_true(@publication.bound_content_generation_value(content) is Some(_))
-  native_publication_workspace_component(
-    2,
-    false,
-    snapshot=true,
-    chain=true,
-    inventory_content_growth=Some(content),
-  )
-  assert_true(
-    issue_program_terminal_serialization_invocation(
-      run,
-      f.request,
-      f.compiled,
-      f.definition,
-      generation,
-      demand,
-      65536,
-      8192,
-      64,
-    )
-    is Err(WrongPhase),
-  )
+  assert_true(publish() is Err(WrongPhase))
   let native_output = @publication_host.client_serialization_generation_output_for(
     generation,
     f.compiled,
   ).unwrap()
+  let result_limits = demand.result_limits.unwrap()
   let result = @publication_host.prepare_client_result_transformation(
     f.prepared,
     0,
@@ -298,14 +116,17 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
   assert_true(row.contains("\"name\":\"two.jsonl\""))
   assert_true(row.contains("\"size_bytes\":18"))
   assert_true(row.contains("\"row_count\":2"))
-  assert_true(row.contains(output.content_cid))
+  assert_true(
+    row.contains(
+      "sha256:c63f6dd68b68601e7315ea40d28bc34e55379e4fa65f82b1d32228429aeafcde",
+    ),
+  )
   assert_true(result_export.next().unwrap() is None)
   result_export.finish().unwrap() |> ignore
   assert_eq(result_export.row_count().unwrap(), 1)
   result_export.cancel()
-  assert_true(
-    cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
-  )
+  assert_true(executed.close())
+  assert_eq(returns.val, 1)
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
@@ -852,73 +673,59 @@ test "Content output demand preserves a lower generation row ceiling and refuses
     old="\"max_rows\":2",
     new="\"max_rows\":10",
   )
-  let f = request_serialization_plan_fixture(text~, max_rows=10)
-  let graph = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
-  assert_eq(graph.max_rows, 10)
-  let template = client_serialization_workspace_ceiling(10000, 10000000)
-  let demand = prepare_request_serialization_output_limits(
-    f.parent,
-    f.input,
+  let f = request_serialization_plan_fixture(
+    text~,
+    max_rows=1,
+    captured_document=true,
+  )
+  let component = @publication_host.client_compiled_run_serialization(
     f.compiled,
-    graph,
-    () => {
-      Some({
-        ..template,
-        export_limits: { ..template.export_limits, max_rows: 1, },
-      })
-    },
   ).unwrap()
+  let (authored, _) = @lower.serialization_author_guards(component.barrier)
+  assert_eq(authored, Some(10L))
+  assert_eq(component.max_rows, 1)
+  let content = Ref(None)
+  let starts = Ref(0)
+  let input_rows = Ref(0)
+  let returns = Ref(0)
+  let ports = terminal_content_test_ports(content, starts, {
+    cancel: () => true,
+    stopped: () => true,
+    cleanup: () => {
+      returns.val += 1
+      Ok(true)
+    },
+  })
+  let ports = {
+    ..ports,
+    retain: (step, demand) => {
+      input_rows.val = step.producer
+        .bind(@execution.producer_read_original_output)
+        .map(@execution.completed_row_count)
+        .unwrap_or(0)
+      (ports.retain)(step, demand)
+    },
+  }
+  let run = prepare_live_terminal_content_for_test(f, ports)
+  let setup = open_live_terminal_content_for_test(f, run, f.request)
+    .unwrap()
+    .unwrap()
+  let (executed, settlements, _) = drive_live_terminal_content_for_test(
+    f, setup, content, "out.jsonl", 2, b"{\"id\":2}\n{\"id\":1}\n",
+  )
+  let failure = executed.unwrap_err()
+  assert_true(
+    local_values_execution_failure_issue(failure)
+    is Driver(Configuration(SerializationRowLimit)),
+  )
+  assert_eq((input_rows.val, starts.val, settlements), (2, 1, 0))
+  let (step, demand) = content.val.unwrap()
   assert_eq(demand.generation_rows, 1)
   assert_eq(demand.limits.export_limits.max_rows, 1)
-  let selected = prepare_request_serialization_plan(
-    f.parent,
-    f.input,
-    f.request,
-    f.compiled,
-    f.definition,
-    f.execution,
-    f.measurement,
-    Some(demand.capacity),
-  ).unwrap()
-  complete_request_serialization_preparation(f.parent, f.input, selected).unwrap()
-  let run = begin_request_content_managed_run(f.parent, f.request).unwrap()
-  let prefix = start_installed_managed_serialization_prefix(
-    run,
-    f.prepared,
-    selected,
-  ).unwrap()
-  let mut output : @execution.CompletedOutput? = None
-  let mut polls = 0
-  while output is None && polls < 1000 {
-    polls += 1
-    match advance_client_serialization_prefix(prefix, 1).unwrap() {
-      @local.Complete(value, ..) => output = Some(value)
-      @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
-      _ => fail("same original two-row prefix")
-    }
-  }
-  let output = output.unwrap()
-  assert_eq(@execution.completed_row_count(output), 2)
-  let encoder = @publication_host.start_client_serialization_encoder(
-    graph.barrier,
-    max_rows=demand.generation_rows,
-    max_bytes=demand.limits.generation_bytes,
-    max_value_nodes=demand.limits.generation_nodes,
-    max_value_depth=demand.limits.generation_depth,
-    max_frames=demand.limits.generation_frames,
-  ).unwrap()
-  let bound = @publication_host.bind_client_serialization_input_read(
-    graph.barrier,
-    @execution.prepare_serialization_input_read(graph.barrier, output).unwrap(),
-    encoder,
-    None,
-  )
-  @publication.cancel_content_byte_encoder(encoder)
-  assert_true(
-    cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
-  )
-  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  assert_true(client_local_content_byte_completion(step) is None)
+  assert_true(client_local_content_step_generation(step) is None)
+  assert_true(retry_local_values_execution_failure_cleanup(failure))
+  assert_eq(returns.val, 1)
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
-  assert_true(bound is Err(Encoding(ContentRowLimit)))
 }

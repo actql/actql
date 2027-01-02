@@ -10,9 +10,7 @@ test "fixed input Evidence quotes the original physical call set before any send
     now,
     egress,
     configure=active => {
-      guard active.source is Physical(provider) else {
-        abort("physical fixture")
-      }
+      let provider = active.provider
       bind_quantity_capacity(active, fixture_quantity_capacity(66L, 1000L)).unwrap()
       bind_physical_preflight(active, request => {
         Ok({

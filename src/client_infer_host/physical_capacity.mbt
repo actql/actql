@@ -10,7 +10,6 @@ pub fn bind_quantity_capacity(
   if active.reclaimed ||
     active.cancelled ||
     active.advancing ||
-    !(active.source is Physical(_)) ||
     !(active.phase is Input) ||
     !execution_input_unadvanced(active) ||
     active.quantity_capacity is Some(_) {
@@ -87,7 +86,6 @@ pub fn bind_physical_preflight(
   if active.reclaimed ||
     active.cancelled ||
     active.advancing ||
-    !(active.source is Physical(_)) ||
     !(active.phase is Input) ||
     !execution_input_unadvanced(active) ||
     active.physical_preflight is Some(_) {
@@ -117,7 +115,6 @@ pub fn bind_egress_admission(
   if active.reclaimed ||
     active.cancelled ||
     active.advancing ||
-    !(active.source is Physical(_)) ||
     !(active.phase is Input) ||
     !execution_input_unadvanced(active) ||
     active.egress_admission is Some(_) {

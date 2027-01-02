@@ -32,10 +32,35 @@ fn original_captured_prefix_fixture(
     Some(source_query_original_fragment),
     None,
   ).unwrap()
-  let (prepared, compiled, definition, plan) = match checked {
-    Some(value) => value
-    None => original_prefix_execution_fixture(source=true)
-  }
+  let checked = checked.unwrap_or_else(() => {
+    original_prefix_execution_fixture(source=true)
+  })
+  let (execution, measurement) = original_captured_prefix_limits()
+  let capacity = client_acquired_serialization_prefix_capacity(
+    checked.0,
+    1,
+    1,
+    source_contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+    execution,
+    measurement,
+  ).unwrap()
+  original_captured_row_fixture(
+    checked,
+    execution,
+    measurement,
+    @execution.execution_capacity_retained_bytes(capacity),
+    @execution.execution_capacity_execution_bytes(capacity),
+  )
+}
+
+///|
+fn original_captured_prefix_limits() -> (
+  @execution.SequenceExecutionLimits,
+  @execution.FixedInputGuardMeasureLimits,
+) {
   let execution : @execution.SequenceExecutionLimits = {
     rows: {
       max_rows: 2,
@@ -54,17 +79,30 @@ fn original_captured_prefix_fixture(
     max_nodes: 10000,
     max_depth: 100,
   }
-  let capacity = client_acquired_serialization_prefix_capacity(
-    prepared,
-    1,
-    1,
-    source_contracts,
-    source_query_original_values,
-    Some(source_query_original_fragment),
-    None,
-    execution,
-    measurement,
-  ).unwrap()
+  (execution, measurement)
+}
+
+///|
+fn original_borrowed_row_fixture() -> OriginalCapturedPrefixFixture raise {
+  let checked = original_prefix_execution_fixture(source=true)
+  let (execution, measurement) = original_captured_prefix_limits()
+  original_captured_row_fixture(checked, execution, measurement, 0L, 0L)
+}
+
+///|
+fn original_captured_row_fixture(
+  checked : (
+    @publication_host.PreparedClientProgram,
+    @publication_host.ClientCompiledRun,
+    @publication.PublicationContract,
+    @publication_host.ClientInferPlanGraph,
+  ),
+  execution : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+  prefix_retained : Int64,
+  prefix_execution : Int64,
+) -> OriginalCapturedPrefixFixture raise {
+  let (prepared, compiled, definition, plan) = checked
   let requirement = original_row_requirement(prepared)
   let acquisition = original_row_acquisition_fixture(requirement)
   let page = @utf8.encode(
@@ -80,13 +118,13 @@ fn original_captured_prefix_fixture(
     retained_bytes: @row_source_host.row_acquisition_retained_capacity(
       acquisition,
     ) +
-    @execution.execution_capacity_retained_bytes(capacity) +
+    prefix_retained +
     3L +
     7L,
     execution_bytes: @row_source_host.row_acquisition_execution_capacity(
       acquisition,
     ) +
-    @execution.execution_capacity_execution_bytes(capacity) +
+    prefix_execution +
     128L +
     2L +
     5L,
@@ -455,7 +493,7 @@ test "original captured prefix cancellation keeps the source until both existing
 
 ///|
 test "borrowed Row requirement keeps its exact live allocation beside a same Run child" {
-  let value = original_captured_prefix_fixture()
+  let value = original_borrowed_row_fixture()
   let original = @row_source_host.row_capture_original_prefix_requirement(
     value.capture,
     value.ledger,
@@ -488,8 +526,8 @@ test "borrowed Row requirement keeps its exact live allocation beside a same Run
 
 ///|
 test "borrowed Row requirement refuses foreign Ledger and current callback cleanup" {
-  let value = original_captured_prefix_fixture()
-  let other = original_captured_prefix_fixture()
+  let value = original_borrowed_row_fixture()
+  let other = original_borrowed_row_fixture()
   assert_true(
     @row_source_host.row_capture_original_borrowed_requirement(
       value.capture,

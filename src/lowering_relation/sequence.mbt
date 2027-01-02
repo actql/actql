@@ -311,33 +311,6 @@ pub fn prepare_sequence_with_serialization_boundary(
 }
 
 ///|
-/// Prepare only the pure segment following an already completed Serialize.
-/// Earlier coordinates remain non-executable boundaries, not VALUES or no-op
-/// kernels. The consuming driver must bind the authentic producer completion
-/// and select just this range; whole-sequence execution continues to refuse.
-pub fn prepare_serialization_infer_input_sequence(
-  owner : BoundPrepared,
-  serialization_step : Int32,
-  infer_step : Int32,
-  limits : SequenceLimits,
-) -> Result[PreparedSequence, SequenceIssue] {
-  guard serialization_step >= 0 &&
-    serialization_step + 1 < infer_step &&
-    owner.prepared.nodes.get(serialization_step) is Some(producer) &&
-    producer.payload is Serialize(_) &&
-    owner.prepared.nodes.get(infer_step) is Some(consumer) &&
-    consumer.payload is Infer(_) else {
-    return Err(KernelFailure(infer_step, MissingKernelNode))
-  }
-  prepare_serialization_consumer_sequence(
-    owner,
-    serialization_step,
-    infer_step - 1,
-    limits,
-  )
-}
-
-///|
 /// Prepare a pure consumer range after an authentic completed Content barrier.
 /// The earlier steps remain non-executable markers. A driver still has to
 /// bind the original producer completion and select only the consumer range;

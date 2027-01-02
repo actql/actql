@@ -1,7 +1,6 @@
 ///|
 fn has_original_run_model_owner(active : Execution) -> Bool {
-  active.original_preparation
-  is Some({ read: Claimed(_), shared_mock: true, .. }) &&
+  active.original_preparation is Some(_) &&
   active.run_binding is Some(_) &&
   active.plan is Some(_)
 }

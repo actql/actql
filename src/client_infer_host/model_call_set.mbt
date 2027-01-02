@@ -8,8 +8,7 @@ pub fn require_model_call_entry(
     active.cancelled ||
     active.advancing ||
     !(active.phase is Input) ||
-    !execution_input_unadvanced(active) ||
-    !(active.source is Physical(_)) {
+    !execution_input_unadvanced(active) {
     return Err(IncompleteExecution)
   }
   active.durable_calls = true
@@ -264,8 +263,7 @@ fn restored_model_send_originals_match(
   count : Int32,
 ) -> Bool {
   guard count >= 0 &&
-    active.original_preparation is Some(original) &&
-    original.read is Claimed(_) &&
+    active.original_preparation is Some(_) &&
     active.run_binding is Some(bound) &&
     active.plan is Some(plan) else {
     return false

@@ -154,7 +154,7 @@ test "Model waiting requires the exact original Run and commits the scoped index
     reference,
   )
   let request = @publication_host.prepare_source_free_client_request_identity(
-    active.prepared.unwrap(),
+    active.occurrence.owner,
     field_cid,
     submission_key,
   ).unwrap()

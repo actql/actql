@@ -4,6 +4,9 @@
 fn original_mock_fixture(
   calls : Ref[Int32],
   document~ : String = infer_fixture_program,
+  answer_document~ : String = (
+    #|{"task":"model-task:mock.v1","answers":{"default":{"reason":null,"risk":"high"},"by_key":{"a":{"reason":null,"risk":"low"}}}}
+  ),
   entry_unknown~ : Bool = false,
   shared_parent~ : @resources.LedgerLimits? = None,
   shared_sibling~ : Ref[@resources.CapacityReservation?]? = None,
@@ -11,6 +14,8 @@ fn original_mock_fixture(
   expected_prefix_issue~ : ((@model.ModelExecutionIssue) -> Bool)? = None,
   restored_input~ : Bool = false,
   deferred_answers~ : Bool = false,
+  saved_inventory? : @model.ModelCallRecoveryInventory,
+  slots~ : Int32 = 1,
   restored_custody~ : () -> Bool = () => true,
 ) -> (
   Execution,
@@ -67,9 +72,7 @@ fn original_mock_fixture(
   ).unwrap()
   let answers = @mock_model.read_model_mock_answer_document(
     declaration,
-    (
-      #|{"task":"model-task:mock.v1","answers":{"default":{"reason":null,"risk":"high"},"by_key":{"a":{"reason":null,"risk":"low"}}}}
-    ),
+    answer_document,
     "json",
     {
       document: limits.bodies,
@@ -253,6 +256,9 @@ fn original_mock_fixture(
     Err(InvalidAdvance) => abort("original start invalid advance")
   }
   require_model_call_entry(active).unwrap()
+  if saved_inventory is Some(inventory) {
+    restrict_model_send_slots(active, inventory).unwrap()
+  }
   let execution_contract = @publication_host.client_infer_plan_graph_execution_contract(
     plan,
   )
@@ -286,7 +292,6 @@ fn original_mock_fixture(
   }
   assert_true(prefix_work > 0L)
   let prepared = prepared_call_set(active).unwrap()
-  let slots = 1
   assert_eq(@model.prepared_model_call_count(prepared), Some(slots))
   let artifact = @model.prepared_model_input_artifact(prepared).unwrap()
   let (_, task_cid, _) = @model.prepared_model_identities(prepared).unwrap()

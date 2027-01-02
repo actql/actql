@@ -2,19 +2,12 @@
 // Fixed existing ModelTask/execution/environment inputs. Expected output rows
 // below are independently authored, never captured from a prefix execution.
 // This is a common Owner integration fixture, not installed-product acceptance.
-fn original_prefix_execution_fixture(
+fn original_prefix_prepared_fixture(
   source~ : Bool = false,
   environment_override~ : String? = None,
   document_override~ : String? = None,
-  serialization_bounds~ : (Int32, Int32) = (2, 128),
   model_task_override~ : String? = None,
-  model_execution_override~ : (String, String)? = None,
-) -> (
-  @publication_host.PreparedClientProgram,
-  @publication_host.ClientCompiledRun,
-  @publication.PublicationContract,
-  @publication_host.ClientInferPlanGraph,
-) {
+) -> @publication_host.PreparedClientProgram {
   let baseline =
     #|{"command_contracts":[],"connector_capabilities":[],"connector_catalogs":[],"contract_registry":[],"evidence_bundle_cid":"sha256:aa727ea3fb169143aa8b774d7ee16679166cdae133c990a128921eaad0c3d904","host_policy_profile":{"capacity":{"max_aggregate_array_items":1000,"max_artifact_bytes":1000,"max_artifact_rows":1000,"max_effect_items":1000,"max_graph_input_edges":1000,"max_graph_input_nodes":1000,"max_graph_output_rows":1000,"max_graph_paths":1000,"max_infer_items":1000,"max_model_input_tokens_per_item":1000,"max_model_request_bytes_per_item":1000,"max_model_total_duration_ms":1000,"max_nested_value_bytes":1000,"max_nested_value_depth":1000,"max_relation_output_rows":1000,"max_temporal_matches_per_key":1000,"max_temporal_output_rows":1000,"version":"actql-capacity-host-policy/0.1"}},"mapping_contracts":[],"model_task_contracts":[],"schema_snapshots":[],"source_views":[],"version":"actql-check-environment/0.1"}
   let task =
@@ -71,13 +64,35 @@ fn original_prefix_execution_fixture(
   } else {
     document
   }
-  let prepared = @publication_host.prepare_effect_free_client_program(
+  @publication_host.prepare_effect_free_client_program(
     document,
     Json,
     environment,
     None,
     @publication_host.client_standard_program_preparation_limits(),
   ).unwrap()
+}
+
+///|
+fn original_prefix_execution_fixture(
+  source~ : Bool = false,
+  environment_override~ : String? = None,
+  document_override~ : String? = None,
+  serialization_bounds~ : (Int32, Int32) = (2, 128),
+  model_task_override~ : String? = None,
+  model_execution_override~ : (String, String)? = None,
+) -> (
+  @publication_host.PreparedClientProgram,
+  @publication_host.ClientCompiledRun,
+  @publication.PublicationContract,
+  @publication_host.ClientInferPlanGraph,
+) {
+  let prepared = original_prefix_prepared_fixture(
+    source~,
+    environment_override~,
+    document_override~,
+    model_task_override~,
+  )
   let sequence = @publication_host.client_standard_values_sequence_limits()
   let policy = @publication_host.admit_source_free_result_policy_body(
     "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563", "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}",
@@ -124,7 +139,14 @@ fn original_prefix_execution_fixture(
   ).unwrap()
   let plan = match
     @publication_host.issue_prepared_client_serialized_infer_plan_graph(
-      occurrence, content, execution, sequence, 1000000, 100000, 100,
+      occurrence,
+      content,
+      execution,
+      sequence,
+      1000000,
+      100000,
+      100,
+      include_results=false,
     ) {
     Ok(value) => value
     Err(@publication_host.UnsupportedProgram) =>

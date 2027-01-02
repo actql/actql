@@ -55,7 +55,8 @@ fn original_io_consumer_fixture(
         reservation_slots=slots + 3,
         holding_slots=slots,
       )
-      bind_original_model_preparation(active, read, 100L, 5L).unwrap()
+      enter_original_preparation_fixture(active, read, 100L, 5L).unwrap()
+      |> ignore
       original.val = Some((ledger, read))
     }),
     observe_response_call=Some((slot, original) => {

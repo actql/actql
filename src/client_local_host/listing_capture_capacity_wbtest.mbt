@@ -48,7 +48,7 @@ test "listing planner refuses unavailable zero and overflowing supplementary dec
 
 ///|
 test "listing capture declaration cannot change an ordinary row acquisition" {
-  let (prepared, _, _, _) = original_prefix_execution_fixture(source=true)
+  let prepared = original_prefix_prepared_fixture(source=true)
   let acquisition = original_row_acquisition_fixture(
     original_row_requirement(prepared),
   )

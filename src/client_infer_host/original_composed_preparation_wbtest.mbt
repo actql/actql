@@ -41,13 +41,25 @@ fn fixture_checked_model_input(
   occurrence : @publication_host.ClientInferOccurrence,
   limits : Limits,
 ) -> Array[@local.ManagedProviderInput] {
+  [
+    fixture_model_input_from_output(
+      occurrence,
+      fixture_completed_model_predecessor(prepared, occurrence, limits),
+      limits,
+    ),
+  ]
+}
+
+///|
+fn fixture_model_input_from_output(
+  occurrence : @publication_host.ClientInferOccurrence,
+  completed : @relation.CompletedOutput,
+  limits : Limits,
+) -> @local.ManagedProviderInput {
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
   let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
-  let completed = fixture_completed_model_predecessor(
-    prepared, occurrence, limits,
-  )
   let bound = @relation.bind_completed_operation_input(
     owner, step, 0, owner, completed,
   ).unwrap()
@@ -57,7 +69,7 @@ fn fixture_checked_model_input(
     limits.input.rows.metadata_entries,
     @publication_host.client_standard_values_sequence_limits().max_name_bytes,
   ).unwrap()
-  [@local.managed_provider_relation_input(read)]
+  @local.managed_provider_relation_input(read)
 }
 
 ///|
@@ -135,9 +147,7 @@ test "original composed entry retains one consumer through actual rows and input
       continue
     }
     let active = opened.unwrap()
-    guard active.original_preparation.unwrap().read is Claimed(retained) else {
-      abort("the original one-shot consumer must be retained")
-    }
+    let retained = active.original_preparation.unwrap().consumer
     assert_true(physical_equal(retained, consumer))
     assert_true(physical_equal(active.run_binding.unwrap().compiled, compiled))
     // Matching Run and Plan alone cannot provide the missing Whole tuple.
@@ -444,9 +454,7 @@ test "original restored composed entry retains authenticated input on the same o
     5L,
     input_body_read=Some(read),
   ).unwrap()
-  guard active.original_preparation.unwrap().read is Claimed(retained) else {
-    abort("same original consumer required")
-  }
+  let retained = active.original_preparation.unwrap().consumer
   assert_true(physical_equal(retained, consumer))
   assert_true(physical_equal(active.saved_call_scope.unwrap(), saved))
   assert_true(physical_equal(active.run_binding.unwrap().compiled, compiled))

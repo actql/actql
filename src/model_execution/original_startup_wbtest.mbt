@@ -35,7 +35,7 @@ fn original_startup_test_start(
   }).unwrap()
   start_model_owned(
     rows,
-    Provider(provider),
+    provider,
     "sha256:" + "a".repeat(64),
     limits,
     None,
@@ -192,7 +192,7 @@ test "original Model startup refusal does not consume or settle the original gra
   assert_true(
     start_model_owned(
       rows,
-      Provider(provider),
+      provider,
       "sha256:" + "a".repeat(64),
       limits,
       None,
@@ -360,7 +360,7 @@ test "shared physical provider startup retains the same provider limits and larg
   assert_false(startup.used)
   let active = start_model_owned(
     rows,
-    Provider(provider),
+    provider,
     "sha256:" + "a".repeat(64),
     limits,
     None,
@@ -424,7 +424,7 @@ test "shared Model startup retains the actual aggregate quantity configuration a
   let usage = @resources.quantity_usage(startup.ledger)
   let active = start_model_owned(
     rows,
-    Provider(provider),
+    provider,
     "sha256:" + "a".repeat(64),
     limits,
     None,
@@ -478,7 +478,7 @@ test "shared Model startup preserves component ceilings while the parent bounds 
   let before = @resources.ledger_usage(startup.ledger)
   let active = start_model_owned(
     rows,
-    Provider(provider),
+    provider,
     "sha256:" + "a".repeat(64),
     limits,
     None,

@@ -250,8 +250,6 @@ pub fn model_execution_quantity_usage(ModelExecution) -> @physical_resources.Qua
 
 pub fn model_execution_resource_usage(ModelExecution) -> @physical_resources.LedgerUsage
 
-pub fn model_execution_restoring(ModelExecution) -> Bool
-
 pub fn model_execution_sealing_observation(ModelExecution) -> Bool
 
 pub fn model_execution_unknown_calls(ModelExecution) -> Bool
@@ -315,8 +313,6 @@ pub fn model_saved_http_chat_outcome(ModelSavedRawReceipt, Bytes, Int64, Int64) 
 pub fn model_saved_raw_chat_response(ModelSavedRawReceipt, String, @canonical_json.CanonicalValue?) -> Result[ModelPhysicalChatResponse, ModelRawCaptureSaveIssue]
 
 pub fn model_saved_raw_receipt_matches(ModelSavedRawReceipt, ModelPhysicalCall, @run_publication.RunEvidenceValue) -> Bool
-
-pub fn model_slot_replay_count(ModelSlotReplayRead) -> Int32?
 
 pub fn native_decision_option_id(NativeDecisionRequest, Int32, Int32) -> String?
 
@@ -416,8 +412,6 @@ pub fn prepare_original_model_mock(@check_environment.ModelMockProfile, @check_e
 
 pub fn prepare_original_model_provider_consumer_startup(@run_publication_host.ClientModelReadConsumer, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferCallScope, @execution_relation.PreparedInferRows, ModelProvider, ModelExecutionLimits, Int64, Int64) -> Result[OriginalModelStartup, @run_publication_host.ClientModelInputCapacityIssue]
 
-pub fn prepare_original_model_startup(@run_publication_host.ClientModelReadPreparation, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferPlanGraph, @run_publication_host.ClientInferCallScope, @execution_relation.PreparedInferRows, Int64, Int64) -> Result[OriginalModelStartup, @run_publication_host.ClientModelInputCapacityIssue]
-
 pub fn prepared_model_awaits_portable_http(ModelPreparedCallSet) -> Bool
 
 pub fn prepared_model_call_at(ModelPreparedCallSet, Int32) -> @run_publication.RunEvidenceValue?
@@ -472,8 +466,6 @@ pub fn read_model_call_settlement_original(@run_publication_host.ClientRequestId
 
 pub fn[E] read_model_scope_index(Int64, Bytes, (Int32, Int32, Int32) -> Result[Unit, E], E) -> Result[Array[ModelScopeIndexLocation], E]
 
-pub fn read_model_slot_replay(@run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.ModelCaptureBundleRead, Int32, Int32) -> Result[ModelSlotReplayRead, ModelExecutionIssue]
-
 pub fn read_original_model_mock_dependencies(ModelMockInstallation, @check_environment.ModelExecutionContract, Bytes?, Bytes?, Bytes?, @check_environment.Limits, Int32) -> Result[@check_environment.SingleAttemptModelDependencies, @check_environment.ModelDependencyIssue]
 
 pub fn read_portable_model_http_chat_file_route(Bytes, String, String, String, String, String, @check_environment.Limits) -> ResolvedStructuredModel?
@@ -485,8 +477,6 @@ pub fn read_saved_model_call_entry(@run_publication.BoundModelInvocationScope, I
 pub fn read_saved_model_call_entry_fields(@run_publication.BoundModelInvocationScope, Int32, @run_publication_host.ClientRequestIdentity, String, ModelCallEntryWireOriginal, (Int64) -> Bool) -> Result[SavedModelCallEntry, ModelCallEntryJournalIssue]
 
 pub fn read_saved_model_response_admission(SavedModelCallEntry, @run_publication.BoundModelInvocationScope, Int32, (Int64) -> Bool) -> Result[SavedModelResponseAdmission, ModelCallEntryJournalIssue]
-
-pub fn read_verified_model_slot_replay(@run_publication.RunEvidenceValue, Array[@run_publication.RunEvidenceValue], @run_publication.ModelCaptureBundleRead, Array[ModelAttemptRecords], @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, Int32, Int32) -> Result[ModelSlotReplayRead, ModelExecutionIssue]
 
 pub fn register_installed_sdk_structured_model_capability(ModelProvider, @run_publication.RunEvidenceValue, String, ResolvedStructuredModel, @check_environment.ModelResponseProfile) -> Result[StructuredModelCapability, StructuredModelCapabilityIssue]
 
@@ -501,8 +491,6 @@ pub fn[T] registered_sdk_request_matches(@wire.RegisteredSdkRequestWire[T], Stri
 pub fn registered_sdk_response_codec_id(String) -> String
 
 pub fn release_model_outcomes(ModelOutcomeRead) -> Bool
-
-pub fn release_model_slot_replay(ModelSlotReplayRead) -> Bool
 
 pub fn release_original_model_publication_capacity(OriginalModelPublicationCapacity) -> Result[Bool, ModelExecutionIssue]
 
@@ -521,8 +509,6 @@ pub fn restore_prepared_model_call(ModelPreparedCallSet, Int32, @run_publication
 pub fn restore_prepared_model_unknown(ModelPreparedCallSet, Int32, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue) -> Result[Unit, ModelExecutionIssue]
 
 pub fn retain_model_outcomes(ModelOutcomeRead) -> ModelOutcomeRead?
-
-pub fn retain_model_slot_replay(ModelSlotReplayRead) -> ModelSlotReplayRead?
 
 pub fn retain_verified_model_capture(VerifiedModelCapture) -> VerifiedModelCapture?
 
@@ -554,8 +540,6 @@ pub fn start_model_call_settlement_export(ModelCallSettlement, ModelCaptureExpor
 
 pub fn start_model_capture_export(VerifiedModelCapture, ModelCaptureExportLimits) -> Result[ModelCaptureExport, ModelExecutionIssue]
 
-pub fn start_model_capture_replay(@execution_relation.PreparedInferRows, @run_publication_host.ClientInferCallScope, VerifiedModelCapture, ModelExecutionLimits) -> Result[ModelExecution, ModelExecutionIssue]
-
 pub fn start_model_content_byte_check(ModelContentInput, String, String, Int64?, Int64?, () -> Bool) -> Result[ModelContentByteCheck, ModelContentIssue]
 
 pub fn start_model_execution(@execution_relation.PreparedInferRows, ModelProvider, String, ModelExecutionLimits, call_scope? : @run_publication_host.ClientInferCallScope?, dispatch_admission? : @run_publication_host.ClientInferDispatchAdmission?, quantity_capacity? : ModelQuantityCapacity?, physical_preflight? : ((ModelRequest) -> Result[ModelRequestPreflight, ModelExecutionIssue])?, egress_admission? : @run_publication_host.ClientInferEgressAdmission?, durable_calls? : Bool, send_mask? : Array[Bool]?) -> Result[ModelExecution, ModelExecutionIssue]
@@ -569,10 +553,6 @@ pub fn start_model_output_preparation(ModelExecution, @execution_relation.Comple
 pub fn start_native_decision_projection(AdmittedModelProvider, ModelRequest, Int32, Int32, Int32, Int32, Int32) -> Result[NativeDecisionProjection, NativeDecisionProjectionIssue]
 
 pub fn start_original_model_execution(OriginalModelStartup, @execution_relation.PreparedInferRows, ModelProvider, String, ModelExecutionLimits, @run_publication_host.ClientInferCallScope, dispatch_admission? : @run_publication_host.ClientInferDispatchAdmission?, quantity_capacity? : ModelQuantityCapacity?, physical_preflight? : ((ModelRequest) -> Result[ModelRequestPreflight, ModelExecutionIssue])?, egress_admission? : @run_publication_host.ClientInferEgressAdmission?, durable_calls? : Bool, send_mask? : Array[Bool]?) -> Result[ModelExecution, ModelExecutionIssue]
-
-pub fn start_restored_model_capture_replay(@execution_relation.PreparedInferRows, @run_publication_host.ClientInferCallScope, @run_publication.ModelCaptureBundleRead, String, ModelExecutionLimits) -> Result[ModelExecution, ModelExecutionIssue]
-
-pub fn start_restored_model_slot_replay(@execution_relation.PreparedInferRows, @run_publication_host.ClientInferCallScope, ModelSlotReplayRead, String, ModelExecutionLimits, compiled_run? : @run_publication_host.ClientCompiledRun?) -> Result[ModelExecution, ModelExecutionIssue]
 
 pub fn stop_original_model_usage_publication(ModelUsagePublication) -> Unit
 
@@ -1157,13 +1137,6 @@ pub(all) struct ModelSlotCapture {
 }
 
 type ModelSlotProgress
-
-pub struct ModelSlotReplayRead {
-  storage : ModelSlotReplayStorage
-  mut released : Bool
-}
-
-type ModelSlotReplayStorage
 
 type ModelState
 

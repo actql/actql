@@ -47,20 +47,33 @@ test "Infer selects the original Values prefix from a full Local installation" {
     assets.ordered,
   ).unwrap()
   let limits = standard_limits()
-  let start = values => {
-    @input.start_client_infer_input(
+  let (occurrence, _) = original_composed_test_input(prepared)
+  let (task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let prepare = values => {
+    @input.prepare_client_local_sequences(
       prepared,
-      0,
-      2,
       installed,
       values,
-      limits.input,
-      limits.measurement,
-      limits.mapping,
+      Some(assets.fragment),
+      assets.ordered,
     )
   }
-  assert_true(start("{}") is Err(UnsupportedProgram))
-  let input = start(assets.values).unwrap()
+  assert_true(prepare("{}") is None)
+  let sequences = prepare(assets.values).unwrap()
+  let (prefix, _) = @input.select_installed_model_component(
+    sequences[task],
+    occurrence,
+  ).unwrap()
+  let input = @input.start_client_composed_infer_input(
+    occurrence,
+    prefix,
+    fixture_checked_model_input(prepared, occurrence, limits),
+    limits.input,
+    limits.measurement,
+    limits.mapping,
+  ).unwrap()
   let mut completed = false
   for work = 0; work < 100000; work = work + 256 {
     match @input.advance_client_infer_input(input, 256).unwrap() {

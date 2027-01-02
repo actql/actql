@@ -312,76 +312,25 @@ fn window_assert_data_values(
 }
 
 ///|
-// Exercise the actual nominal replay Owner on the original checked rows and
-// Scope. No provider argument, new physical call or data-only issuer exists.
-fn window_assert_nominal_replay(
-  active : Execution,
+fn window_assert_saved_responses(
+  model : @model.ModelExecution,
   verified : @model.VerifiedModelCapture,
 ) -> Unit raise {
-  let replay = @model.start_model_capture_replay(
-    active.rows.unwrap(),
-    active.call_scope.unwrap(),
-    verified,
-    active.limits.model,
-  ).unwrap()
-  let mut result = None
-  let mut previous_work = 0L
-  for _ in 0..<20000 {
-    match @model.advance_model_execution(replay, 1).unwrap() {
-      @model.Continue(_, work) => {
-        assert_eq(work, previous_work + 1L)
-        previous_work = work
-      }
-      @model.Completed(bundle, _, work) => {
-        assert_eq(work, previous_work + 1L)
-        result = Some(bundle)
-        break
-      }
-      _ => abort("original verified window must replay without a provider")
-    }
-  }
-  let bundle = result.unwrap()
-  assert_eq(bundle.captures.map(record => record.slot), [0, 1])
-  window_assert_data_values(bundle.captures.map(record => record.value))
-  let usage = @model.model_execution_resource_usage(replay)
-  assert_eq(usage.attempts, 0)
-  assert_eq(usage.transferred_bytes, 0L)
-  assert_true(@model.cleanup_model_execution(replay).unwrap())
-  let original_source = infer_fixture_program.replace(
-    old="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"}]",
-    new="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"hello\"}]",
-  )
-  for variant in ["key", "input", "slot_count", "task"] {
-    let source = match variant {
-      "key" => original_source.replace(old="\"id\":\"a\"", new="\"id\":\"x\"")
-      "input" => original_source.replace(old="hello", new="changed")
-      "slot_count" => infer_fixture_program
-      _ => original_source
-    }
-    let environment_wire = if variant == "task" {
-      infer_fixture_environment
-      .replace(old="\"max_items\":2", new="\"max_items\":4")
-      .replace(
-        old="sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560",
-        new=window_sized_task_cid(4),
-      )
-    } else {
-      infer_fixture_environment
-    }
-    let prepared = fixture_prepared(source~, environment_wire~)
-    let (input, rows, scope, _) = call_identity_fixture(prepared)
+  let (saved, _) = read_exported_model_fixture_capture(verified)
+  assert_eq(@publication.model_capture_bundle_count(saved), 2)
+  let before = @model.model_execution_resource_usage(model)
+  for slot in 0..<2 {
+    let record = @publication.model_capture_bundle_record(saved, slot).unwrap()
+    @model.verify_completed_model_capture_value(model, slot, record, _ => true).unwrap()
     assert_true(
-      @model.start_model_capture_replay(
-        rows,
-        scope,
-        verified,
-        active.limits.model,
-      )
+      @model.verify_completed_model_capture_value(model, 1 - slot, record, _ => {
+        abort("a foreign slot may not reserve saved-response work")
+      })
       is Err(@model.OutputIdentity),
-      msg=variant,
     )
-    assert_true(@input.cleanup_client_infer_input(input).unwrap())
   }
+  assert_eq(@model.model_execution_resource_usage(model), before)
+  assert_true(@publication.release_model_capture_bundle_read(saved))
 }
 
 ///|
@@ -484,7 +433,7 @@ test "original Model window reverse response keeps Slot settlement and logical o
   let verified = acquire_capture(active).unwrap()
   assert_eq(@model.verified_model_capture_outcome(verified, 0), Some("ok"))
   assert_eq(@model.verified_model_capture_outcome(verified, 1), Some("ok"))
-  window_assert_nominal_replay(active, verified)
+  window_assert_saved_responses(active.model.unwrap(), verified)
   assert_false(cleanup(active).unwrap())
   assert_true(@model.release_verified_model_capture(verified))
   let mut retired = false

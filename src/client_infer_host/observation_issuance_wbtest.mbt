@@ -343,125 +343,120 @@ test "zero-key common issuance preserves an explicit empty inventory" {
 }
 
 ///|
-test "zero-key saved replay validates its original observation and actual input" {
+test "zero-key Model invocation validates its original observation and actual input" {
   let calls = Ref(0)
-  let (original, _) = original_observation_failure_fixture(calls, rows="[]")
-  let bound = original.run_binding.unwrap()
-  assert_true(finish_original_observation_fixture(original) is Complete(_, ..))
-  let capacity = reserve_original_infer_publication_capacity(
-    original, 65536L, 0L,
-  ).unwrap()
+  let (active, _) = original_observation_failure_fixture(calls, rows="[]")
+  let bound = active.run_binding.unwrap()
+  assert_true(finish_original_observation_fixture(active) is Complete(_, ..))
+  let capacity = reserve_original_infer_publication_capacity(active, 65536L, 0L).unwrap()
   let issued = start_complete_original_observation_issuance(
-    [original],
+    [active],
     capacity,
     issuance_limits(work=2),
     completed_sources=[],
   ).unwrap()
   issuance_finish(issued)
-  let (observation, _) = observation_issuance_value(issued).unwrap()
+  let (observation, invocation) = observation_issuance_value(issued).unwrap()
+  let template = @publication_host.client_compiled_run_template(bound.compiled)
+  let policy = @publication_host.client_compiled_run_infer_observation_policy(
+    bound.compiled,
+  ).unwrap()
   let artifact = @publication_host.client_infer_call_scope_artifact(
-    original.call_scope.unwrap(),
+    active.call_scope.unwrap(),
   )
-  let bundle_value = @publication.seal_run_evidence_value(
-    "model_capture_bundle", "{\"version\":\"actql-model-capture-bundle/0.1\",\"captures\":[],\"barrier_receipts\":[]}",
-    16384, 1024, 20,
-  ).unwrap()
-  let bundle = @publication.read_model_capture_bundle(
-    @publication.run_evidence_value_json(bundle_value),
-    @publication.run_evidence_value_identity(bundle_value),
-    16384,
-    1024,
-    20,
-  ).unwrap()
+  let input = @publication.run_evidence_value_identity(artifact)
+  assert_eq(@publication.model_observation_slot_count(observation), Some(0))
+  assert_true(
+    @publication.model_invocation_matches(
+      template,
+      observation,
+      invocation,
+      [input],
+      policy,
+    ),
+  )
+  let issue = selected => {
+    @publication.issue_run_invocation_from_originals(
+      template,
+      selected,
+      @publication.OriginalModelSlots([]),
+      @publication.NoContentGenerations,
+      16384,
+      1024,
+      20,
+    )
+  }
+  let foreign = "sha256:" + "b".repeat(64)
+  for
+    field in [
+      "captured_input_artifact_cids", "data_policy_cid", "invocation_template_cid",
+    ] {
+    guard @json.parse(@publication.run_evidence_value_json(observation))
+      is Object(fields) else {
+      abort("the issued empty observation must be an object")
+    }
+    fields.remove("observation_set_cid") |> ignore
+    fields[field] = if field == "captured_input_artifact_cids" {
+      Json::array([Json::string(foreign)])
+    } else {
+      Json::string(foreign)
+    }
+    let selected = @publication.seal_run_evidence_value(
+      "observation_set",
+      fixture_canonical(Json::object(fields)),
+      16384,
+      1024,
+      20,
+    ).unwrap()
+    if field == "invocation_template_cid" {
+      assert_true(
+        issue(selected)
+        is Err(
+          @publication.RunEvidenceReferenceMismatch(
+            "observation.invocation_template_cid",
+          ),
+        ),
+      )
+    } else {
+      // Issue a coherent Invocation for the modified ObservationSet first,
+      // so rejection cannot come from a stale ObservationSet reference.
+      let changed = issue(selected).unwrap()
+      assert_true(
+        @publication.model_invocation_matches(
+          template,
+          selected,
+          changed,
+          if field == "captured_input_artifact_cids" {
+            [foreign]
+          } else {
+            [input]
+          },
+          if field == "data_policy_cid" {
+            foreign
+          } else {
+            policy
+          },
+        ),
+      )
+      assert_false(
+        @publication.model_invocation_matches(
+          template,
+          selected,
+          changed,
+          [input],
+          policy,
+        ),
+      )
+    }
+  }
   assert_true(cleanup_observation_issuance(issued).unwrap())
   assert_true(release_original_infer_publication_capacity(capacity).unwrap())
-  assert_true(cleanup(original).unwrap())
-  for changed in ["none", "input", "template", "policy"] {
-    let selected = if changed == "none" {
-      observation
-    } else {
-      let (old, replacement) = match changed {
-        "input" =>
-          (
-            @publication.run_evidence_value_identity(artifact),
-            "sha256:" + "b".repeat(64),
-          )
-        "template" =>
-          (
-            @publication_host.client_compiled_run_template(bound.compiled)
-            |> @publication.run_evidence_value_identity,
-            "sha256:" + "b".repeat(64),
-          )
-        _ =>
-          (
-            "\"data_policy_cid\":\"" +
-            @publication_host.client_compiled_run_infer_observation_policy(
-              bound.compiled,
-            ).unwrap() +
-            "\"",
-            "\"data_policy_cid\":\"sha256:" + "b".repeat(64) + "\"",
-          )
-      }
-      let body = @publication.run_evidence_value_json(observation)
-        .replace(old~, new=replacement)
-        .replace(
-          old=",\"observation_set_cid\":\"" +
-            @publication.run_evidence_value_identity(observation) +
-            "\"",
-          new="",
-        )
-      @publication.seal_run_evidence_value(
-        "observation_set", body, 16384, 1024, 20,
-      ).unwrap()
-    }
-    let read = @model.read_verified_model_slot_replay(
-      selected,
-      [],
-      bundle,
-      [],
-      @publication_host.client_compiled_run_admission(bound.compiled),
-      bound.definition,
-      0,
-      16384,
-    ).unwrap()
-    let replay = restored_slots_start(read, rows="[]")
-    invocation_fixture_compiled(replay) |> ignore
-    assert_true(@model.release_model_slot_replay(read))
-    let terminal = fixture_finish(replay)
-    if changed == "none" {
-      assert_true(terminal is Complete(_, ..))
-      let capture = acquire_capture(replay).unwrap()
-      assert_eq(@model.verified_model_capture_call_count(capture), Some(0))
-      assert_true(@model.release_verified_model_capture(capture))
-      let held = acquire_output(replay).unwrap()
-      assert_eq(@relation.completed_row_count(output(held).unwrap()), 0)
-      assert_true(release_output(held))
-    } else {
-      guard terminal
-        is Failed(
-          Model(
-            @model.InvocationEvidence(
-              @publication.RunEvidenceReferenceMismatch(field),
-            ),
-          ),
-          ..
-        ) else {
-        abort("the empty inventory must not bypass scope verification")
-      }
-      assert_eq(
-        field,
-        match changed {
-          "input" => "observation.captured_input_artifact_cids"
-          "template" => "observation.invocation_template_cid"
-          _ => "observation.data_policy_cid"
-        },
-      )
-      assert_true(acquire_output(replay) is None)
-    }
-    assert_true(cleanup(replay).unwrap())
-    assert_eq(calls.val, 0)
-  }
-  assert_true(@publication.release_model_capture_bundle_read(bundle))
+  let held = acquire_output(active).unwrap()
+  assert_eq(@relation.completed_row_count(output(held).unwrap()), 0)
+  assert_false(cleanup(active).unwrap())
+  assert_true(release_output(held))
+  assert_true(cleanup(active).unwrap())
+  assert_eq(calls.val, 0)
 }
 
 ///|

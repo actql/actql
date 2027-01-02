@@ -18,8 +18,7 @@ fn model_native_response_original(
   }
   let state = entry.prepared.owner.state
   guard state.requests.get(entry.slot) is Some(prepared) &&
-    state.source is Provider(provider) &&
-    physical_equal(provider, response.provider.provider) &&
+    physical_equal(state.provider, response.provider.provider) &&
     state.physical_plans.get(entry.slot) is Some(plan) &&
     physical_equal(plan.request, prepared.request) &&
     plan.invocation.matches_decision(

@@ -1,4 +1,38 @@
 ///|
+fn captured_model_fixture() -> (
+  Execution,
+  @model.VerifiedModelCapture,
+  Ref[Int32],
+) raise {
+  let prepared = fixture_prepared()
+  let plan = call_identity_plan(prepared)
+  let calls = Ref(0)
+  let provider = @model.install_model_provider("models/fixture", _ => {
+    calls.val += 1
+    Ok({
+      value: @admitted.object_value([
+        ("reason", @admitted.null_value()),
+        ("risk", @admitted.text_value("high", 100).unwrap()),
+      ]).unwrap(),
+      provider_model: "fixture-risk-model",
+      provider_request_id: "request-1",
+      input_tokens: 1L,
+      output_tokens: 2L,
+      observed_at: "2026-10-01T00:00:00.000Z",
+    })
+  }).unwrap()
+  let active = fixture_start_from_checked_task(
+    prepared,
+    provider,
+    standard_limits(),
+    plan=Some(plan),
+  ).unwrap()
+  assert_true(acquire_capture(active) is None)
+  assert_true(fixture_finish(active) is Complete(_, ..))
+  (active, acquire_capture(active).unwrap(), calls)
+}
+
+///|
 fn capture_export_limits() -> @model.ModelCaptureExportLimits {
   {
     max_bytes: 100000,
@@ -11,7 +45,7 @@ fn capture_export_limits() -> @model.ModelCaptureExportLimits {
 
 ///|
 test "formal capture export retains checked raw response and owner through cleanup" {
-  let (original, saved, calls) = replay_fixture_original()
+  let (original, saved, calls) = captured_model_fixture()
   let limits = capture_export_limits()
   let stream = @model.start_model_capture_export(saved, limits).unwrap()
   assert_true(@model.release_verified_model_capture(saved))
@@ -64,7 +98,7 @@ test "formal capture export retains checked raw response and owner through clean
 ///|
 test "capture export stop and limit failure do not issue a completed bundle" {
   for stop in [true, false] {
-    let (original, saved, calls) = replay_fixture_original()
+    let (original, saved, calls) = captured_model_fixture()
     let limits = capture_export_limits()
     let stream = @model.start_model_capture_export(saved, {
       ..limits,

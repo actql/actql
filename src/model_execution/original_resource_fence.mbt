@@ -38,7 +38,6 @@ pub fn model_original_park_candidate(
     state.progress.settlement is None &&
     state.request is None &&
     state.output_uses == 0 &&
-    state.source is Provider(_) &&
     physical_equal(state.rows, rows) &&
     state.call_scope is Some(current_scope) &&
     physical_equal(current_scope, scope) &&

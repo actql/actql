@@ -85,7 +85,7 @@ fn shared_quantity_test_execution(
   }
   start_model_owned(
     rows,
-    Provider(provider),
+    provider,
     "sha256:" + "a".repeat(64),
     limits,
     None,
@@ -448,7 +448,7 @@ test "original proof growth fits the Plan quote at every count and rejects eithe
       }
       let active = start_model_owned(
         rows,
-        Provider(provider),
+        provider,
         "sha256:" + "a".repeat(64),
         component,
         None,

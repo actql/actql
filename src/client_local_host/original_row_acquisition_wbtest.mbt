@@ -187,7 +187,7 @@ test "original row acquisition authenticates the nominal checked Source before r
 ///|
 test "original row acquisition cannot add a Source to a source-free Model scope" {
   let (_, compiled, definition, plan) = original_prefix_execution_fixture()
-  let (source, _, _, _) = original_prefix_execution_fixture(source=true)
+  let source = original_prefix_prepared_fixture(source=true)
   let (scope, ledger) = original_row_scope(compiled, definition, plan)
   let before = @resources.ledger_usage(ledger)
   assert_true(

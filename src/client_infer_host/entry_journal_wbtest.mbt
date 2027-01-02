@@ -9,7 +9,7 @@ test "pending Model Entry uses the exact started Run and observes only its own s
   )
   let run = active.run_binding.unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
-    active.prepared.unwrap(),
+    active.occurrence.owner,
     "sha256:" + "a".repeat(64),
     "original-request",
   ).unwrap()
@@ -32,6 +32,7 @@ test "pending Model Entry uses the exact started Run and observes only its own s
   let waiting_body = @publication_host.client_run_journal_row_body({
     ..original,
     physical_start_claimed: false,
+    source_progress: None,
   }).unwrap()
   let checks : Array[Bool] = []
   bind_model_dispatch(active, prepared, admission, entry => {
@@ -276,7 +277,7 @@ test "settled original Model grows the same reserved scope and guards its Entry 
   )
   let run = active.run_binding.unwrap()
   let request = @publication_host.prepare_source_free_client_request_identity(
-    active.prepared.unwrap(),
+    active.occurrence.owner,
     "sha256:" + "a".repeat(64),
     "settlement-request",
   ).unwrap()

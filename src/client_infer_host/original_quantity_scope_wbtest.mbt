@@ -7,7 +7,8 @@ test "original scope quantity ceilings agree with the later original startup" {
       (66L, 0L, 500L),
     ] {
     let prepared = fixture_prepared()
-    let plan = call_identity_plan(prepared)
+    let (occurrence, _) = original_composed_test_input(prepared)
+    let plan = fixture_checked_model_plan(occurrence)
     let (compiled, definition) = original_input_capacity_run(prepared, plan)
     let limits = standard_limits()
     let installed : @model.ModelQuantityCapacity = {
@@ -30,9 +31,6 @@ test "original scope quantity ceilings agree with the later original startup" {
     let calls = Ref(0)
     let active = original_funded_start_from_read(
       prepared,
-      2,
-      infer_fixture_installed_contracts(),
-      infer_fixture_values,
       original_funded_start_provider(calls),
       limits,
       compiled,
@@ -46,10 +44,6 @@ test "original scope quantity ceilings agree with the later original startup" {
     ).unwrap()
     bind_quantity_capacity(active, installed).unwrap()
     let terminal = fixture_finish(active)
-    if terminal is Failed(Model(@model.RequestIdentity), ..) {
-      // Retain the typed first failure in the bounded diagnostic output.
-      println("original startup refusal: Model(RequestIdentity)")
-    }
     assert_true(terminal is Complete(_, ..))
     assert_eq(calls.val, 1)
     let usage = execution_quantity_usage(active).unwrap()

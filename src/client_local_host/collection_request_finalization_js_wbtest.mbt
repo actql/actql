@@ -2139,6 +2139,42 @@ test "small original Request actual demand is unchanged by larger finite memory 
 }
 
 ///|
+// Follow the checked producer chain for the authored SELECT, WHERE and CROSS
+// JOINs. The output capture on the penultimate JOIN and the final filter's
+// logical work are distinct failure sites of the same original Task.
+fn collection_work_diagnostic_steps(
+  sequence : @execution.GeneratedSequence,
+  result_step : Int32,
+) -> (Int32, Int32) raise {
+  let prepared = @lower.bound_preparation(
+    @execution.generated_sequence_owner(sequence),
+  )
+  let projection = @lower.node_at(prepared, result_step).unwrap()
+  assert_eq(@lower.operation(projection), "REL.select")
+  let derived_step = @lower.node_input_step(projection, 0).unwrap()
+  let scalar = @lower.node_at(prepared, derived_step).unwrap()
+  assert_eq(@lower.operation(scalar), "REL.derive")
+  let filter = @lower.node_input_step(scalar, 0).unwrap()
+  let predicate = @lower.node_at(prepared, filter).unwrap()
+  assert_eq(@lower.operation(predicate), "REL.where")
+  let last = @lower.node_input_step(predicate, 0).unwrap()
+  let join = @lower.node_at(prepared, last).unwrap()
+  assert_eq(@lower.operation(join), "REL.cross_join")
+  let capture = @lower.node_input_step(join, 0).unwrap()
+  let original = @lower.node_at(prepared, capture).unwrap()
+  assert_eq(@lower.operation(original), "REL.cross_join")
+  let digits = @lower.node_input_step(join, 1).unwrap()
+  assert_eq(@lower.node_input_step(original, 1), Some(digits))
+  (filter, capture)
+}
+
+///|
+enum CollectionCapacityCompetition {
+  ComputeRetention
+  SnapshotReloadExecution(available~ : Int64?, observed~ : Array[Int64])
+}
+
+///|
 fn collection_request_publication_case(
   count : Int32,
   occupied : Bool,
@@ -2152,7 +2188,7 @@ fn collection_request_publication_case(
   actual_request_profile~ : Bool = false,
   giant_elements~ : Int32? = None,
   diagnostic_failure~ : Ref[LocalValuesExecutionIssue?]? = None,
-  compete_for_retention~ : Bool = false,
+  competition~ : CollectionCapacityCompetition? = None,
   check_sample_start~ : Bool = false,
   check_sample_adoption_short~ : Bool = false,
   optional_sample~ : Bool = false,
@@ -2344,7 +2380,7 @@ fn collection_request_publication_case(
     assert_eq(plan.capacity_plan.imports.values.max_work, selected)
     assert_eq(plan.capacity_plan.exports.values.max_work, selected)
   }
-  if !simple {
+  let collection_result = if !simple {
     let graph = @publication_host.prepared_client_graph(prepared)
     assert_eq(@strategy.graph_result_count(graph), 1)
     let task = @strategy.graph_result_task(graph, 0).unwrap()
@@ -2353,17 +2389,49 @@ fn collection_request_publication_case(
     guard @results.port_target(port) is @pipeline.Step(step) else {
       fail("collection Result must use its checked producer step")
     }
-    let actual_requirements = @execution.generated_sequence_requirements(
-      plan.sequences[task],
-      10000,
-    ).unwrap()
-    let actual_fragment = @lower.sequence_requirements_fragment_for_step(
-      actual_requirements, step,
-    ).unwrap()
-    assert_eq(
-      actual_fragment.logical.max_work,
-      plan.capacity_plan.values.max_work.to_int64(),
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    assert_true(step >= interval.first && step < interval.end)
+    assert_true(
+      @strategy.graph_task_output_ports(graph, task)
+      .unwrap()
+      .any(output => {
+        output is TaskNamedOutput(occurrence) &&
+        @execution.managed_result_occurrence_same(occurrence, result)
+      }),
     )
+    let sequence = plan.sequences[task]
+    assert_eq(
+      @execution.generated_sequence_step_index_at(
+        sequence,
+        step - interval.first,
+      ),
+      Some(step),
+    )
+    let actual_requirements = @execution.generated_sequence_requirements(
+      sequence, 10000,
+    ).unwrap()
+    // The Result is a port of the Task. Its target need not issue a fragment.
+    let mut checked_fragments = 0
+    for operation in interval.first..<interval.end {
+      if @lower.sequence_requirements_fragment_for_step(
+          actual_requirements, operation,
+        )
+        is Some(fragment) {
+        assert_eq(
+          fragment.logical.max_work,
+          plan.capacity_plan.values.max_work.to_int64(),
+        )
+        checked_fragments += 1
+      }
+    }
+    assert_true(checked_fragments > 0)
+    assert_eq(
+      checked_fragments,
+      @lower.sequence_requirements_fragment_count(actual_requirements),
+    )
+    Some((sequence, step))
+  } else {
+    None
   }
   println(
     "request-finalization-policy " +
@@ -3142,7 +3210,7 @@ fn collection_request_publication_case(
   }
   let ledger = parent.ledger
   let competing_retention : Ref[@resources.CapacityReservation?] = Ref(None)
-  let component_before_execute = if compete_for_retention {
+  let component_before_execute = if competition is Some(ComputeRetention) {
     Some(() => {
       if competing_retention.val is None {
         // Another operation competes for retention after this task starts.
@@ -3278,7 +3346,7 @@ fn collection_request_publication_case(
           return Err(Configuration(InputUnavailable))
         }
       }
-      collection_node_snapshot(operations, task, ledger)
+      collection_node_snapshot(operations, task, ledger, competition)
     }),
   )
   let output = match result {
@@ -3295,7 +3363,8 @@ fn collection_request_publication_case(
     }
     Err(failure) => {
       if diagnostic_failure is Some(original) {
-        original.val = Some(local_values_execution_failure_issue(failure))
+        let issue = local_values_execution_failure_issue(failure)
+        original.val = Some(issue)
         let mut cleaned = false
         for _ in 0..<100000 {
           if retry_local_values_execution_failure_cleanup(failure) {
@@ -3310,22 +3379,36 @@ fn collection_request_publication_case(
         @resources.return_preparation_body_borrow(holder).unwrap() |> ignore
         retire_installed_managed_run(run).unwrap()
         assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+        if issue
+          is Driver(
+            @local_driver.CaptureWorkRefusal(step, _, _, SourceFreeInstallation),
+          ) {
+          let (sequence, result_step) = collection_result.unwrap()
+          let (_, expected_step) = collection_work_diagnostic_steps(
+            sequence, result_step,
+          )
+          assert_eq(step, expected_step)
+        }
         return
       }
       if expect_work_refusal {
         assert_eq(source_free_max_work, Some(20000000))
-        assert_true(
-          local_values_execution_failure_issue(failure)
-          // The original managed diagnostic retains the exact selected policy,
-          // rather than the former nested rows-only failure shape.
+        // The managed diagnostic retains the original policy and row kernel.
+        guard local_values_execution_failure_issue(failure)
           is Driver(
             @local_driver.LogicalWorkLimit(
-              43,
+              step,
               20000000L,
               SourceFreeInstallation,
             ),
-          ),
+          ) else {
+          fail("expected the original typed logical work refusal")
+        }
+        let (sequence, result_step) = collection_result.unwrap()
+        let (expected_step, _) = collection_work_diagnostic_steps(
+          sequence, result_step,
         )
+        assert_eq(step, expected_step)
         let mut cleanup_polls = 0
         let mut cleaned = false
         for _ in 0..<100000 {
@@ -3723,6 +3806,7 @@ fn collection_node_snapshot(
   operations : @local_driver.LocalManagedDispatchOperations[Int32],
   task : Int32,
   ledger : @resources.Ledger,
+  competition : CollectionCapacityCompetition?,
 ) -> Result[Unit, @local_driver.LocalDispatchIssue] {
   let released = Ref(false)
   let present = Ref(true)
@@ -3806,7 +3890,33 @@ fn collection_node_snapshot(
       ledger,
     )
   }
-  match (snapshot.begin_reload)() {
+  let reload = {
+    let competitor = if competition
+      is Some(SnapshotReloadExecution(available=Some(available), ..)) {
+      // Leave exactly the selected free Execution bytes after the original
+      // export releases its Source, using a real competing reservation.
+      let remaining = @resources.ledger_admission_limits(ledger).execution_bytes -
+        @resources.ledger_usage(ledger).reserved_execution_bytes
+      Some(
+        @resources.reserve_capacity(ledger, 0L, remaining - available).unwrap(),
+      )
+    } else {
+      None
+    }
+    defer (if competitor is Some(held) {
+      @resources.settle_capacity(ledger, held).unwrap()
+    })
+    let before = @resources.ledger_usage(ledger).reserved_execution_bytes
+    let result = (snapshot.begin_reload)()
+    if competition is Some(SnapshotReloadExecution(observed~, ..)) &&
+      result is Ok(_) {
+      observed.push(
+        @resources.ledger_usage(ledger).reserved_execution_bytes - before,
+      )
+    }
+    result
+  }
+  match reload {
     Ok(_) => ()
     Err(issue) =>
       return collection_node_snapshot_failure(task, 8, issue, ledger)
@@ -4369,7 +4479,6 @@ test "selected 100000 collection retains exact original Capture work cause and c
     ) else {
     fail("expected the original typed Capture work refusal")
   }
-  assert_eq(step, 41)
   assert_eq(limit, 100000)
   // A complete attempted value can exceed the remaining slice before zero.
   // Keep original remaining-work DATA distinct from control or memory limits.
@@ -4380,7 +4489,7 @@ test "selected 100000 collection retains exact original Capture work cause and c
   )
   assert_eq(
     @local_driver.local_managed_advance_capture_work(issue),
-    Some({ step: 41, limit: 100000, }),
+    Some({ step, limit: 100000, }),
   )
   assert_eq(@local_driver.local_managed_advance_control_work_limit(issue), None)
 }

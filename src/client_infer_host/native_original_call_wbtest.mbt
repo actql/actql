@@ -177,9 +177,7 @@ fn native_original_call_fixture(
         },
         1000000,
       ).unwrap()
-      guard active.source is Physical(installed) else {
-        abort("original async provider")
-      }
+      let installed = active.provider
       let provider = @model.admit_model_provider(installed, execution, deps, (
         _,
         _,

@@ -167,36 +167,13 @@ fn original_keyed_declaration_environment(
 }
 
 ///|
-fn original_keyed_run_fixture(
-  selector_free~ : Bool = false,
-  relation_versions~ : Bool = false,
-  unknown_left_rows~ : Bool = false,
-  serialization_max_bytes~ : Int32 = 4096,
-  typed_content_input~ : Bool = false,
-  listing_maximum~ : Int64 = 3L,
-  listing_bytes~ : Int64 = 32768L,
-  listing_duration_ms~ : Int64? = Some(10000L),
-) -> (
-  @row_source_host.RowDeclaration,
-  @publication_host.PreparedClientProgram,
-  @publication_host.ClientCompiledRun,
-  @publication.PublicationContract,
-  @publication_host.ClientInferPlanGraph,
-  @publication_host.ClientKeyedAcquisition,
-  @planning.QueryRequirement,
-) raise {
-  let source_contracts = prepare_installed_sequence_contracts(
-    source_query_original_registry,
-    source_query_original_values,
-    Some(source_query_original_fragment),
-    None,
-  ).unwrap()
-  let (declaration, environment) = original_keyed_declaration_environment(
-    relation_versions~,
-    listing_maximum~,
-    listing_bytes~,
-    listing_duration_ms~,
-  )
+fn original_keyed_run_document(
+  selector_free : Bool,
+  relation_versions : Bool,
+  unknown_left_rows : Bool,
+  serialization_max_bytes : Int32,
+  typed_content_input : Bool,
+) -> String raise {
   let document =
     #|{"version":"actql/0.1","id":"original-keyed-content","stages":[{"id":"capture","inputs":{"contents":{"connector":"content-fixture","resource":"contents"},"files":{"connector":"content-fixture","resource":"files","request":{"paths":["invoice.pdf"],"glob":null}}},"steps":[{"from":"files","filter":"name IS NOT NULL","as":"matched"},{"from":"matched","select":["name","resource","version"],"as":"selected"},{"join":{"left":"selected","with":"contents","kind":"inner","on":[{"left":"resource","right":"resource"},{"left":"version","right":"version"}],"select":{"name":"left.name","content":"right.content"}},"as":"captured"},{"from":"captured","assert_rows":{"unique_by":["name"]}},{"serialize":{"format":"jsonl","fields":["name","content"],"order_by":[{"name":"asc"}],"name":"captured.jsonl","bounds":{"max_rows":3,"max_bytes":4096}},"as":"attachment"},{"assert_rows":{"unique_by":["name"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"name","input":{"text":{"field":"name"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["name","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"capture","result":"rows"}}}}
   let document = if selector_free || relation_versions {
@@ -268,7 +245,7 @@ fn original_keyed_run_fixture(
       new="\"max_bytes\":" + serialization_max_bytes.to_string(),
     )
   }
-  let document = if typed_content_input {
+  if typed_content_input {
     document.replace(
       old="\"input\":{\"text\":{\"field\":\"name\"}}",
       new="\"input\":{\"document\":{\"field\":\"content\"}}",
@@ -276,6 +253,43 @@ fn original_keyed_run_fixture(
   } else {
     document
   }
+}
+
+///|
+fn original_keyed_run_fixture(
+  selector_free~ : Bool = false,
+  relation_versions~ : Bool = false,
+  unknown_left_rows~ : Bool = false,
+  serialization_max_bytes~ : Int32 = 4096,
+  typed_content_input~ : Bool = false,
+  listing_maximum~ : Int64 = 3L,
+  listing_bytes~ : Int64 = 32768L,
+  listing_duration_ms~ : Int64? = Some(10000L),
+) -> (
+  @row_source_host.RowDeclaration,
+  @publication_host.PreparedClientProgram,
+  @publication_host.ClientCompiledRun,
+  @publication.PublicationContract,
+  @publication_host.ClientInferPlanGraph,
+  @publication_host.ClientKeyedAcquisition,
+  @planning.QueryRequirement,
+) raise {
+  let source_contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let (declaration, environment) = original_keyed_declaration_environment(
+    relation_versions~,
+    listing_maximum~,
+    listing_bytes~,
+    listing_duration_ms~,
+  )
+  let document = original_keyed_run_document(
+    selector_free, relation_versions, unknown_left_rows, serialization_max_bytes,
+    typed_content_input,
+  )
   let (prepared, compiled, definition, plan) = original_prefix_execution_fixture(
     source=true,
     environment_override=Some(environment),
@@ -318,48 +332,73 @@ fn original_keyed_run_fixture(
 
 ///|
 test "original keyed Direct binding follows the checked resource occurrence before any Row IO" {
-  let (declaration, prepared, compiled, definition, plan, keyed, requirement) = original_keyed_run_fixture()
-  // The alphabetically first input is contents (keyed), not the Direct files.
+  let authored = original_keyed_join_document(
+    original_keyed_run_document(false, false, false, 4096, false),
+  )
+  let (declaration, environment) = original_keyed_declaration_environment()
+  let (root, access, admission, parent, input) = backed_request_fixture()
+  let root_before = @resources.ledger_usage(root)
+  let frame = @resources.backed_preparation_original_frame(admission, input).unwrap()
+  let prepared = prepare_original_keyed_join_request(
+    parent, input, authored, environment,
+  )
+  let (owner, plan, _) = install_prepared_keyed_capture_parent(
+    parent, input, prepared, declaration,
+  )
+  let direct = plan.direct_occurrences.unwrap()
   assert_eq(
-    @publication_host.client_keyed_direct_acquisition_coordinates(keyed),
-    Some((0, 1, 0)),
+    @publication_host.client_direct_acquisition_occurrence_count(direct),
+    1,
   )
-  let facts = @planning.query_requirement_source_evidence_facts(requirement).unwrap()
-  let view = @row_source_host.row_declaration_view(
-    declaration,
-    facts.source_ref,
+  let (stage, source, task) = @publication_host.client_direct_acquisition_occurrence_at(
+    direct, 0,
   ).unwrap()
-  let source = @row_source_host.prepare_declared_row_source(
-    requirement, "content-fixture", view,
-  ).unwrap()
-  let acquisition = @row_source_host.prepare_declared_row_acquisition(
-    source,
-    "fixture-original-keyed",
-    original_row_query_contract_fixture,
-    original_row_evidence_contract_fixture,
-    read_limits=None,
-  ).unwrap()
-  let (scope, ledger) = original_row_scope(
-    compiled,
-    definition,
-    plan,
-    retained_bytes=@row_source_host.row_acquisition_retained_capacity(
-        acquisition,
-      ) +
-      3L,
-    execution_bytes=@row_source_host.row_acquisition_execution_capacity(
-        acquisition,
-      ) +
-      2L,
+  // The authored contents input is keyed; only files is a Direct occurrence.
+  assert_eq((stage, source), (0, 1))
+  let ledger = parent.ledger
+  let before = @resources.ledger_usage(ledger)
+  assert_true(
+    begin_installed_original_source_read(
+      owner,
+      prepared,
+      plan.request,
+      declaration,
+      0,
+      coordinates=Some((stage, 0, task)),
+    )
+    is Ok(SourceOccurrenceMismatch),
   )
-  let verifies = Ref(0)
-  let run = start_client_original_keyed_direct_row_acquisition(
-    scope,
-    compiled,
-    definition,
-    plan,
+  assert_eq(@resources.ledger_usage(ledger), before)
+  let selected = begin_installed_original_source_read(
+    owner,
     prepared,
-    keyed,
+    plan.request,
+    declaration,
+    0,
+    coordinates=Some((stage, source, task)),
+  ).unwrap()
+  guard selected is OriginalQueryRead(read, requirement, acquisition, _) else {
+    fail(
+      "the checked Direct listing must retain its original query acquisition",
+    )
+  }
+  assert_true(
+    @publication_host.client_query_requirement_matches_program(
+      prepared, stage, source, requirement,
+    ),
+  )
+  assert_true(@row_source_host.row_acquisition_is_listing(acquisition))
+  assert_true(
+    @row_source_host.row_acquisition_request_wire(acquisition)
+    .unwrap()
+    .contains("invoice.pdf"),
+  )
+  check_installed_source_read_retained_ledger(read, ledger).unwrap()
+  let verifies = Ref(0)
+  // This component ends before any physical listing. Give the selected Read
+  // its original accounted RowRun, with zero transfer and page workspace.
+  let run = start_component_query_rows(
+    read,
     acquisition,
     "original-keyed-direct",
     _ => {
@@ -370,32 +409,30 @@ test "original keyed Direct binding follows the checked resource occurrence befo
     0L,
   ).unwrap()
   assert_eq(verifies.val, 0)
-  assert_eq(@resources.ledger_usage(ledger).attempts, 0)
+  let started = @resources.ledger_usage(ledger)
+  assert_eq(started.attempts, 0)
   assert_true(
-    start_client_original_keyed_direct_row_acquisition(
-      scope,
-      compiled,
-      definition,
-      plan,
-      prepared,
-      keyed,
+    start_component_query_rows(
+      read,
       acquisition,
       "no-reacquisition",
       _ => true,
       0L,
       0L,
     )
-    is Err(
-      Original(@publication_host.Resource(@resources.ChangedOriginalState)),
-    ),
+    is Err(AlreadyStarted),
   )
+  assert_eq(@resources.ledger_usage(ledger), started)
   @row_source_host.close_accounted_row_run(run).unwrap()
-  assert_eq(@resources.ledger_usage(ledger).attempts, 0)
-  assert_true(
-    @publication_host.finish_client_model_read_scope(
-      scope, compiled, definition, plan, true,
-    ).unwrap(),
-  )
+  retire_installed_source_read(read).unwrap()
+  assert_true(retire_installed_managed_run(owner) is Err(Resource(Unavailable)))
+  let closed = @resources.ledger_usage(ledger)
+  assert_eq(closed.attempts, 0)
+  assert_eq(closed.live_reservations, 0)
+  assert_eq(@resources.ledger_usage(root), root_before)
+  @resources.report_imported_child_ledger(frame).unwrap()
+  @resources.retire_backed_execution_live_child_after_owner_ack(access, input).unwrap()
+  retire_installed_managed_run(owner).unwrap()
 }
 
 ///|

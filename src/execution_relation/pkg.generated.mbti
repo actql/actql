@@ -1537,8 +1537,6 @@ pub fn prepare_serialization_completion(CompletedOutput, @lowering_relation.Prep
 
 pub fn prepare_serialization_consumer_segment(CompletedOutput, Int32, @lowering_relation.SequenceLimits, Int32, Int32) -> GeneratedSequence?
 
-pub fn prepare_serialization_infer_input_segment(CompletedOutput, Int32, @lowering_relation.SequenceLimits, Int32, Int32) -> GeneratedSequence?
-
 pub fn prepare_serialization_input_read(@lowering_relation.PreparedSerialization, CompletedOutput) -> Result[SerializationInputRead, ClientSerializationInputIssue]
 
 pub fn prepare_streamed_fixed_relation_measurement(Array[FixedRelationRead], @pipeline_typing.Target, max_rows~ : Int32, max_value_bytes~ : Int32, FixedInputGuardMeasureLimits) -> Result[FixedProducerMeasurement, FixedInputGuardIssue]

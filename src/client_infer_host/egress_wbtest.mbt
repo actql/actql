@@ -41,9 +41,8 @@ test "egress admission rejects incompatible observations before any work" {
       active.plan.unwrap(),
     )
     assert_true(
-      @publication_host.admit_prepared_client_infer_egress(
-        active.prepared.unwrap(),
-        2,
+      @publication_host.admit_client_infer_occurrence_egress(
+        active.occurrence,
         execution,
         () => observation,
       )
@@ -65,9 +64,8 @@ test "egress admission binds the exact prepared owner and selected contract" {
   let execution = @publication_host.client_infer_plan_graph_execution_contract(
     active.plan.unwrap(),
   )
-  let admission = @publication_host.admit_prepared_client_infer_egress(
-    active.prepared.unwrap(),
-    2,
+  let admission = @publication_host.admit_client_infer_occurrence_egress(
+    active.occurrence,
     execution,
     () => Some(egress_fixture_observation()),
   ).unwrap()
@@ -95,9 +93,8 @@ test "changed egress after physical preparation refuses dispatch and releases re
   let execution = @publication_host.client_infer_plan_graph_execution_contract(
     active.plan.unwrap(),
   )
-  let admission = @publication_host.admit_prepared_client_infer_egress(
-    active.prepared.unwrap(),
-    2,
+  let admission = @publication_host.admit_client_infer_occurrence_egress(
+    active.occurrence,
     execution,
     () => observed.val,
   ).unwrap()

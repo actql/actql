@@ -294,8 +294,58 @@ test "failed assertion component retains stopped evidence until Host cleanup" {
     old="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"}]",
     new="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"a\",\"text\":\"second\"}]",
   )
+  let prepared = fixture_prepared(source~)
+  let (occurrence, sequence) = original_composed_test_input(prepared)
+  let limits = standard_limits()
+  let predecessor = fixture_model_predecessor_sequence(prepared, occurrence)
+  let assertion = fixture_start_checked_relation(predecessor, [], limits)
+  assert_false(@local.cleanup_managed_provider(assertion).unwrap())
+  let mut refused = false
+  for _ in 0..<5000 {
+    match @local.advance_managed_provider(assertion, 1).unwrap() {
+      @local.Continue(..) => ()
+      @local.Failed(
+        @connector.Execution(
+          @relation.SequenceRunIssue::Rows(
+            _,
+            @relation.AssertionDuplicate(0, 1),
+          ),
+        ),
+        ..
+      ) => {
+        refused = true
+        break
+      }
+      _ => abort("the checked predecessor must reject the duplicate input")
+    }
+  }
+  assert_true(refused)
+  assert_true(@local.managed_provider_stopped(assertion))
   let calls = Ref(0)
-  let active = fixture_start(fixture_prepared(source~), () => calls.val += 1)
+  assert_true(
+    start_composed(
+      occurrence,
+      fixture_checked_model_plan(occurrence),
+      sequence,
+      [],
+      original_funded_start_provider(calls),
+      limits,
+    )
+    is Err(Input(@input.UnsupportedProgram)),
+  )
+  assert_true(@local.cleanup_managed_provider(assertion).unwrap())
+  assert_eq(calls.val, 0)
+
+  // A stopped Model has its own Host return gate. Use a valid predecessor
+  // and refuse the Model's item cap before the provider can enter.
+  let source = infer_fixture_program.replace(
+    old="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"}]",
+    new="\"rows\":[{\"id\":\"a\",\"text\":\"hello\"},{\"id\":\"b\",\"text\":\"second\"}]",
+  )
+  let active = fixture_start(fixture_prepared(source~), () => calls.val += 1, limits={
+    ..limits,
+    model: { ..limits.model, max_items: 1, },
+  })
   let issue : Ref[Issue?] = Ref(None)
   let released = Ref(false)
   let child = local_component(
@@ -310,24 +360,10 @@ test "failed assertion component retains stopped evidence until Host cleanup" {
     match @local.advance_managed_provider(child, 1).unwrap() {
       @local.Continue(..) => ()
       @local.Failed(_, ..) => break
-      _ => abort("duplicate assertion must fail before Model dispatch")
+      _ => abort("the Model item limit must refuse before dispatch")
     }
   }
-  assert_true(
-    issue.val
-    is Some(
-      Input(
-        @input.Local(
-          @connector.Execution(
-            @relation.SequenceRunIssue::Rows(
-              _,
-              @relation.AssertionDuplicate(0, 1),
-            ),
-          ),
-        ),
-      ),
-    ),
-  )
+  assert_true(issue.val is Some(Model(@model.ItemLimit)))
   assert_eq(calls.val, 0)
   assert_true(execution_stopped(active))
   assert_true(!@local.cleanup_managed_provider(child).unwrap())

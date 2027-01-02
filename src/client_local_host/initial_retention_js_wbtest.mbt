@@ -1,21 +1,35 @@
 ///|
 test "successor terminal Serialization retention uses its exact retained compilation Content original" {
-  let (parent, input, prepared, selected, request) = request_serialization_preparation_fixture()
-  complete_request_serialization_preparation(parent, input, selected).unwrap()
-  let run = begin_request_content_managed_run(parent, request).unwrap()
+  let f = request_serialization_plan_fixture(captured_document=true)
+  let same_compiler = f.compilation
+  let never_read = Ref(0)
+  let ports : ClientTerminalModelContentPorts = {
+    physical: {
+      cancel: () => true,
+      stopped: () => true,
+      cleanup: () => Ok(true),
+    },
+    retain: (_, _) => {
+      never_read.val += 1
+      false
+    },
+  }
+  let run = prepare_live_terminal_content_for_test(f, ports)
+  assert_true(run.preparation is Some(PureManaged(_, _)))
   assert_true(
-    run.content is SerializationContent(original) &&
-    physical_equal(original, selected),
+    installed_managed_run_compilation_original(run, f.prepared)
+    is Some(@publication_host.Tasks(original)) &&
+    physical_equal(original, same_compiler),
   )
-  assert_true(run.preparation is Some(PreparationContentManaged(_, _)))
+  let holder = initial_program_retention_body(run, f.prepared).unwrap()
   assert_true(
-    managed_run_publication_body(run, prepared) is Err(ForeignOriginal),
+    @resources.preparation_body_borrow_value(holder) is Some(body) &&
+    physical_equal(body, f.prepared),
   )
-  let holder = initial_program_retention_body(run, prepared).unwrap()
   let value = issue_program_initial_retention(
     run,
-    prepared,
-    request,
+    f.prepared,
+    f.request,
     "sha256:" + "1".repeat(64),
     "sha256:" + "5".repeat(64),
     "2026-11-18T01:00:00.000Z",
@@ -31,16 +45,18 @@ test "successor terminal Serialization retention uses its exact retained compila
   check_original_retention_test_result(value, "sha256:" + "5".repeat(64))
   assert_true(
     physical_equal(
-      initial_program_retention_body(run, prepared).unwrap(),
+      initial_program_retention_body(run, f.prepared).unwrap(),
       holder,
     ),
   )
   assert_true(
-    run.content is SerializationContent(original) &&
-    physical_equal(original, selected),
+    installed_managed_run_compilation_original(run, f.prepared)
+    is Some(@publication_host.Tasks(original)) &&
+    physical_equal(original, same_compiler),
   )
+  assert_eq(never_read.val, 0)
   retire_installed_managed_run(run).unwrap()
-  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
 
 ///|

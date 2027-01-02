@@ -192,7 +192,7 @@ test "Model prepared capacity: original owner holds through output use and pendi
   }).unwrap()
   let active = start_model_owned(
     rows,
-    Provider(provider),
+    provider,
     "sha256:" + "a".repeat(64),
     prepared_capacity_test_limits(100L),
     None,
@@ -261,7 +261,7 @@ test "Model prepared capacity: admission failure cannot acquire the original inp
     }).unwrap()
     let result = start_model_owned(
       rows,
-      Provider(provider),
+      provider,
       "sha256:" + "a".repeat(64),
       prepared_capacity_test_limits(retained),
       None,

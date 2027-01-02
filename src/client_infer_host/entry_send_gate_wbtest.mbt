@@ -28,33 +28,13 @@ fn entry_gate_fixture(
     None => contract_capacity_start(calls, 2, 133072L, limits~, asynchronous~)
   }
   configure(active)
-  require_model_call_entry(active).unwrap()
-  let contract = @publication_host.client_infer_plan_graph_execution_contract(
-    active.plan.unwrap(),
-  )
   let observe_egress = () => {
     if egress_observations is Some(counter) {
       counter.val += 1
     }
     egress.val
   }
-  let egress_result = match active.prepared {
-    Some(prepared) =>
-      @publication_host.admit_prepared_client_infer_egress(
-        prepared, 2, contract, observe_egress,
-      )
-    None =>
-      @publication_host.admit_client_infer_occurrence_egress(
-        active.occurrence,
-        contract,
-        observe_egress,
-      )
-  }
-  let egress_admission = egress_result.unwrap()
-  bind_egress_admission(active, egress_admission).unwrap()
-  if active.run_binding is None {
-    invocation_fixture_compiled(active) |> ignore
-  }
+  prepare_fixture_model_call_gate(active, observe_egress)
   let prefix_work = match prepare_for_entry(active) {
     Waiting(work~) => work
     Failed(Model(issue), ..) => {
@@ -81,6 +61,26 @@ fn entry_gate_fixture(
   )
   assert_eq(calls.val, 0)
   (active, prepared, admission, prefix_work)
+}
+
+///|
+fn prepare_fixture_model_call_gate(
+  active : Execution,
+  observe_egress : () -> @publication_host.ClientInferEgressObservation?,
+) -> Unit {
+  require_model_call_entry(active).unwrap()
+  let contract = @publication_host.client_infer_plan_graph_execution_contract(
+    active.plan.unwrap(),
+  )
+  let egress_admission = @publication_host.admit_client_infer_occurrence_egress(
+    active.occurrence,
+    contract,
+    observe_egress,
+  ).unwrap()
+  bind_egress_admission(active, egress_admission).unwrap()
+  if active.run_binding is None {
+    invocation_fixture_compiled(active) |> ignore
+  }
 }
 
 ///|

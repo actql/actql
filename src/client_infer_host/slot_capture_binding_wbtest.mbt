@@ -41,7 +41,7 @@ fn slot_binding_seal(body : Json) -> @publication.RunEvidenceValue raise {
 
 ///|
 test "slot binding uses the accepted normal Program call and checked response" {
-  let (original, saved, calls) = replay_fixture_original()
+  let (original, saved, calls) = captured_model_fixture()
   assert_eq(@model.verified_model_capture_call_count(saved), Some(1))
   let call = @model.verified_model_capture_call_at(saved, 0).unwrap()
   assert_eq(@publication.run_evidence_value_name(call), "model_call_slot")
@@ -144,7 +144,7 @@ test "accepted call inventory preserves typed key order and explicit zero keys" 
     }).unwrap()
     let active = fixture_start_from_checked_task(
       prepared,
-      Physical(provider),
+      provider,
       standard_limits(),
       plan=Some(plan),
     ).unwrap()
@@ -170,39 +170,4 @@ test "accepted call inventory preserves typed key order and explicit zero keys" 
     assert_true(@model.release_verified_model_capture(saved))
     assert_true(cleanup(active).unwrap())
   }
-}
-
-///|
-test "restored execution retains the same formal call without another dispatch" {
-  let (saved, _, calls) = restored_replay_fixture()
-  let prior = @publication.model_capture_record_text(
-    @publication.model_capture_bundle_record(saved, 0).unwrap(),
-    "model_call_slot_cid",
-  ).unwrap()
-  let prepared = fixture_prepared()
-  let replay = fixture_start_from_checked_task(
-    prepared,
-    Restored(saved),
-    standard_limits(),
-    plan=Some(call_identity_plan(prepared)),
-  ).unwrap()
-  assert_true(fixture_finish(replay) is Complete(_, ..))
-  let capture = acquire_capture(replay).unwrap()
-  assert_eq(@model.verified_model_capture_call_count(capture), Some(1))
-  assert_eq(
-    @publication.run_evidence_value_identity(
-      @model.verified_model_capture_call_at(capture, 0).unwrap(),
-    ),
-    prior,
-  )
-  let record = slot_binding_seal(
-    slot_binding_record(invocation_evidence(replay, 0).unwrap()),
-  )
-  assert_true(
-    @model.bind_verified_model_slot_capture(capture, 0, record) is Ok(_),
-  )
-  assert_true(@model.release_verified_model_capture(capture))
-  assert_true(cleanup(replay).unwrap())
-  assert_true(@publication.release_model_capture_bundle_read(saved))
-  assert_eq(calls.val, 1)
 }

@@ -1,4 +1,42 @@
 ///|
+// External roots below exercise exact all-slot matching only. They are not
+// authority, accounting, adopted-attempt or durable Store evidence.
+fn observation_failure_record(
+  saved : @model.VerifiedModelCapture,
+  index : Int32,
+) -> @publication.RunEvidenceValue raise {
+  let call = @model.verified_model_capture_call_at(saved, index).unwrap()
+  guard @json.parse(@publication.run_evidence_value_json(call))
+    is Object(fields) else {
+    abort("invalid checked call")
+  }
+  let root : Json = Json::string("sha256:" + "a".repeat(64))
+  slot_binding_seal(
+    Json::object({
+      "version": Json::string("actql-model-slot-capture/0.1"),
+      "slot_cid": fields["model_call_slot_cid"],
+      "model_task_cid": fields["model_task_cid"],
+      "fixed_request_cid": fields["fixed_request_cid"],
+      "input_artifact_cid": fields["input_artifact_cid"],
+      "input_key_cid": fields["input_key_cid"],
+      "ordered_attempt_cids": Json::array([root]),
+      "adopted_attempt_cid": root,
+      "outcome": Json::string(
+        @model.verified_model_capture_outcome(saved, index).unwrap(),
+      ),
+      "typed_value_artifact_cid": Json::null(),
+      "accounting_evidence_cid": root,
+      "authority_evidence_cid": root,
+      "policy_cid": root,
+      "outcome_evidence_cid": root,
+      "response_artifact_cid": Json::null(),
+      "response_issuer_evidence_cid": Json::null(),
+      "attachment_admission_cids": Json::array([]),
+    }),
+  )
+}
+
+///|
 let invocation_fixture_policy_wire =
   #|{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}
 
@@ -36,32 +74,11 @@ fn invocation_fixture_compile_original(
   run_id : String,
   prepare_expires_at : String,
 ) -> (@publication_host.ClientCompiledRun, @publication.PublicationContract) {
-  let manifests = @publication_host.admit_client_compilation_manifests(
-    @environment.compiler_grammar_manifest_wire(),
-    @environment.compiler_barrier_contract_manifest_wire(),
-    100000,
-    10000,
-    100,
-  ).unwrap()
-  let compilation = @publication_host.issue_prepared_client_multi_infer_compilation(
+  let compiled = original_input_capacity_compiled(
     prepared,
-    [plan],
-    manifests,
-    @publication_host.client_standard_values_sequence_limits(),
-    1000,
-    10000,
-    1000000,
-    100000,
-    100,
-    source_free_policy=None,
-  ).unwrap()
-  let compiled = @publication_host.issue_client_task_compiled_run(
-    prepared,
-    compilation,
-    "sha256:" + "a".repeat(64),
-    "sha256:" + "b".repeat(64),
-    prepare_expires_at,
-  ).unwrap()
+    plan,
+    prepare_expires_at~,
+  )
   // Source-free Result retention uses an explicit Host policy original, not
   // the Model's egress contract. Keep unknown output provenance unchanged.
   let compiled = @publication_host.with_client_infer_result_policy(

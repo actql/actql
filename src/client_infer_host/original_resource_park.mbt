@@ -13,8 +13,7 @@ pub fn park_original_model_resources(
     active.rows is Some(rows) &&
     active.call_scope is Some(call_scope) &&
     active.model is Some(model) &&
-    active.original_preparation is Some(original) &&
-    original.read is Claimed(consumer) &&
+    active.original_preparation is Some({ consumer, .. }) &&
     active.run_binding is Some(bound) &&
     active.plan is Some(plan) &&
     @model.model_original_park_candidate(model, rows, call_scope) is Some(_) else {
@@ -49,8 +48,7 @@ pub fn original_model_resource_park_current(
     active.rows is Some(rows) &&
     active.call_scope is Some(call_scope) &&
     active.model is Some(model) &&
-    active.original_preparation is Some(original) &&
-    original.read is Claimed(_) &&
+    active.original_preparation is Some(_) &&
     active.run_binding is Some(bound) &&
     active.plan is Some(plan) &&
     @model.model_original_resource_park_current(model, rows, call_scope, park)

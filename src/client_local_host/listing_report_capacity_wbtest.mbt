@@ -224,7 +224,7 @@ test "actual empty listing capture keeps encoding allowance until the same Row c
 
 ///|
 test "listing supplier cannot change an ordinary checked Source into a listing attempt" {
-  let (prepared, _, _, _) = original_prefix_execution_fixture(source=true)
+  let prepared = original_prefix_prepared_fixture(source=true)
   let ordinary = original_row_acquisition_fixture(
     original_row_requirement(prepared),
   )
