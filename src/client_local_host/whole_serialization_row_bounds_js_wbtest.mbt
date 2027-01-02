@@ -495,7 +495,7 @@ async fn assert_scheduled_whole_content(
     terminal_content=Some(terminal),
   )
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
-  let run = begin_request_program_managed_run(parent, request).unwrap()
+  let run = begin_request_capture_managed_run(parent, request).unwrap()
   let (read, original, acquisition, selected_source) = begin_installed_managed_whole_source_read(
     run, prepared, request, declaration,
   ).unwrap()

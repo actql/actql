@@ -23,6 +23,42 @@ import {adoptedDirectModelCredential, adoptedDirectModelProfile, directModelMeta
 const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
 const json = async (name: string) => JSON.parse(await readFile(name, 'utf8'));
 const write = (name: string, value: unknown) => writeFile(name, canonicalText(value), {mode: 0o600});
+type FixtureSourceIdentity = {source_ref: string; source_contract_cid: string};
+type FixtureSourceEvidence = FixtureSourceIdentity & {source_view_contract_cid: string};
+type ResidentEvidenceEnvironment = {
+  schema_snapshots: FixtureSourceEvidence[];
+  connector_capabilities: FixtureSourceEvidence[];
+  source_views: {connector_id: string; contract_cid: string}[];
+  connector_catalogs: {connector_id: string; source_views: unknown[]; commands: unknown[]; contracts: {cid: string}[]}[];
+  contract_registry: {cid: string}[];
+};
+function appendResidentEvidence(environment: ResidentEvidenceEnvironment, original: ResidentEvidenceEnvironment,
+  source: FixtureSourceIdentity): void {
+  const sameSource = (item: FixtureSourceEvidence) =>
+    item.source_ref === source.source_ref && item.source_contract_cid === source.source_contract_cid;
+  const snapshots = original.schema_snapshots.filter(sameSource);
+  const capabilities = original.connector_capabilities.filter(sameSource);
+  assert.equal(snapshots.length, 1);
+  assert.equal(capabilities.length, 1);
+  const viewCid = snapshots[0].source_view_contract_cid;
+  assert.equal(capabilities[0].source_view_contract_cid, viewCid);
+  const views = original.source_views.filter(view => view.contract_cid === viewCid);
+  assert.equal(views.length, 1);
+  const catalogs = original.connector_catalogs.filter(catalog => catalog.connector_id === views[0].connector_id);
+  assert.equal(catalogs.length, 1);
+  assert.deepEqual(catalogs[0].source_views, views);
+  assert.equal(catalogs[0].commands.length, 0);
+  const contractIds = new Set(catalogs[0].contracts.map(contract => contract.cid));
+  const contracts = original.contract_registry.filter(contract => contractIds.has(contract.cid));
+  assert.equal(contracts.length, catalogs[0].contracts.length);
+
+  environment.schema_snapshots.push(...snapshots);
+  environment.connector_capabilities.push(...capabilities);
+  environment.source_views.push(...views);
+  environment.connector_catalogs.push(...catalogs);
+  environment.contract_registry.push(...contracts);
+}
+
 const taskId = 'model-task:first.v1', provider = 'models/http';
 const principal = 'numeric-operator', connection = 'cli';
 
@@ -147,8 +183,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   }
   const resident = sources === 'resident-lookup-file-store' ? await json(project + '.resident.json') : undefined;
   if (resident) {
-    const {host_policy_profile} = environment;
-    Object.assign(environment, resident.environment, {host_policy_profile});
+    appendResidentEvidence(environment, resident.environment, resident.source);
     await rename(resident.database, join(project, resident.source.database_file));
   }
   environment.model_task_contracts = [configured.task];

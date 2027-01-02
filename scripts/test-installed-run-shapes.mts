@@ -2167,7 +2167,8 @@ if (interruptedModelSelected) {
   }
   assert.equal(reports.length, 2);
 }
-if (!interruptedModelSelected && !checkpointlessEffectSelected && !savedResponseFirstSelected &&
+if (!modelSettlementRecoverySelected &&
+    !interruptedModelSelected && !checkpointlessEffectSelected && !savedResponseFirstSelected &&
     selection !== '--terminal-parity' && selection !== '--public-run-naming') {
   const observeEntry = async (entry: Entry) => {
     for (const testCase of cases) await observeCase(entry, testCase);

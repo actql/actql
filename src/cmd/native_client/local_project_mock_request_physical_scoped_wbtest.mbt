@@ -1001,24 +1001,98 @@ async fn native_mock_readme_request_payload(
                 ).unwrap()
                 let checked = @run_host.prepared_client_effect_run_graph(bound)
                 let graph = @strategy.checked_effect_run_graph(checked)
-                assert_eq(@strategy.graph_task_count(graph), 6)
-                assert_eq(@strategy.graph_result_task(graph, 0), Some(2))
-                assert_eq(
-                  @strategy.checked_effect_run_graph(checked)
-                  .effect_members()
-                  .length(),
-                  1,
+                let result_task = @strategy.graph_result_task(graph, 0).unwrap()
+                let result_root = @strategy.graph_result_occurrence(graph, 0).unwrap()
+                assert_true(
+                  @strategy.graph_task_output_ports(graph, result_task)
+                  .unwrap()
+                  .iter()
+                  .any(port => {
+                    port is TaskNamedOutput(result) &&
+                    @execution.managed_result_occurrence_same(
+                      result, result_root,
+                    )
+                  }),
                 )
-                guard @strategy.checked_effect_run_graph(checked)
-                  .effect_members()
-                  .get(0)
-                  is Some({ input: ResultPort(source), .. }) else {
+
+                let members = graph.effect_members()
+                assert_eq(members.length(), 1)
+                guard members[0] is { header, input: ResultPort(source), } else {
                   fail("missing original Effect Result port")
                 }
-                assert_eq(@strategy.checked_effect_source_task(source), 5)
+                let effect_task = @strategy.checked_effect_source_task(source)
+                let effect_result = @strategy.checked_effect_source_occurrence(
+                  source,
+                )
+                assert_eq(
+                  @syntax.effect_header_source_result(header),
+                  Some(@execution.managed_result_occurrence_name(effect_result)),
+                )
                 assert_true(
-                  @strategy.graph_result_task(graph, 0) !=
-                  Some(@strategy.checked_effect_source_task(source)),
+                  @strategy.graph_task_output_ports(graph, effect_task)
+                  .unwrap()
+                  .iter()
+                  .any(port => {
+                    port is TaskNamedOutput(result) &&
+                    @execution.managed_result_occurrence_same(
+                      result, effect_result,
+                    )
+                  }),
+                )
+                assert_true(effect_task != result_task)
+
+                // The Lookup left input is a checked Task output. Its boundary
+                // and the receiving operand survive physical repartitioning.
+                let model = @run_host.prepared_client_effect_infer_occurrence(
+                  prepared,
+                ).unwrap()
+                let keyed = @run_host.select_client_effect_model_keyed_acquisition(
+                    prepared, model,
+                  )
+                  .unwrap()
+                  .unwrap()
+                let binding = @run_host.client_keyed_acquisition_binding(keyed)
+                let step = @sourceviews.keyed_join_step(binding.join)
+                let target = @sourceviews.keyed_join_left(binding.join)
+                let lookup = @strategy.graph_stage_operation_task(
+                  graph,
+                  binding.stage,
+                  step,
+                ).unwrap()
+                let left = @strategy.graph_stage_target_task(
+                  graph,
+                  binding.stage,
+                  target,
+                ).unwrap()
+                let task_operations = Array::makei(
+                  @strategy.graph_task_count(graph),
+                  task => {
+                    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+                    let owner = @strategy.graph_task_owner(graph, task).unwrap()
+                    let prepared = @test_lower.bound_preparation(owner)
+                    Array::makei(interval.end - interval.first, index => {
+                      @test_lower.operation(
+                        @test_lower.node_at(prepared, interval.first + index).unwrap(),
+                      )
+                    })
+                  },
+                )
+                println(
+                  "Native README checked Result/Effect/Lookup-left/Lookup Tasks " +
+                  @debug.to_string((result_task, effect_task, left, lookup)) +
+                  ", operations by Task " +
+                  @debug.to_string(task_operations),
+                )
+                assert_true(left != lookup)
+                assert_true(
+                  graph
+                  .data_iter()
+                  .any(edge => {
+                    @strategy.data_edge_producer(edge) == left &&
+                    @strategy.data_edge_consumer(edge) == lookup &&
+                    @strategy.data_edge_target(edge) == target &&
+                    @strategy.data_edge_operation_input(edge) == Some((step, 0))
+                  }),
                 )
               }
               assert_true(physical_equal(selected.graph, infers[0]))
@@ -2554,7 +2628,11 @@ async fn native_shared_file_effect_observes_and_previews(
     )
   }
   let state = @local_host.NativeLocalFileEffectWork::new(
-    original, prepared, plan, capture_recipes,
+    original,
+    prepared,
+    plan,
+    capture_recipes,
+    @local_host.NativeLocalFileRun::new().model_listing_origins(None),
   )
   guard borrow is @local_host.Effect(body) else {
     fail("expected the retained Effect body")
@@ -3463,7 +3541,11 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     plan, 0,
   ).unwrap()
   let state = @local_host.NativeLocalFileEffectWork::new(
-    original, prepared, plan, capture_recipes,
+    original,
+    prepared,
+    plan,
+    capture_recipes,
+    @local_host.NativeLocalFileRun::new().model_listing_origins(None),
   )
   @local_host.return_native_client_submitted_request_body(borrow).unwrap()
   |> ignore
@@ -4002,7 +4084,11 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     provider_factory=@local_host.native_local_request_provider_factory(),
   )
   let state = @local_host.NativeLocalFileEffectWork::new(
-    first, prepared, plan, recipes,
+    first,
+    prepared,
+    plan,
+    recipes,
+    @local_host.NativeLocalFileRun::new().model_listing_origins(None),
   )
   @local_host.return_native_client_submitted_request_body(borrow).unwrap()
   |> ignore

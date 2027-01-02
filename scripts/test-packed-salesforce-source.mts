@@ -4709,7 +4709,6 @@ try {
       ];
       let observations;
       let sourceCheckpointCid: string | undefined;
-      let held: ReturnType<typeof sourceCustody> | undefined;
       const sourceHoldings = [];
       for (const [index, phase] of phases.entries()) {
         const output = (await runChild('effect-run.mjs', rceEnvironment,
@@ -4721,19 +4720,8 @@ try {
           sourceCheckpointCid = checkpoint.checkpointCid as string;
         }
         const custody = sourceCustody(sourceCheckpointCid);
-        if (index === 0) {
-          const key = sourceCheckpointCid + '/source/0';
-          assert.deepEqual(custody.bodies.map(body => body.key), [key]);
-          assert.deepEqual(custody.reservations.map(row => row.key), ['model-checkpoint:' + key]);
-          assert.equal(custody.reservations[0].objects, 1);
-          assert.ok(Number(custody.reservations[0].bytes) > 0);
-          held = custody;
-        } else if (index === 1) {
-          assert.deepEqual(custody, held, 'the original Source body and reservation survive answering');
-        } else {
-          assert.deepEqual(custody, {bodies: [], reservations: []},
-            'the successor releases the same Source body and reservation exactly once');
-        }
+        assert.deepEqual(custody, {bodies: [], reservations: []},
+          phase.step + ': the Source approval checkpoint holds no body or reservation');
         sourceHoldings.push(custody);
         if (phase.output !== undefined) assert.equal(output, phase.output);
         else {
@@ -4760,7 +4748,7 @@ try {
         assert.equal(observation.sourceReadSessions,
           sourceReadApprovalExpected.sourceReadSessions[index]);
         assert.deepEqual([...new Set(observation.sourceReadCommands.map((item: {database: string}) => item.database))],
-          index === 0 ? [databases.left] : index === 2 ? [databases.right] : []);
+          phase.step === 'source-resume' ? sources : []);
         effectWriteCounts.push(patches().length);
         assert.equal(patches().length, sourceReadApprovalExpected.effectWriteCounts[index],
           phase.step + ': only separate Effect approval may authorize a physical write');

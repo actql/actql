@@ -1,4 +1,26 @@
 ///|
+fn retained_test_operation_owner(
+  graph : @strategy.CheckedDAG,
+  matches : (@context.OperationExecutionCheck) -> Bool,
+) -> (Int32, Int32) raise {
+  let owners : Array[(Int32, Int32)] = []
+  for task in 0..<@strategy.graph_task_count(graph) {
+    let count = @strategy.graph_task_operation_count(graph, task).unwrap()
+    for index in 0..<count {
+      let requirement = @strategy.graph_task_operation_at(graph, task, index).unwrap()
+      if requirement.disposition is ExecutionCheck(check) && matches(check) {
+        let occurrence = (task, requirement.site.step)
+        if !owners.contains(occurrence) {
+          owners.push(occurrence)
+        }
+      }
+    }
+  }
+  assert_eq(owners.length(), 1)
+  owners[0]
+}
+
+///|
 fn check_retained_sequence_offer(
   registered : Bool,
   suffix~ : Bool = false,
@@ -7,11 +29,19 @@ fn check_retained_sequence_offer(
     local_values_sequence_chain=true,
     local_relation_family_suffix=suffix,
   )
+  defer @mock.close_mock_query_issuer(issuer)
+  defer @strategy.stop_captured_dag(run)
+  let graph = @strategy.captured_dag_graph(run)
+  let (matcher, step) = retained_test_operation_owner(graph, check => {
+    check is SequenceMatch(_)
+  })
+  let interval = @strategy.graph_task_interval(graph, matcher).unwrap()
+  let slot = matcher - @strategy.graph_captured_prefix(graph)
   let registry = search_registry()
   let limits = dispatch_test_limits()
   let generated = dispatch_test_generated(run)
   let capacity = @execution.generated_sequence_capacity(
-    generated[1],
+    generated[slot],
     limits.local_execution,
     limits.guards,
   ).unwrap()
@@ -32,7 +62,7 @@ fn check_retained_sequence_offer(
   assert_false(
     @local_connector.local_module_bounded_temporal_relation_obligation(
       implementation,
-      1,
+      slot,
       9,
       @local_connector.SequenceMatch,
     ),
@@ -40,25 +70,20 @@ fn check_retained_sequence_offer(
   assert_false(
     @local_connector.local_module_bounded_temporal_relation_obligation(
       implementation,
-      1,
-      0,
+      slot,
+      step,
       @local_connector.TimeSeries,
     ),
   )
   assert_eq(
     @local_connector.local_module_bounded_temporal_relation_obligation(
       implementation,
-      1,
-      0,
+      slot,
+      step,
       @local_connector.SequenceMatch,
     ),
     registered,
   )
-  let graph = @strategy.captured_dag_graph(run)
-  let matcher = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
-  let interval = @strategy.graph_task_interval(graph, matcher).unwrap()
-  defer @mock.close_mock_query_issuer(issuer)
-  defer @strategy.stop_captured_dag(run)
   let selected = @local_driver.prepare_local_dispatch_module(
     @host_driver.open_dispatch_driver(run),
     registry,

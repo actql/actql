@@ -650,65 +650,85 @@ test "File Result capacity closes only a confirmed preparation refusal" {
 
 ///|
 test "Native Local Values returns the original failed start at the scalar work boundary" {
-  let database = epoch_test_database("values-input-limit")
-  defer database.close_checked().unwrap()
-  initialize_native_client_run_journal(database).unwrap()
-  let journal = open_native_client_run_journal(database, 8).unwrap()
-  let prepared = @host.prepare_effect_free_client_program(
-    (
-      #|{"version":"actql/0.1","id":"values-input-limit","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":3},{"id":1},{"id":2}]},"as":"seed"},{"filter":"true","as":"kept"},{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"source","result":"out"}}}}
-    ),
-    Json,
-    preparation_environment_original().unwrap(),
-    None,
-    @host.client_standard_program_preparation_limits(),
-  ).unwrap()
-  let (request, _, compiled, definition) = journal_test_prepared_run(
-    prepared, "values-input-limit-request", "values-input-limit-run",
-  )
-  journal.bind_run(request, prepared, compiled, definition, true).unwrap()
-  |> ignore
-  let assets = @host.client_local_product_assets()
-  let installed = native_values_work_test_installed_contracts()
-  let requirements = @local.prepare_source_free_runtime_requirements_result(
-    prepared,
-    installed,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-    source_free_max_work=Some(102),
-  ).unwrap()
-  let failure = open_native_client_local_values_work(
-    journal,
-    request,
-    prepared,
-    compiled,
-    definition,
-    installed,
-    assets.values,
-    Some(assets.fragment),
-    assets.ordered,
-    16,
-    1000,
-    () => true,
-    requirements=Some(requirements),
-  ).unwrap_err()
-  assert_true(
-    failure.issue is Execution(Driver(Configuration(Execution(InputLimit)))),
-  )
-  guard failure.failed_start is Some(FirstValuesStart(start)) else {
-    fail("the input limit must retain the original Start")
+  // VALUES is the largest operation for this fixture. Preparing its output
+  // validates both "values_0" IDs, compares them, scans the "id" field, and
+  // seals the port. Then VALUES charges the name, six transitions per
+  // scalar row, and the final output. Handoffs belong to the other operations.
+  let output_preparation = 3 * ("values_0".length() + 1) +
+    ("id".length() + 1) +
+    1
+  let exact_work = output_preparation + 1 + 3 * 6 + 1
+  for max_work in [exact_work - 1, exact_work] {
+    let database = epoch_test_database("values-input-limit-\{max_work}")
+    defer database.close_checked().unwrap()
+    initialize_native_client_run_journal(database).unwrap()
+    let journal = open_native_client_run_journal(database, 8).unwrap()
+    let prepared = @host.prepare_effect_free_client_program(
+      (
+        #|{"version":"actql/0.1","id":"values-input-limit","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":3},{"id":1},{"id":2}]},"as":"seed"},{"filter":"true","as":"kept"},{"select":["id"],"as":"selected"}],"results":{"out":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"source","result":"out"}}}}
+      ),
+      Json,
+      preparation_environment_original().unwrap(),
+      None,
+      @host.client_standard_program_preparation_limits(),
+    ).unwrap()
+    let (request, _, compiled, definition) = journal_test_prepared_run(
+      prepared, "values-input-limit-request", "values-input-limit-run",
+    )
+    journal.bind_run(request, prepared, compiled, definition, true).unwrap()
+    |> ignore
+    let assets = @host.client_local_product_assets()
+    let installed = native_values_work_test_installed_contracts()
+    let requirements = @local.prepare_source_free_runtime_requirements_result(
+      prepared,
+      installed,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      source_free_max_work=Some(max_work),
+    ).unwrap()
+    let opened = open_native_client_local_values_work(
+      journal,
+      request,
+      prepared,
+      compiled,
+      definition,
+      installed,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      16,
+      1000,
+      () => true,
+      requirements=Some(requirements),
+    )
+    if max_work == exact_work {
+      let work = opened.unwrap()
+      assert_true(work.close())
+      guard journal.lookup(request, true) is Ok(Retained(record)) else {
+        fail("Original Run lost")
+      }
+      assert_true(record.physical_start_claimed)
+      continue
+    }
+    let failure = opened.unwrap_err()
+    assert_true(
+      failure.issue is Execution(Driver(Configuration(Execution(InputLimit)))),
+    )
+    guard failure.failed_start is Some(FirstValuesStart(start)) else {
+      fail("the input limit must retain the original Start")
+    }
+    assert_eq(
+      start.definition_cid,
+      @publication.publication_contract_identity(definition),
+    )
+    assert_true(failure.close())
+    assert_eq(
+      original_values_terminal_failure(failure.issue).diagnostic(),
+      (None, Some("sequence.input_limit")),
+    )
+    assert_false(journal.claim_physical_start(request, true).unwrap())
   }
-  assert_eq(
-    start.definition_cid,
-    @publication.publication_contract_identity(definition),
-  )
-  assert_true(failure.close())
-  assert_eq(
-    original_values_terminal_failure(failure.issue).diagnostic(),
-    (None, Some("sequence.input_limit")),
-  )
-  assert_false(journal.claim_physical_start(request, true).unwrap())
 }
 
 ///|

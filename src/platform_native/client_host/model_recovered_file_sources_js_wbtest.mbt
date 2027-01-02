@@ -491,10 +491,9 @@ test "Project contents lends the admitted listing and response profile only to i
     selection: "sha256:" + "1".repeat(64),
     catalogs: [{ catalog, content_version: false, }],
   }
-  let origins : NativeLocalListingOrigins = {
-    project: Some(selected),
-    declared: None,
-  }
+  let run = NativeLocalFileRun::new()
+  run.recovered_project_listings = Some(selected)
+  let origins = run.model_listing_origins(None)
   let matches = effect_lookup_selection(origins).unwrap()
   assert_true(
     matches(
@@ -656,10 +655,27 @@ test "declared listing lends its rebound Model profile and physical evidence wit
   let (_, binding) = file._retained_listings[0]
   let listing = binding.listing
   let content = binding.content
-  let origins : NativeLocalListingOrigins = {
-    project: None,
-    declared: Some([file]),
-  }
+  let run = NativeLocalFileRun::new()
+  run.declarations = Some(
+    native_local_project_file_sources([source], Some([file])),
+  )
+  let origins = run.model_listing_origins(None)
+  let mock = local_project_mock_file_source(source, "sha256:" + "b".repeat(64)).unwrap()
+  let mock_origins = run.model_listing_origins(Some([mock]))
+  assert_true(
+    effect_lookup_selection(mock_origins).unwrap()(
+      listing.source_ref,
+      listing.view_cid,
+      content.source_ref,
+      content.view_cid,
+    ),
+  )
+  let selected_mock = mock_origins
+    .content_origin(content.source_ref, content.view_cid)
+    .unwrap()
+  assert_true(
+    selected_mock.declared is Some((chosen, _)) && physical_equal(chosen, mock),
+  )
   let matches = effect_lookup_selection(origins).unwrap()
   assert_true(
     matches(
@@ -690,6 +706,9 @@ test "declared listing lends its rebound Model profile and physical evidence wit
     .unwrap()
   assert_true(
     physical_equal(original.declaration, source._retained_declaration),
+  )
+  assert_true(
+    original.declared is Some((chosen, _)) && physical_equal(chosen, file),
   )
   assert_true(
     physical_equal(original.profile, binding._retained_read_profile.contract()),

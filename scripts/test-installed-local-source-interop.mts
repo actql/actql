@@ -514,7 +514,12 @@ try {
       }
       const rows = {};
       for (const name of JSON.parse(names)) rows[name] = await execution.result(name).all();
-      const siblingReaders = 'earlier' in rows
+      const expectedEarlierRows = process.env.ACTQL_TEST_EARLIER_RESULT_ROWS;
+      if ('earlier' in rows && expectedEarlierRows !== undefined) {
+        assert.equal(rows.earlier.length, Number(expectedEarlierRows));
+      }
+      const siblingReaders = 'earlier' in rows &&
+          (expectedEarlierRows === undefined || Number(expectedEarlierRows) > 1)
         ? await observeSiblingResultReaders(assert, execution.result('earlier'), rows.earlier)
         : undefined;
       console.log(JSON.stringify({ref, pid: process.pid, rows, siblingReaders}));
@@ -755,8 +760,10 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
   const env = {...process.env, HOME: join(root, 'home'), PATH: '', ACTQL_NATIVE_LOCAL_RUNTIME: runtime.runtime};
   const cliCall = (label: string, args: string[], expectedStatus?: number) => child([cli, '--mode', 'local',
     '--config-root', sourceDirectory, '--config-file', 'config.json', ...args], root, env, label, expectedStatus);
+  const earlier = expected.find(result => result.resultName === 'earlier');
+  const sdkEnv = earlier ? {...env, ACTQL_TEST_EARLIER_RESULT_ROWS: String(earlier.rows.length)} : env;
   const sdkCall = (action: string, input = program) => child(['--input-type=module', '-e', sdkOperation, root, action, input,
-    reference, submission, JSON.stringify(names)], consumer, env, `sdk-${action}`);
+    reference, submission, JSON.stringify(names)], consumer, sdkEnv, `sdk-${action}`);
   cliCall('adopt', ['adopt', '--json']);
   if ((fileSource && producer === 'sdk') || residentQueryAlias) {
     const query = join(sourceDirectory, 'check-source-alias.sql');
@@ -8181,6 +8188,8 @@ function modelUnitImportProgram({input, intermediates, store, checkOnly, inProce
         {from: 'successor_input', select: ['id', 'label', {text: 'successor_text'}]},
         {assert_rows: {unique_by: ['id']}},
         {...main.steps[2], as: 'successor'},
+        // INFER emits the key and its outcome. The matched label equals this key.
+        {from: 'successor', select: ['id', {label: 'id'}, 'outcome']},
       ] : []),
       {sort: [{id: 'asc'}]}, serializer],
       results: main.results,
@@ -8359,9 +8368,14 @@ function checkEngineInternalTasks(
       waiting.attempts.filter(decision => decision.task === infer),
       'A settled Model keeps its original execution decision');
     const join = taskFor('join');
-    assert.equal(taskFor('sort'), join);
+    const sort = taskFor('sort');
+    if (successor === undefined) {
+      assert.equal(sort, join);
+    } else {
+      assert(join < successor && successor < sort && sort <= serialize);
+    }
     assert(infer < join && join < serialize);
-    for (const task of [join, serialize]) {
+    for (const task of new Set([join, sort, serialize])) {
       assert.deepEqual(saved.attempts.filter(decision => decision.task === task).map(decision => decision.attempt),
         [recoveredAttempt], 'A newly started Task keeps the admitted recovery attempt');
     }
@@ -8560,8 +8574,9 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
       ...selector, '--operation-attempt-id', scenario + '-cli');
     await assert.rejects(cliStart, (error: {code: number; stdout: string; stderr: string}) => {
       assert.equal(error.code, 1);
-      if (itemLimit && store) {
-        const stopped = JSON.parse(error.stdout);
+      if (itemLimit) {
+        const stopped: WireRunStateShape = JSON.parse(error.stdout);
+        assertStopped(stopped);
         assert.deepEqual(stopped.terminal_error, {code: problem, message: itemLimitMessage});
       } else if (undeclaredWriter) {
         assert.equal(error.stdout, '');
@@ -8569,8 +8584,7 @@ async function checkInstalledModelPreparationRefusal(root: string, endpoint: str
           message: 'The original input could not be prepared with the installed implementation limits.'});
       } else {
         assert.equal(error.stdout, '');
-        const diagnostic = itemLimit ? `${problem}: ${itemLimitMessage}` : problem;
-        assert(error.stderr.includes(diagnostic), error.stderr);
+        assert(error.stderr.includes(problem), error.stderr);
       }
       return true;
     });
@@ -9763,7 +9777,15 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
               assert.notEqual(cold.pid, operation.child.pid);
               const {submissionRef, requestId, intentCid, ...disclosure} = cold.value;
               assert.deepEqual(submissionRef, reference);
-              assert.equal(requestId, original);
+              assert.equal(submissionRef.nonce, original);
+              assert.match(requestId, /^sha256:[0-9a-f]{64}$/u);
+              const database = new DatabaseSync(journal, {readOnly: true});
+              try {
+                const row = database.prepare(`SELECT CAST(body AS TEXT) AS body FROM actql_records
+                  WHERE namespace = 'client_submitted_intents' AND record_key = ?`).get(requestId);
+                assert(row && typeof row.body === 'string');
+                assert.deepEqual(JSON.parse(JSON.parse(row.body).reference), reference);
+              } finally { database.close(); }
               assert.match(intentCid, /^sha256:[0-9a-f]{64}$/u);
               assert.equal(disclosure.history, 'retained');
               assert.equal(disclosure.phase, 'not_accepted');
