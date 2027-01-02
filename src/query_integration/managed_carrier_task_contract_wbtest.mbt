@@ -16,7 +16,7 @@ test "the installed compute registry owns each checked Carrier task before a Run
       #|  "id":"source","inputs":{},"steps":[
       #|    {"values":{"schema":{"k":{"type":"number","nullable":false}},"rows":[{"k":1}]},"as":"nodes"},
       #|    {"values":{"schema":{"k":{"type":"number","nullable":false},"from_k":{"type":"number","nullable":false},"to_k":{"type":"number","nullable":false}},"rows":[{"k":2,"from_k":1,"to_k":1}]},"as":"edges"},
-      #|    {"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"nodes","key":["k"],"labels":[{"name":"N","properties":{"mode":"all_columns"}}]}],"edges":[{"name":"E","from":"edges","key":["k"],"source":{"definition":"N","key":["from_k"]},"target":{"definition":"N","key":["to_k"]},"labels":[{"name":"E","properties":{"mode":"all_columns"}}]}]},"as":"g"},
+      #|    {"graph":{"version":"actql-graph-constructor/0.1","nodes":[{"name":"N","from":"nodes","key":["k"],"labels":[{"name":"N","properties":{"mode":"no_properties"}}]}],"edges":[{"name":"E","from":"edges","key":["k"],"source":{"definition":"N","key":["from_k"]},"target":{"definition":"N","key":["to_k"]},"labels":[{"name":"E","properties":{"mode":"no_properties"}}]}]},"as":"g"},
       #|    {"from":"g","PROJECT_CARRIER":true,"as":"rows"},
       #|    {"from":"rows","select":["id","labels"],"as":"selected"},
       #|    {"from":"selected","filter":"true","as":"out"}
