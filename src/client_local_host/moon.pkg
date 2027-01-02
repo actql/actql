@@ -76,6 +76,7 @@ import {
   "actql/actql/capacity_host_witness" @binding_host,
   "actql/actql/capacity_witness" @binding_wire,
   "actql/actql/local_veca_provider" @nearest_provider,
+  "actql/actql/client_local_host/installed_families",
   "moonbitlang/core/debug",
   "moonbitlang/core/async",
   "actql/actql/connectors/kintone/host" @kintone_host,
