@@ -13,13 +13,15 @@ test('shared Relation controls and Graph source cases have one request each', ()
   const selected = uniquePublicQueryCases([
     ...relationDataSuccesses, ...graphSourceSuccesses,
   ]);
-  assert.equal(selected.length, 42);
-  assert.deepEqual(selected.slice(0, 3).map(item => item.name), [
+  const relationNames = new Set(relationDataSuccesses.map(item => item.name));
+  const shared = graphSourceSuccesses.filter(item => relationNames.has(item.name));
+  assert.deepEqual(shared.map(item => item.name), [
     'data-set-order-reuses-hidden-slot', 'data-quoted-set-order',
     'data-retained-results',
   ]);
-  assert.equal(selected.filter(item => item.name.startsWith('keyed-')).length, 35);
-  assert.deepEqual(selected.slice(7), graphSourceSuccesses.slice(3));
+  const graphOnly = graphSourceSuccesses.filter(item => !relationNames.has(item.name));
+  assert(graphOnly.every(item => item.name.startsWith('keyed-')));
+  assert.deepEqual(selected, [...relationDataSuccesses, ...graphOnly]);
 });
 
 test('duplicate request names cannot hide conflicting source or expectations', () => {
