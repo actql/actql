@@ -592,11 +592,20 @@ async fn check_split_keyed_effect(
   )
   let executed = outcome.map(value => value.0).map_err(failure => failure.0)
   let lookup = slot.val.unwrap()
-  let completed = parent.generic.unwrap().completed.unwrap()
-  if executed is Ok(_) {
+  let completed = parent.generic.bind(state => state.completed)
+  if second_read is OriginalListing {
+    assert_true(executed is Ok(_))
     assert_true(
-      client_effect_preview_lookup_completed(parent, lookup, host, completed),
+      client_effect_preview_lookup_completed(
+        parent,
+        lookup,
+        host,
+        completed.unwrap(),
+      ),
     )
+  } else {
+    assert_true(executed is Err(_))
+    assert_true(completed is None)
   }
   if named_result {
     let (unit, task, _) = client_keyed_acquisition_coordinates(keyed).unwrap()
@@ -649,16 +658,16 @@ async fn check_split_keyed_effect(
       })
     assert_eq(paths, ["first.txt", "second.txt"])
     assert_true(original.close())
-  } else {
-    assert_true(executed is Err(_))
   }
   let run = @strategy.captured_effect_run_dag(host)
   @strategy.stop_captured_dag(run)
   assert_true(@strategy.retire_captured_task_consumers(run))
   stop_client_keyed_lookup_input(lookup)
-  assert_false(
-    client_effect_preview_lookup_completed(parent, lookup, host, completed),
-  )
+  if completed is Some(completed) {
+    assert_false(
+      client_effect_preview_lookup_completed(parent, lookup, host, completed),
+    )
+  }
   for child in children {
     @row_host.close_accounted_row_run(child).unwrap()
   }
