@@ -1009,22 +1009,20 @@ fn check_ordinary_whole_local_unit_handoff(
     )
     is Err(Invocation(ForeignResultImport)),
   )
-  fn modeled_policy(unit : Int32) raise {
-    let declared = @checked.unit_publication_at(program, unit, 0).unwrap()
-    let selected = @context.publication_row_limit_result(
-      @checked.publication_selection(declared),
-    )
+  fn modeled_policy(unit : Int32, result : Int32) raise {
+    let selected = @strategy.graph_result_occurrence(run_graph, result).unwrap()
+    let port = @execution.managed_result_occurrence_port(selected)
     @checked.prepare_local_result_source_policy(
       program,
       unit,
-      selected.port,
+      port,
       100000,
       65536,
       8192,
       64,
     ).unwrap()
   }
-  let (policy, remaining_work) = modeled_policy(occurrence.stage)
+  let (policy, remaining_work) = modeled_policy(occurrence.stage, first_export)
   assert_eq(
     client_whole_local_imported_result_policy(
       Some(call_scope),
@@ -1117,7 +1115,7 @@ fn check_ordinary_whole_local_unit_handoff(
       occurrence.stage,
       sources.inputs,
       imported,
-      modeled_policy(sibling.stage).0,
+      modeled_policy(sibling.stage, sibling_export).0,
       program,
       remaining_work,
     )
