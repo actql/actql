@@ -47,7 +47,7 @@ async test "CSV acquisition and downstream expressions share the installed work 
 
 ///|
 #cfg(target="js")
-async test "CSV UNION ALL binds cumulative work, cancellation and all overlapping rows to the original Read" {
+async test "CSV UNION ALL preserves work refusal, cancellation and all overlapping rows on the original Read" {
   check_csv_expression_input(OverlappingBranches)
 }
 
@@ -117,8 +117,9 @@ async fn check_csv_predicates(
   let cases = match expressions {
     OverlappingBranches => {
       let union = filtered + " UNION ALL " + project + "grp < 2"
-      // A work refusal on this Read must not reduce the row allowance or
-      // consume the work of a subsequent independent Read.
+      // Bound this Read by its input size. The work refusal must leave the
+      // standard work and row allowances intact for a subsequent Read.
+      let source_work = size * 100 - 1
       let limited = {
         ..site,
         describe: source => {
@@ -128,7 +129,7 @@ async fn check_csv_predicates(
               ..profile.input_limits,
               retention: {
                 ..profile.input_limits.retention,
-                max_work: 50000000,
+                max_work: source_work,
               },
             },
           })

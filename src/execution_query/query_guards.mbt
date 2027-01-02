@@ -19,8 +19,8 @@ pub fn query_residual_wire_bound(received : Int32) -> Int32 {
 }
 
 ///|
-/// The bound receipt supplies one work ceiling. Execution keeps its cumulative
-/// counter across steps; guards measure the same values independently.
+/// The receipt bounds fixed-input residual execution and guard measurement.
+/// The scan and output share the guard budget independently of execution.
 pub fn query_residual_limits(
   values : @execution.ValueLimits,
   rows~ : Int32,
