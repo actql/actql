@@ -20,6 +20,7 @@ const original = Object.freeze({checkpointId: 'action-original', checkpointCid: 
   humanSummary: 'Original selected Effect'} as const) satisfies CheckpointSummary;
 // Keep the fixed Summary pending regardless of when the tests execute.
 test.beforeEach(t => {
+  assert('mock' in t);
   t.mock.timers.enable({apis: ['Date'], now: Date.parse(original.createdAt) + 1_000});
 });
 
