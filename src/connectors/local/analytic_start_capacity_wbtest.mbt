@@ -66,6 +66,79 @@ test "borrowed analytic chain keeps metered retention and all staged Text within
 }
 
 ///|
+test "borrowed analytic chain admits the received-row startup quote" {
+  let (sequence, read, _) = chain_lifetime_fixture(
+    (
+      #|[{"from":"source","analytic":{"partition_by":[],"order_by":[{"id":"asc"}],"functions":{"n":{"fn":"row_number"}}},"as":"numbered"},{"from":"numbered","select":["id","n"]},{"sort":[{"id":"asc"}]}]
+    ),
+    seed=[2, 1, 3],
+  )
+  let limits = chain_lifetime_limits()
+  let measurement = chain_lifetime_measurement()
+  let registry = @connector.prepare_capability_registry(
+    [{ name: "local", acquisition: false, fixed_compute: true, effect: false, }],
+    1,
+    100,
+  ).unwrap()
+  let installed = prepare_local_compute_module(
+    registry,
+    @connector.capability_registration_at(registry, 0).unwrap(),
+    [sequence],
+    limits,
+    measurement,
+    100000,
+    1,
+  ).unwrap()
+  let inputs = [@execution.ordinary_relation_input_binding(read)]
+  assert_eq(local_received_row_bound(sequence, inputs).unwrap().0, 3)
+  let ceiling = local_module_capacity_for_sequence(installed, 0, sequence).unwrap()
+  let startup = local_module_managed_start_capacity(
+    installed,
+    0,
+    sequence,
+    inputs~,
+  ).unwrap()
+  assert_true(
+    startup.prepaid_output_nodes.unwrap() < limits.rows.output_values.max_nodes,
+  )
+  assert_true(startup.capacity.retained_bytes <= ceiling.retained_bytes)
+  assert_true(startup.capacity.execution_bytes < ceiling.execution_bytes)
+  assert_eq(startup.operation_entries, limits.rows.operation_entries)
+  assert_eq(
+    local_module_execution_limits(installed).rows.max_rows,
+    limits.rows.max_rows,
+  )
+
+  let step = @execution.generated_sequence_step_index_at(sequence, 0).unwrap()
+  let analytic = @execution.select_generated_sequence_step(sequence, step).unwrap()
+  // The accepted child keeps two output columns, one input root and the
+  // output DATA allowance. Its staged matrix lives in the execution quote.
+  let retained = @execution.execution_capacity_inventory_bytes([
+    { unit: @execution.CursorRootSlots, count: 3L, copies: 1, },
+    {
+      unit: @execution.ValueNodeSlots,
+      count: limits.rows.output_values.max_nodes.to_int64(),
+      copies: 1,
+    },
+    {
+      unit: @execution.DecodedTextBytes,
+      count: limits.rows.output_values.max_text_bytes.to_int64(),
+      copies: 1,
+    },
+  ]).unwrap()
+  assert_eq(
+    @execution.generated_bounded_sequence_capacity_for_input(
+      analytic,
+      limits,
+      measurement,
+      Some(3),
+    ).unwrap().retained_bytes,
+    retained,
+  )
+  @connector.close_capability_registry(registry)
+}
+
+///|
 test "Local row constructors meter output independently of their bounded quote" {
   let (analytic, _, _) = chain_lifetime_fixture(
     (

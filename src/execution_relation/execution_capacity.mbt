@@ -792,29 +792,21 @@ pub fn generated_bounded_sequence_capacity_for_input(
       borrowed_scalar_group,
   )
   guard ordinary is Some(ordinary) else { return None }
-  let ordinary = if staged_analytic is Some(staged) {
-    guard generated_sequence_capacity(generated, limits, measurement)
-      is Some(full) &&
-      full.retained_bytes >= ordinary.retained_bytes &&
-      checked_preparation_add_product(ordinary.execution_bytes, staged, 1L)
-      is Some(execution) &&
-      checked_preparation_add_product(
-        execution,
-        full.retained_bytes - ordinary.retained_bytes,
-        1L,
-      )
-      is Some(execution) else {
-      return generated_sequence_capacity(generated, limits, measurement)
+  let ordinary = match (staged_analytic, staged_group) {
+    (Some(staged), _) | (_, Some(staged)) => {
+      // Closing the evaluator drops its staged values. Only the checked
+      // output and its completion roots live on in the accepted child.
+      guard checked_preparation_add_product(
+          ordinary.execution_bytes,
+          staged,
+          1L,
+        )
+        is Some(execution) else {
+        return generated_sequence_capacity(generated, limits, measurement)
+      }
+      { ..ordinary, execution_bytes: execution, }
     }
-    { retained_bytes: full.retained_bytes, execution_bytes: execution, }
-  } else if staged_group is Some(staged) {
-    guard checked_preparation_add_product(ordinary.execution_bytes, staged, 1L)
-      is Some(execution) else {
-      return generated_sequence_capacity(generated, limits, measurement)
-    }
-    { ..ordinary, execution_bytes: execution, }
-  } else {
-    ordinary
+    (None, None) => ordinary
   }
   // The Values provider does not pass FixedInputGuardMeasureLimits to its
   // constructor. Its original admitted Number/Boolean cells are borrowed;

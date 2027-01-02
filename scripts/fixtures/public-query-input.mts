@@ -296,7 +296,61 @@ const existsSubqueryCarriedText: PublicQuerySuccess = {name: 'exists-subquery-ca
   }},
   sourceReadCount: 0, sourceReadSessionCount: 0};
 
+// The round-7 cases keep the full original SQL and its independent result oracle.
+const stagedAnalyticRegressionSuccesses: PublicQuerySuccess[] = [
+  {name: 'external-r7-ranking-fusion-10', format: 'aql-text',
+    text: "WITH q0 AS (SELECT 5 AS id, 1 AS position UNION ALL SELECT 3, 2 UNION ALL SELECT 8, 3 UNION ALL SELECT 2, 4), "
+      + "q1 AS (SELECT 7 AS id, 1 AS position UNION ALL SELECT 8, 2 UNION ALL SELECT 2, 3), "
+      + "q2 AS (FROM q0 AS `current` |> merge_rankings(with: [q1, q1],by: [],candidate: current.id,rank: current.position,k: 2,score_policy: {rrf: {rank_constant: 10,weights: [1,2,3],rank_window: 4}})), "
+      + "q3 AS (SELECT id AS rid,id AS bucket,rank AS val FROM q2), "
+      + "q4 AS (SELECT rid,bucket,val FROM q3 ORDER BY val DESC,rid,bucket LIMIT 3), "
+      + "q5 AS (SELECT 1 AS lk, 3 AS delta UNION ALL SELECT 0, -1 UNION ALL SELECT 2, 0 UNION ALL SELECT 5, 5), "
+      + "q6 AS (SELECT l.rid AS rid,l.bucket AS bucket,l.val + COALESCE(r.delta,0) AS val FROM q4 AS l INNER JOIN q5 AS r ON l.bucket = r.lk), "
+      + "q7 AS (SELECT rid,MIN(bucket) AS bucket,SUM(val) AS val FROM q6 GROUP BY rid), "
+      + "q8 AS (SELECT rid AS node_key,bucket,val FROM q7), "
+      + "q9 AS (GRAPH (NODE TABLES (q8 AS N KEY (node_key) LABEL Node PROPERTIES (bucket,val)))), "
+      + "q10 AS (FROM q9 |> node_rows(definition: 'N') |> SELECT node_key AS rid,bucket,val), "
+      + "q11 AS (SELECT rid,bucket,val + SUM(val) OVER(PARTITION BY bucket) AS val FROM q10), "
+      + "q12 AS (SELECT DISTINCT rid,bucket,val FROM q11), "
+      + "q13 AS (SELECT rid,bucket,val FROM q12 ORDER BY val DESC,rid,bucket LIMIT 5), "
+      + "q14 AS (SELECT rid,bucket,val + SUM(val) OVER(PARTITION BY bucket) AS val FROM q13) SELECT rid,bucket,val FROM q14 ORDER BY rid,bucket,val",
+    expected: [{rid: 2, bucket: 2, val: 8}],
+    sourceReadCount: 0, sourceReadSessionCount: 0},
+  {name: 'external-r7-graph-union-12', format: 'aql-text',
+    text: "WITH q0 AS (SELECT 4 AS rid, 1 AS bucket, 1 AS val UNION ALL SELECT 24, 0, 15 UNION ALL SELECT 14, 1, 0 UNION ALL SELECT 20, 3, 18 UNION ALL SELECT 27, 0, 5), "
+      + "q1 AS (SELECT 8 AS lk, 5 AS delta UNION ALL SELECT 6, 1), "
+      + "q2 AS (SELECT l.rid AS rid,l.bucket AS bucket,l.val + COALESCE(r.delta,0) AS val FROM q0 AS l INNER JOIN q1 AS r ON l.bucket = r.lk), "
+      + "q3 AS (SELECT MIN(rid) AS rid,bucket,SUM(val) AS val FROM q2 GROUP BY bucket), "
+      + "q4 AS (SELECT rid,MIN(bucket) AS bucket,SUM(val) AS val FROM q3 GROUP BY rid), "
+      + "q5 AS (SELECT rid AS node_key,val FROM q4), "
+      + "q6 AS (GRAPH (NODE TABLES (q5 AS N KEY (node_key) LABEL Node PROPERTIES (val)))), "
+      + "q7 AS (FROM q6 |> union_graphs(with: [q6], merge: {node_properties: {val: 'number_sum'}})), "
+      + "q8 AS (FROM q7 |> node_rows() |> SELECT node_key AS rid,node_key AS bucket,val), "
+      + "q9 AS (SELECT DISTINCT rid,bucket,val FROM q8), "
+      + "q10 AS (SELECT MIN(rid) AS rid,bucket,SUM(val) AS val FROM q9 GROUP BY bucket), "
+      + "q11 AS (SELECT rid,bucket,val + SUM(val) OVER(PARTITION BY bucket) AS val FROM q10) SELECT rid,bucket,val FROM q11 ORDER BY rid,bucket,val",
+    expected: [],
+    sourceReadCount: 0, sourceReadSessionCount: 0},
+  {name: 'external-r7-events-dedupe-09', format: 'aql-text',
+    text: "WITH q0 AS (SELECT 10 AS rid, 1 AS bucket, 8 AS val UNION ALL SELECT 21, 0, 16 UNION ALL SELECT 8, 1, 13 UNION ALL SELECT 3, 2, 6 UNION ALL SELECT 15, 2, 13 UNION ALL SELECT 29, 1, 7 UNION ALL SELECT 4, 1, -3 UNION ALL SELECT 16, 2, 10), "
+      + "q1 AS (SELECT 1 AS lk, 1 AS delta UNION ALL SELECT 7, 2 UNION ALL SELECT 0, 4 UNION ALL SELECT 4, 5 UNION ALL SELECT 8, 3), "
+      + "q2 AS (SELECT l.rid AS rid,l.bucket AS bucket,l.val + COALESCE(r.delta,0) AS val FROM q0 AS l LEFT JOIN q1 AS r ON l.bucket = r.lk), "
+      + "q3 AS (SELECT rid,bucket,val + SUM(val) OVER(PARTITION BY bucket) AS val FROM q2), "
+      + "q4 AS (SELECT 2 AS lk, 0 AS delta UNION ALL SELECT 8, 1 UNION ALL SELECT 7, 1 UNION ALL SELECT 5, -2 UNION ALL SELECT 6, -2), "
+      + "q5 AS (SELECT l.rid AS rid,l.bucket AS bucket,l.val + COALESCE(r.delta,0) AS val FROM q3 AS l INNER JOIN q4 AS r ON l.bucket = r.lk), "
+      + "q6 AS (SELECT rid,MIN(bucket) AS bucket,SUM(val) AS val FROM q5 GROUP BY rid), "
+      + "q7 AS (SELECT rid,bucket,val, rid*100+7 AS occurred_ms FROM q6), "
+      + "q8 AS (FROM q7 |> to_events(id: rid,time: occurred_ms)), "
+      + "q9 AS (FROM q8 |> dedupe_events(by: [bucket],order_by: [{field: val, dir: 'desc', nulls: 'last'},{field: rid, dir: 'asc', nulls: 'last'}])), "
+      + "q10 AS (FROM q9 |> events() |> SELECT rid,bucket,val), "
+      + "q11 AS (SELECT MIN(rid) AS rid,bucket,SUM(val) AS val FROM q10 GROUP BY bucket), "
+      + "q12 AS (SELECT MIN(rid) AS rid,bucket,SUM(val) AS val FROM q11 GROUP BY bucket) SELECT rid,bucket,val FROM q12 ORDER BY rid,bucket,val",
+    expected: [{rid: 15, bucket: 2, val: 42}],
+    sourceReadCount: 0, sourceReadSessionCount: 0},
+];
+
 export const queryCompositionSuccesses: PublicQuerySuccess[] = [
+  ...stagedAnalyticRegressionSuccesses,
   arrayLengthOriginal, unixSecondsOriginal, commaJoinOriginal,
   ...scalarSubquerySuccesses,
   membershipSubqueryNullDuplicates,
