@@ -429,17 +429,23 @@ fn local_vector_ranking_program(variant : String) -> String {
 }
 
 ///|
+fn nearest_fixture_vector_inputs(variant : String) -> (Bool, Bool) {
+  let both = variant == "nearest_vectors" || variant == "nearest_vectors_filter"
+  (
+    both || variant == "nearest_vectors_relation",
+    both || variant == "nearest_relation_vectors",
+  )
+}
+
+///|
 fn local_vector_nearest_program(variant : String) -> String {
   let inferred = variant == "nearest_inferred"
   let filtered = variant == "nearest_filter" ||
     variant == "nearest_filter_reversed" ||
     variant == "nearest_vectors_filter"
-  let candidate_vectors = variant == "nearest_vectors" ||
-    variant == "nearest_vectors_filter" ||
-    variant == "nearest_vectors_relation"
-  let query_vectors = variant == "nearest_vectors" ||
-    variant == "nearest_vectors_filter" ||
-    variant == "nearest_relation_vectors"
+  let (candidate_vectors, query_vectors) = nearest_fixture_vector_inputs(
+    variant,
+  )
   let identity_type = if inferred { "string" } else { "number" }
   let vector_schema = "{\"id\":{\"type\":\"" +
     identity_type +
@@ -661,6 +667,24 @@ fn carrier_vectors_storage_limits() -> @record_storage.Limits {
 }
 
 ///|
+fn carrier_test_input_task(
+  graph : @strategy.CheckedDAG,
+  task : Int32,
+  slot : Int32,
+) -> Int32 raise {
+  let producers = []
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if @strategy.data_edge_consumer(edge) == task &&
+      @strategy.data_edge_input(edge) == slot {
+      producers.push(@strategy.data_edge_producer(edge))
+    }
+  }
+  assert_eq(producers.length(), 1)
+  producers[0]
+}
+
+///|
 fn run_standard_vectors_provider(variant : String) -> Unit raise {
   let relation_pool = variant == "relation_pool" ||
     variant == "relation_pool_composite"
@@ -708,19 +732,44 @@ fn run_standard_vectors_provider(variant : String) -> Unit raise {
   let registry = search_registry()
   let limits = dispatch_test_limits()
   let sequences = dispatch_test_generated(run)
-  let vector_task = if relation_pool { 3 } else { 2 }
+  let graph = @strategy.captured_dag_graph(run)
+  let shared = variant == "normalize_shared" ||
+    variant == "score_shared" ||
+    variant == "pool_shared"
+  let projection_step = if shared || variant == "pool_normalize" {
+    3
+  } else if relation_pool || variant == "bridge_only" {
+    1
+  } else {
+    2
+  }
+  let source_task = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+  if relation_pool {
+    assert_eq(
+      @strategy.graph_stage_operation_task(graph, 1, 1),
+      Some(source_task),
+    )
+  }
+  let first_carrier_task = @strategy.graph_stage_operation_task(graph, 2, 0).unwrap()
+  let vector_task = @strategy.graph_stage_operation_task(
+    graph, 2, projection_step,
+  ).unwrap()
+  let first_task = @strategy.graph_stage_operation_task(graph, 3, 0).unwrap()
+  let second_task = @strategy.graph_stage_operation_task(graph, 4, 0).unwrap()
   let cleanup_attempts = Ref(0)
   let provider = delayed_cleanup_provider(
     @local_veca_provider.provider(
       carrier_vectors_storage_limits(),
       4096L,
       @execution.generated_sequence_capacity(
-        sequences[vector_task - 1],
+        sequences[first_carrier_task - 1],
         limits.local_execution,
         limits.guards,
       ).unwrap(),
     ),
     cleanup_attempts,
+    only_owner=@strategy.graph_task_owner(graph, vector_task).unwrap(),
+    only_step=projection_step,
   )
   let modules = @builtin.configure_compute_modules(
     @host_driver.open_dispatch_driver(run),
@@ -771,47 +820,64 @@ fn run_standard_vectors_provider(variant : String) -> Unit raise {
   let (values_ops, values) = run_local_managed_test_task(
     installed,
     run,
-    1,
+    source_task,
     [],
     [],
-    1,
+    source_task,
     values_live,
+    obligations=@strategy.captured_next_managed_obligations(run, 10).unwrap(),
+    execution_quantum=if relation_pool { 1 } else { 0 },
   )
   let values_rows = local_managed_test_rows(values_ops)
-  let (assertion_ops, vector_input, assertion_live) = if relation_pool {
-    let live = Ref(true)
-    let (ops, output) = run_local_managed_test_task(
+  let carriers : Map[
+    Int32,
+    (
+      @local_driver.LocalManagedDispatchOperations[Int32],
+      @execution.CarrierManagedCompletedOutput,
+      @carrier_runtime.Material,
+    ),
+  ] = Map([])
+  let carrier_tasks = []
+  for step in 0..<projection_step {
+    let task = @strategy.graph_stage_operation_task(graph, 2, step).unwrap()
+    let producer = carrier_test_input_task(graph, task, 0)
+    let (input, rows) = if producer == source_task {
+      (@local_driver.local_managed_relation_output(values), [values_rows])
+    } else {
+      let (_, output, material) = carriers.get(producer).unwrap()
+      (@local_driver.local_managed_carrier_output(output, material), [])
+    }
+    let completed = run_local_managed_carrier_test_task(
       installed,
       run,
-      2,
-      [values],
-      [values_rows],
-      2,
-      live,
-      execution_quantum=1,
-      require_provider=true,
+      task,
+      [input],
+      rows,
+      obligations=@strategy.captured_next_managed_obligations(run, 10).unwrap(),
     )
-    assert_eq(local_managed_test_rows(ops), values_rows)
-    (Some(ops), output, Some(live))
-  } else {
-    (None, values, None)
+    carriers[task] = completed
+    carrier_tasks.push(task)
   }
-  let vector_input_rows = if relation_pool {
-    local_managed_test_rows(assertion_ops.unwrap())
-  } else {
-    values_rows
+  let projection_source = carrier_test_input_task(graph, vector_task, 0)
+  if shared {
+    let transformed = @strategy.graph_stage_operation_task(graph, 2, 1).unwrap()
+    let sibling = @strategy.graph_stage_operation_task(graph, 2, 2).unwrap()
+    assert_eq(projection_source, transformed)
+    assert_eq(carrier_test_input_task(graph, sibling, 0), transformed)
   }
+  let (_, projected_input, material) = carriers.get(projection_source).unwrap()
   let vectors_live = Ref(true)
   let vector_obligations = @strategy.captured_next_managed_obligations(run, 10).unwrap()
   let (vectors_ops, vectors) = run_local_managed_test_task(
     installed,
     run,
     vector_task,
-    [vector_input],
-    [vector_input_rows],
+    [],
+    [],
     vector_task,
     vectors_live,
     obligations=vector_obligations,
+    carrier_inputs=[(projected_input, material)],
   )
   let vector_rows = local_managed_test_rows(vectors_ops)
   // Successful settlement observed pending cleanup; output retention and
@@ -945,27 +1011,27 @@ fn run_standard_vectors_provider(variant : String) -> Unit raise {
   let (first_ops, first) = run_local_managed_test_task(
     installed,
     run,
-    vector_task + 1,
+    first_task,
     [vectors],
     [vector_rows],
-    vector_task + 1,
+    first_task,
     first_live,
   )
   let second_live = Ref(true)
   let (second_ops, second) = run_local_managed_test_task(
     installed,
     run,
-    vector_task + 2,
+    second_task,
     [vectors],
     [vector_rows],
-    vector_task + 2,
+    second_task,
     second_live,
   )
   assert_eq(local_managed_test_rows(first_ops).length(), expected_rows)
   assert_eq(local_managed_test_rows(second_ops).length(), expected_rows)
 
   first_live.val = false
-  @strategy.close_captured_task_output(run, vector_task + 1)
+  @strategy.close_captured_task_output(run, first_task)
   (first_ops.close)()
   (first_ops.cleanup_refresh)() |> ignore
   assert_false(@execution.managed_completed_output_available(first))
@@ -973,7 +1039,7 @@ fn run_standard_vectors_provider(variant : String) -> Unit raise {
   assert_true(@execution.managed_completed_output_available(vectors))
 
   second_live.val = false
-  @strategy.close_captured_task_output(run, vector_task + 2)
+  @strategy.close_captured_task_output(run, second_task)
   (second_ops.close)()
   (second_ops.cleanup_refresh)() |> ignore
   vectors_live.val = false
@@ -981,14 +1047,15 @@ fn run_standard_vectors_provider(variant : String) -> Unit raise {
   (vectors_ops.close)()
   assert_true((vectors_ops.cleanup_refresh)())
   assert_eq(cleanup_attempts.val, 2)
-  if assertion_ops is Some(ops) {
-    assertion_live.unwrap().val = false
-    @strategy.close_captured_task_output(run, 2)
-    (ops.close)()
-    (ops.cleanup_refresh)() |> ignore
+  for task in carrier_tasks.rev() {
+    let (operations, output, _) = carriers.get(task).unwrap()
+    @strategy.close_captured_task_output(run, task)
+    (operations.close)()
+    assert_true((operations.cleanup_refresh)())
+    assert_false(@execution.carrier_managed_completed_output_available(output))
   }
   values_live.val = false
-  @strategy.close_captured_task_output(run, 1)
+  @strategy.close_captured_task_output(run, source_task)
   (values_ops.close)()
   (values_ops.cleanup_refresh)() |> ignore
   @strategy.stop_captured_dag(run)
@@ -1309,8 +1376,9 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
     variant == "nearest_filter_reversed" ||
     variant == "nearest_vectors_filter"
   let carrier_filtered = variant == "nearest_vectors_filter"
-  let query_values_task = if inferred { 3 } else { 2 }
-  let nearest_task = if inferred || carrier_filtered { 5 } else { 3 }
+  let (candidate_vectors, query_vectors) = nearest_fixture_vector_inputs(
+    variant,
+  )
   let (run, issuer) = captured_graph_fixture(
     local_carrier_vectors_chain=true,
     local_carrier_vectors_variant=variant,
@@ -1329,9 +1397,45 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
       execution_bytes: 134217728L,
     }),
   )
-  if carrier_filtered {
-    assert_eq(@strategy.graph_task_count(@strategy.captured_dag_graph(run)), 9)
+  let graph = @strategy.captured_dag_graph(run)
+  let candidate_values_task = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+  let query_values_task = @strategy.graph_stage_operation_task(graph, 2, 0).unwrap()
+  let candidate_bridge_task = if candidate_vectors {
+    Some(@strategy.graph_stage_operation_task(graph, 3, 0).unwrap())
+  } else {
+    None
   }
+  let query_step = if candidate_vectors { 1 } else { 0 }
+  let query_bridge_task = if query_vectors {
+    Some(@strategy.graph_stage_operation_task(graph, 3, query_step).unwrap())
+  } else {
+    None
+  }
+  let nearest_step = query_step + (if query_vectors { 1 } else { 0 })
+  let nearest_task = @strategy.graph_stage_operation_task(
+    graph, 3, nearest_step,
+  ).unwrap()
+  if carrier_filtered {
+    assert_eq(@strategy.graph_task_count(graph), 9)
+  }
+  if inferred {
+    assert_eq(
+      @strategy.graph_stage_operation_task(graph, 1, 1),
+      Some(candidate_values_task),
+    )
+    assert_eq(
+      @strategy.graph_stage_operation_task(graph, 2, 1),
+      Some(query_values_task),
+    )
+  }
+  let filter_task = if filtered_variant {
+    Some(
+      @strategy.graph_stage_operation_task(graph, 3, nearest_step + 1).unwrap(),
+    )
+  } else {
+    None
+  }
+  let fused_filter = filter_task == Some(nearest_task)
   assert_true(
     @strategy.configure_captured_managed_identity_policy(
       run, true, false, false, false,
@@ -1395,53 +1499,20 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
   ).unwrap()
 
   let candidates_live = Ref(true)
-  let candidates_obligations = @strategy.captured_next_managed_obligations(
-    run, 10,
-  ).unwrap()
-  let (candidate_values_ops, candidate_values) = run_local_managed_test_task(
+  let (candidate_values_ops, candidates) = run_local_managed_test_task(
     installed,
     run,
-    1,
+    candidate_values_task,
     [],
     [],
-    1,
+    candidate_values_task,
     candidates_live,
-    obligations=if inferred {
-      @execution.process_managed_obligations(
-        @strategy.graph_task_owner(@strategy.captured_dag_graph(run), 1).unwrap(),
-      )
-    } else {
-      candidates_obligations
-    },
+    obligations=@strategy.captured_next_managed_obligations(run, 10).unwrap(),
+    execution_quantum=if inferred { 1 } else { 0 },
   )
-  let candidate_values_rows = local_managed_test_rows(candidate_values_ops)
-  let (candidate_assert_ops, candidates, candidate_assert_live) = if inferred {
-    let live = Ref(true)
-    let (ops, output) = run_local_managed_test_task(
-      installed,
-      run,
-      2,
-      [candidate_values],
-      [candidate_values_rows],
-      2,
-      live,
-      obligations=candidates_obligations,
-      execution_quantum=1,
-      require_provider=true,
-    )
-    assert_eq(local_managed_test_rows(ops), candidate_values_rows)
-    (Some(ops), output, Some(live))
-  } else {
-    (None, candidate_values, None)
-  }
-  let candidate_rows = if inferred {
-    local_managed_test_rows(candidate_assert_ops.unwrap())
-  } else {
-    candidate_values_rows
-  }
+  let candidate_rows = local_managed_test_rows(candidate_values_ops)
   let queries_live = Ref(true)
-  let queries_obligations = @strategy.captured_next_managed_obligations(run, 10).unwrap()
-  let (query_values_ops, query_values) = run_local_managed_test_task(
+  let (query_values_ops, queries) = run_local_managed_test_task(
     installed,
     run,
     query_values_task,
@@ -1449,103 +1520,102 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
     [],
     query_values_task,
     queries_live,
-    obligations=if inferred {
-      @execution.process_managed_obligations(
-        @strategy.graph_task_owner(
-          @strategy.captured_dag_graph(run),
-          query_values_task,
-        ).unwrap(),
-      )
-    } else {
-      queries_obligations
-    },
+    obligations=@strategy.captured_next_managed_obligations(run, 10).unwrap(),
+    execution_quantum=if inferred { 1 } else { 0 },
   )
-  let query_values_rows = local_managed_test_rows(query_values_ops)
-  let (query_assert_ops, queries, query_assert_live) = if inferred {
-    let live = Ref(true)
-    let (ops, output) = run_local_managed_test_task(
-      installed,
-      run,
-      4,
-      [query_values],
-      [query_values_rows],
-      4,
-      live,
-      obligations=queries_obligations,
-      execution_quantum=1,
-      require_provider=true,
+  let query_rows = local_managed_test_rows(query_values_ops)
+  let candidate_bridge = if candidate_bridge_task is Some(task) {
+    assert_eq(carrier_test_input_task(graph, task, 0), candidate_values_task)
+    Some(
+      run_local_managed_carrier_test_task(
+        installed,
+        run,
+        task,
+        [@local_driver.local_managed_relation_output(candidates)],
+        [candidate_rows],
+        obligations=@strategy.captured_next_managed_obligations(run, 10).unwrap(),
+      ),
     )
-    assert_eq(local_managed_test_rows(ops), query_values_rows)
-    (Some(ops), output, Some(live))
-  } else {
-    (None, query_values, None)
-  }
-  let query_rows = if inferred {
-    local_managed_test_rows(query_assert_ops.unwrap())
-  } else {
-    query_values_rows
-  }
-  let carrier_bridges = if carrier_filtered {
-    let candidate_bridge = run_local_managed_carrier_test_task(
-      installed,
-      run,
-      3,
-      [@local_driver.local_managed_relation_output(candidates)],
-      [candidate_rows],
-      obligations=@strategy.captured_next_managed_obligations(run, 10).unwrap(),
-    )
-    let query_bridge = run_local_managed_carrier_test_task(
-      installed,
-      run,
-      4,
-      [@local_driver.local_managed_relation_output(queries)],
-      [query_rows],
-      obligations=@strategy.captured_next_managed_obligations(run, 10).unwrap(),
-    )
-    Some((candidate_bridge, query_bridge))
   } else {
     None
   }
+  let query_bridge = if query_bridge_task is Some(task) {
+    assert_eq(carrier_test_input_task(graph, task, 0), query_values_task)
+    Some(
+      run_local_managed_carrier_test_task(
+        installed,
+        run,
+        task,
+        [@local_driver.local_managed_relation_output(queries)],
+        [query_rows],
+        obligations=@strategy.captured_next_managed_obligations(run, 10).unwrap(),
+      ),
+    )
+  } else {
+    None
+  }
+  let candidate_source = candidate_bridge_task.unwrap_or(candidate_values_task)
+  let query_source = query_bridge_task.unwrap_or(query_values_task)
+  assert_eq(@strategy.graph_task_input_count(graph, nearest_task), Some(2))
+  let source_order = [
+    carrier_test_input_task(graph, nearest_task, 0),
+    carrier_test_input_task(graph, nearest_task, 1),
+  ]
+  assert_eq(
+    source_order,
+    if variant == "nearest_filter_reversed" {
+      [query_source, candidate_source]
+    } else {
+      [candidate_source, query_source]
+    },
+  )
+  let prepared_inputs = []
+  let transferred_rows = []
+  for producer in source_order {
+    if producer == candidate_source {
+      match candidate_bridge {
+        Some((_, output, material)) =>
+          prepared_inputs.push(
+            @local_driver.local_managed_carrier_output(output, material),
+          )
+        None => {
+          prepared_inputs.push(
+            @local_driver.local_managed_relation_output(candidates),
+          )
+          transferred_rows.push(candidate_rows)
+        }
+      }
+    } else {
+      assert_eq(producer, query_source)
+      match query_bridge {
+        Some((_, output, material)) =>
+          prepared_inputs.push(
+            @local_driver.local_managed_carrier_output(output, material),
+          )
+        None => {
+          prepared_inputs.push(
+            @local_driver.local_managed_relation_output(queries),
+          )
+          transferred_rows.push(query_rows)
+        }
+      }
+    }
+  }
   let nearest_live = Ref(true)
   let nearest_obligations = @strategy.captured_next_managed_obligations(run, 10).unwrap()
-  let nearest_outputs = if variant == "nearest_filter_reversed" {
-    [queries, candidates]
-  } else {
-    [candidates, queries]
-  }
-  let nearest_input_rows = if variant == "nearest_filter_reversed" {
-    [query_rows, candidate_rows]
-  } else {
-    [candidate_rows, query_rows]
-  }
-  let (nearest_ops, nearest) = match carrier_bridges {
-    Some((candidate_bridge, query_bridge)) =>
-      run_local_managed_test_task(
-        installed,
-        run,
-        nearest_task,
-        [],
-        [],
-        nearest_task,
-        nearest_live,
-        obligations=nearest_obligations,
-        carrier_inputs=[
-          (candidate_bridge.1, candidate_bridge.2),
-          (query_bridge.1, query_bridge.2),
-        ],
-      )
-    None =>
-      run_local_managed_test_task(
-        installed,
-        run,
-        nearest_task,
-        nearest_outputs,
-        nearest_input_rows,
-        nearest_task,
-        nearest_live,
-        obligations=nearest_obligations,
-      )
-  }
+  let (nearest_ops, nearest) = run_local_managed_test_task(
+    installed,
+    run,
+    nearest_task,
+    [],
+    transferred_rows,
+    nearest_task,
+    nearest_live,
+    obligations=nearest_obligations,
+    ordered_outputs=Some(prepared_inputs),
+    execution_quantum=if fused_filter { 1 } else { 0 },
+    require_provider=fused_filter,
+  )
   let nearest_rows = local_managed_test_rows(nearest_ops)
   let expected = if variant == "nearest_empty" ||
     variant == "nearest_empty_queries" {
@@ -1581,26 +1651,34 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
       "{\"candidate_id\":1,\"query_id\":20,\"rank\":1,\"score\":1}", "{\"candidate_id\":2,\"query_id\":20,\"rank\":2,\"score\":1}",
     ]
   }
-  assert_eq(nearest_rows, expected)
-  let filtered = if filtered_variant {
+  let expected_filtered = [
+    "{\"candidate_id\":1,\"query_id\":20,\"rank\":1,\"score\":1}", "{\"candidate_id\":2,\"query_id\":20,\"rank\":2,\"score\":1}",
+  ]
+  assert_eq(
+    nearest_rows,
+    if fused_filter {
+      expected_filtered
+    } else {
+      expected
+    },
+  )
+  let filtered = if filter_task is Some(task) && task != nearest_task {
     let live = Ref(true)
     let obligations = @strategy.captured_next_managed_obligations(run, 10).unwrap()
     let (operations, completed) = run_local_managed_test_task(
       installed,
       run,
-      nearest_task + 1,
+      task,
       [nearest],
       [nearest_rows],
-      nearest_task + 1,
+      task,
       live,
       obligations~,
       execution_quantum=1,
       require_provider=true,
     )
     let rows = local_managed_test_rows(operations)
-    assert_eq(rows, [
-      "{\"candidate_id\":1,\"query_id\":20,\"rank\":1,\"score\":1}", "{\"candidate_id\":2,\"query_id\":20,\"rank\":2,\"score\":1}",
-    ])
+    assert_eq(rows, expected_filtered)
     Some((operations, completed, rows, obligations, live))
   } else {
     None
@@ -1616,11 +1694,7 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
     None =>
       (nearest_ops, nearest, nearest_rows, nearest_obligations, nearest_live)
   }
-  let producer_task = if filtered is Some(_) {
-    nearest_task + 1
-  } else {
-    nearest_task
-  }
+  let producer_task = filter_task.unwrap_or(nearest_task)
   let published = @execution.managed_obligations_identities(
     producer_obligations,
   ).filter(requirement => {
@@ -1642,15 +1716,19 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
     _ => fail("nearest output did not establish publication identity")
   }
 
+  let first_task = @strategy.graph_stage_operation_task(graph, 4, 0).unwrap()
+  let second_task = @strategy.graph_stage_operation_task(graph, 5, 0).unwrap()
+  assert_eq(carrier_test_input_task(graph, first_task, 0), producer_task)
+  assert_eq(carrier_test_input_task(graph, second_task, 0), producer_task)
   let first_live = Ref(true)
   let first_obligations = @strategy.captured_next_managed_obligations(run, 10).unwrap()
   let (first_ops, first) = run_local_managed_test_task(
     installed,
     run,
-    producer_task + 1,
+    first_task,
     [producer],
     [producer_rows],
-    producer_task + 1,
+    first_task,
     first_live,
     obligations=first_obligations,
   )
@@ -1659,10 +1737,10 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
   let (second_ops, second) = run_local_managed_test_task(
     installed,
     run,
-    producer_task + 2,
+    second_task,
     [producer],
     [producer_rows],
-    producer_task + 2,
+    second_task,
     second_live,
     obligations=second_obligations,
   )
@@ -1673,7 +1751,7 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
   )
 
   first_live.val = false
-  @strategy.close_captured_task_output(run, producer_task + 1)
+  @strategy.close_captured_task_output(run, first_task)
   (first_ops.close)()
   (first_ops.cleanup_refresh)() |> ignore
   assert_false(@execution.managed_completed_output_available(first))
@@ -1681,7 +1759,7 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
   assert_true(@execution.managed_completed_output_available(producer))
 
   second_live.val = false
-  @strategy.close_captured_task_output(run, producer_task + 2)
+  @strategy.close_captured_task_output(run, second_task)
   (second_ops.close)()
   (second_ops.cleanup_refresh)() |> ignore
   producer_live.val = false
@@ -1694,32 +1772,23 @@ fn run_standard_nearest_provider(variant : String) -> Unit raise {
     (nearest_ops.close)()
     (nearest_ops.cleanup_refresh)() |> ignore
   }
-  if query_assert_ops is Some(ops) {
-    query_assert_live.unwrap().val = false
-    @strategy.close_captured_task_output(run, 4)
-    (ops.close)()
-    (ops.cleanup_refresh)() |> ignore
+  if query_bridge_task is Some(task) && query_bridge is Some((operations, _, _)) {
+    @strategy.close_captured_task_output(run, task)
+    (operations.close)()
+    assert_true((operations.cleanup_refresh)())
   }
-  if carrier_bridges is Some((candidate_bridge, query_bridge)) {
-    @strategy.close_captured_task_output(run, 4)
-    (query_bridge.0.close)()
-    (query_bridge.0.cleanup_refresh)() |> ignore
-    @strategy.close_captured_task_output(run, 3)
-    (candidate_bridge.0.close)()
-    (candidate_bridge.0.cleanup_refresh)() |> ignore
+  if candidate_bridge_task is Some(task) &&
+    candidate_bridge is Some((operations, _, _)) {
+    @strategy.close_captured_task_output(run, task)
+    (operations.close)()
+    assert_true((operations.cleanup_refresh)())
   }
   queries_live.val = false
   @strategy.close_captured_task_output(run, query_values_task)
   (query_values_ops.close)()
   (query_values_ops.cleanup_refresh)() |> ignore
-  if candidate_assert_ops is Some(ops) {
-    candidate_assert_live.unwrap().val = false
-    @strategy.close_captured_task_output(run, 2)
-    (ops.close)()
-    (ops.cleanup_refresh)() |> ignore
-  }
   candidates_live.val = false
-  @strategy.close_captured_task_output(run, 1)
+  @strategy.close_captured_task_output(run, candidate_values_task)
   (candidate_values_ops.close)()
   (candidate_values_ops.cleanup_refresh)() |> ignore
   @strategy.stop_captured_dag(run)
@@ -1809,8 +1878,17 @@ fn run_standard_ranking_provider(variant : String) -> Unit raise {
     None,
   ).unwrap()
 
+  let graph = @strategy.captured_dag_graph(run)
+  let producer_task = @strategy.graph_stage_operation_task(graph, 3, 0).unwrap()
   if variant == "ranking_rrf_filter" {
-    assert_eq(@local_driver.local_dispatch_rejection(installed, 3), None)
+    assert_eq(
+      @strategy.graph_stage_operation_task(graph, 3, 1),
+      Some(producer_task),
+    )
+    assert_eq(
+      @local_driver.local_dispatch_rejection(installed, producer_task),
+      None,
+    )
   }
 
   let left_live = Ref(true)
@@ -1839,23 +1917,31 @@ fn run_standard_ranking_provider(variant : String) -> Unit raise {
     obligations=right_obligations,
   )
   let right_rows = local_managed_test_rows(right_ops)
-  let fusion_live = Ref(true)
-  let fusion_obligations = @strategy.captured_next_managed_obligations(run, 10).unwrap()
-  let (fusion_ops, fusion) = run_local_managed_test_task(
+  let producer_live = Ref(true)
+  let producer_obligations = @strategy.captured_next_managed_obligations(
+    run, 10,
+  ).unwrap()
+  let (producer_ops, producer) = run_local_managed_test_task(
     installed,
     run,
-    3,
+    producer_task,
     [left, right],
     [left_rows, right_rows],
-    3,
-    fusion_live,
-    obligations=fusion_obligations,
+    producer_task,
+    producer_live,
+    obligations=producer_obligations,
+    execution_quantum=if variant == "ranking_rrf_filter" { 1 } else { 0 },
+    require_provider=variant == "ranking_rrf_filter",
   )
-  let fused_rows = local_managed_test_rows(fusion_ops)
+  let producer_rows = local_managed_test_rows(producer_ops)
   let expected = if variant == "ranking_rrf_repeated" {
     [
       "{\"id\":1,\"q\":1,\"rank\":1,\"score\":1.5}", "{\"id\":3,\"q\":1,\"rank\":2,\"score\":1.5}",
       "{\"id\":1,\"q\":2,\"rank\":1,\"score\":2}",
+    ]
+  } else if variant == "ranking_rrf_filter" {
+    [
+      "{\"id\":1,\"q\":1,\"rank\":1,\"score\":0.8333333333333333}", "{\"id\":3,\"q\":1,\"rank\":2,\"score\":0.5}",
     ]
   } else {
     [
@@ -1863,41 +1949,7 @@ fn run_standard_ranking_provider(variant : String) -> Unit raise {
       "{\"id\":1,\"q\":2,\"rank\":1,\"score\":1}",
     ]
   }
-  assert_eq(fused_rows, expected)
-  let filtered = if variant == "ranking_rrf_filter" {
-    let live = Ref(true)
-    let obligations = @strategy.captured_next_managed_obligations(run, 10).unwrap()
-    let (operations, completed) = run_local_managed_test_task(
-      installed,
-      run,
-      4,
-      [fusion],
-      [fused_rows],
-      4,
-      live,
-      obligations~,
-      execution_quantum=1,
-      require_provider=true,
-    )
-    let rows = local_managed_test_rows(operations)
-    assert_eq(rows, [
-      "{\"id\":1,\"q\":1,\"rank\":1,\"score\":0.8333333333333333}", "{\"id\":3,\"q\":1,\"rank\":2,\"score\":0.5}",
-    ])
-    Some((operations, completed, rows, obligations, live))
-  } else {
-    None
-  }
-  let (
-    producer_ops,
-    producer,
-    producer_rows,
-    producer_obligations,
-    producer_live,
-  ) = match filtered {
-    Some(value) => value
-    None => (fusion_ops, fusion, fused_rows, fusion_obligations, fusion_live)
-  }
-  let producer_task = if filtered is Some(_) { 4 } else { 3 }
+  assert_eq(producer_rows, expected)
   let published = @execution.managed_obligations_identities(
     producer_obligations,
   ).filter(requirement => {
@@ -1961,12 +2013,6 @@ fn run_standard_ranking_provider(variant : String) -> Unit raise {
   @strategy.close_captured_task_output(run, producer_task)
   (producer_ops.close)()
   (producer_ops.cleanup_refresh)() |> ignore
-  if filtered is Some(_) {
-    fusion_live.val = false
-    @strategy.close_captured_task_output(run, 3)
-    (fusion_ops.close)()
-    (fusion_ops.cleanup_refresh)() |> ignore
-  }
   right_live.val = false
   @strategy.close_captured_task_output(run, 2)
   (right_ops.close)()

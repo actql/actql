@@ -2664,6 +2664,7 @@ test "standard Host runs registered bounded Events provider" {
         transform_task,
         [@local_driver.local_managed_carrier_output(bridge, bridge_material)],
         [],
+        expected_input_return=InputsRetained,
         obligations?=if publication {
           Some(@strategy.captured_next_managed_obligations(run, 10).unwrap())
         } else {
@@ -2713,6 +2714,12 @@ test "standard Host runs registered bounded Events provider" {
       @resources.ledger_usage(@strategy.captured_dag_ledger(run)).reserved_execution_bytes >
       0L,
     )
+    if carrier is Some((_, _, _, _, transform, material)) {
+      assert_true(
+        @execution.carrier_managed_completed_output_available(transform),
+      )
+      assert_true(@carrier_runtime.material_available(material))
+    }
     let event_rows = local_managed_test_rows(events_ops)
     let expected_rows = if variant == "dedupe" {
       2

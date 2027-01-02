@@ -611,6 +611,7 @@ fn run_local_managed_carrier_test_task(
   inputs : Array[@local_driver.LocalManagedAvailableOutput[Int32]],
   rows : Array[Array[String]],
   obligations? : @execution.ManagedObligations,
+  expected_input_return~ : @strategy.ManagedRelationInputCustody = InputsReturned,
 ) -> (
   @local_driver.LocalManagedDispatchOperations[Int32],
   @execution.CarrierManagedCompletedOutput,
@@ -646,7 +647,10 @@ fn run_local_managed_carrier_test_task(
     (transfer.finish)().unwrap()
   }
   (operations.execute)().unwrap()
-  assert_true((operations.settle)().unwrap() is InputsReturned)
+  match (expected_input_return, (operations.settle)().unwrap()) {
+    (InputsReturned, InputsReturned) | (InputsRetained, InputsRetained) => ()
+    _ => fail("Local managed Carrier input return did not match the fixture")
+  }
   let completed = (operations.complete_carrier)().unwrap()
   let material = (operations.carrier_material)().unwrap()
   if !@execution.carrier_managed_completed_output_available(completed) {
