@@ -18,6 +18,11 @@ const original = Object.freeze({checkpointId: 'action-original', checkpointCid: 
   reviewProjectionCid: cid('d'), requirements: Object.freeze(['effect_scope_approved']),
   createdAt: '2026-10-18T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z',
   humanSummary: 'Original selected Effect'} as const) satisfies CheckpointSummary;
+// Keep the fixed Summary pending regardless of when the tests execute.
+test.beforeEach(t => {
+  t.mock.timers.enable({apis: ['Date'], now: Date.parse(original.createdAt) + 1_000});
+});
+
 const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
   durability: 'durable', scopeRef: 'reviewer', capabilities: [],
   limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
