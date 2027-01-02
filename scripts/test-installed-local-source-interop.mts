@@ -6885,7 +6885,8 @@ if (acceptance?.expireLaterSourceApproval && (phase === 'approve' || phase === '
   mock.timers.enable({apis: ['Date'], now: phase === 'cold' ? acceptance.sourceExpiryMs : Date.now()});
 }
 process.chdir(project);
-const format = document.endsWith('.sql') ? 'sql' : document.endsWith('.aql') ? 'aql' : undefined;
+const format = document.endsWith('.sql') ? 'sql' : document.endsWith('.aql') ? 'aql'
+  : acceptance?.submissionTextFormat;
 const wire = await readFile(document, 'utf8');
 const original = format ? wire : JSON.parse(wire);
 let physicalStarts = 0;
@@ -9571,6 +9572,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
         const sdkArguments = (phase: string, document: string, checkpoint = '') => ['--input-type=module', '-e',
           projectModelApprovalClient, project, phase, document, journal, String(expectedModelOccurrences),
           sources, storeRefusal, checkpoint, acceptance ? JSON.stringify({...acceptance, key, certificate, sourceExpiryMs,
+            submissionTextFormat: entry === 'cli' && cutInitialSettlement && format === 'json' ? format : undefined,
             commitFixture: new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href,
             settlementFixture: new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href}) : ''];
         const sdk = (phase: string, document: string, checkpoint = '') =>
@@ -10281,7 +10283,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
 
           const resumed = entry === 'cli'
             ? await native('run', '--format', format, '--program-file', basename(program), '--json',
-              '--submission-ref-file', basename(reference))
+              '--submission-ref-file', basename(reference), '--operation-attempt-id', name)
             : await sdk(signedStore ? 'resubmit-settled-store' : 'resubmit-settled-initial', basename(program));
           assert.equal(entry === 'cli' ? resumed.value.run_id : resumed.value.runId, runId);
           assert.equal(modelSends - before, expectedModelSends);
