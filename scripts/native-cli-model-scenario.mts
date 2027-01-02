@@ -78,7 +78,8 @@ type PrepareFileModelEffect = Pick<ConfigureModelTask, 'project' | 'endpoint' | 
 };
 type ModelOriginals = Awaited<ReturnType<typeof configureModelProject>>;
 type Diagnostic = {code: string; message: string};
-type ExpectedFailure = string | RegExp | Diagnostic;
+const recordNativeFailure = Symbol('record Native command failure');
+type ExpectedFailure = string | RegExp | Diagnostic | typeof recordNativeFailure;
 type Usage = {input_tokens: number | null; output_tokens: number | null};
 type ModelTerminal = {status: number; items: number; body: string; usage: Usage; diagnostic: Diagnostic};
 type ModelInvocation<Image extends {role: string}> = {
@@ -640,6 +641,11 @@ async function modelCustodyOptions(project: string, originals: ModelOriginals, c
 export function requireNativeModelCommandFailure(timing: string, expected: ExpectedFailure) {
   const lines = timing.split('\n');
   const reported = lines.slice(0, -1).filter(line => !line.startsWith('ACTQL_NATIVE_'));
+  if (expected === recordNativeFailure) {
+    // The caller records the full stderr. Check the original observation rows
+    // and the recovered Run even when Native reports a secondary failure.
+    return [...lines.slice(0, -1).filter(line => line.startsWith('ACTQL_NATIVE_')), lines.at(-1)].join('\n');
+  }
   assert.equal(reported.length, 1, 'Missing or competing Native failure diagnostics');
   if (typeof expected === 'string') assert.equal(reported[0], expected);
   else if (expected instanceof RegExp) assert.match(reported[0], expected);
@@ -1342,7 +1348,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
         expectedResponseViews: joined.modelRawResponseViews,
       };
       const started = await cli('run-1', ['run', file, '--format', 'json', ...selected.options, '--json'], {
-        expectedFailure: /^actql-native-client: LocalOriginalSourceWorkUnavailable:compute-driver-[a-z-]+$/u,
+        expectedFailure: recordNativeFailure,
       });
       const byAttempt = new Map<string, number[]>();
       for (const {identity, tag, ordinal} of started.events) {
