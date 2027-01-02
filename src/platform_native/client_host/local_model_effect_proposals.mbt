@@ -3,6 +3,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
   self : Self,
   journal : NativeLocalJournalCapture,
   run : @local.ClientInstalledManagedRun,
+  observation_owner : NativeClientMockModelWork,
   work : NativeClientMockModelWork,
   models : Array[NativeClientMockModelWork],
   model_unit : Array[@infer.LocalModelObservation],
@@ -34,15 +35,6 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
         NativeLocalEffectProposalIssue::Source(issue)
       })
       .require_native_local_effect_proposal(report)
-    let producer = match self.store_content {
-      Some(content) => {
-        guard content.model_producer(models) is Some(original) else {
-          raise NativeLocalFileEffectModelIssue::WorkUnavailable
-        }
-        original
-      }
-      None => work
-    }
     // Keep the original control inventory while the registered target read
     // borrows its own workspace. The proposal and Preview constructors fund
     // their scratch at their respective entry points.
@@ -97,7 +89,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       refuse_model_effect_input("LocalOriginalEffectProposalsUnavailable")
     }
     let (_, producer_unit, _) = @host.client_infer_plan_graph_coordinates(
-      producer.graph,
+      work.graph,
     )
     let effect_unit = @strategy.captured_effect_input_stage(first)
     let member_count = @strategy.captured_effect_inputs_count(inputs)
@@ -220,7 +212,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
       }
       if held.invocation is None {
         guard held.publication_context is None &&
-          work.completed_observation_originals()
+          observation_owner.completed_observation_originals()
           is Some((observation, invocation, _, _)) else {
           refuse_model_effect_input("LocalOriginalEffectInvocationUnavailable")
         }
@@ -442,7 +434,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::prepare_model_effect_proposals(
             captured,
             held,
             work,
-            producer,
+            work,
             models,
             effect_unit,
             capture_bytes,

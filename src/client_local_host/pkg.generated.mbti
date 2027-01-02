@@ -260,7 +260,7 @@ pub fn bind_program_model_publication_invocation(ClientInstalledManagedRun, @run
 
 pub fn[I] bind_request_computation_policy_subject(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, Int32, String?) -> Unit raise ClientRequestTerminalIssue
 
-pub fn borrow_installed_effect_model_unit_results(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, Int32, @physical_strategy_host.CapturedCompletedUnitResults) -> Result[@physical_strategy_host.CapturedEffectLocalUnitInputs, ClientEffectUnitPreparationIssue]
+pub fn borrow_installed_effect_model_unit_results(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, Int32, @physical_strategy_host.CapturedCompletedUnitResults, @physical_strategy_host.CheckedEffectResultUnits) -> Result[@physical_strategy_host.CapturedEffectLocalUnitInputs, ClientEffectUnitPreparationIssue]
 
 pub fn borrow_installed_effect_operation(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, ClientInstalledEffectManagedPlan, Int32, Bool, Int32, Int32, String) -> Result[ClientInstalledEffectOperationBorrow, ClientInstalledManagedRunIssue]
 
@@ -780,6 +780,8 @@ pub fn installed_effect_response_capacity_with_key_extent(@execution_relation.Ex
 
 pub fn installed_effect_source_acquisition_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 
+pub fn installed_effect_unit_publication_limits(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity) -> @run_publication_host.PublicationOutputExportLimits?
+
 pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionCapacity, Int32, Int32, Int32) -> Result[@execution_relation.ExecutionCapacity, ClientInstalledManagedRunIssue]
 
 pub fn installed_http_list_catalog(InstalledHttpSourceAdoption, String, Array[@declared_list.HttpListDefinition[Unit]], InstalledHttpSourceOperation, related_views? : Array[InstalledHttpSourceRelationView], related_operations? : FixedArray[InstalledHttpSourceOperation]) -> Result[InstalledProjectedHttpSource, InstalledHttpSourceInstallationIssue]
@@ -1192,6 +1194,8 @@ pub fn prepare_installed_effect_capture_extent(String, @execution_relation.Execu
 
 pub fn prepare_installed_effect_capture_recipe_extent(String, Array[@execution_relation.ExecutionCapacity]) -> Result[ClientInstalledEffectOperationExtent, ClientInstalledManagedRunIssue]
 
+pub fn prepare_installed_effect_computed_unit_artifacts(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectComputedUnitAudience, @physical_strategy_host.CapturedEffectLocalUnitInputs, Array[(@physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt)], @run_publication.PublicationContract, Int32, Int32, Int32, imported~ : @run_publication_host.ClientEffectImportedEvidence?) -> Result[(@run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation], Array[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]], @run_publication.PublicationContract), ClientEffectUnitPreparationIssue]
+
 pub fn prepare_installed_effect_content(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @run_publication.PublicationContract, @run_publication_host.ClientSerializationPlanGraph, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool, buffer_output? : Bool) -> Result[ClientInstalledEffectContentPreparation, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_debug_control(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectRun, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @execution_authorization.AdmittedAccountConfiguration, String, String) -> Result[Unit, @physical_strategy_host.CapturedTaskControlIssue]
@@ -1213,8 +1217,6 @@ pub fn prepare_installed_effect_host_input_capture_recipe_extent(String, Array[@
 pub fn prepare_installed_effect_managed_run_ledger(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Array[ClientInstalledCaptureCapacity], Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?) -> Result[@physical_resources.Ledger, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_managed_source_plan(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Array[ClientInstalledEffectSourceInput], String, String, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?, Array[ClientInstalledEffectOperationDemand], provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, model? : ClientInstalledEffectModelDemand?, content? : ClientInstalledEffectContentPreparation?) -> Result[ClientInstalledEffectManagedPlan, ClientInstalledManagedRunIssue]
-
-pub fn prepare_installed_effect_model_computed_unit_artifacts(ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientInferPlanGraph, @physical_strategy_host.CapturedEffectLocalUnitInputs, Array[(@physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedRelationExportReceipt)], @run_publication.PublicationContract, Int32, Int32, Int32, imported~ : @run_publication_host.ClientEffectImportedEvidence?) -> Result[(@run_publication_host.ClientLocalUnitInvocation[@run_publication_host.PreparedClientEffectComputation], Array[@run_publication_host.ClientLocalResultArtifact[@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientEffectLocalRelationSource, @run_publication_host.ClientEffectLocalArtifactCustody]], @run_publication.PublicationContract), ClientEffectUnitPreparationIssue]
 
 pub fn prepare_installed_effect_model_demand(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @run_publication.PublicationContract, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @physical_resources.LedgerLimits, Int64, Int64, Int32, Int32, Int32, bootstrap? : (Int64, Int64)?, publication? : @execution_relation.ExecutionCapacity?) -> Result[ClientInstalledEffectModelDemand, ClientInstalledManagedRunIssue]
 
@@ -3787,6 +3789,9 @@ pub(all) enum LocalComputePreparationIssue {
 
 type LocalComputeRates
 
+type LocalEffectResultRead
+pub fn LocalEffectResultRead::prepare_effect_model_result_export(Self, ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
+
 pub(all) enum LocalModelDispatchRefusal {
   CredentialUnavailable
   AuthorizationRefused
@@ -3804,7 +3809,7 @@ pub(all) enum LocalScheduledModelStep {
 
 type LocalTaskPreparation
 pub fn LocalTaskPreparation::borrow_predecessors(Self, @physical_strategy_host.CapturedDAG, Int32) -> ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?
-pub fn LocalTaskPreparation::prepare_effect_model_result_export(Self, ClientInstalledManagedRun, ClientInstalledEffectManagedPlan, @run_publication_host.ClientRequestIdentity, @physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectLocalUnitInputs, Int32) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue]
+pub fn LocalTaskPreparation::effect_result_read(Self) -> LocalEffectResultRead?
 
 pub(all) enum LocalValuesComputeTurn {
   ComputeFinished
@@ -3886,6 +3891,7 @@ pub(all) enum LocalValuesResultExportIssue {
 
 type LocalValuesTaskExecutionScope[Output]
 pub fn[Output] LocalValuesTaskExecutionScope::borrow_original_predecessors(Self[Output], @physical_strategy_host.CapturedDAG) -> ((Int32) -> (@execution_relation.ManagedCompletedOutput[Int32], @execution_relation.CompletedOutput)?)?
+pub fn[Output] LocalValuesTaskExecutionScope::committed_effect_result_read(Self[Output], @physical_strategy_host.CapturedEffectRunDAG, Int32) -> LocalEffectResultRead?
 
 type LocalWholeNamedResultPreparation
 pub fn LocalWholeNamedResultPreparation::advance(Self, Int32) -> Result[(Bool, Int32), LocalValuesResultExportIssue]

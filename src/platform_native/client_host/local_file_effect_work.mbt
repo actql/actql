@@ -576,6 +576,30 @@ fn NativeLocalFileEffectWork::close_publication_children(
 
 ///|
 fn NativeLocalFileEffectWork::close_effect_task_suffix(self : Self) -> Bool {
+  if !self.model_source_units.is_empty() {
+    // Model cleanup returns the consumers of these original Result pins.
+    // Preserve each earlier producer until the later borrower has returned.
+    for index = self.model_source_units.length() - 1
+        index >= 0
+        index = index - 1 {
+      let unit = self.model_source_units[index]
+      unit.manifest = None
+      for result in unit.results {
+        result.close()
+      }
+      if !@strategy.release_captured_effect_local_unit_inputs(unit.inputs) {
+        return false
+      }
+      self.model_source_positions.remove(unit.unit)
+      self.model_source_units.truncate(index)
+    }
+  }
+  if self.model_producers is Some(producers) {
+    if !retire_native_whole_model_producers(producers) {
+      return false
+    }
+    self.model_producers = None
+  }
   if self.suffix_failure is Some(failure) {
     if !@local.retry_local_values_execution_failure_cleanup(failure) {
       return false
@@ -694,30 +718,6 @@ fn NativeLocalFileEffectWork::close_model_request_children(
     Err(issue) => return Err(Model(issue))
     Ok(false) => return Ok(false)
     Ok(true) => ()
-  }
-  if !self.model_source_units.is_empty() {
-    // Model cleanup returns the consumers of these original Result pins.
-    // Preserve each earlier producer until the later borrower has returned.
-    for index = self.model_source_units.length() - 1
-        index >= 0
-        index = index - 1 {
-      let unit = self.model_source_units[index]
-      unit.manifest = None
-      for result in unit.results {
-        result.close()
-      }
-      if !@strategy.release_captured_effect_local_unit_inputs(unit.inputs) {
-        return Ok(false)
-      }
-      self.model_source_positions.remove(unit.unit)
-      self.model_source_units.truncate(index)
-    }
-  }
-  if self.model_producers is Some(producers) {
-    if !retire_native_whole_model_producers(producers) {
-      return Ok(false)
-    }
-    self.model_producers = None
   }
   if !self.close_effect_task_suffix() {
     return Ok(false)

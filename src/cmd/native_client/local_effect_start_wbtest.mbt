@@ -195,7 +195,13 @@ test "Native Mock CREATE issues original evidence from its installed Result poli
     max_depth: limits.page.max_depth,
   }
   let (initial, maximum) = @local_host.native_local_effect_import_construction(
-    prepared, wire,
+    prepared,
+    wire,
+    @strategy.checked_effect_result_units(
+      @run_host.prepared_client_effect_computation_graph(prepared),
+      65536,
+      64,
+    ).unwrap(),
   )
   assert_eq(@execution.execution_capacity_retained_bytes(initial), 0L)
   // One Invocation uses 393216 bytes. The exported Result's five protocol

@@ -48,41 +48,15 @@ pub fn source_free_effect_result_scope_for_run(
 }
 
 ///|
-fn checked_preconsumer_source_free_effect_result_policy(
-  compiled : ClientCompiledRun,
-  receiver : ClientInferPlanGraph,
-  run_definition : @publication.PublicationContract,
-  captured_definition_cid : String?,
+fn check_source_free_effect_result_model_input(
+  program : @checked.CheckedProgram,
+  consumer_unit : Int32,
   unit : Int32,
   names : Array[String],
-  retention : @publication.PublicationContract,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[ClientRunPublicationPolicy, ClientEffectLocalResultArtifactIssue] {
-  guard compiled.compilation is Effects(allowed) &&
-    client_compiled_run_has_infer(compiled, receiver) &&
-    physical_equal(receiver.occurrence.owner, compiled.owner) &&
-    client_infer_occurrence_matches_plan(receiver.occurrence, receiver) &&
-    client_infer_occurrence_matches_effect(
-      receiver.occurrence,
-      allowed.compilation.owner,
-    ) &&
-    captured_definition_cid ==
-    Some(@publication.publication_contract_identity(run_definition)) &&
-    check_client_compiled_run_definition(compiled, run_definition) is Ok(_) else {
-    return Err(ForeignRun)
-  }
-  let occurrence = receiver.occurrence
-  let program = @strategy.graph_program(compiled.owner.graph)
-  guard unit >= 0 &&
-    occurrence.stage > unit &&
-    client_checked_literal_unit_without_external_inputs(program, unit) else {
-    return Err(ForeignDefinition)
-  }
-  let reachable = FixedArray::make(occurrence.stage + 1, false)
-  reachable[occurrence.stage] = true
-  for consumer = occurrence.stage; consumer > unit; consumer = consumer - 1 {
+) -> Result[Unit, ClientEffectLocalResultArtifactIssue] {
+  let reachable = FixedArray::make(consumer_unit + 1, false)
+  reachable[consumer_unit] = true
+  for consumer = consumer_unit; consumer > unit; consumer = consumer - 1 {
     if !reachable[consumer] {
       continue
     }
@@ -104,20 +78,7 @@ fn checked_preconsumer_source_free_effect_result_policy(
   if !reachable[unit] {
     return Err(ForeignDefinition)
   }
-  guard client_compiled_run_publication_policy(compiled) is Some(policy) else {
-    return Err(ForeignRun)
-  }
-  guard @publication.result_retention_policy_construction_geometry(
-      retention,
-      policy.cid(),
-      max_bytes,
-      max_nodes,
-      max_depth,
-    )
-    is Ok(None) else {
-    return Err(Context(@publication.ForeignRetention))
-  }
-  Ok(policy)
+  Ok(())
 }
 
 ///|
@@ -471,9 +432,75 @@ fn issue_completed_effect_preconsumer_unit(
 ///|
 /// Issue the complete private Result inventory of the original computed Unit.
 /// Sibling Results share one Invocation. Only checked imports can borrow them.
-pub fn issue_preconsumer_computed_effect_results(
+pub(all) enum ClientEffectComputedUnitAudience {
+  ModelInput(ClientInferPlanGraph)
+  PublishedResult(@strategy.CheckedEffectResultUnits)
+}
+
+///|
+fn checked_effect_computed_unit_policy(
   compiled : ClientCompiledRun,
-  receiver : ClientInferPlanGraph,
+  audience : ClientEffectComputedUnitAudience,
+  run_definition : @publication.PublicationContract,
+  captured_definition_cid : String?,
+  unit : Int32,
+  names : Array[String],
+  imported : ClientEffectImportedEvidence?,
+) -> Result[ClientRunPublicationPolicy, ClientEffectLocalResultArtifactIssue] {
+  guard compiled.compilation is Effects(allowed) else { return Err(ForeignRun) }
+  let owner = allowed.compilation.owner
+  let program = @strategy.graph_program(compiled.owner.graph)
+  if imported is None &&
+    (
+      unit < 0 ||
+      !client_checked_literal_unit_without_external_inputs(program, unit)
+    ) {
+    return Err(ForeignDefinition)
+  }
+  guard captured_definition_cid ==
+    Some(@publication.publication_contract_identity(run_definition)) &&
+    check_client_compiled_run_definition(compiled, run_definition) is Ok(_) else {
+    return Err(ForeignRun)
+  }
+  match audience {
+    ModelInput(receiver) => {
+      guard client_compiled_run_has_infer(compiled, receiver) &&
+        physical_equal(receiver.occurrence.owner, compiled.owner) &&
+        client_infer_occurrence_matches_plan(receiver.occurrence, receiver) &&
+        client_infer_occurrence_matches_effect(receiver.occurrence, owner) &&
+        unit < receiver.occurrence.stage else {
+        return Err(ForeignRun)
+      }
+      if imported is None {
+        match
+          check_source_free_effect_result_model_input(
+            @strategy.graph_program(compiled.owner.graph),
+            receiver.occurrence.stage,
+            unit,
+            names,
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      }
+    }
+    PublishedResult(selected) => {
+      let graph = @strategy.checked_effect_computation_graph(owner.graph)
+      guard selected.matches(graph) && selected.requires_public_result_evidence(unit) else {
+        return Err(ForeignDefinition)
+      }
+    }
+  }
+  match client_compiled_run_publication_policy(compiled) {
+    Some(policy) => Ok(policy)
+    None => Err(ForeignRun)
+  }
+}
+
+///|
+pub fn issue_completed_computed_effect_results(
+  compiled : ClientCompiledRun,
+  audience : ClientEffectComputedUnitAudience,
   run_definition : @publication.PublicationContract,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
   results : Array[
@@ -546,48 +573,34 @@ pub fn issue_preconsumer_computed_effect_results(
     inputs,
   )
   let custody = AcquiredUnit(inputs)
-  let (policy, retention_geometry) = match imported {
-    None => {
-      guard @strategy.captured_effect_local_unit_inputs_match_unit(
-        inputs,
-        owner.graph,
-        unit,
-      ) else {
-        return Err(ForeignDefinition)
-      }
-      match
-        checked_preconsumer_source_free_effect_result_policy(
-          compiled, receiver, run_definition, captured_definition_cid, unit, names,
-          retention, max_bytes, max_nodes, max_depth,
-        ) {
-        Ok(policy) => (policy.cid(), None)
-        Err(issue) => return Err(issue)
-      }
-    }
-    Some(original) => {
-      guard captured_definition_cid ==
-        Some(@publication.publication_contract_identity(run_definition)) &&
-        check_client_compiled_run_definition(compiled, run_definition) is Ok(_) &&
-        client_infer_occurrence_matches_plan(receiver.occurrence, receiver) &&
-        client_infer_occurrence_matches_effect(receiver.occurrence, owner) &&
-        unit < receiver.occurrence.stage &&
-        original.invocation.unit == unit &&
-        client_effect_imported_evidence_current(original, owner, custody) else {
-        return Err(ForeignRun)
-      }
-      guard client_compiled_run_publication_policy(compiled) is Some(original) else {
-        return Err(Context(@publication.ForeignRetention))
-      }
-      let policy = original.cid()
-      let geometry = match
-        @publication.result_retention_policy_construction_geometry(
-          retention, policy, max_bytes, max_nodes, max_depth,
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(Context(@publication.ForeignRetention))
-      }
-      (policy, geometry)
-    }
+  guard @strategy.captured_effect_local_unit_inputs_match_unit(
+    inputs,
+    owner.graph,
+    unit,
+  ) else {
+    return Err(ForeignRun)
+  }
+  let original_policy = match
+    checked_effect_computed_unit_policy(
+      compiled, audience, run_definition, captured_definition_cid, unit, names, imported,
+    ) {
+    Ok(policy) => policy
+    Err(issue) => return Err(issue)
+  }
+  if imported is Some(original) &&
+    (
+      original.invocation.unit != unit ||
+      !client_effect_imported_evidence_current(original, owner, custody)
+    ) {
+    return Err(ForeignRun)
+  }
+  let policy = original_policy.cid()
+  let retention_geometry = match
+    @publication.result_retention_policy_construction_geometry(
+      retention, policy, max_bytes, max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(Context(@publication.ForeignRetention))
   }
   let current = () => {
     @strategy.captured_effect_local_unit_inputs_run_definition_cid(inputs) ==
@@ -604,8 +617,9 @@ pub fn issue_preconsumer_computed_effect_results(
   if !current() || !results.all(result => retained(result.0)) {
     return Err(ForeignExport)
   }
-  // An imported predecessor keeps its original retention custody and times.
-  // Its Result binds the checked policy before any Artifact refers to it.
+  // The checked Run policy binds all completed Results using the same
+  // measured retention constructor. The original custody and times carry
+  // through the updated policy before any Artifact refers to it.
   let retention = match retention_geometry {
     None => retention
     Some(geometry) => {

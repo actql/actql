@@ -261,11 +261,12 @@ fn[ScopeIssue] finish_local_effect_model_observation(
 fn[ScopeIssue] NativeLocalFileEffectWork::collect_local_effect_model_unit_observations(
   self : Self,
   journal : NativeLocalJournalCapture,
+  observation_owner : NativeClientMockModelWork,
   work : NativeClientMockModelWork,
   models : Array[NativeClientMockModelWork],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Array[@infer.LocalModelObservation] raise Error {
-  guard work.observation is Some(issuer) &&
+  guard observation_owner.observation is Some(issuer) &&
     self._retained_local_model_observations.is_empty() else {
     refuse_model_effect_input("LocalOriginalModelLocalObservationUnavailable")
   }
@@ -308,7 +309,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::collect_local_effect_model_unit_observ
           }
           original.local_observation = Some(observation)
         })
-      } else if is_owner {
+      } else if physical_equal(original, observation_owner) && is_owner {
         finish_local_effect_model_observation(journal, work, ports)
       } else {
         if original.local_receipt is None {

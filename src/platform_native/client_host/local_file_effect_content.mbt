@@ -791,6 +791,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
   ) -> Unit raise Error,
   require_content_input : (@host.ClientCompiledRun) -> NativeFileEffectContentInput raise Error,
   require_evidence : () -> NativeLocalFileEffectEvidence raise Error,
+  retention : @publication.PublicationContract,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   current : () -> Bool,
   sources_current : () -> Bool,
@@ -895,7 +896,11 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
       },
       scheduled_model=driver,
       prepare_task~,
-      cleanup_ready=Some(() => self.return_task_result_inputs()),
+      cleanup_ready=Some(() => {
+        self.model_source_units.is_empty() &&
+        self.model_producers is None &&
+        self.return_task_result_inputs()
+      }),
     ) {
     Ok(value) => value
     Err(issue) => {
@@ -929,6 +934,35 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
         }
       }) &&
       admitted
+    }),
+    after_commit=Some(fn(task) {
+      guard self.completed_effect_publication_unit(captured, task) is Some(unit) else {
+        return true
+      }
+      try {
+        ports.with_request(journal, () => {
+          guard execution_current() &&
+            sources_current() &&
+            tasks.committed_effect_result_read(captured, task) is Some(read) else {
+            raise NativeLocalDirectFileEffectIssue::Execution(Fenced)
+          }
+          self.retain_completed_effect_publication_unit(
+            run,
+            captured,
+            unit,
+            read,
+            retention,
+            (ports.clock)(),
+            ports.report_proposal,
+          )
+        })
+        true
+      } catch {
+        issue => {
+          failure = Some(issue)
+          false
+        }
+      }
     }),
   )
   let execution = match outcome {

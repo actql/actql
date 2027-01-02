@@ -1,4 +1,10 @@
 ///|
+priv enum NativeEffectUnitAudience {
+  PublicUnit
+  InputUnit
+}
+
+///|
 fn NativeLocalFileEffectWork::open_effect_model_task_input(
   self : Self,
   run : @local.ClientInstalledManagedRun,
@@ -104,7 +110,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     @local.LocalValuesExecutionIssue,
   ])?,
   initial_input : NativeInitialModelSettlementInput?,
-) -> Unit raise Error {
+) -> NativeClientMockModelWork? raise Error {
   guard models.get(0) is Some(first) && models.last() is Some(observation_owner) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
@@ -148,8 +154,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       records: 1L,
       record_references: 3L,
       record_words: 0L,
-      reference_arrays: 3L,
-      reference_items: units.to_int64() + task_count.to_int64() + model_count,
+      reference_arrays: 2L,
+      reference_items: task_count.to_int64() + model_count,
       scalar_arrays: 2L,
       scalar_items: units.to_int64() + model_count,
       maps: 0L,
@@ -173,7 +179,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     is Some((input_offsets, result_edges)) else {
     raise NativeLocalFileEffectModelIssue::PlanUnavailable
   }
-  self.model_producers = Some(FixedArray::make(units, None))
   let mut failure : Error? = None
   let report = issue => if failure is None { failure = Some(issue) }
   let drivers = models.map(work => {
@@ -258,25 +263,39 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
   let mut next_model = 0
   let retain_unit = fn(
     unit : Int32,
-    preparation : @local.LocalTaskPreparation,
+    read : @local.LocalEffectResultRead,
+    audience : NativeEffectUnitAudience,
   ) -> Unit raise Error {
     guard model_owners.first_in_unit.get(unit) is Some(first) else {
       raise NativeLocalFileEffectModelIssue::PlanUnavailable
     }
     if first >= 0 {
       self.retain_completed_effect_model_unit(
-        journal, run, unit, model_owners, models, preparation, retention, ports,
+        journal, run, unit, model_owners, models, read, retention, ports,
       )
     } else {
       ports.with_request(journal, () => {
-        self.retain_effect_model_unit_exports(
-          run,
-          captured,
-          unit,
-          ports.report_proposal,
-          preparation_task=Some(preparation),
-        )
-        |> ignore
+        match audience {
+          PublicUnit =>
+            self.retain_completed_effect_publication_unit(
+              run,
+              captured,
+              unit,
+              read,
+              retention,
+              (ports.clock)(),
+              ports.report_proposal,
+            )
+          InputUnit =>
+            self.retain_effect_unit_exports(
+              run,
+              captured,
+              unit,
+              ports.report_proposal,
+              result_read=Some(read),
+            )
+            |> ignore
+        }
       })
     }
   }
@@ -294,7 +313,13 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
         let (_, unit, _) = @host.client_infer_plan_graph_coordinates(
           producer.graph,
         )
-        retain_unit(unit, preparation)
+        retain_unit(
+          unit,
+          preparation
+          .effect_result_read()
+          .require_original_effect_model_source_input(),
+          InputUnit,
+        )
       }
       for slot in input_offsets[next]..<input_offsets[next + 1] {
         let import_edge = result_edges[slot]
@@ -306,7 +331,13 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
         let unit = @strategy.graph_task_unit_index(
           captured_graph, producer_task,
         ).require_original_effect_model_source_input()
-        retain_unit(unit, preparation)
+        retain_unit(
+          unit,
+          preparation
+          .effect_result_read()
+          .require_original_effect_model_source_input(),
+          InputUnit,
+        )
         ports.with_request(journal, () => {
           self.stage_effect_model_result_input(
             run,
@@ -400,6 +431,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       cleanup_ready=Some(() => {
         // Task rejection tries cleanup before the File owner can bind the
         // original attempt. Let close_request retire it after binding.
+        self.model_source_units.is_empty() &&
+        self.model_producers is None &&
         models.all(work => {
           work.managed_task_output is None && work.terminal_evidence() is None
         }) &&
@@ -478,6 +511,26 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     () => current(),
     with_task_turn=Some(task_turn),
     with_task_boundary_turn=Some(boundary_turn),
+    after_commit=Some(fn(task) {
+      guard self.completed_effect_publication_unit(captured, task)
+        is Some(unit) else {
+        return true
+      }
+      try {
+        guard current() &&
+          (ports.execution_current)() &&
+          tasks.committed_effect_result_read(captured, task) is Some(read) else {
+          raise NativeLocalFileEffectModelIssue::PlanUnavailable
+        }
+        retain_unit(unit, read, PublicUnit)
+        true
+      } catch {
+        issue => {
+          report(issue)
+          false
+        }
+      }
+    }),
   )
   match outcome {
     Err((issue, _)) => {
@@ -495,6 +548,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       }
     }
   }
+  content_producer.map(pair => pair.1)
 }
 
 ///|

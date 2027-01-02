@@ -616,10 +616,17 @@ fn acquisition_runtime_case(
     }
     let run = owned.source.effect_run().unwrap()
     let producer_pins = @strategy.pin_captured_completed_unit_results(
-      @strategy.captured_effect_run_dag(run), 0, 4, 65536,
+      @strategy.captured_effect_run_dag(run),
+      0,
+      4,
+      65536,
     ).unwrap()
     let captured = @strategy.borrow_captured_effect_acquired_unit_results(
-      run, 0, producer_pins, 4,
+      run,
+      0,
+      producer_pins,
+      @strategy.checked_captured_effect_result_units(run, 65536, 64).unwrap(),
+      4,
     ).unwrap()
     assert_true(
       @strategy.captured_effect_local_unit_inputs_match_computation(
@@ -646,7 +653,9 @@ fn acquisition_runtime_case(
       @remote.dispatch_request_task_scope(dispatch).0,
     )
     assert_true(@strategy.release_captured_effect_local_unit_inputs(captured))
-    assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
+    assert_true(
+      @strategy.release_captured_completed_unit_results(producer_pins),
+    )
     assert_true(
       physical_equal(owned.source_for_capture(journal).unwrap(), owned.source),
     )

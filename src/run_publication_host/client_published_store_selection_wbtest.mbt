@@ -237,6 +237,71 @@ test "published STORE journals a completed candidate-key Sort and Drop with or w
 }
 
 ///|
+test "published Result retains its private checked import chain beside a sibling STORE" {
+  let environment = published_selection_environment()
+  let limits = client_standard_effect_computation_limits()
+  let store_targets = Some(
+    published_selection_store_targets(environment, limits),
+  )
+  for shared in [false, true] {
+    let (store_inputs, step_prefix, store_from) = if shared {
+      let inputs =
+        #|{"prior":{"result":{"stage":"private","result":"rows"}}}
+      (inputs, "", "prior")
+    } else {
+      let values =
+        #|{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"store-row"}]},"as":"seed"},
+      ("{}", values, "seed")
+    }
+    let document =
+      $|{"version":"actql/0.1","id":"private-public-result-dependency","stages":[
+      $|{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"public-row"}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}}},
+      $|{"id":"private","inputs":{"prior":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"prior","select":["id"],"as":"private_rows"}],"results":{"rows":{"from":"private_rows","fields":["id"]}}},
+      $|{"id":"visible","inputs":{"prior":{"result":{"stage":"private","result":"rows"}}},"steps":[{"from":"prior","select":["id"],"as":"visible_rows"}],"results":{"rows":{"from":"visible_rows","fields":["id"]}}},
+      $|{"id":"store","inputs":\{store_inputs},"steps":[\{step_prefix}{"from":"\{store_from}","serialize":{"format":"jsonl","fields":["id"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":32}},"as":"attachment"}],"results":{"content":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save":{"command":{"contract":"command:fixture.upload.v1","from":{"result":"content"},"input":{"id":{"field":"name"},"value":{"field":"name"}},"target":{"published_store":{"mapping_ref":"mapping:fixture.archive.v1","target_ref":"connector://storage/archive"}}}}}}
+      $|],"results":{"answer":{"from":{"stage":"visible","result":"rows"}}}}
+    let prepared = prepare_client_effect_computation(
+      Unsubmitted,
+      document,
+      Json,
+      environment,
+      None,
+      [],
+      limits,
+      store_targets~,
+    ).unwrap()
+    assert_true(prepared_client_effect_published_store_selected(prepared))
+    let original = prepared_client_effect_computation_graph(prepared)
+    let graph = @strategy.checked_effect_computation_graph(original)
+    let store_receives_private = graph.data_iter().any(edge => {
+      @strategy.graph_task_unit_index(graph, @strategy.data_edge_producer(edge)) ==
+      Some(1) &&
+      @strategy.graph_task_unit_index(graph, @strategy.data_edge_consumer(edge)) ==
+      Some(3)
+    })
+    assert_eq(store_receives_private, shared)
+    assert_eq(@strategy.graph_result_count(graph), 1)
+    let public_task = @strategy.graph_result_task(graph, 0).unwrap()
+    assert_eq(@strategy.graph_task_unit_index(graph, public_task), Some(2))
+    let result_units = @strategy.checked_effect_result_units(original, 65536, 2).unwrap()
+    for unit in [0, 1, 2] {
+      assert_true(result_units.requires_results(unit))
+      assert_true(result_units.requires_public_result_evidence(unit))
+      assert_eq(
+        result_units.shares_effect_and_public_result_evidence(unit),
+        shared && unit < 2,
+      )
+    }
+    assert_true(result_units.requires_results(3))
+    assert_false(result_units.requires_public_result_evidence(3))
+    assert_true(
+      @strategy.checked_effect_result_units(original, 65536, 1)
+      is Err(PreviewWorkLimit),
+    )
+  }
+}
+
+///|
 test "published STORE binds a prior Result to the original Content operand" {
   let document =
     #|{"version":"actql/0.1","id":"store-prior-result","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["id"]}}},{"id":"source","inputs":{"prior":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"prior","serialize":{"format":"jsonl","fields":["id"],"name":"one.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":32}},"as":"attachment"}],"results":{"content":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}},"effects":{"save":{"command":{"contract":"command:fixture.upload.v1","from":{"result":"content"},"input":{"id":{"field":"name"},"value":{"field":"name"}},"target":{"published_store":{"mapping_ref":"mapping:fixture.archive.v1","target_ref":"connector://storage/archive"}}}}}}],"results":{"answer":{"from":{"stage":"source","result":"content"}}}}
@@ -256,6 +321,11 @@ test "published STORE binds a prior Result to the original Content operand" {
     ).unwrap()
   }
   let owner = prepare(document)
+  let result_units = @strategy.checked_effect_result_units(
+    prepared_client_effect_computation_graph(owner), 65536, 64,
+  ).unwrap()
+  assert_true(result_units.requires_results(1))
+  assert_false(result_units.requires_public_result_evidence(1))
   let policy = Some(serialization_plan_test_policy())
   let selection = select_client_effect_compiler(owner, None, [], policy).unwrap()
   let manifests = run_materials_manifests()

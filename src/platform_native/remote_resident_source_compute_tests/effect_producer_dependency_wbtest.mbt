@@ -87,11 +87,19 @@ test "Native Effect producer dependency is issued before consumer execution" {
     captured, 0, 4, 65536,
   ).unwrap()
   let inputs = @strategy.borrow_captured_effect_acquired_unit_results(
-    run, 0, producer_pins, 4,
+    run,
+    0,
+    producer_pins,
+    @strategy.checked_captured_effect_result_units(run, 65536, 64).unwrap(),
+    4,
   ).unwrap()
   assert_eq(@strategy.captured_effect_local_unit_result_count(inputs), 1)
   let other_inputs = @strategy.borrow_captured_effect_acquired_unit_results(
-    run, 0, producer_pins, 4,
+    run,
+    0,
+    producer_pins,
+    @strategy.checked_captured_effect_result_units(run, 65536, 64).unwrap(),
+    4,
   ).unwrap()
   resident_compute_reclaim(root, name)
   let (source, _) = retained_compute_acquired_evidence(owner).unwrap()

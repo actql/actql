@@ -59,6 +59,22 @@ pub fn installed_effect_managed_publication_limits(
 }
 
 ///|
+/// Borrow the admitted export envelope without introducing a caller ceiling.
+pub fn installed_effect_unit_publication_limits(
+  value : ClientInstalledManagedRun,
+  plan : ClientInstalledEffectManagedPlan,
+  request : @publication_host.ClientRequestIdentity,
+) -> @publication_host.PublicationOutputExportLimits? {
+  installed_effect_managed_publication_limits(
+    value,
+    plan.prepared,
+    request,
+    plan,
+    plan.capacity_plan.exports.wire.max_bytes,
+  )
+}
+
+///|
 // The owned contract registry selects the identity field. Measuring that
 // single field uses the same String encoder; no second protocol field table,
 // manufactured contract, wire or identity is introduced by this calculation.
@@ -750,12 +766,12 @@ pub fn borrow_installed_effect_model_unit_results(
   run : @strategy.CapturedEffectRunDAG,
   unit : Int32,
   pins : @strategy.CapturedCompletedUnitResults,
+  selected : @strategy.CheckedEffectResultUnits,
 ) -> Result[
   @strategy.CapturedEffectLocalUnitInputs,
   ClientEffectUnitPreparationIssue,
 ] {
   guard effect_unit_publication_body(value, plan, request) is Ok(_) &&
-    plan.model is Some(_) &&
     value.source_free_captured is Some(original) &&
     physical_equal(original, @strategy.captured_effect_run_dag(run)) &&
     @strategy.captured_effect_run_matches_preparation(
@@ -775,10 +791,10 @@ pub fn borrow_installed_effect_model_unit_results(
     }
     results += @results.count(selected).to_int64()
   }
-  guard @stage_results.stage_at(stages, unit) is Some(selected) else {
+  guard @stage_results.stage_at(stages, unit) is Some(unit_results) else {
     return Err(Run(ForeignOriginal))
   }
-  let selected_count = @results.count(selected)
+  let selected_count = @results.count(unit_results)
   // The dependency selector, requested occurrence vector, pin/result arrays
   // and returned original inventory overlap. They contain aliases, not rows.
   guard @shape.collection_construction_extent({
@@ -820,7 +836,7 @@ pub fn borrow_installed_effect_model_unit_results(
   }
   let inputs = match
     @strategy.borrow_captured_effect_acquired_unit_results(
-      run, unit, pins, selected_count,
+      run, unit, pins, selected, selected_count,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Pin(issue))
@@ -1203,12 +1219,12 @@ pub fn retain_installed_effect_model_unit_result_input(
 ///|
 /// Fund the original producer artifact on the installed Model Plan and pass
 /// the same checked Run and Model component to the common evidence issuer.
-pub fn prepare_installed_effect_model_computed_unit_artifacts(
+pub fn prepare_installed_effect_computed_unit_artifacts(
   value : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
-  receiver : @publication_host.ClientInferPlanGraph,
+  audience : @publication_host.ClientEffectComputedUnitAudience,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
   results : Array[
     (
@@ -1230,16 +1246,35 @@ pub fn prepare_installed_effect_model_computed_unit_artifacts(
   ClientEffectUnitPreparationIssue,
 ] {
   guard effect_unit_publication_body(value, plan, request) is Ok(_) &&
-    plan.model is Some(model) &&
-    physical_equal(model.compiled, compiled) &&
-    prepared_installed_effect_model_sequence(plan, receiver) is Ok(_) else {
+    value.publication_definition is Some(definition) else {
     return Err(Run(ForeignOriginal))
   }
+  match audience {
+    ModelInput(receiver) => {
+      guard plan.model is Some(model) &&
+        physical_equal(model.compiled, compiled) &&
+        physical_equal(model.definition, definition) &&
+        prepared_installed_effect_model_sequence(plan, receiver) is Ok(_) else {
+        return Err(Run(ForeignOriginal))
+      }
+    }
+    PublishedResult(selected) => {
+      guard selected.matches(plan.graph) &&
+        @strategy.captured_effect_local_unit_inputs_match_computation(
+          inputs,
+          @publication_host.prepared_client_effect_computation_graph(
+            plan.prepared,
+          ),
+        ) else {
+        return Err(Run(ForeignOriginal))
+      }
+    }
+  }
   let mut refusal = None
-  let result = @publication_host.issue_preconsumer_computed_effect_results(
+  let result = @publication_host.issue_completed_computed_effect_results(
     compiled,
-    receiver,
-    model.definition,
+    audience,
+    definition,
     inputs,
     results,
     retention,
@@ -1249,7 +1284,7 @@ pub fn prepare_installed_effect_model_computed_unit_artifacts(
     geometry => {
       guard effect_unit_publication_capacity(
           geometry,
-          @publication.publication_contract_identity(model.definition),
+          @publication.publication_contract_identity(definition),
         )
         is Some(capacity) else {
         refusal = Some(InsufficientCapacity)

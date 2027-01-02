@@ -151,3 +151,167 @@ pub fn pin_censused_captured_effect_sources(
     inputs
   })
 }
+
+///|
+/// Which checked audience needs a Unit's retained Result ports. The physical
+/// pin belongs to the Unit even if both audiences refer to the same port.
+priv enum CheckedEffectResultUnitKind {
+  EffectDependency
+  EffectAndPublicRoot
+  PublicResultDependency
+  EffectAndPublicResultDependency
+}
+
+///|
+struct CheckedEffectResultUnits {
+  graph : CheckedDAG
+  units : FixedArray[CheckedEffectResultUnitKind?]
+}
+
+///|
+/// Combine the existing Effect dependency closure and the checked public
+/// Result closure once. Constructing this table grants no physical access.
+pub fn checked_effect_result_units(
+  value : CheckedEffectComputationDAG,
+  max_work : Int32,
+  max_depth : Int32,
+) -> Result[CheckedEffectResultUnits, RunIssue] {
+  let graph = value.graph_value()
+  let (depths, remaining) = match
+    effect_dependency_depth_inventory(value, max_work, max_depth, None) {
+    Err(issue) => return Err(issue)
+    Ok(depths) => depths
+  }
+  let exports = graph_result_count(graph)
+  if depths.length() > remaining || exports > remaining - depths.length() {
+    return Err(PreviewWorkLimit)
+  }
+  let units = FixedArray::make(depths.length(), None)
+  for unit, depth in depths {
+    if depth >= 0 {
+      units[unit] = Some(EffectDependency)
+    }
+    depths[unit] = -1
+  }
+  let mut last_publication = -1
+  for index in 0..<exports {
+    guard graph_result_task(graph, index) is Some(task) &&
+      graph_task_unit_index(graph, task) is Some(unit) &&
+      units.get(unit) is Some(original) else {
+      return Err(ForeignCandidate)
+    }
+    // The existing Effect issuer already publishes a shared root. Require
+    // its early evidence only if another publication Unit consumes it.
+    if original is Some(EffectDependency | EffectAndPublicRoot) {
+      units[unit] = Some(EffectAndPublicRoot)
+      continue
+    }
+    units[unit] = Some(PublicResultDependency)
+    depths[unit] = 0
+    last_publication = Int32::max(last_publication, unit)
+  }
+  // Every inter-Unit data edge is an original Result binding. In descending
+  // Unit order its receiver has already been visited, even when a split
+  // producer's individual Tasks are not adjacent in the graph's data table.
+  // Reuse the depth workspace and the checked output views.
+  let mut work = remaining - depths.length() - exports
+  for unit = last_publication - 1; unit >= 0; unit = unit - 1 {
+    guard graph.stage_tasks_iter_at(unit) is Some(tasks) else {
+      return Err(ForeignCandidate)
+    }
+    let mut previous_task = -1
+    let mut depth = depths[unit]
+    for task in tasks {
+      if work == 0 {
+        return Err(PreviewWorkLimit)
+      }
+      work -= 1
+      if task == previous_task {
+        continue
+      }
+      previous_task = task
+      guard graph_task_output_ports(graph, task) is Some(ports) else {
+        return Err(ForeignCandidate)
+      }
+      for port in ports {
+        if work == 0 {
+          return Err(PreviewWorkLimit)
+        }
+        work -= 1
+        guard port is @graph.TaskDataOutput(edge) else { continue }
+        guard graph_task_unit_index(graph, edge.consumer) is Some(receiver) &&
+          depths.get(receiver) is Some(receiving_depth) &&
+          receiver >= unit else {
+          return Err(ForeignCandidate)
+        }
+        if receiver == unit || receiving_depth < 0 {
+          continue
+        }
+        if receiving_depth >= max_depth {
+          return Err(PreviewWorkLimit)
+        }
+        depth = Int32::max(depth, receiving_depth + 1)
+      }
+    }
+    if depth >= 0 {
+      depths[unit] = depth
+      units[unit] = Some(
+        if units[unit] is Some(EffectDependency | EffectAndPublicRoot) {
+          EffectAndPublicResultDependency
+        } else {
+          PublicResultDependency
+        },
+      )
+    }
+  }
+  Ok({ graph, units, })
+}
+
+///|
+pub fn CheckedEffectResultUnits::matches(
+  self : Self,
+  graph : CheckedDAG,
+) -> Bool {
+  physical_equal(self.graph, graph)
+}
+
+///|
+pub fn CheckedEffectResultUnits::requires_results(
+  self : Self,
+  unit : Int32,
+) -> Bool {
+  self.units.get(unit) is Some(Some(_))
+}
+
+///|
+/// Whether the Unit's evidence must be issued at completion for publication.
+pub fn CheckedEffectResultUnits::requires_public_result_evidence(
+  self : Self,
+  unit : Int32,
+) -> Bool {
+  self.units.get(unit)
+  is Some(Some(PublicResultDependency | EffectAndPublicResultDependency))
+}
+
+///|
+/// The existing Effect proposal can coexist with the early Unit evidence.
+pub fn CheckedEffectResultUnits::shares_effect_and_public_result_evidence(
+  self : Self,
+  unit : Int32,
+) -> Bool {
+  self.units.get(unit) is Some(Some(EffectAndPublicResultDependency))
+}
+
+///|
+pub fn CheckedEffectResultUnits::has_results(self : Self) -> Bool {
+  self.units.any(unit => unit is Some(_))
+}
+
+///|
+pub fn checked_captured_effect_result_units(
+  run : CapturedEffectRunDAG,
+  max_work : Int32,
+  max_depth : Int32,
+) -> Result[CheckedEffectResultUnits, RunIssue] {
+  checked_effect_result_units(run.checked.computation, max_work, max_depth)
+}

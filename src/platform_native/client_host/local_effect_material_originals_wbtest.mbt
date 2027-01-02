@@ -824,6 +824,7 @@ fn terminal_test_effect(
     materials,
     bound,
     model_compiled: None,
+    result_units: native_checked_effect_result_units(materials.prepared).unwrap(),
     _retained_sources: [],
     _retained_models: [],
   }

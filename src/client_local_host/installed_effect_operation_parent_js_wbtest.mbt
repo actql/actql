@@ -1525,7 +1525,11 @@ fn unknown_effect_capture_controls(
       65536,
     ).unwrap()
     let unit_inputs = @strategy.borrow_captured_effect_acquired_unit_results(
-      captured, 0, producer_pins, 2,
+      captured,
+      0,
+      producer_pins,
+      @strategy.checked_captured_effect_result_units(captured, 65536, 64).unwrap(),
+      2,
     ).unwrap()
     if source_identity_history is Some(history) {
       if history.val is Some(foreign_identity) {

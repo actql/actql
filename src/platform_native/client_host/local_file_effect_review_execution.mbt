@@ -94,6 +94,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
   models : Array[NativeClientMockModelWork],
+  producer : NativeClientMockModelWork,
   installations : Array[LocalProjectMockWriteInstallation],
   max_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
@@ -104,9 +105,10 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     self.effect_capture is Some(captured) &&
     proposals.materials is Some(materials) &&
     self.model_progress_owner(models) is Some(work) &&
-    models.last() is Some(producer) &&
-    self.first._retained_models.last() is Some(selected) &&
-    physical_equal(selected.graph, producer.graph) &&
+    models.last() is Some(observation_owner) &&
+    self.first._retained_models.any(selected => {
+      physical_equal(selected.graph, producer.graph)
+    }) &&
     self.targets.is_empty() else {
     raise NativeLocalFileEffectTargetIssue::Unavailable
   }
@@ -172,7 +174,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     max_bytes,
     capture_bytes,
     fn() raise Error {
-      guard producer.completed_observation_originals()
+      guard observation_owner.completed_observation_originals()
         is Some((observation, invocation, models, sources)) else {
         raise NativeLocalEffectPreviewIssue::Stage(ModelObservation, None)
       }
@@ -209,8 +211,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
       work.require_effect_read_progress_in_original_read() is Ok(_)
   }
   guard owns &&
-    models.last() is Some(last) &&
-    last.local_observation is Some(_) &&
+    producer.local_observation is Some(_) &&
     models.all(model => {
       physical_equal(model.capture, journal) &&
       model.request == request &&
@@ -303,7 +304,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
           host.journal,
           queries.access(),
           (ports.clock)(),
-        ).bind(record => {
+        )
+        .bind(record => {
           if decisions is Some(bound) {
             guard read_effect_source_progress(
                 journal,

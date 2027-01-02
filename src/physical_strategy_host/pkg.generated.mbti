@@ -88,7 +88,7 @@ pub fn borrow_captured_any_result_output(CapturedDAG, Int32, @execution_relation
 
 pub fn borrow_captured_carrier_result_output(CapturedDAG, Int32, @execution_relation.ManagedResultOccurrence, @execution_relation.CarrierManagedCompletedOutput, Int32) -> Result[CapturedResidentResultBorrow, RunIssue]
 
-pub fn borrow_captured_effect_acquired_unit_results(CapturedEffectRunDAG, Int32, CapturedCompletedUnitResults, Int32) -> Result[CapturedEffectLocalUnitInputs, RunIssue]
+pub fn borrow_captured_effect_acquired_unit_results(CapturedEffectRunDAG, Int32, CapturedCompletedUnitResults, CheckedEffectResultUnits, Int32) -> Result[CapturedEffectLocalUnitInputs, RunIssue]
 
 pub fn borrow_captured_effect_input_workspace(CapturedEffectInputs, @physical_resources.SharedCapacity, @physical_resources.SharedAllocation) -> Result[@physical_resources.SharedBorrow, @physical_resources.LedgerIssue]
 
@@ -588,11 +588,15 @@ pub fn check_captured_effect_plan_proofs(CapturedEffectPreviewInputs, Array[Capt
 
 pub fn check_captured_effect_plan_row(CapturedEffectPlanVerifier, @canonical_json.CanonicalValue, Int32, Int32, Int32, Int32, Int32, Int32) -> Result[Unit, CapturedEffectPlanVerifyIssue]
 
+pub fn checked_captured_effect_result_units(CapturedEffectRunDAG, Int32, Int32) -> Result[CheckedEffectResultUnits, RunIssue]
+
 pub fn checked_effect_computation_graph(@physical_strategy.CheckedEffectComputationDAG) -> @physical_strategy.CheckedDAG
 
 pub fn checked_effect_computation_owner(@physical_strategy.CheckedEffectComputationDAG) -> @program_check.EffectProgramStaticCandidate
 
 pub fn checked_effect_preview_member_indexes(@physical_strategy.CheckedEffectRunDAG, @effect_program_binding.EffectProgramRunPreview, Int32) -> Result[Array[Int32], RunIssue]
+
+pub fn checked_effect_result_units(@physical_strategy.CheckedEffectComputationDAG, Int32, Int32) -> Result[CheckedEffectResultUnits, RunIssue]
 
 pub fn checked_effect_run_graph(@physical_strategy.CheckedEffectRunDAG) -> @physical_strategy.CheckedDAG
 
@@ -1638,6 +1642,13 @@ pub(all) enum CapturedTaskControlPhase {
   Completed
   Retired
 }
+
+type CheckedEffectResultUnits
+pub fn CheckedEffectResultUnits::has_results(Self) -> Bool
+pub fn CheckedEffectResultUnits::matches(Self, @physical_strategy.CheckedDAG) -> Bool
+pub fn CheckedEffectResultUnits::requires_public_result_evidence(Self, Int32) -> Bool
+pub fn CheckedEffectResultUnits::requires_results(Self, Int32) -> Bool
+pub fn CheckedEffectResultUnits::shares_effect_and_public_result_evidence(Self, Int32) -> Bool
 
 #derive(Eq, @debug.Debug)
 pub(all) struct EmpiricalRanking {

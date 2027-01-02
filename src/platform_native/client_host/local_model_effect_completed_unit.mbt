@@ -8,11 +8,12 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
   unit : Int32,
   owners : NativeEffectModelOwners,
   models : Array[NativeClientMockModelWork],
-  preparation : @local.LocalTaskPreparation,
+  read : @local.LocalEffectResultRead,
   retention : @publication.PublicationContract,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
 ) -> Unit raise Error {
-  if self.retained_model_source_unit(unit) is Some(_) {
+  if self.retained_model_source_unit(unit)
+    is Some({ original: Some(_), manifest: Some(_), .. }) {
     return
   }
   guard owners.first_in_unit.get(unit) is Some(first) &&
@@ -117,7 +118,7 @@ fn[ScopeIssue] NativeLocalFileEffectWork::retain_completed_effect_model_unit(
         unit,
         CompletedUnit(original, acquired),
         report,
-        preparation_task=Some(preparation),
+        result_read=Some(read),
       ),
     )
   })

@@ -78,6 +78,7 @@ pub struct NativeLocalEffectCompilation {
   materials : @host.ClientEffectRunMaterials
   bound : @host.PreparedClientEffectRun
   model_compiled : @host.ClientCompiledRun?
+  result_units : @strategy.CheckedEffectResultUnits
   _retained_sources : Array[LocalProjectMockEffectSourceInput]
   _retained_models : Array[NativeLocalEffectModelInput]
 }
@@ -136,6 +137,10 @@ fn restore_native_local_effect_model_compilation(
       _retained_limits: bound_work._retained_limits,
     })
   }
+  let result_units = native_checked_effect_result_units(materials.prepared)
+  guard result_units is Ok(result_units) else {
+    return Err(CompilationUnavailable)
+  }
   Ok({
     request: work.request,
     allowed: materials.allowed,
@@ -145,6 +150,7 @@ fn restore_native_local_effect_model_compilation(
     materials,
     bound,
     model_compiled: Some(compiled),
+    result_units,
     _retained_sources: sources,
     _retained_models: retained,
   })
@@ -498,6 +504,9 @@ pub fn compile_native_local_effect(
     is Ok(materials) else {
     return Err(MaterialsUnavailable)
   }
+  guard native_checked_effect_result_units(prepared) is Ok(result_units) else {
+    return Err(CompilationUnavailable)
+  }
   Ok({
     request,
     allowed,
@@ -509,6 +518,7 @@ pub fn compile_native_local_effect(
     materials,
     bound,
     model_compiled,
+    result_units,
     _retained_sources: source_inputs,
     _retained_models: models,
   })
@@ -1155,4 +1165,15 @@ fn[I] prepare_file_effect_graph_and_bounds(
     return Err(Bounds)
   }
   Ok((graph, limits))
+}
+
+///|
+fn native_checked_effect_result_units(
+  prepared : @host.PreparedClientEffectComputation,
+) -> Result[@strategy.CheckedEffectResultUnits, @strategy.RunIssue] {
+  @strategy.checked_effect_result_units(
+    @host.prepared_client_effect_computation_graph(prepared),
+    65536,
+    64,
+  )
 }

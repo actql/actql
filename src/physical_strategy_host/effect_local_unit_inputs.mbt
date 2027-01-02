@@ -10,79 +10,62 @@ struct CapturedEffectLocalUnitInputs {
 }
 
 ///|
-fn effect_acquired_unit_result_ports(
-  run : CapturedEffectRunDAG,
-  unit : Int32,
-  max_pins : Int32,
-) -> Result[Array[CheckedLocalUnitResultPort], RunIssue] {
-  let remaining = match
-    require_captured_local_unit_completion(
-      run.captured,
-      unit,
-      65536,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let all = match
-    effect_dependency_ports(
-      run.checked.computation,
-      4096,
-      remaining,
-      64,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let ports = all.filter(port => port.stage == unit)
-  if ports.is_empty() || ports.length() > max_pins {
-    return Err(PreviewWorkLimit)
-  }
-  Ok(ports)
-}
-
-///|
 /// Borrow a completed Unit's exact Result ports for Effect publication. The
 /// original Unit alone can return the physical pins.
 pub fn borrow_captured_effect_acquired_unit_results(
   run : CapturedEffectRunDAG,
   unit : Int32,
   original : CapturedCompletedUnitResults,
+  selected : CheckedEffectResultUnits,
   max_pins : Int32,
 ) -> Result[CapturedEffectLocalUnitInputs, RunIssue] {
-  guard captured_completed_unit_results_match(original, run.captured, unit) else {
+  let graph = run.captured.graph
+  let wiring = @context.program_incoming_wiring(
+    @context.incoming_links_requirements(
+      @context.program_incoming_gates_owner(
+        @checked.incoming_gates(graph.program_value()),
+      ),
+    ),
+  )
+  guard selected.matches(graph) &&
+    selected.requires_results(unit) &&
+    captured_completed_unit_results_match(original, run.captured, unit) &&
+    @results.wiring_stage_at(wiring, unit) is Some(stage) else {
     return Err(ForeignCandidate)
   }
-  let ports = match effect_acquired_unit_result_ports(run, unit, max_pins) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  guard ports.length() == captured_completed_unit_result_count(original) else {
+  let ports = @results.stage_port_publications(stage)
+  let count = @ports.port_count(ports)
+  guard count > 0 &&
+    count <= max_pins &&
+    count == captured_completed_unit_result_count(original) else {
     return Err(ForeignCandidate)
   }
-  let results = []
-  for index, port in ports {
+  let results = Array(capacity=count)
+  for index in 0..<count {
+    let port = @ports.port_at(ports, index).unwrap()
     guard captured_completed_unit_result_at(original, index) is Some(borrow) &&
+      graph_stage_target_task(graph, unit, @ports.port_target(port))
+      is Some(task) &&
+      graph.owners_at(task) is Some(owner) else {
+      return Err(ForeignCandidate)
+    }
+    let occurrence = captured_any_result_borrow_occurrence(borrow)
+    guard physical_equal(
+        @execution.managed_result_occurrence_owner(occurrence),
+        owner,
+      ) &&
       physical_equal(
-        @execution.managed_result_occurrence_port(
-          captured_any_result_borrow_occurrence(borrow),
-        ),
-        @execution.managed_result_occurrence_port(port.occurrence),
+        @execution.managed_result_occurrence_port(occurrence),
+        port,
       ) else {
       return Err(ForeignCandidate)
     }
-    results.push({ stage: unit, task: port.task, borrow, })
+    results.push({ stage: unit, task, borrow, })
   }
   guard captured_completed_unit_results_match(original, run.captured, unit) else {
     return Err(ForeignCandidate)
   }
-  Ok({
-    run,
-    unit,
-    results,
-    pins: original.pins,
-    live: true,
-  })
+  Ok({ run, unit, results, pins: original.pins, live: true, })
 }
 
 ///|

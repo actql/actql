@@ -438,6 +438,30 @@ pub fn[I, A] construct_request_effect_materials(
     physical_equal(original, input) else {
     raise Preparation(ForeignOriginal)
   }
+  let graph = @strategy.checked_effect_computation_graph(
+    @publication_host.prepared_client_effect_computation_graph(prepared),
+  )
+  let units = @checked.unit_count(@strategy.graph_program(graph)).to_int64()
+  // The classifier's transient depth vector overlaps its retained checked
+  // Unit inventory before the operation's Result pins are available.
+  guard @execution.preparation_representation_cost({
+      record_headers: 2L,
+      reference_slots: units + 2L,
+      scalar_words: 2L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(result_unit_controls) &&
+    @execution.preparation_representation_cost({
+      record_headers: 1L,
+      reference_slots: 0L,
+      scalar_words: units + 1L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    })
+    is Some(result_unit_workspace) else {
+    raise Preparation(Policy)
+  }
   construct_request_original_materials_owned(
     owner,
     input,
@@ -449,6 +473,8 @@ pub fn[I, A] construct_request_effect_materials(
       owner.compiled_effect is Some(current) &&
       physical_equal(current, prepared)
     },
+    extra_control_bytes=result_unit_controls,
+    extra_scratch_bytes=result_unit_workspace,
     fund => construct(fund).map_err(issue => EffectMaterials(issue)),
   )
 }

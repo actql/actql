@@ -28,7 +28,11 @@ fn retained_effect_producer_dependency(
     65536,
   ).unwrap()
   let inputs = @strategy.borrow_captured_effect_acquired_unit_results(
-    run, 0, producer_pins, 4,
+    run,
+    0,
+    producer_pins,
+    @strategy.checked_captured_effect_result_units(run, 65536, 64).unwrap(),
+    4,
   ).unwrap()
   let limits = resident_compute_limits()
   let exported = @strategy.start_captured_effect_local_unit_result_export(

@@ -77,10 +77,66 @@ pub fn LocalValuesExecution::prepare_effect_result_export(
 }
 
 ///|
-/// Borrow the completed producer retained by the same scheduled Effect Task
-/// table. The preconsumer pin selects its Result, and the installed Plan
-/// funds the original bridge and export together.
-pub fn LocalTaskPreparation::prepare_effect_model_result_export(
+/// A view of the original scheduler's completed producers. The scheduler
+/// still owns the Task table and retires this view with that table.
+struct LocalEffectResultRead {
+  run : @strategy.CapturedDAG
+  available : Ref[Bool]
+  boundary : EffectResultReadBoundary
+  lookup : (Int32) -> ValuesResultRead?
+}
+
+///|
+priv enum EffectResultReadBoundary {
+  BeforeConsumer(Int32)
+  AfterProducer(Int32)
+}
+
+///|
+fn LocalEffectResultRead::current(self : Self) -> Bool {
+  self.available.val &&
+  (match self.boundary {
+    BeforeConsumer(task) => @strategy.next_captured_task(self.run) == Some(task)
+    AfterProducer(task) => @strategy.captured_task_completed(self.run, task)
+  })
+}
+
+///|
+pub fn LocalTaskPreparation::effect_result_read(
+  self : Self,
+) -> LocalEffectResultRead? {
+  guard local_task_preparation_matches(self, self.run, self.task) else {
+    return None
+  }
+  Some({
+    run: self.run,
+    available: self.available,
+    boundary: BeforeConsumer(self.task),
+    lookup: task => {
+      self.tasks.get(task).bind(slot => slot).bind(work => work.result_read())
+    },
+  })
+}
+
+///|
+pub fn[Output] LocalValuesTaskExecutionScope::committed_effect_result_read(
+  self : Self[Output],
+  captured : @strategy.CapturedEffectRunDAG,
+  task : Int32,
+) -> LocalEffectResultRead? {
+  guard physical_equal(self.run, @strategy.captured_effect_run_dag(captured)) &&
+    @strategy.captured_task_completed(self.run, task) &&
+    self.retained_results is Some((available, lookup)) &&
+    available.val else {
+    return None
+  }
+  Some({ run: self.run, available, boundary: AfterProducer(task), lookup, })
+}
+
+///|
+/// Export through the same original producer table before a consumer starts
+/// or immediately after an independent public Unit completes.
+pub fn LocalEffectResultRead::prepare_effect_model_result_export(
   self : Self,
   run : ClientInstalledManagedRun,
   plan : ClientInstalledEffectManagedPlan,
@@ -89,11 +145,8 @@ pub fn LocalTaskPreparation::prepare_effect_model_result_export(
   inputs : @strategy.CapturedEffectLocalUnitInputs,
   index : Int32,
 ) -> Result[LocalValuesEffectResultExport, LocalValuesEffectResultExportIssue] {
-  guard local_task_preparation_matches(
-      self,
-      @strategy.captured_effect_run_dag(captured),
-      self.task,
-    ) &&
+  guard self.current() &&
+    physical_equal(self.run, @strategy.captured_effect_run_dag(captured)) &&
     @strategy.captured_effect_local_unit_inputs_match_run(inputs, captured) else {
     return Err(ForeignInput)
   }
@@ -102,9 +155,9 @@ pub fn LocalTaskPreparation::prepare_effect_model_result_export(
     return Err(MissingResult)
   }
   let task = @strategy.captured_effect_local_result_task(result)
-  guard self.tasks.get(task) is Some(Some(task)) &&
-    task.result_read() is Some(producer) &&
-    (producer.material)() is Some(material) else {
+  guard (self.lookup)(task) is Some(producer) &&
+    (producer.material)() is Some(material) &&
+    self.current() else {
     return Err(MissingOutput)
   }
   let (geometry, limits) = match

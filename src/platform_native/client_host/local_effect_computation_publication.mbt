@@ -202,8 +202,15 @@ pub fn build_native_local_effect_computation(
     }
     let (computation, relations, scope, data_policy, authority) = (match
         origin {
-        ModelAcquired(_, _, _) if selected.producer
-          is Some(ComputedResult(_, Some(evidence))) => imported_refs(evidence)
+        _ if selected.producer is Some(ComputedResult(_, Some(evidence))) =>
+          imported_refs(evidence)
+        _ if selected.producer is Some(ComputedResult(_, None)) =>
+          native_local_values_effect_result_evidence(
+            materials,
+            original,
+            None,
+            preview,
+          )
         ModelAcquired(_, _, _) if selected.producer
           is Some(CompletedModel(_, prior)) =>
           @host.client_effect_model_public_result_evidence_refs(
@@ -730,16 +737,14 @@ fn NativeLocalEffectComputationInputs::public_result_at(
   if find(proposals.unit_results, None) is Some(result) {
     return result
   }
-  if proposals.origin is Some(ModelAcquired(_, _, _)) {
-    for unit in self.model_source_units {
-      if unit.original is Some(producer) &&
-        @strategy.captured_effect_local_unit_inputs_match_inputs(
-          unit.inputs,
-          proposals.inputs,
-        ) &&
-        find(unit.results, Some(producer)) is Some(result) {
-        return result
-      }
+  for unit in self.model_source_units {
+    if unit.original is Some(producer) &&
+      @strategy.captured_effect_local_unit_inputs_match_inputs(
+        unit.inputs,
+        proposals.inputs,
+      ) &&
+      find(unit.results, Some(producer)) is Some(result) {
+      return result
     }
   }
   raise NativeLocalEffectComputationIssue::ResultUnavailable

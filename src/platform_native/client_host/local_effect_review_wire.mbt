@@ -262,7 +262,7 @@ fn NativeClientMockModelWork::save_effect_review_in_original_read(
     !starter.closed &&
     starter.request == self.request &&
     physical_equal(starter.definition, self.definition) &&
-    self.local_observation is Some(_) else {
+    self.completed_observation_originals() is Some(_) else {
     return Err(ForeignOriginal)
   }
   let origin = match resumed {

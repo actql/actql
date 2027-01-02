@@ -169,10 +169,15 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     1000,
     20,
   ).unwrap()
-  let borrow = (candidate, selected, captured, unit, ports, bounds) => {
-    checked_preconsumer_source_free_effect_result_policy(
-      candidate, selected, definition, captured, unit, ports, bounds, 10000, 1000,
-      20,
+  let borrow = (candidate, selected, captured, unit, ports) => {
+    checked_effect_computed_unit_policy(
+      candidate,
+      ModelInput(selected),
+      definition,
+      captured,
+      unit,
+      ports,
+      None,
     ).bind(policy => {
       match policy {
         CapturedPolicy(original) => Ok(original)
@@ -192,7 +197,7 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     )
     is Err(Invocation(IncompleteResultImports)),
   )
-  let policy = borrow(compiled, receiver, available, 0, ["rows"], retention).unwrap()
+  let policy = borrow(compiled, receiver, available, 0, ["rows"]).unwrap()
   assert_true(physical_equal(policy, original))
   assert_eq(
     @publication.captured_effect_dependency_body_cid(policy),
@@ -206,45 +211,33 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
   for name in ["ids", "text_rows"] {
     assert_true(
       physical_equal(
-        borrow(compiled, receiver, available, 1, [name], retention).unwrap(),
+        borrow(compiled, receiver, available, 1, [name]).unwrap(),
         original,
       ),
     )
   }
   assert_true(
     physical_equal(
-      borrow(compiled, receiver, available, 1, ["ids", "text_rows"], retention).unwrap(),
+      borrow(compiled, receiver, available, 1, ["ids", "text_rows"]).unwrap(),
       original,
     ),
   )
   assert_true(
-    borrow(compiled, receiver, available, 1, ["rows"], retention)
+    borrow(compiled, receiver, available, 1, ["rows"]) is Err(ForeignDefinition),
+  )
+  assert_true(
+    borrow(compiled, receiver, available, 2, ["ids"]) is Err(ForeignDefinition),
+  )
+  assert_true(
+    borrow(compiled, receiver, available, 0, ["another"])
     is Err(ForeignDefinition),
   )
   assert_true(
-    borrow(compiled, receiver, available, 2, ["ids"], retention)
-    is Err(ForeignDefinition),
+    borrow(compiled, { ..receiver, }, available, 0, ["rows"]) is Err(ForeignRun),
   )
+  assert_true(borrow(compiled, receiver, None, 0, ["rows"]) is Err(ForeignRun))
   assert_true(
-    borrow(compiled, receiver, available, 0, ["another"], retention)
-    is Err(ForeignDefinition),
-  )
-  assert_true(
-    borrow(compiled, { ..receiver, }, available, 0, ["rows"], retention)
-    is Err(ForeignRun),
-  )
-  assert_true(
-    borrow(compiled, receiver, None, 0, ["rows"], retention) is Err(ForeignRun),
-  )
-  assert_true(
-    borrow(
-      compiled,
-      receiver,
-      Some("sha256:" + "c".repeat(64)),
-      0,
-      ["rows"],
-      retention,
-    )
+    borrow(compiled, receiver, Some("sha256:" + "c".repeat(64)), 0, ["rows"])
     is Err(ForeignRun),
   )
   assert_true(
@@ -254,7 +247,6 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
       available,
       0,
       ["rows"],
-      retention,
     )
     is Err(ForeignRun),
   )
@@ -265,8 +257,25 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
     1000,
     20,
   ).unwrap()
+  let original_geometry = @publication.result_retention_policy_construction_geometry(
+    retention, policy_cid, 10000, 1000, 20,
+  ).unwrap()
+  assert_true(original_geometry is None)
+  let changed_policy = borrow(compiled, receiver, available, 0, ["rows"]).unwrap()
+  let changed_cid = @publication.captured_effect_dependency_body_cid(
+    changed_policy,
+  )
   assert_true(
-    borrow(compiled, receiver, available, 0, ["rows"], other_retention)
-    is Err(Context(@publication.ForeignRetention)),
+    @publication.result_retention_policy_construction_geometry(
+      other_retention, changed_cid, 10000, 1000, 20,
+    )
+    is Ok(Some(_)),
+  )
+  let rebound = @publication.issue_result_retention_for_data_policy(
+    other_retention, changed_cid, 10000, 1000, 20,
+  ).unwrap()
+  assert_eq(
+    @publication.publication_contract_identity(rebound),
+    @publication.publication_contract_identity(retention),
   )
 }

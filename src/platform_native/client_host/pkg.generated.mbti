@@ -373,7 +373,7 @@ pub fn native_local_effect_execution_diagnostic(@client_local_host.LocalValuesEx
 
 pub fn native_local_effect_extra_unit_results(@run_publication_host.PreparedClientEffectComputation, Int32) -> Int32
 
-pub fn native_local_effect_import_construction(@run_publication_host.PreparedClientEffectComputation, @execution_relation.RowWireLimits) -> (@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) raise NativeLocalFileEffectPlanIssue
+pub fn native_local_effect_import_construction(@run_publication_host.PreparedClientEffectComputation, @execution_relation.RowWireLimits, @physical_strategy_host.CheckedEffectResultUnits) -> (@execution_relation.ExecutionCapacity, @execution_relation.ExecutionCapacity) raise NativeLocalFileEffectPlanIssue
 
 pub fn native_local_effect_import_workspace(@execution_relation.ExecutionCapacity, Int64, Int64, Int64) -> Int64?
 
@@ -573,7 +573,7 @@ pub fn prepare_native_local_existing_adoption_capture_in_current_read_context(Na
 
 pub fn[I, E] prepare_native_local_file_effect_mock_models(@run_publication_host.PreparedClientEffectComputation, NativeRegisteredEffectPlan?, NativeLocalListingOrigins, @client_local_host.ClientRequestPreparation[I], I, @client_local_host.ClientInstalledSequenceContracts, (@run_publication_host.ClientInferOccurrence) -> Result[(@check_environment.ModelExecutionContract, NativeLocalEffectModelProvider), E], (() -> Result[Unit, E]) -> Result[Unit, E], (NativeLocalFileEffectModelPlanIssue) -> E) -> Result[Array[NativeLocalEffectModelInput], E]
 
-pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]]) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
+pub fn prepare_native_local_file_effect_operation_demand(@run_publication_host.PreparedClientEffectComputation, Array[LocalProjectMockWriteInstallation], @execution_relation.RowWireLimits, Int32, Array[Array[@execution_relation.ExecutionCapacity]], @physical_strategy_host.CheckedEffectResultUnits) -> Array[@client_local_host.ClientInstalledEffectOperationDemand] raise NativeLocalFileEffectPlanIssue
 
 pub fn[I] prepare_native_local_file_request_module(@client_local_host.ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, NativeLocalRequestSourceReaders, @client_local_host.ClientInstalledSequenceContracts, (String, String)?, original_run~ : (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @actql/actql/run_publication.PublicationContract), terminal_content~ : @client_local_host.ClientInstalledContentProvider?, dispatch_materials? : @client_local_host.ClientCapturedTaskMaterialsSelection?) -> Result[NativeLocalManagedFileSources, NativeLocalFilePreparationIssue]
 
@@ -2185,6 +2185,7 @@ pub struct NativeLocalEffectCompilation {
   materials : @run_publication_host.ClientEffectRunMaterials
   bound : @run_publication_host.PreparedClientEffectRun
   model_compiled : @run_publication_host.ClientCompiledRun?
+  result_units : @physical_strategy_host.CheckedEffectResultUnits
   _retained_sources : Array[LocalProjectMockEffectSourceInput]
   _retained_models : Array[NativeLocalEffectModelInput]
 }

@@ -1543,7 +1543,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
       }
     _ => None
   }
-  self.run_managed_effect_models_in_original_read(
+  let content_producer = self.run_managed_effect_models_in_original_read(
     journal,
     run,
     operation,
@@ -1577,6 +1577,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
       store,
       installation,
       models,
+      content_producer,
       installations,
       record_bytes,
       started,
@@ -1799,7 +1800,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
   )
   let mut failure_stage = 15
   let published = try {
-    self.run_managed_effect_models_in_original_read(
+    let content_producer = self.run_managed_effect_models_in_original_read(
       journal,
       run,
       operation,
@@ -1821,8 +1822,8 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     )
     failure_stage = 16
     self.complete_model_effect_after_managed_in_original_read(
-      journal, run, policy, operation, store, installation, models, installations,
-      record_bytes, started, ports, registered, reference,
+      journal, run, policy, operation, store, installation, models, content_producer,
+      installations, record_bytes, started, ports, registered, reference,
     )
   } catch {
     NativeLocalDirectFileEffectIssue::Execution(ModelApprovalPending(wire)) if waiting
@@ -1884,6 +1885,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
   models : Array[NativeClientMockModelWork],
+  content_producer : NativeClientMockModelWork?,
   installations : Array[LocalProjectMockWriteInstallation],
   record_bytes : Int32,
   started : String,
@@ -1895,18 +1897,19 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
   guard models.last() is Some(observation_owner) else {
     raise NativeLocalFileEffectModelIssue::WorkUnavailable
   }
+  let producer = content_producer.unwrap_or(observation_owner)
   let (plans, generations, sources) = ports.with_request(journal, () => {
     guard self.effect_host is Some(_) &&
       self.effect_capture is Some(captured) &&
-      observation_owner.managed_task_output is Some(held) &&
+      producer.managed_task_output is Some(held) &&
       self.model_use is None else {
       raise NativeLocalFileEffectModelIssue::WorkUnavailable
     }
     self.model_use = Some(held)
-    observation_owner.managed_task_output = None
+    producer.managed_task_output = None
     let count = models.length().to_int64()
     let (_, observed_unit, _) = @host.client_infer_plan_graph_coordinates(
-      observation_owner.graph,
+      producer.graph,
     )
     let unit_count = models.fold(init=0L, (total, model) => {
       let (_, unit, _) = @host.client_infer_plan_graph_coordinates(model.graph)
@@ -1997,12 +2000,13 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     sources,
   )
   let model_unit = self.collect_local_effect_model_unit_observations(
-    journal, observation_owner, models, ports,
+    journal, observation_owner, producer, models, ports,
   )
   self.prepare_model_effect_proposals(
     journal,
     run,
     observation_owner,
+    producer,
     models,
     model_unit,
     installation.retention,
@@ -2021,7 +2025,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::complete_model_effect_after_mana
     },
   )
   self.finish_model_effect_in_original_read(
-    journal, run, policy, operation, store, installation, models, installations,
+    journal, run, policy, operation, store, installation, models, producer, installations,
     record_bytes, ports, registered, reference,
   )
 }
@@ -2253,8 +2257,20 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
     )
   }
   let execution = self.execute_direct_effect_capture(
-    journal, operation, store, policy, run, host, captured, receive_input, require_content_input,
-    require_evidence, ports, execution_current, sources_current,
+    journal,
+    operation,
+    store,
+    policy,
+    run,
+    host,
+    captured,
+    receive_input,
+    require_content_input,
+    require_evidence,
+    installation.retention,
+    ports,
+    execution_current,
+    sources_current,
   )
   let direct = ports.with_request(journal, require_evidence)
   let (proposals, observation, invocation, limits) = ports.with_request(

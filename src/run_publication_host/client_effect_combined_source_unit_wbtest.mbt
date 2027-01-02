@@ -1901,11 +1901,19 @@ fn combined_source_unit_completed_fixture(
       dag, 0, max_pins, 65536,
     ).unwrap()
     let unit = @strategy.borrow_captured_effect_acquired_unit_results(
-      run, 0, producer_pins, max_pins,
+      run,
+      0,
+      producer_pins,
+      @strategy.checked_captured_effect_result_units(run, 65536, 64).unwrap(),
+      max_pins,
     ).unwrap()
     if finished_result_loan {
       let cancelled = @strategy.borrow_captured_effect_acquired_unit_results(
-        run, 0, producer_pins, max_pins,
+        run,
+        0,
+        producer_pins,
+        @strategy.checked_captured_effect_result_units(run, 65536, 64).unwrap(),
+        max_pins,
       ).unwrap()
       let pin = @strategy.captured_completed_unit_result_at(producer_pins, 0).unwrap()
       for borrower in [cancelled, unit] {
@@ -2082,7 +2090,11 @@ fn combined_source_unit_completed_fixture(
         .unwrap()
       assert_true(@results.port_order_term_count(port) > 0)
       let revoked = @strategy.borrow_captured_effect_acquired_unit_results(
-        run, 0, producer_pins, 1,
+        run,
+        0,
+        producer_pins,
+        @strategy.checked_captured_effect_result_units(run, 65536, 64).unwrap(),
+        1,
       ).unwrap()
       let independent_export = start_export(revoked)
       let (independent_stream, other_receipt) = combined_unit_finish_export(

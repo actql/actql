@@ -609,7 +609,11 @@ async fn check_split_keyed_effect(
       dag, unit, 16, 65536,
     ).unwrap()
     let original = @strategy.borrow_captured_effect_acquired_unit_results(
-      host, unit, producer_pins, 16,
+      host,
+      unit,
+      producer_pins,
+      @strategy.checked_captured_effect_result_units(host, 65536, 64).unwrap(),
+      16,
     ).unwrap()
     let provenance = client_effect_preconsumer_input_provenance(
       prepared, original, host, unit,
@@ -621,7 +625,9 @@ async fn check_split_keyed_effect(
     assert_eq(receiving.source_input, 2)
     assert_eq(@checked.source_execution_subject(keyed.check).input, 0)
     assert_true(@strategy.release_captured_effect_local_unit_inputs(original))
-    assert_true(@strategy.release_captured_completed_unit_results(producer_pins))
+    assert_true(
+      @strategy.release_captured_completed_unit_results(producer_pins),
+    )
     assert_true(
       client_effect_preconsumer_input_provenance(prepared, original, host, unit)
       is Err(ForeignCapturedInput),
@@ -825,7 +831,8 @@ fn check_split_keyed_result_and_writer(
   assert_eq(client_result_transformation_task(selection), result_task)
   assert_true(
     @execution.managed_result_occurrence_same(
-      selection.occurrence, result_occurrence,
+      selection.occurrence,
+      result_occurrence,
     ),
   )
   guard prepared.graph.graph_value().effect_members().get(0)
@@ -1366,7 +1373,9 @@ async fn check_split_whole_keyed_predecessors(
             let unrelated = captured_inputs.copy()
             unrelated.push(captured_inputs[0])
             let excessive = @row_host.borrow_dag_row_captured_inputs(
-              unrelated, ledger, execution.rows.operation_entries,
+              unrelated,
+              ledger,
+              execution.rows.operation_entries,
             ).unwrap()
             assert_true(
               prepare_client_effect_bound_keyed_left(

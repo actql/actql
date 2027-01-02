@@ -1571,7 +1571,13 @@ fn native_mock_readme_effect_recipe(
   )
   if @env.get_env_var("ACTQL_TEST_NATIVE_IMPORT_QUOTE") == Some("1") {
     let (imports, maximum) = @local_host.native_local_effect_import_construction(
-      prepared, wire,
+      prepared,
+      wire,
+      @strategy.checked_effect_result_units(
+        @run_host.prepared_client_effect_computation_graph(prepared),
+        65536,
+        64,
+      ).unwrap(),
     )
     assert_true(
       @execution.execution_capacity_retained_bytes(maximum) >

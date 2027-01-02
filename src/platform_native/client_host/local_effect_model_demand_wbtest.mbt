@@ -699,7 +699,13 @@ test "File Effect quotes checked Result imports without external acquisitions" {
     ).unwrap()
     assert_eq(@host.client_direct_acquisition_occurrence_count(sources), 0)
     let (initial, maximum) = native_local_effect_import_construction(
-      prepared, wire,
+      prepared,
+      wire,
+      @strategy.checked_effect_result_units(
+        @host.prepared_client_effect_computation_graph(prepared),
+        65536,
+        64,
+      ).unwrap(),
     )
     let retained = @execution.execution_capacity_retained_bytes(initial)
     let executing = @execution.execution_capacity_execution_bytes(initial)
@@ -755,6 +761,13 @@ test "File Effect keeps its target page and quotes the original Result wire" {
     let (_, imports) = native_local_effect_import_construction(
       modeled.materials.prepared,
       wire,
+      @strategy.checked_effect_result_units(
+        @host.prepared_client_effect_computation_graph(
+          modeled.materials.prepared,
+        ),
+        65536,
+        64,
+      ).unwrap(),
     )
     (
       request,
