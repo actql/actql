@@ -574,9 +574,6 @@ priv enum RowRunConfiguration {
   DirectConfiguration(RowHostConfiguration)
   InputConfiguration(RowInputAcquisition)
   KeyedConfiguration(RowKeyedAcquisition)
-  // Same Row owner and payload shape; only this checked receiver installs
-  // original Scope liveness that must be detached after actual physical close.
-  OriginalKeyedConfiguration(RowKeyedAcquisition)
 }
 
 ///|
@@ -1349,13 +1346,6 @@ pub fn close_accounted_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
     // on an escaped closed RowRun, or re-observe it on an idempotent close.
     physical.cleanup_confirmed = None
     physical.provider_capacity = None
-  }
-  if run.configuration is OriginalKeyedConfiguration(acquisition) {
-    // A failed close/holding/reservation settlement returns above. Only actual
-    // same-Owner completion may sever the new original Scope/lookup borrow.
-    // The escaped acquisition stays unavailable, never silently permissive.
-    acquisition.input_available = Some(() => false)
-    physical.cleanup_confirmed = None
   }
   if !retire_closed_row_evidence(run.attempt) {
     return Err(InvalidState)

@@ -804,7 +804,7 @@ fn install_original_versioned_keyed_parent(
   @publication_host.ClientKeyedAcquisition,
 ) raise {
   let authored = original_keyed_join_document(
-    original_keyed_run_document(false, true, false, 4096, false),
+    original_keyed_run_document(false, true, false, 4096),
   )
   let (declaration, environment) = original_keyed_declaration_environment(
     relation_versions=true,
@@ -1000,6 +1000,26 @@ async fn drive_original_versioned_keyed_left() -> Unit {
   @resources.report_imported_child_ledger(frame).unwrap()
   @resources.retire_backed_execution_live_child_after_owner_ack(access, input).unwrap()
   retire_installed_managed_run(owner).unwrap()
+}
+
+///|
+// Authored version-history rows in an ordinary Relation Source. No FILES
+// listing receipt admits contradictory observations for the same Resource.
+fn original_keyed_version_row(index : Int32, columns : Array[String]) -> String {
+  let fields = columns.map(name => {
+    let value = match name {
+      "name" => "\"" + ["a", "b", "c"][index] + "\""
+      "resource" => original_keyed_child_resource(0)
+      "version" => if index == 1 { "\"v2\"" } else { "\"v1\"" }
+      "media_type" => "\"application/pdf\""
+      "modified_at" => "null"
+      "path" => "\"same.pdf\""
+      "size_bytes" => "8"
+      _ => abort("unexpected authored version Source column")
+    }
+    "\"" + name + "\":" + value
+  })
+  "{" + fields.join(",") + "}"
 }
 
 ///|

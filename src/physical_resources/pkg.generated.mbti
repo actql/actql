@@ -399,8 +399,6 @@ pub fn[T] original_current_state_read_bounds(OriginalResourcePark[T], T) -> Resu
 
 pub fn[T] original_current_state_write_current(OriginalCurrentStateWrite[T], OriginalResourcePark[T]) -> OriginalCurrentStateWrite[T]?
 
-pub fn original_keyed_child_preparation_available(OriginalLedgerIdentity, Ledger, Reservation, Int32, prefix? : Reservation?) -> Bool
-
 pub fn original_keyed_inputs_child_preparation_available(OriginalLedgerIdentity, Ledger, Array[(Reservation, Holding)], Reservation, Int32, prefix? : Reservation?) -> Bool
 
 pub fn original_keyed_inputs_lookup_dependents_retired(Ledger, Array[(Reservation, Holding)], Reservation, prefix? : Reservation?) -> Bool
@@ -408,12 +406,6 @@ pub fn original_keyed_inputs_lookup_dependents_retired(Ledger, Array[(Reservatio
 pub fn original_keyed_inputs_prefix_dependents_retired(Ledger, Array[(Reservation, Holding)], Reservation) -> Bool
 
 pub fn original_keyed_inputs_serialization_preparation_available(OriginalLedgerIdentity, Ledger, Array[(Reservation, Holding)], Reservation, Reservation, Int32) -> Bool
-
-pub fn original_keyed_lookup_dependents_retired(Ledger, Reservation) -> Bool
-
-pub fn original_keyed_prefix_dependents_retired(Ledger, Reservation) -> Bool
-
-pub fn original_keyed_serialization_preparation_available(OriginalLedgerIdentity, Ledger, Reservation, Reservation, Int32) -> Bool
 
 pub fn original_ledger_captured_inputs_preparation_available(OriginalLedgerIdentity, Array[(Reservation, Holding)], prefix? : Reservation?) -> Bool
 

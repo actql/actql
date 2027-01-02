@@ -217,3 +217,43 @@ test "original early consumer stopped pending and reclaimed cannot be borrowed a
   )
   assert_true(finish_original_ledger_inventory(ledger, true).unwrap())
 }
+
+///|
+test "original Model Read retains its ticket when the handoff inventory is one slot short" {
+  let ledger = read_capacity_fixture(20L, 12L)
+  let origin = original_read_test_origin()
+  let bootstrap = reserve_capacity(ledger, 3L, 2L).unwrap()
+  let identity = begin_original_ledger_inventory(ledger, bootstrap, 1, 0, 0).unwrap()
+  let descriptor = issue_recorded_original_ledger_descriptor(identity, origin).unwrap()
+  let claim = fund_original_read(ledger, origin, descriptor, 7L, 5L).unwrap()
+  let consumer = claim_funded_read_preparation(claim, origin, 7L, 5L).unwrap()
+  enter_funded_read_consumer(consumer, origin, 7L, 5L).unwrap()
+  let before = ledger_usage(ledger)
+  let quantities = quantity_usage(ledger)
+  // The one live Read occupies the only slot. Both byte axes have enough
+  // headroom for the handoff, so the refusal is the inventory boundary.
+  assert_eq(before.live_reservations, 2)
+  assert_eq(before.reserved_retention_bytes, 10L)
+  assert_eq(before.reserved_execution_bytes, 7L)
+  for _ in 0..<2 {
+    assert_true(
+      handoff_funded_read_consumer_capacity(consumer, origin, 10L, 5L)
+      is Err(Resource(RetentionLimit)),
+    )
+    assert_true(funded_read_consumer_available(consumer, origin, 7L, 5L))
+    assert_eq(ledger_usage(ledger), before)
+    assert_eq(quantity_usage(ledger), quantities)
+  }
+  assert_true(
+    settle_funded_read_consumer(consumer, false) is Err(CleanupPending),
+  )
+  assert_eq(ledger_usage(ledger), before)
+  assert_false(finish_original_ledger_inventory(ledger, false).unwrap())
+  settle_funded_read_consumer(consumer, true).unwrap()
+  assert_true(funded_read_consumer_origin(consumer) is None)
+  assert_true(finish_original_ledger_inventory(ledger, true).unwrap())
+  let released = ledger_usage(ledger)
+  assert_eq(released.reserved_retention_bytes, 0L)
+  assert_eq(released.reserved_execution_bytes, 0L)
+  assert_eq(released.attempts, 0)
+}

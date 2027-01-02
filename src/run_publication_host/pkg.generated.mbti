@@ -441,16 +441,6 @@ pub fn borrow_client_infer_inherited_source_scope(ClientInferComposedSources, Cl
 
 pub fn borrow_client_original_captured_prefix_ledger(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, Int32, Int32, @execution_query.CapturedInputSource) -> Result[@physical_resources.Ledger, ClientModelReadPreparationIssue]
 
-pub fn borrow_client_original_keyed_captured_ledger(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientKeyedAcquisition, @execution_query.CapturedInputSource, prefix? : @physical_resources.Reservation?) -> Result[@physical_resources.Ledger, ClientModelReadPreparationIssue]
-
-pub fn borrow_client_original_keyed_child(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientKeyedAcquisition, ClientKeyedLookupInput, ClientKeyedRequest, prefix? : @physical_resources.Reservation?) -> Result[(@physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, Int32, @sourceview_resolution.KeyedRowRequest), ClientKeyedRequestIssue]
-
-pub fn borrow_client_original_keyed_direct_ledger(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientKeyedAcquisition, @query_planning.QueryRequirement) -> Result[@physical_resources.Ledger, ClientModelReadPreparationIssue]
-
-pub fn borrow_client_original_keyed_prefix_child(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientKeyedAcquisition, ClientOriginalKeyedPrefixLookup, ClientKeyedRequest) -> Result[(@physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, Int32, @sourceview_resolution.KeyedRowRequest, @physical_resources.Reservation), ClientKeyedRequestIssue]
-
-pub fn borrow_client_original_keyed_serialization_inputs(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientOriginalKeyedPrefixLookup, Int32, Int32, @execution_relation.GeneratedSequence) -> Result[(@physical_resources.Ledger, @execution_relation.ProducerRead, @execution_relation.SuppliedRelationRead), ClientKeyedRequestIssue]
-
 pub fn borrow_client_original_row_acquisition_ledger(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, @query_planning.QueryRequirement) -> Result[@physical_resources.Ledger, ClientModelReadPreparationIssue]
 
 pub fn borrow_client_original_serialization_ledger(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, Int32, Int32) -> Result[@physical_resources.Ledger, ClientModelReadPreparationIssue]
@@ -556,8 +546,6 @@ pub fn claim_client_node_model_preparation_layout(ClientModelReadPreparation, Cl
 pub fn claim_original_whole_model_terminal(ClientInferCallScope) -> Result[ClientWholeModelTerminalRecorder?, ClientInferCallScopeIssue]
 
 pub fn cleanup_client_keyed_lookup_input(ClientKeyedLookupInput, Int32) -> Result[Bool, ClientKeyedRequestIssue]
-
-pub fn cleanup_client_original_keyed_prefix_lookup(ClientOriginalKeyedPrefixLookup, Int32) -> Result[Bool, ClientKeyedRequestIssue]
 
 pub fn clear_client_source_input(ClientSourceInput) -> Unit
 
@@ -1922,12 +1910,6 @@ pub fn client_operation_explanation_meaning(ClientOperationExplanation, Prepared
 pub fn client_operation_explanation_occurrence(ClientOperationExplanation, PreparedClientProgram) -> Result[ClientExplanationOccurrence, ClientInteractivePlanIssue]
 
 pub fn client_operation_explanation_structural_json(ClientOperationExplanation, PreparedClientProgram, Int32, Int32, Int32) -> Result[String, ClientExplanationProjectionIssue]
-
-pub fn client_original_keyed_capture_available(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientKeyedAcquisition) -> Bool
-
-pub fn client_original_keyed_lookup_available(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientKeyedAcquisition, ClientKeyedLookupInput) -> Bool
-
-pub fn client_original_keyed_prefix_lookup_input(ClientOriginalKeyedPrefixLookup) -> ClientKeyedLookupInput?
 
 pub fn client_original_query_receipt_attempt(ArrayView[ClientRunExecutionDecision], ArrayView[ClientAttemptOriginalStep], @physical_strategy_host.QueryReceiptOperations) -> Int32?
 
@@ -4058,10 +4040,6 @@ pub fn start_client_model_current_state_document_read(@physical_resources.Origin
 pub fn start_client_model_current_state_write(@physical_resources.OriginalResourcePark[ClientModelReadOrigin], ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, @encode_core.Writer) -> Result[@physical_resources.OriginalCurrentStateWrite[ClientModelReadOrigin], @physical_resources.OriginalStateWriteIssue]
 
 pub fn start_client_original_composed_keyed_lookup_input(ClientKeyedLeftRead, Int32, Int32) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue]
-
-pub fn start_client_original_keyed_lookup_input(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientKeyedAcquisition, ClientKeyedLeftRead, Int32, Int32) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue]
-
-pub fn start_client_original_keyed_prefix_lookup(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientKeyedAcquisition, @execution_query.CapturedInputSource, @execution_relation.CompletedOutput, @execution_relation.ProducerRead, @physical_resources.Reservation, Int32, Int32, Int32, Int32) -> Result[ClientOriginalKeyedPrefixLookup, ClientKeyedRequestIssue]
 
 pub fn start_client_result_transformation(ClientResultTransformation, @execution_relation.CompletedOutput, PublicationOutputExportLimits) -> Result[ClientResultTransformationPreparation, ClientResultTransformationIssue]
 
@@ -7844,8 +7822,6 @@ pub(all) struct ClientOperationJournal[Plan, Original, Mark, Evidence, Attempt, 
   compare_exchange : async (ClientJournalPhysicalWritePlan, Evidence) -> ClientJournalCommitObservation[Mark, Attempt, Cause, Issue]
   read_attempt : async (Attempt, Plan, (ClientJournalReadReply[Original, Mark]) -> Bool) -> Result[Bool, Issue]
 }
-
-type ClientOriginalKeyedPrefixLookup
 
 pub struct ClientOriginalModelRetirementPreimage {
   run : ClientJournalPhysicalRow

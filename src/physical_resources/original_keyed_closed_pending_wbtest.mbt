@@ -18,7 +18,13 @@ test "original keyed prefix retires an acknowledged closed pending assembly only
   let assembly_holding = retain_allocation(ledger, assembly, 1L).unwrap()
   mark_cleanup_pending(ledger, assembly).unwrap()
   let pending = ledger_usage(ledger)
-  assert_false(original_keyed_prefix_dependents_retired(ledger, prefix))
+  assert_false(
+    original_keyed_inputs_prefix_dependents_retired(
+      ledger,
+      [(source, source_holding)],
+      prefix,
+    ),
+  )
   assert_false(finish_original_ledger_inventory(ledger, false).unwrap())
   assert_eq(ledger_usage(ledger), pending)
   // The existing trusted cleanup ACK closes the reservation, not its retained
@@ -27,9 +33,21 @@ test "original keyed prefix retires an acknowledged closed pending assembly only
   assert_false(reservation_open(assembly))
   assert_true(assembly.cleanup_pending)
   assert_false(reservation_pending(assembly))
-  assert_false(original_keyed_prefix_dependents_retired(ledger, prefix))
+  assert_false(
+    original_keyed_inputs_prefix_dependents_retired(
+      ledger,
+      [(source, source_holding)],
+      prefix,
+    ),
+  )
   release_allocation(ledger, assembly_holding).unwrap()
-  assert_true(original_keyed_prefix_dependents_retired(ledger, prefix))
+  assert_true(
+    original_keyed_inputs_prefix_dependents_retired(
+      ledger,
+      [(source, source_holding)],
+      prefix,
+    ),
+  )
   assert_eq(ledger_usage(ledger).held_bytes, 1L)
   assert_eq(ledger_usage(ledger).reserved_retention_bytes, 8L)
   assert_eq(ledger_usage(ledger).reserved_execution_bytes, 7L)
