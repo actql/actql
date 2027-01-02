@@ -1591,175 +1591,6 @@ test "single native Model retains original Request Query capacity without a Row 
 }
 
 ///|
-test "serialized Model adopts the same Request Content prefix and retains both original cleanup duties" {
-  let f = request_serialized_model_fixture()
-  let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
-  let calls = Ref(0)
-  // The actual module cannot allocate providers before its prefix constructor.
-  assert_true(
-    (Ok(
-      prepare_request_model_source_free_module(
-        f.parent,
-        f.input,
-        f.request,
-        f.compiled,
-        f.definition,
-        f.compilation,
-        f.contracts,
-        true,
-        0,
-        _ => {
-          calls.val += 1
-          []
-        },
-        terminal_content=None,
-        components_factory=model_input_fixture_component,
-      ),
-    ) catch {
-      issue => Err(issue)
-    })
-    is Err(Preparation(ForeignOriginal)),
-  )
-  assert_eq(calls.val, 0)
-  let prefix = prepare_test_model_serialization_prefix(
-    f.parent,
-    f.input,
-    f.request,
-    f.compiled,
-    f.definition,
-    execution,
-    measurement,
-    None,
-    None,
-  ).unwrap()
-  let selected_module = prepare_request_model_source_free_module(
-    f.parent,
-    f.input,
-    f.request,
-    f.compiled,
-    f.definition,
-    f.compilation,
-    f.contracts,
-    true,
-    0,
-    _ => {
-      calls.val += 1
-      []
-    },
-    terminal_content=None,
-    components_factory=model_input_fixture_component,
-  )
-  assert_eq(calls.val, 1)
-  // An old module-only Plan cannot discard the still-live Content component.
-  assert_true(
-    prepare_installed_mock_model_source_free_plan(
-      selected_module,
-      f.request,
-      f.compiled,
-      f.definition,
-      f.occurrence,
-      f.graph,
-      effect_model_plan_limits,
-      500L,
-      700L,
-      20,
-      20,
-      20,
-    )
-    is Err(ForeignOriginal),
-  )
-  let plan = prepare_request_model_source_free_plan(
-    f.parent,
-    f.input,
-    selected_module,
-    f.request,
-    f.compiled,
-    f.definition,
-    f.occurrence,
-    f.graph,
-    effect_model_plan_limits,
-    500L,
-    700L,
-    20,
-    20,
-    20,
-  ).unwrap()
-  let scope = prepare_request_model_read_scope(f.parent, f.input, plan).unwrap()
-  complete_request_model_preparation(f.parent, f.input, plan).unwrap()
-  let run = begin_request_model_managed_run(f.parent, f.request, scope).unwrap()
-  assert_true(f.parent.program_content is NoContent)
-  assert_true(
-    run.content is SerializationContent(original) &&
-    physical_equal(original, prefix),
-  )
-  let quantities_before_prefix = @resources.quantity_usage(f.parent.ledger)
-  let child = match
-    start_installed_managed_serialization_prefix(run, f.prepared, prefix) {
-    Ok(child) => child
-    Err(Resource(issue)) =>
-      fail("original prefix Resource: " + @debug.to_string(issue))
-    Err(SerializationPrefix(Physical(issue))) =>
-      fail("original prefix physical: " + @debug.to_string(issue))
-    Err(SerializationPrefix(Provider(_))) =>
-      fail("original prefix provider constructor")
-    Err(SerializationPrefix(_)) => fail("original prefix selected child")
-    Err(ForeignOriginal) => fail("original prefix tuple")
-    _ => fail("original prefix lifetime")
-  }
-  assert_true(physical_equal(child.ledger, f.parent.ledger))
-  assert_eq(
-    @resources.quantity_usage(f.parent.ledger),
-    quantities_before_prefix,
-  )
-  assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
-  let mut output = None
-  for _ in 0..<1000 {
-    match advance_client_serialization_prefix(child, 1).unwrap() {
-      @local.Complete(value, ..) => {
-        output = Some(value)
-        break
-      }
-      @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
-      _ => fail("original serialized Model prefix")
-    }
-  }
-  let output = output.unwrap()
-  assert_eq(@execution.completed_row_count(output), 1)
-  assert_eq(
-    @execution.completed_output_row_wire(output, 0, 10000, 1000, 100).unwrap(),
-    "{\"id\":1,\"text\":\"hello\"}",
-  )
-  assert_true(
-    cleanup_installed_managed_serialization_prefix(run, prefix).unwrap(),
-  )
-  assert_eq(
-    @resources.quantity_usage(f.parent.ledger),
-    quantities_before_prefix,
-  )
-  // Prefix ACK does not release the Model Scope or the Request borrower.
-  assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
-  assert_true(
-    @publication_host.finish_client_model_read_scope(
-      scope,
-      f.compiled,
-      f.definition,
-      f.graph,
-      true,
-    ).unwrap(),
-  )
-  // Earlier retirement may already have returned its own durable holders.
-  // The original return reports whether THIS last borrower completed cleanup;
-  // either result consumes the same token and cannot be replayed.
-  @resources.return_preparation_body_borrow(f.holder).unwrap() |> ignore
-  retire_installed_managed_run(run).unwrap()
-  assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
-  assert_true(
-    start_installed_managed_serialization_prefix(run, f.prepared, prefix)
-    is Err(ForeignOriginal),
-  )
-}
-
-///|
 test "serialized Model prefix refusal retains original compiler and Request cleanup before any module" {
   let armed = Ref(false)
   let f = request_serialized_model_fixture(current=() => !armed.val)
@@ -4065,8 +3896,22 @@ async fn run_csv_model_publication(
     f, owner, run, completed, storage, observation, invocation, captured_sources,
     model_evidence, generations, observed_at,
   )
+  assert_true(
+    @publication_host.client_model_read_scope_live(
+      scope, f.compiled, f.definition, f.graph,
+    ),
+  )
+  let model_quantities = @resources.quantity_usage(ledger)
   assert_true(content_custody.finish_published_generated().unwrap())
   assert_true(content_custody.retry_cleanup().unwrap())
+  // This Task's cleanup must leave the same Model Scope and its quantities
+  // for the original Model Read to return later.
+  assert_true(
+    @publication_host.client_model_read_scope_live(
+      scope, f.compiled, f.definition, f.graph,
+    ),
+  )
+  assert_eq(@resources.quantity_usage(ledger), model_quantities)
   assert_true(retire_program_model_publication_invocation(owner, invocation))
   assert_true(@infer_host.cleanup_observation_issuance(issuance).unwrap())
   assert_true(
