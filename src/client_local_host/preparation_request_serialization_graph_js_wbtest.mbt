@@ -13,6 +13,7 @@ fn request_content_graph_fixture(
   Array[Int32],
   @publication_host.PreparedClientProgram,
   @resources.PreparationBodyBorrow[@publication_host.PreparedClientProgram],
+  (Int32, Int32),
 ) raise {
   let (parent, child, _, input) = registration_parent_fixture(
     text=request_serialization_document,
@@ -32,12 +33,16 @@ fn request_content_graph_fixture(
     ),
   )
   let holder = borrow_request_content_plan_input(parent, input).unwrap()
-  (parent, input, prepared, holder)
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    fail("the checked Program must select a single original Content occurrence")
+  }
+  (parent, input, prepared, holder, (task, step))
 }
 
 ///|
 test "same Request reserves Content Graph before issuer and transfers original component into its compiler" {
-  let (parent, input, prepared, holder) = request_content_graph_fixture()
+  let (parent, input, prepared, holder, (content_task, content_step)) = request_content_graph_fixture()
   let capacity = parent.program_capacity.unwrap()
   let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
   let contracts = request_program_module_contracts()
@@ -46,8 +51,8 @@ test "same Request reserves Content Graph before issuer and transfers original c
   let graph = prepare_request_serialization_graph(
     parent,
     input,
-    0,
-    1,
+    content_task,
+    content_step,
     request_graph_policy_cid,
     request_graph_policy_wire,
     2,
@@ -73,8 +78,8 @@ test "same Request reserves Content Graph before issuer and transfers original c
     prepare_request_serialization_graph(
       parent,
       input,
-      0,
-      1,
+      content_task,
+      content_step,
       request_graph_policy_cid,
       request_graph_policy_wire,
       2,
@@ -128,18 +133,19 @@ test "Content Graph current refusal fences reentry before policy and original Gr
       ClientRequestProgramPlanIssue,
     ])?,
   ] = Ref(None)
-  let (parent, input, _, holder) = request_content_graph_fixture(current=() => {
-    if armed.val {
-      let owner = original.val.unwrap()
-      observed.val = owner.phase == Selecting &&
-        owner.program_domain_compilation_inputs is None &&
-        again.val.unwrap()() is Err(Preparation(ForeignOriginal)) &&
-        abort_request_preparation_after_cleanup(owner) is Err(WrongPhase)
-      false
-    } else {
-      true
-    }
-  })
+  let (parent, input, _, holder, (content_task, content_step)) = request_content_graph_fixture(current=() => {
+      if armed.val {
+        let owner = original.val.unwrap()
+        observed.val = owner.phase == Selecting &&
+          owner.program_domain_compilation_inputs is None &&
+          again.val.unwrap()() is Err(Preparation(ForeignOriginal)) &&
+          abort_request_preparation_after_cleanup(owner) is Err(WrongPhase)
+        false
+      } else {
+        true
+      }
+    },
+  )
   original.val = Some(parent)
   let contracts = request_program_module_contracts()
   let run = () => {
@@ -147,8 +153,8 @@ test "Content Graph current refusal fences reentry before policy and original Gr
       prepare_request_serialization_graph(
         parent,
         input,
-        0,
-        1,
+        content_task,
+        content_step,
         request_graph_policy_cid,
         request_graph_policy_wire,
         2,
@@ -182,7 +188,7 @@ test "Content Graph current refusal fences reentry before policy and original Gr
 
 ///|
 test "Content Graph foreign input cannot grow and invalid original policy retains only the same failed Request" {
-  let (parent, input, _, holder) = request_content_graph_fixture()
+  let (parent, input, _, holder, (content_task, content_step)) = request_content_graph_fixture()
   let contracts = request_program_module_contracts()
   let manifests = request_program_module_manifests()
   let limits = @publication_host.client_standard_pure_compilation_limits()
@@ -191,8 +197,8 @@ test "Content Graph foreign input cannot grow and invalid original policy retain
     prepare_request_serialization_graph(
       parent,
       [1],
-      0,
-      1,
+      content_task,
+      content_step,
       request_graph_policy_cid,
       request_graph_policy_wire,
       2,
@@ -211,8 +217,8 @@ test "Content Graph foreign input cannot grow and invalid original policy retain
     prepare_request_serialization_graph(
       parent,
       input,
-      0,
-      1,
+      content_task,
+      content_step,
       "sha256:" + "f".repeat(64),
       request_graph_policy_wire,
       2,

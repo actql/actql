@@ -55,45 +55,74 @@ test "Effect materials fund each actual projection before construction and reuse
 
 ///|
 test "Effect materials keep the original byte-short refusal before allocating the body" {
-  let (parent, input, prepared) = request_effect_compile_fixture()
-  reserve_request_effect_plan(parent, input).unwrap()
-  let capacity = parent.effect_capacity.unwrap()
-  let before = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
-  let (retained, _) = request_effect_material_body_layout(65537, 512, 8, false).unwrap()
-  let limits = @resources.ledger_limits(parent.ledger)
-  let usage = @resources.ledger_usage(parent.ledger)
-  let blocker = @resources.reserve_capacity(
-    parent.ledger,
-    limits.retained_bytes -
-    usage.held_bytes -
-    usage.reserved_retention_bytes -
-    request_effect_material_control_bytes -
-    retained +
-    1L,
-    0L,
-  ).unwrap()
-  let built = Ref(false)
-  let result : Result[String, ClientRequestProgramPlanIssue] = Ok(
-    construct_request_effect_materials(parent, input, prepared, body => {
-      if !body("environment", 65537, 512, 8) {
-        return Err(
-          @publication_host.Input(@publication_host.MaterialsMalformed),
-        )
-      }
-      built.val = true
-      Ok("unfunded")
-    }),
-  ) catch {
-    issue => Err(issue)
+  for short in [true, false] {
+    let (parent, input, prepared) = request_effect_compile_fixture()
+    reserve_request_effect_plan(parent, input).unwrap()
+    let capacity = parent.effect_capacity.unwrap()
+    let before = @resources.preparation_capacity_working_extents(
+      capacity, input,
+    ).unwrap()
+    let (retained, _) = request_effect_material_body_layout(
+      65537, 512, 8, false,
+    ).unwrap()
+    let graph = @strategy.checked_effect_computation_graph(
+      @publication_host.prepared_client_effect_computation_graph(prepared),
+    )
+    let units = @checked.unit_count(@strategy.graph_program(graph)).to_int64()
+    assert_eq(units, 1L)
+    // Quote the original dependency inventory without entering the material
+    // callback or measuring against an already grown reservation.
+    let control = request_effect_material_control_bytes +
+      @execution.preparation_representation_cost({
+        record_headers: 2L,
+        reference_slots: units + 2L,
+        scalar_words: 2L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      }).unwrap()
+    let limits = @resources.ledger_limits(parent.ledger)
+    let usage = @resources.ledger_usage(parent.ledger)
+    let blocker = @resources.reserve_capacity(
+      parent.ledger,
+      limits.retained_bytes -
+      usage.held_bytes -
+      usage.reserved_retention_bytes -
+      control -
+      retained +
+      (if short { 1L } else { 0L }),
+      0L,
+    ).unwrap()
+    let built = Ref(false)
+    let result : Result[String, ClientRequestProgramPlanIssue] = Ok(
+      construct_request_effect_materials(parent, input, prepared, body => {
+        if !body("environment", 65537, 512, 8) {
+          return Err(
+            @publication_host.Input(@publication_host.MaterialsMalformed),
+          )
+        }
+        built.val = true
+        Ok("original")
+      }),
+    ) catch {
+      issue => Err(issue)
+    }
+    let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
+    if short {
+      assert_true(
+        result is Err(Preparation(Capacity(Resource(RetentionLimit)))),
+      )
+      assert_false(built.val)
+      assert_eq(after.0, before.0 + control)
+    } else {
+      assert_eq(result.unwrap(), "original")
+      assert_true(built.val)
+      assert_eq(after.0, before.0 + control + retained)
+    }
+    assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
+    @resources.settle_capacity(parent.ledger, blocker).unwrap()
+    abort_request_preparation_after_cleanup(parent).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   }
-  assert_true(result is Err(Preparation(Capacity(Resource(RetentionLimit)))))
-  assert_false(built.val)
-  let after = @resources.preparation_capacity_working_extents(capacity, input).unwrap()
-  assert_eq(after.0, before.0 + request_effect_material_control_bytes)
-  assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
-  @resources.settle_capacity(parent.ledger, blocker).unwrap()
-  abort_request_preparation_after_cleanup(parent).unwrap()
-  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }
 
 ///|

@@ -452,10 +452,14 @@ test "source-free Serialization compilation remains on original Request capacity
     "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563", "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}",
     10000, 1000, 20,
   ).unwrap()
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    fail("the original Request must select exactly one Content occurrence")
+  }
   let component = @publication_host.issue_prepared_client_serialization_plan_graph(
     prepared,
-    0,
-    1,
+    task,
+    step,
     policy,
     2,
     128,

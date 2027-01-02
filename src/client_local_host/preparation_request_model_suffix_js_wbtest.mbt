@@ -1,4 +1,27 @@
 ///|
+fn request_model_fixture_task(
+  graph : @strategy.CheckedDAG,
+  occurrence : @publication_host.ClientInferOccurrence,
+  step : Int32,
+) -> Int32 raise {
+  let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
+  let matches = []
+  for task in 0..<@strategy.graph_task_count(graph) {
+    if @strategy.graph_task_interval(graph, task) is Some(interval) &&
+      interval.first <= step &&
+      step < interval.end &&
+      @strategy.graph_task_owner(graph, task) is Some(selected) &&
+      physical_equal(selected, owner) {
+      matches.push(task)
+    }
+  }
+  guard matches is [task] else {
+    fail("expected one checked task for the original step")
+  }
+  task
+}
+
+///|
 test "Whole Model suffix consumes the admitted Compute row domain" {
   let f = request_serialized_model_fixture(
     single_capture=true,
@@ -41,26 +64,24 @@ test "Whole Model suffix consumes the admitted Compute row domain" {
     _ => [],
     components_factory=record_model_input_fixture(views),
   )
-  let (prefix, suffix) = views.val.unwrap()
+  let (prefix, _) = views.val.unwrap()
   let (task, _, infer) = @publication_host.client_infer_occurrence_coordinates(
     f.occurrence,
   )
+  let graph = @publication_host.prepared_client_graph(f.prepared)
+  let source_task = request_model_fixture_task(graph, f.occurrence, 0)
+  let outcome_task = request_model_fixture_task(graph, f.occurrence, infer + 1)
   let baseline = prepare_client_local_sequences_owned(
       Pure(f.prepared),
       f.contracts,
       f.contracts.original.values_body,
       f.contracts.original.fragment_body,
       f.contracts.original.ordered_body,
-      selected_task=Some(task),
+      selected_task=Some(outcome_task),
       complete_input_rows=None,
     ).unwrap()[0]
-  let (_, baseline_suffix) = select_installed_model_component(
-    baseline,
-    f.occurrence,
-  ).unwrap()
   let baseline_layout = @execution.generated_sequence_requirements(
-    baseline_suffix.unwrap(),
-    100,
+    baseline, 100,
   ).unwrap()
   let baseline_filter = @lower.sequence_requirements_fragment_for_step(
     baseline_layout,
@@ -70,31 +91,38 @@ test "Whole Model suffix consumes the admitted Compute row domain" {
   let ledger = f.parent.ledger
   let before_workspace = @resources.ledger_usage(ledger)
   let workspace_growth = Ref(0L)
-  let working = @execution.bind_generated_workspace_growth(
-    plan.sequences[task],
-    plan.capacity_plan.execution,
-    @resources.ledger_admission_limits(ledger).execution_bytes,
-    bytes => {
-      workspace_growth.val += bytes
-      Ok(())
-    },
-  ).unwrap()
+  let working = fn(sequence) {
+    @execution.bind_generated_workspace_growth(
+      sequence,
+      plan.capacity_plan.execution,
+      @resources.ledger_admission_limits(ledger).execution_bytes,
+      bytes => {
+        workspace_growth.val += bytes
+        Ok(())
+      },
+    ).unwrap()
+  }
   assert_true(
-    @execution.borrow_generated_component_workspace(working, prefix) is Some(_),
-  )
-  assert_true(
-    @execution.borrow_generated_component_workspace(working, suffix.unwrap())
+    @execution.borrow_generated_component_workspace(
+      working(plan.sequences[task]),
+      prefix,
+    )
     is Some(_),
   )
-  let prefix_layout = @execution.generated_sequence_requirements(prefix, 100).unwrap()
+  let suffix = plan.sequences[outcome_task]
+  assert_true(
+    @execution.borrow_generated_component_workspace(working(suffix), suffix)
+    is Some(_),
+  )
+  let prefix_layout = @execution.generated_sequence_requirements(
+    plan.sequences[source_task],
+    100,
+  ).unwrap()
   let source_filter = @lower.sequence_requirements_fragment_for_step(
     prefix_layout, 0,
   ).unwrap()
   assert_eq(source_filter.logical.max_input_rows, 101L)
-  let suffix_layout = @execution.generated_sequence_requirements(
-    suffix.unwrap(),
-    100,
-  ).unwrap()
+  let suffix_layout = @execution.generated_sequence_requirements(suffix, 100).unwrap()
   let outcome_filter = @lower.sequence_requirements_fragment_for_step(
     suffix_layout,
     infer + 1,
@@ -179,10 +207,13 @@ test "Query Model suffix keeps the admitted Compute domain and the original Sour
     }
     assert_eq(@sourceviews.query_acquisition_capture(query), port.target)
     assert_eq(port.target, @pipeline.Step(prefix.at_receipt))
-    let suffix = views.val.unwrap().1.unwrap()
+    assert_true(views.val is Some(_))
     let (_, _, infer) = @publication_host.client_infer_occurrence_coordinates(
       f.occurrence,
     )
+    let graph = @publication_host.prepared_client_graph(f.prepared)
+    let task = request_model_fixture_task(graph, f.occurrence, infer + 1)
+    let suffix = original.sequences[task]
     let requirements = @execution.generated_sequence_requirements(suffix, 100).unwrap()
     let outcome_filter = @lower.sequence_requirements_fragment_for_step(
       requirements,

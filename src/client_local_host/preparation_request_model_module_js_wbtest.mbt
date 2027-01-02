@@ -305,7 +305,7 @@ test "source-free Model component enters its one module after original input and
     true,
     0,
     _ => [],
-    components_factory=(index, extent, prefix, _) => {
+    components_factory=(index, extent, prefix, suffix) => {
       guard index == 0 else {
         abort("expected the first checked Model component")
       }
@@ -318,13 +318,7 @@ test "source-free Model component enters its one module after original input and
         during is Ok((r, e)) &&
         r > before.0 &&
         e > before.1
-      @local.managed_provider_with_inputs(_ => false, _ => Some(extent), (
-        _,
-        _,
-        _,
-        _,
-        _,
-      ) => Err(@connector.ComputeUnsupported))
+      model_input_fixture_component(index, extent, prefix, suffix)
     },
     terminal_content=None,
   )

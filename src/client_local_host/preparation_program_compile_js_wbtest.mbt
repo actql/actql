@@ -7,10 +7,8 @@ let debug_original_values_document : String =
 
 ///|
 test "explicit Debug original Values graph is reserved at exact and one-short before its single compiler call" {
-  // Independent quotation46H/11R/85W, staged receipt15H/23R/19W,
-  // caller Some/Debug phase2H/1R/3W =>63H/35R/107W. For S1/T3/I2/R1,
-  // collection peak is (169+Q)H/(615+8Q)R/288W. Q is the SAME original
-  // checked obligation inventory, not an emitted graph or product quote.
+  // Quote this original before compilation enters either constructor.
+  // Both reservation lanes must accept their exact bound and refuse a byte less.
   assert_eq(
     @publication_host.client_debug_graph_quotation_control_bytes(),
     2144L,
@@ -24,23 +22,33 @@ test "explicit Debug original Values graph is reserved at exact and one-short be
         fail("original timed Values check must complete")
       }
       let original_calls = owner._observed_semantic_check_calls
-      let q = @context.operation_closure_count(
-        @context.stage_requirement_operations(@checked.requirements(checked)),
-      ).to_int64()
-      let debug_bytes = 2144L + 9928L + 80L * q
+      let limits = @publication_host.client_standard_program_preparation_limits()
+      let program = @checked.checked_source_program(checked)
+      let (retained, constructing) = serialization_topology_capacity(
+        @syntax.program_preparation_data(program),
+        @syntax.stage_count(program),
+        limits.max_graph_work,
+      ).unwrap()
+      let observed = Ref(0L)
+      let (graph_bytes, _) = @publication_host.measure_client_debug_graph_construction(
+        checked,
+        limits.max_tasks,
+        limits.max_graph_work,
+        observed,
+      ).unwrap()
+      assert_true(observed.val > 0L)
+      let debug_bytes = @publication_host.client_debug_graph_quotation_control_bytes() +
+        graph_bytes
       let (r, e) = @resources.preparation_capacity_working_extents(
         owner.capacity,
         input,
       ).unwrap()
       let data = program_check_data_extent_cost(owner.check_data.unwrap()).unwrap() +
-        32L
-      // Empty topology: retained Array (2H/1R/2W), Map (2H/10R/6W)
-      // and 2R. Construction uses the same collection growth recipes and 3R.
+        sequence_demand_scalar_delta_bytes
       let expected = (
-        r + data + debug_bytes + 232L,
-        e + data + debug_bytes + 616L,
+        r + data + debug_bytes + retained,
+        e + data + debug_bytes + constructing,
       )
-      let limits = @publication_host.client_standard_program_preparation_limits()
       let policy = @resources.ledger_limits(parent.ledger)
       let blocker = @resources.reserve_capacity(
         parent.ledger,
@@ -339,28 +347,36 @@ test "same Effect compiler backs bounded typed selections before constructor at 
       input,
     ).unwrap()
     let data = program_check_data_extent_cost(owner.check_data.unwrap()).unwrap()
+    let checked = @checked.effect_computation_checked_program(
+      owner.effect_candidate.unwrap(),
+    )
+    let source = @checked.checked_source_program(checked)
+    let original = @syntax.program_preparation_data(source)
+    let (retained, constructing) = serialization_topology_capacity(
+      original,
+      @syntax.stage_count(source),
+      owner.effect_limits.unwrap().program.max_graph_work,
+    ).unwrap()
+    let selection = program_effect_selection_extent_cost(
+      original.effect_members,
+    ).unwrap()
+    let common = data + sequence_demand_scalar_delta_bytes + selection
+    let required = (
+      before.0 + common + retained,
+      before.1 + common + constructing,
+    )
     let limits = @resources.ledger_limits(parent.ledger)
     let blocker = @resources.reserve_capacity(
       parent.ledger,
       if retention {
-        limits.retained_bytes -
-        before.0 -
-        data -
-        sequence_demand_scalar_delta_bytes -
-        279L -
-        232L
+        limits.retained_bytes - required.0 + 1L
       } else {
         0L
       },
       if retention {
         0L
       } else {
-        limits.execution_bytes -
-        before.1 -
-        data -
-        sequence_demand_scalar_delta_bytes -
-        279L -
-        616L
+        limits.execution_bytes - required.1 + 1L
       },
     ).unwrap()
     let result = Ok(
@@ -382,16 +398,21 @@ test "same Effect compiler backs bounded typed selections before constructor at 
       owner.compiled_effect is None && owner.compilation_known_work == 0L,
     )
     let quote = owner.compilation_quote
-    assert_eq(
-      quote,
-      Some(
-        (
-          before.0 + data + sequence_demand_scalar_delta_bytes + 280L + 232L,
-          before.1 + data + sequence_demand_scalar_delta_bytes + 280L + 616L,
-        ),
-      ),
-    )
+    assert_eq(quote, Some(required))
     @resources.settle_capacity(parent.ledger, blocker).unwrap()
+    let exact = @resources.reserve_capacity(
+      parent.ledger,
+      if retention {
+        limits.retained_bytes - required.0
+      } else {
+        0L
+      },
+      if retention {
+        0L
+      } else {
+        limits.execution_bytes - required.1
+      },
+    ).unwrap()
     assert_true(
       (Ok(
         compile_effect_program_check_preparation(
@@ -404,6 +425,7 @@ test "same Effect compiler backs bounded typed selections before constructor at 
       is Ok(_),
     )
     assert_eq(owner.compilation_quote, quote)
+    @resources.settle_capacity(parent.ledger, exact).unwrap()
     clear_program_check_preparation(owner)
     abort_request_preparation_after_cleanup(parent).unwrap()
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
@@ -659,11 +681,18 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
     owner.capacity,
     input,
   ).unwrap()
+  let program = @checked.checked_source_program(checked)
+  let data = @syntax.program_preparation_data(program)
+  let (retained, _) = serialization_topology_capacity(
+    data,
+    @syntax.stage_count(program),
+    limits.max_graph_work,
+  ).unwrap()
   let required = original.0 +
     program_check_data_extent_cost(owner.check_data.unwrap()).unwrap() +
     sequence_demand_scalar_delta_bytes +
-    280L +
-    232L +
+    program_effect_selection_extent_cost(data.effect_members).unwrap() +
+    retained +
     @publication_host.client_debug_graph_quotation_control_bytes() +
     bytes
   let budget = @resources.ledger_limits(parent.ledger)
@@ -717,6 +746,11 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
   )
   assert_eq(owner.compilation_quote, Some(quote))
   @resources.settle_capacity(parent.ledger, blocker).unwrap()
+  let exact = @resources.reserve_capacity(
+    parent.ledger,
+    budget.retained_bytes - required,
+    0L,
+  ).unwrap()
   let compiled = compile_effect_program_check_preparation(
     owner,
     original_input,
@@ -727,6 +761,7 @@ test "Effect Debug refuses a one-short selected graph grow before compiling and 
     _ => fail("Funded Debug request failed before graph construction")
   }
   assert_eq(owner.compilation_quote, Some(quote))
+  @resources.settle_capacity(parent.ledger, exact).unwrap()
   assert_true(owner.topology_work is None)
   let graph = @strategy.checked_effect_computation_graph(
     @publication_host.prepared_client_effect_computation_graph(compiled),
@@ -846,10 +881,12 @@ test "original Model and Content topology is funded before constructing the chec
       ).unwrap()
       let base = program_check_data_extent_cost(owner.check_data.unwrap()).unwrap() +
         sequence_demand_scalar_delta_bytes
-      // Two retained arrays, one shared Map, two coordinate tuples and holder
-      // slots total 11H/43R/19W. The construction adds growth and the temporary
-      // Step/Input maps, including their keys, to the same compiler phase.
-      let required = (r + base + 672L, e + base + 3696L)
+      let (retained, constructing) = serialization_topology_capacity(
+        original,
+        @syntax.stage_count(@checked.checked_source_program(checked)),
+        limits.max_graph_work,
+      ).unwrap()
+      let required = (r + base + retained, e + base + constructing)
       let policy = @resources.ledger_limits(parent.ledger)
       let shortage = if short { 1L } else { 0L }
       let blocker = @resources.reserve_capacity(

@@ -225,7 +225,10 @@ test "Effect Content plan retains and quotes the same original family without ph
   assert_true(physical_equal(plan.content.unwrap(), content))
   assert_true(plan.limits.retained_bytes > 0L)
   assert_true(plan.limits.execution_bytes > 0L)
-  assert_eq(plan.limits.attempts, 1)
+  // The Effect extent above does not start a physical attempt. The plan's
+  // attempt allowance must therefore come solely from its checked Compute.
+  assert_true(plan._observed_compute_limits.attempts > 0)
+  assert_eq(plan.limits.attempts, plan._observed_compute_limits.attempts)
 }
 
 ///|

@@ -178,15 +178,18 @@ fn effect_publication_binding_materials(
     10000,
     100,
   ).unwrap()
+  let bounds = @publication_host.prepared_client_effect_compilation_limits(
+    prepared,
+  )
   let compilation = @publication_host.issue_prepared_client_effect_compilation(
     prepared,
     manifests,
-    @publication_host.client_standard_values_sequence_limits(),
-    1000,
-    10000,
-    1000000,
-    100000,
-    100,
+    @publication_host.prepared_client_effect_sequence_limits(prepared),
+    bounds.max_facts,
+    bounds.max_witnesses,
+    bounds.max_wire_bytes,
+    bounds.max_nodes,
+    bounds.max_depth,
     source_free_policy=None,
   ).unwrap()
   let allowed = @publication_host.issue_client_effect_allowed_run(

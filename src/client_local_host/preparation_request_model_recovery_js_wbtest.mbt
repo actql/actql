@@ -1194,13 +1194,9 @@ test "funded material inverse retains normalization and authoring on its one ori
         @publication.publication_contract_identity(f.definition),
       )
     } else {
-      // The existing inverse tries historical then composed graph profiles.
-      // If neither full Run matches, it preserves the original first admission
-      // refusal rather than replacing it with the last candidate's mismatch.
-      assert_true(
-        result
-        is Err(Materials(Admission(@publication.RunAdmissionPreparedMismatch))),
-      )
+      // Changing the saved Run name leaves the checked Program and its
+      // compilation intact, but the reconstructed Run identity must differ.
+      assert_true(result is Err(Materials(RunMismatch)))
       assert_true(owner.program_normalization is Some(_))
       assert_true(owner.program_authoring is None)
     }

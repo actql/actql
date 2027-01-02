@@ -315,7 +315,14 @@ fn request_model_fixture(
         Some(assets.fragment),
         assets.ordered,
         retained_output=true,
-        prepare_providers=_ => Ok(factory),
+        prepare_providers=sequences => {
+          installed_model_component_providers(
+            compilation.infers,
+            sequences,
+            factory,
+            model_input_fixture_component,
+          )
+        },
         source_capacities=installed_source_plan_capacities(captures, [], None).unwrap(),
       ).unwrap()
     }
@@ -348,7 +355,14 @@ fn request_model_fixture(
         Some(assets.fragment),
         assets.ordered,
         retained_output=true,
-        prepare_providers=_ => Ok(factory),
+        prepare_providers=sequences => {
+          installed_model_component_providers(
+            compilation.infers,
+            sequences,
+            factory,
+            model_input_fixture_component,
+          )
+        },
         terminal_content=None,
       ).unwrap()
     }
