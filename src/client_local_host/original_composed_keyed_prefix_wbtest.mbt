@@ -2480,7 +2480,10 @@ async fn original_composed_keyed_consumer(
       )
       assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
       assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
-      assert_eq(@resources.ledger_usage(ledger).attempts, prior_attempts + 2)
+      assert_eq(
+        @resources.ledger_usage(ledger).attempts,
+        before_lookup.attempts,
+      )
       return
     }
     for index in 0..<2 {
@@ -3269,6 +3272,7 @@ async fn original_composed_keyed_consumer(
     assert_true(wire.contains("\"previous_activation_cid\":null"))
     assert_true(wire.contains("\"previous_attempt_event_cid\":null"))
   }
+  let before_lookup_io = @resources.ledger_usage(ledger)
   let (native_read, acquisition, child) = if native_keyed {
     guard managed is Some((owner, _)) else {
       fail("original managed keyed parent")
@@ -3452,6 +3456,9 @@ async fn original_composed_keyed_consumer(
   @row_source_host.finish_row_run(child).unwrap()
   let captured = @row_source_host.retain_keyed_row_run(child).unwrap()
   @publication_host.finish_client_keyed_request_io(request, 0L).unwrap()
+  let after_lookup_io = @resources.ledger_usage(ledger)
+  assert_eq(before_lookup_io.attempts, before_lookup.attempts)
+  assert_eq(after_lookup_io.attempts, before_lookup_io.attempts + 1)
   if raw is Some(raw) {
     let original_limits = original_keyed_content_workspace().export_limits
     let limits = if installed_page_identity {
@@ -3623,7 +3630,7 @@ async fn original_composed_keyed_consumer(
     assert_eq(retired.held_bytes, 0L)
     assert_eq(retired.reserved_retention_bytes, 0L)
     assert_eq(retired.reserved_execution_bytes, 0L)
-    assert_eq(retired.attempts, prior_attempts + 3)
+    assert_eq(retired.attempts, after_lookup_io.attempts)
     return
   }
   let right = match right_result {
@@ -4136,6 +4143,18 @@ async fn original_composed_keyed_consumer(
     )
   }
   let before_delivery = @resources.ledger_usage(ledger)
+  let keyed_originals = @publication_host.client_keyed_lookup_observation_originals(
+    keyed_observation,
+  )
+  assert_eq(before_delivery.attempts, after_lookup_io.attempts)
+  assert_true(
+    @publication_host.client_infer_composed_keyed_lookup(
+      source_closure,
+      model._occurrence,
+    )
+    is Some(original) &&
+    physical_equal(original, lookup),
+  )
   assert_false(
     @strategy.captured_task_has_prepared_supplied_input(
       dag,
@@ -4255,6 +4274,7 @@ async fn original_composed_keyed_consumer(
   }
   assert_true(@strategy.captured_task_completed(dag, lookup_task))
   assert_false(@strategy.captured_task_completed(dag, model_task))
+  let after_model_receiver = @resources.ledger_usage(ledger)
   if original_request_metadata is Some(before) {
     // The JOIN is complete and the original Model receiver is still waiting.
     // Its delivered Content and metadata must use the same retained response.
@@ -4329,6 +4349,26 @@ async fn original_composed_keyed_consumer(
     ),
   )
   let output = @execution.producer_read_original_output(read).unwrap()
+  let edge = selected
+    .data_iter()
+    .find_first(edge => edge.consumer == model_task && edge.input == model_slot)
+    .unwrap()
+  assert_eq(
+    @graph.graph_task_input_origin_at(selected, model_task, model_slot),
+    Some(@graph.data_edge_input_origin(edge)),
+  )
+  assert_true(@graph.graph_data_producer_target_matches(selected, edge))
+  assert_true(@strategy.captured_task_completed(dag, edge.producer))
+  let producer = @graph.graph_task_interval(selected, edge.producer).unwrap()
+  let (lookup_unit, _, lookup_step) = @publication_host.client_keyed_acquisition_coordinates(
+    keyed,
+  ).unwrap()
+  assert_true(
+    selected
+    .checked_source_lineage(producer.unit, edge.target, 10000)
+    .unwrap()
+    .reaches_step(lookup_unit, lookup_step),
+  )
   let model_input_sequence = sequences[model_task]
   let before_mapping = @resources.ledger_usage(ledger)
   assert_true(
@@ -4520,13 +4560,26 @@ async fn original_composed_keyed_consumer(
       ).length(),
       3,
     )
-    // Two Direct relations do not stand in for the third/keyed Source proof.
+    // The completed Lookup retains its third Source proof. Only the
+    // checked producer Result is available to the Model receiver now.
     assert_true(
       @publication_host.client_infer_composed_keyed_lookup(
         source_closure,
         model._occurrence,
       )
-      is Some(_),
+      is None,
+    )
+    let (keyed_input, keyed_source, _) = keyed_originals.unwrap()
+    assert_true(
+      @publication_host.client_infer_composed_source_observations(
+        source_closure,
+      ).any(observation => {
+        let (source, input, _, _) = @publication.model_source_observation_originals(
+          observation,
+        )
+        physical_equal(source, keyed_source) &&
+        physical_equal(input, keyed_input)
+      }),
     )
   }
 
@@ -4594,9 +4647,12 @@ async fn original_composed_keyed_consumer(
     )
   }
 
-  // The Local calculation used the same Task Ledger and no new Source or
-  // Model attempt. The original call quantities still belong to the Scope.
-  assert_eq(@resources.ledger_usage(ledger).attempts, prior_attempts + 3)
+  // Mapping, evidence construction and refusal checks cannot spend another
+  // Source, Task or Model attempt after the checked receiver is reached.
+  assert_eq(
+    @resources.ledger_usage(ledger).attempts,
+    after_model_receiver.attempts,
+  )
   assert_eq(
     @resources.ledger_usage(ledger).reserved_attempts,
     before_delivery.reserved_attempts,
@@ -4813,7 +4869,7 @@ async fn original_composed_keyed_consumer(
   if declared_dependency_closure {
     assert_eq(usage.reserved_execution_bytes, 0L)
   }
-  assert_eq(usage.attempts, prior_attempts + 3)
+  assert_eq(usage.attempts, after_model_receiver.attempts)
 }
 
 ///|
@@ -4901,6 +4957,43 @@ fn original_keyed_fixture_compute_host(
 }
 
 ///|
+fn original_keyed_fixture_pending_predecessors(
+  dag : @strategy.CapturedDAG,
+  boundary : Int32,
+) -> Array[Int32] {
+  let graph = @strategy.captured_dag_graph(dag)
+  let visit = [boundary]
+  let seen = [boundary]
+  let pending = []
+  let visit_predecessor = (task : Int32) => {
+    if !seen.contains(task) {
+      seen.push(task)
+      if !@strategy.captured_task_completed(dag, task) {
+        pending.push(task)
+        visit.push(task)
+      }
+    }
+  }
+  while visit.pop() is Some(receiver) {
+    graph
+    .data_iter()
+    .each(edge => {
+      if edge.consumer == receiver {
+        visit_predecessor(edge.producer)
+      }
+    })
+    graph
+    .control_iter()
+    .each(edge => {
+      if edge.consumer == receiver {
+        visit_predecessor(edge.predecessor)
+      }
+    })
+  }
+  pending
+}
+
+///|
 // Stop the actual scheduler at the requested physical boundary. The test
 // provides the Lookup response or inspects the Model read across that turn.
 fn advance_original_keyed_fixture(
@@ -4909,17 +5002,38 @@ fn advance_original_keyed_fixture(
   initial : LocalValuesTaskContinuation,
   boundary : Int32,
 ) -> LocalValuesTaskTurn[LocalValuesExecution] raise {
+  let dag = scope.run
+  let graph = @strategy.captured_dag_graph(dag)
+  let ledger = @strategy.captured_dag_ledger(dag)
+  let before = @resources.ledger_usage(ledger)
+  let pending = original_keyed_fixture_pending_predecessors(dag, boundary)
+  let started = []
+  let completed = []
   for step = initial {
-    match scope.drive_until_wait(slots, 7, step, _ => (), _ => ()) {
+    match
+      scope.drive_until_wait(slots, 7, step, index => started.push(index), index => {
+        completed.push(index)
+      }) {
       Ok(AwaitAuthorization(plan) as turn) => {
-        if plan.index == boundary && plan.await_inputs is None {
+        if plan.index != boundary || plan.await_inputs is Some(_) {
+          assert_true(plan.prepare_authorized() is Ok(_))
+        }
+        if plan.index == boundary {
+          assert_eq(started, completed)
+          assert_eq(started.length(), pending.length())
+          assert_true(pending.all(task => started.contains(task)))
+          for task in started {
+            let interval = @graph.graph_task_interval(graph, task).unwrap()
+            assert_true(interval.first < interval.end)
+            assert_true(@strategy.captured_task_completed(dag, task))
+          }
+          assert_eq(
+            @resources.ledger_usage(ledger).attempts,
+            before.attempts + started.length(),
+          )
           return turn
         }
-        assert_true(plan.prepare_authorized() is Ok(_))
-        if plan.await_inputs is Some(_) {
-          assert_eq(plan.index, boundary)
-          return turn
-        }
+        assert_true(plan.await_inputs is None)
         continue StartAfterInputs(plan)
       }
       Ok(AwaitSchedule(index, task)) => continue ComputeTask(index, task)
