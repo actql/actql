@@ -696,9 +696,10 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       let liveReconcile: {pid: number; ref: RunReference; runId: string} | undefined;
       if (producer === 'cli') {
         const original = json(await command(['lookup-submission', '--submission-ref-file', submission])) as Lookup;
+        await writeFile(join(sourceDirectory, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
         const rows = runRows(database);
         const verifyStarts = observeFileStarts(database, false);
-        const status = json(await command(['status', '--submission-ref-file', submission, '--json']));
+        const status = json(await command(['status', '--submission-ref-file', submission, '--ref-file', reference, '--json']));
         assert.equal(status.controlRevision, original.controlRevision);
         assert.equal(String(status.state.control?.revision), status.controlRevision);
         const observed = sdkObserve([...sdkArgs('observe-live'), JSON.stringify(original.ref), journal]);
@@ -722,8 +723,9 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       if (liveReconcile) {
         assert.deepEqual(original.ref, liveReconcile.ref);
         assert.equal(original.requestId, liveReconcile.runId);
+      } else {
+        await writeFile(join(sourceDirectory, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
       }
-      await writeFile(join(sourceDirectory, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
       const selector = ['--submission-ref-file', submission, '--ref-file', reference];
       const cancellation = json(await command(['cancel', ...selector,
         '--expected-revision', original.controlRevision, '--cancel-id', 'cancelled-save',
