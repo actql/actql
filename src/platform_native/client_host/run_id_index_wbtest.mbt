@@ -341,7 +341,10 @@ test "reconciliation reports an unobserved physical start without changing the R
     .read("client_submitted_intents", reference.request_id)
     .unwrap()
   let original = Ref(None)
-  let observe = (start : NativeSavedRunStartObservation) => {
+  let observe_with = (
+    start : NativeSavedRunStartObservation,
+    select : (NativeClientRunRecord) -> NativeClientRunRecord,
+  ) => {
     journal
     .transaction_with_reads(
       () => {
@@ -356,7 +359,7 @@ test "reconciliation reports an unobserved physical start without changing the R
           original.val = Some((submitted, run))
           journal.observe_unpublished_accepted_run(
             submitted,
-            run,
+            select(run),
             operations.reads,
             start,
           )
@@ -367,6 +370,7 @@ test "reconciliation reports an unobserved physical start without changing the R
     .unwrap()
     .unwrap()
   }
+  let observe = start => observe_with(start, run => run)
   let status = observe(ObserveSavedStart)
   assert_true(status.wire().contains("\"status\":\"running\""))
   let (submission, run) = original.val.unwrap()
@@ -377,12 +381,7 @@ test "reconciliation reports an unobserved physical start without changing the R
     ),
   )
   assert_false(
-    { ..run, task_materials_cid: Some("retained"), }.unobserved_compute_start(
-      submission,
-    ),
-  )
-  assert_false(
-    { ..run, effect_material_originals: Some("retained"), }.unobserved_compute_start(
+    { ..run, publication_binding: None, }.unobserved_compute_start(
       submission,
     ),
   )
@@ -396,7 +395,20 @@ test "reconciliation reports an unobserved physical start without changing the R
   assert_true(reconciled.wire().contains("\"status\":\"needs_reconciliation\""))
   assert_true(reconciled.wire().contains("\"kind\":\"reconcile_run\""))
   assert_true(reconciled.wire().contains("\"physical_stop\":\"unknown\""))
+  assert_true(reconciled.wire().contains("\"reason\":\"execution_unknown\""))
+  assert_true(reconciled.wire().contains("\"result_available\":false"))
   assert_eq(reconciled.control_revision(), start.observed_revision)
+  for retained in [
+    { ..run, task_materials_cid: Some("retained"), },
+    { ..run, effect_material_originals: Some("retained"), },
+  ] {
+    assert_true(retained.unobserved_compute_start(submission))
+    assert_eq(observe_with(ObserveSavedStart, _ => retained).wire(), status.wire())
+    assert_eq(
+      observe_with(ConfirmUnownedStart, _ => retained).wire(),
+      reconciled.wire(),
+    )
+  }
   assert_eq(observe(ObserveSavedStart).wire(), status.wire())
   let after = database.read("client_runs", run_key).unwrap()
   assert_eq(after.revision, before.revision)
