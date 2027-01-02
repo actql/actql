@@ -723,6 +723,7 @@ fn NativeLocalFileEffectWork::prepare_effect_model_unit_results(
           plan,
           request,
           compiled,
+          self.first.definition,
           audience,
           inputs,
           computed_results,

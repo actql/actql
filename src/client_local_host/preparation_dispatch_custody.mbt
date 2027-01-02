@@ -1224,6 +1224,7 @@ pub fn prepare_installed_effect_computed_unit_artifacts(
   plan : ClientInstalledEffectManagedPlan,
   request : @publication_host.ClientRequestIdentity,
   compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
   audience : @publication_host.ClientEffectComputedUnitAudience,
   inputs : @strategy.CapturedEffectLocalUnitInputs,
   results : Array[
@@ -1248,19 +1249,16 @@ pub fn prepare_installed_effect_computed_unit_artifacts(
   guard effect_unit_publication_body(value, plan, request) is Ok(_) else {
     return Err(Run(ForeignOriginal))
   }
-  let definition = match audience {
+  match audience {
     ModelInput(receiver) => {
       guard plan.model is Some(model) &&
         physical_equal(model.compiled, compiled) &&
+        physical_equal(model.definition, definition) &&
         prepared_installed_effect_model_sequence(plan, receiver) is Ok(_) else {
         return Err(Run(ForeignOriginal))
       }
-      model.definition
     }
     PublishedResult(selected) => {
-      guard value.publication_definition is Some(definition) else {
-        return Err(Run(ForeignOriginal))
-      }
       let computation = @publication_host.prepared_client_effect_computation_graph(
         plan.prepared,
       )
@@ -1272,7 +1270,6 @@ pub fn prepare_installed_effect_computed_unit_artifacts(
         ) else {
         return Err(Run(ForeignOriginal))
       }
-      definition
     }
   }
   let mut refusal = None

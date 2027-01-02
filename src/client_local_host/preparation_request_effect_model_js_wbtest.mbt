@@ -746,8 +746,17 @@ test "plural Effect Scopes bind and adopt complete order on the same finite Requ
 }
 
 ///|
-test "computed Effect Unit feeds the original Model before Result publication starts" {
-  let (environment, document) = effect_model_plan_source(plural=true)
+test "computed Effect Unit uses the original definition before publication starts" {
+  let (environment, base_document) = effect_model_plan_source(plural=true)
+  let original_results =
+    #|],"results":{"rows":{"from":{"stage":"combine","result":"rows"}}}}
+  let public_ancestor =
+    #|,{"id":"public_seed","inputs":{"rows":{"result":{"stage":"input","result":"rows"}}},"from":"rows","steps":[{"select":["id","text"],"as":"selected"}],"results":{"note":{"from":"selected","fields":["id","text"]}}}],"results":{"rows":{"from":{"stage":"combine","result":"rows"}},"note":{"from":{"stage":"public_seed","result":"note"}}}}
+  assert_true(base_document.contains(original_results))
+  let document = base_document.replace(
+    old=original_results,
+    new=public_ancestor,
+  )
   let (parent, input, prepared) = original_keyed_effect_request_parent(
     document, environment,
   )
@@ -759,7 +768,9 @@ test "computed Effect Unit feeds the original Model before Result publication st
   @resources.charge_preparation_io(operation, 1L).unwrap()
   @resources.finish_preparation_io_after_cleanup(operation).unwrap()
   let preparation = borrow_request_effect_plan_input(parent, input).unwrap()
-  let (request, contracts, model, _) = effect_models_plan_for_prepared(prepared)
+  let (request, contracts, model, components) = effect_models_plan_for_prepared(
+    prepared,
+  )
   let extent = prepare_installed_effect_operation_extent(
     "operation",
     @execution.execution_capacity(3L, 5L).unwrap(),
@@ -787,7 +798,24 @@ test "computed Effect Unit feeds the original Model before Result publication st
     None,
     [operation],
     model=Some(model),
-    provider_factory=_ => [],
+    provider_factory=capacity => {
+      [
+        @local.managed_provider_with_inputs(
+          sequence => {
+            components
+            .iter()
+            .any(component => {
+              @publication_host.client_infer_boundary_sequence_matches(
+                component._occurrence,
+                sequence,
+              )
+            })
+          },
+          _ => Some(capacity),
+          (_, _, _, _, _) => Err(@connector.ComputeUnsupported),
+        ),
+      ]
+    },
   ).unwrap()
   let scopes = prepare_request_effect_models_read_scopes(
     parent,
@@ -880,14 +908,20 @@ test "computed Effect Unit feeds the original Model before Result publication st
   let (receipt, _) = @execution.finish_completed_relation_export(stream).unwrap()
   let results = [(exported, receipt)]
   let retention = original_composed_keyed_metadata_retention()
-  let before = @resources.ledger_usage(parent.ledger)
-  assert_true(run.publication_definition is None)
-  assert_true(
+  let other_definition = @publication_host.issue_client_effect_run_definition(
+    allowed,
+    "plural-effect",
+    "different-run",
+    "2026-11-05T00:00:00.000Z",
+    @publication.run_definition_lifetime(model.definition).unwrap().1,
+  ).unwrap()
+  let publish = definition => {
     prepare_installed_effect_computed_unit_artifacts(
       run,
       plan,
       request,
       model.compiled,
+      definition,
       PublishedResult(selected),
       inputs,
       results,
@@ -897,24 +931,34 @@ test "computed Effect Unit feeds the original Model before Result publication st
       64,
       imported=None,
     )
-    is Err(Run(ForeignOriginal)),
-  )
+  }
+  let feed = definition => {
+    prepare_installed_effect_computed_unit_artifacts(
+      run,
+      plan,
+      request,
+      model.compiled,
+      definition,
+      ModelInput(model.graph),
+      inputs,
+      results,
+      retention,
+      100000,
+      10000,
+      64,
+      imported=None,
+    )
+  }
+  let before = @resources.ledger_usage(parent.ledger)
+  assert_true(run.publication_definition is None)
+  assert_true(selected.requires_public_result_evidence(0))
+  assert_true(publish(other_definition) is Err(Artifact(ForeignRun)))
+  assert_true(feed(other_definition) is Err(Run(ForeignOriginal)))
   assert_eq(@resources.ledger_usage(parent.ledger), before)
-  let (_, artifacts, _) = prepare_installed_effect_computed_unit_artifacts(
-    run,
-    plan,
-    request,
-    model.compiled,
-    ModelInput(model.graph),
-    inputs,
-    results,
-    retention,
-    100000,
-    10000,
-    64,
-    imported=None,
-  ).unwrap()
-  assert_eq(artifacts.length(), 1)
+  let (_, published, _) = publish(model.definition).unwrap()
+  let (_, input_artifacts, _) = feed(model.definition).unwrap()
+  assert_eq(published.length(), 1)
+  assert_eq(input_artifacts.length(), 1)
   assert_false(@strategy.captured_task_completed(dag, model_task))
   assert_true(run.publication_definition is None)
   @execution.cancel_completed_relation_export_receipt(receipt)
