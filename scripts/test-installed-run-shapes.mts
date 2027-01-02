@@ -40,12 +40,13 @@ const [consumer, platformPackage, sourceSha, selection, ...extra] = process.argv
 const caseNormalizationSelected = selection === '--case-normalization';
 const modelImportsSelected = selection === '--additional-model-imports';
 const effectPublicationSelected = selection === '--effect-publication-ownership';
+const csvInferStoreSelected = selection === '--csv-infer-store';
 const useModelImportStoreDefaults = modelImportsSelected || effectPublicationSelected;
 assert(consumer && platformPackage && sourceSha && extra.length === 0 &&
   (selection === undefined || useModelImportStoreDefaults || selection === '--terminal-parity' ||
     selection === '--public-run-naming' || selection === '--engine-csv-providers' ||
     selection === '--checkpointless-effect-recovery' || selection === '--checkpointless-effect-recovery-sdk' ||
-    caseNormalizationSelected) &&
+    caseNormalizationSelected || csvInferStoreSelected) &&
   [consumer, platformPackage].every(isAbsolute), 'Pass the installed consumer, Native platform package and source SHA');
 const configuredStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
 if (selection === '--engine-csv-providers' || caseNormalizationSelected ||
@@ -1547,7 +1548,9 @@ assert.equal(effectPublicationCases.length, originalEffectCases.size);
 const cases = modelImportsSelected ? modelImportCases
   : effectPublicationSelected ? [...effectPublicationCases, ...matrix.effectPublication]
   : selection === '--engine-csv-providers' ? providerCases.cases
-  : caseNormalizationSelected ? caseNormalizations : matrix.cases;
+  : caseNormalizationSelected ? caseNormalizations
+  : csvInferStoreSelected ? matrix.cases.filter(({name}) => name === 'c-m1-w1') : matrix.cases;
+if (csvInferStoreSelected) assert.equal(cases.length, 1, 'Expected the original CSV INFER and STORE case');
 const reports: Report[] = [];
 const failures: Error[] = [];
 async function observeCase(entry: Entry, testCase: Case, crossCheck?: CrossCheck) {
