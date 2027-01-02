@@ -497,6 +497,44 @@ priv struct CombinedModelPredecessor {
 }
 
 ///|
+fn start_combined_unit_predecessor_at_capacity(
+  dag : @strategy.CapturedDAG,
+  task : Int32,
+  dispatch : @local_driver.LocalManagedDispatchConfiguration[Int32],
+) -> Result[
+  @local_driver.LocalManagedDispatchOperations[Int32],
+  @local_driver.LocalDispatchIssue,
+] raise {
+  let ledger = @strategy.captured_dag_ledger(dag)
+  let limits = @resources.ledger_admission_limits(ledger)
+  let before = @resources.ledger_usage(ledger)
+  let (_, required) = @local_driver.local_managed_dispatch_site_capacity(
+    dispatch,
+  ).unwrap()
+  let headroom = limits.execution_bytes - before.reserved_execution_bytes
+  assert_true(required > 0L && required <= headroom)
+  let spare = headroom - required
+  let short = @resources.reserve_capacity(ledger, 0L, spare + 1L).unwrap()
+  let before_refusal = @resources.ledger_usage(ledger)
+  let refusal = @local_driver.start_local_managed_dispatch_node(dispatch)
+  let after_refusal = @resources.ledger_usage(ledger)
+  @resources.settle_capacity(ledger, short).unwrap()
+  assert_true(refusal is Err(Execution(Physical(ExecutionLimit))))
+  assert_eq(after_refusal, before_refusal)
+  assert_eq(@strategy.next_captured_task(dag), Some(task))
+  assert_false(@strategy.captured_task_completed(dag, task))
+  let exact = @resources.reserve_capacity(ledger, 0L, spare).unwrap()
+  let started = @local_driver.start_local_managed_dispatch_node(dispatch)
+  let after_admission = @resources.ledger_usage(ledger)
+  // The sibling constrains admission only. Growth and return use the same
+  // original Task reservation under the existing run policy.
+  @resources.settle_capacity(ledger, exact).unwrap()
+  assert_eq(after_admission.reserved_execution_bytes, limits.execution_bytes)
+  assert_eq(after_admission.attempts, before.attempts + 1)
+  started
+}
+
+///|
 // Complete each checked predecessor in the original DAG. This records the
 // import's receiving edge before the Model borrows the last Compute output.
 fn open_combined_unit_model_input(
@@ -506,6 +544,7 @@ fn open_combined_unit_model_input(
   execution : @execution.SequenceExecutionLimits,
   measure : @execution.FixedInputGuardMeasureLimits,
   predecessors : Array[CombinedModelPredecessor],
+  model_boundary : CombinedSourceModelBoundary,
 ) -> (@local_query_time.ClientInferInputExecution, @execution.PreparedInferRows) raise {
   let graph = @strategy.captured_dag_graph(dag)
   let registry = @connector.prepare_capability_registry(
@@ -612,8 +651,12 @@ fn open_combined_unit_model_input(
       .unwrap()
       .unwrap()
     @strategy.select_captured_managed_registration(dag, task, registration).unwrap()
-    let operations = match
-      @local_driver.start_local_managed_dispatch_node(dispatch) {
+    let started = if model_boundary is ModelRequest {
+      start_combined_unit_predecessor_at_capacity(dag, task, dispatch)
+    } else {
+      @local_driver.start_local_managed_dispatch_node(dispatch)
+    }
+    let operations = match started {
       Ok(value) => value
       Err(Execution(Physical(ExecutionLimit))) =>
         fail(
@@ -761,10 +804,11 @@ fn check_combined_unit_model_request(
   execution : @execution.SequenceExecutionLimits,
   measure : @execution.FixedInputGuardMeasureLimits,
   predecessors : Array[CombinedModelPredecessor],
+  model_boundary : CombinedSourceModelBoundary,
 ) -> Unit raise {
   let occurrence = plan.occurrence
   let (mapped_input, mapped) = open_combined_unit_model_input(
-    dag, occurrence, sequences, execution, measure, predecessors,
+    dag, occurrence, sequences, execution, measure, predecessors, model_boundary,
   )
   defer close_combined_unit_model_input(mapped_input) |> ignore
   let completed = @local_query_time.client_infer_completed_input(mapped_input).unwrap()
@@ -1803,13 +1847,20 @@ fn combined_source_unit_completed_fixture(
     (Some(child), [(producer_task, sequence, bindings, proof)])
   }
   let bound = bind_prepared_client_effect_run(prepared, admission, definition).unwrap()
+  let execution_bytes = if model_columns {
+    @local_query_time.client_local_preparation_initial_limits(
+      @local_query_time.client_local_resource_policy(),
+    ).unwrap().execution_bytes
+  } else {
+    10000000L
+  }
   let ledger = @resources.create_ledger({
     planning_work: 100000,
     attempts: 10,
     holdings: 10,
     transfer_bytes: 10000000L,
     retained_bytes: 10000000L,
-    execution_bytes: 10000000L,
+    execution_bytes,
   }).unwrap()
   let reads = originals.mapi((index, original) => {
     let (route, owner) = match original {
@@ -2666,6 +2717,7 @@ fn combined_source_unit_completed_fixture(
           execution,
           measure,
           model_predecessors,
+          model_boundary,
         )
       }
     }
@@ -2675,7 +2727,7 @@ fn combined_source_unit_completed_fixture(
       )
       let occurrence = infers[0].occurrence
       let (model_input, _) = open_combined_unit_model_input(
-        dag, occurrence, sequences, execution, measure, model_predecessors,
+        dag, occurrence, sequences, execution, measure, model_predecessors, model_boundary,
       )
       defer close_combined_unit_model_input(model_input) |> ignore
       let input = @local_query_time.client_infer_completed_input(model_input).unwrap()
