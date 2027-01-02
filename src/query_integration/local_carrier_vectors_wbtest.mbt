@@ -878,6 +878,7 @@ fn run_standard_vectors_provider(variant : String) -> Unit raise {
     vectors_live,
     obligations=vector_obligations,
     carrier_inputs=[(projected_input, material)],
+    expected_input_return=InputsRetained,
   )
   let vector_rows = local_managed_test_rows(vectors_ops)
   // Successful settlement observed pending cleanup; output retention and

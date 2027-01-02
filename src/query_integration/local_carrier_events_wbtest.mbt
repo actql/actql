@@ -2705,6 +2705,11 @@ test "standard Host runs registered bounded Events provider" {
       events_live,
       obligations?=event_obligations,
       require_provider=relation_input,
+      expected_input_return=if relation_input {
+        InputsRetained
+      } else {
+        InputsReturned
+      },
       carrier_inputs~,
     )
     // Settlement performed one real cleanup poll, which returned false.

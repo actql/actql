@@ -287,6 +287,17 @@ fn start_local_managed_test_task_operations(
 suberror ManagedFinalizationStopped
 
 ///|
+fn assert_local_managed_test_input_return(
+  expected : @strategy.ManagedRelationInputCustody,
+  actual : @strategy.ManagedRelationInputCustody,
+) -> Unit raise {
+  match (expected, actual) {
+    (InputsReturned, InputsReturned) | (InputsRetained, InputsRetained) => ()
+    _ => fail("Local managed input return did not match the fixture")
+  }
+}
+
+///|
 fn run_local_managed_test_task(
   installed : @local_driver.LocalDispatchModule,
   run : @strategy.CapturedDAG,
@@ -306,6 +317,7 @@ fn run_local_managed_test_task(
   ordered_outputs~ : Array[@local_driver.LocalManagedAvailableOutput[Int32]]? = None,
   grant? : @strategy.TaskActivationGrant,
   finalization_failure? : Ref[@local_driver.LocalDispatchIssue?],
+  expected_input_return~ : @strategy.ManagedRelationInputCustody = InputsReturned,
   before_start? : () -> Unit,
 ) -> (
   @local_driver.LocalManagedDispatchOperations[Int32],
@@ -571,7 +583,10 @@ fn run_local_managed_test_task(
       break
     }
   }
-  assert_true((operations.settle)().unwrap() is InputsReturned)
+  assert_local_managed_test_input_return(
+    expected_input_return,
+    (operations.settle)().unwrap(),
+  )
   let completed = match
     (operations.complete)(payload, operations.storage_bytes, fn() {
       available.val
@@ -647,10 +662,10 @@ fn run_local_managed_carrier_test_task(
     (transfer.finish)().unwrap()
   }
   (operations.execute)().unwrap()
-  match (expected_input_return, (operations.settle)().unwrap()) {
-    (InputsReturned, InputsReturned) | (InputsRetained, InputsRetained) => ()
-    _ => fail("Local managed Carrier input return did not match the fixture")
-  }
+  assert_local_managed_test_input_return(
+    expected_input_return,
+    (operations.settle)().unwrap(),
+  )
   let completed = (operations.complete_carrier)().unwrap()
   let material = (operations.carrier_material)().unwrap()
   if !@execution.carrier_managed_completed_output_available(completed) {
