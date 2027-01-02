@@ -867,21 +867,9 @@ test "source-free Model and terminal Content admit the same Request and reject m
 }
 
 ///|
-test "one acquired serialized Model retains its original Query module and prefix before same Request Scope" {
-  let f = request_serialized_model_fixture(single_capture=true)
-  let (content_task, content_step) = @publication_host.client_infer_input_content_coordinates(
-    f.occurrence,
-  ).unwrap()
-  let checked = @publication_host.prepared_client_graph(f.prepared)
-  assert_eq(
-    @strategy.graph_stage_operation_task(checked, 1, content_step),
-    Some(content_task),
-  )
-  assert_true(content_task != 1)
-  assert_eq(
-    (content_task, content_step),
-    (f.graph.serialization.unwrap().task, f.graph.serialization.unwrap().step),
-  )
+test "one acquired Model adopts the original Query module on the same Request Scope" {
+  let f = request_serialized_model_fixture(single_capture=true, serialized=false)
+  assert_true(f.graph.serialization is None)
   assert_eq(
     @publication_host.prepared_client_captured_prefix_count(f.prepared),
     1,
@@ -892,18 +880,6 @@ test "one acquired serialized Model retains its original Query module and prefix
     ),
     1,
   )
-  let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
-  let prefix = prepare_test_model_serialization_prefix(
-    f.parent,
-    f.input,
-    f.request,
-    f.compiled,
-    f.definition,
-    execution,
-    measurement,
-    None,
-    None,
-  ).unwrap()
   let calls = Ref(0)
   let original = prepare_request_model_capture_module(
     f.parent,
@@ -964,7 +940,6 @@ test "one acquired serialized Model retains its original Query module and prefix
     20,
     20,
     20,
-    content_prefix=Some(prefix),
   ).unwrap()
   let scope = prepare_request_model_read_scope(f.parent, f.input, plan).unwrap()
   complete_request_model_preparation(f.parent, f.input, plan).unwrap()
@@ -981,9 +956,6 @@ test "one acquired serialized Model retains its original Query module and prefix
       f.graph,
       true,
     ).unwrap(),
-  )
-  assert_true(
-    cleanup_installed_managed_serialization_prefix(run, prefix).unwrap(),
   )
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
@@ -1879,21 +1851,8 @@ fn request_node_model_layout_declaration(
 fn request_node_model_plan_inputs() -> (
   RequestSerializedModelFixture,
   ClientInstalledManagedSourceFreePreparation,
-  ClientInstalledManagedSerializationPreparation,
 ) raise {
-  let f = request_serialized_model_fixture()
-  let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
-  let prefix = prepare_test_model_serialization_prefix(
-    f.parent,
-    f.input,
-    f.request,
-    f.compiled,
-    f.definition,
-    execution,
-    measurement,
-    None,
-    None,
-  ).unwrap()
+  let f = request_serialized_model_fixture(serialized=false)
   let selected_module = prepare_request_model_source_free_module(
     f.parent,
     f.input,
@@ -1908,12 +1867,12 @@ fn request_node_model_plan_inputs() -> (
     terminal_content=None,
     components_factory=model_input_fixture_component,
   )
-  (f, selected_module, prefix)
+  (f, selected_module)
 }
 
 ///|
-test "Request Node Model Plan retains actual layout extent before Scope read and shared prefix retirement" {
-  let (f, selected_module, prefix) = request_node_model_plan_inputs()
+test "Request Node Model Plan retains actual layout extent before Scope read and same Run retirement" {
+  let (f, selected_module) = request_node_model_plan_inputs()
   let layout = request_node_model_layout_declaration(f.graph)
   let installation = request_node_model_layout_installation()
   let plan = prepare_request_node_model_plan_fixture(
@@ -1938,7 +1897,6 @@ test "Request Node Model Plan retains actual layout extent before Scope read and
   let scope = prepare_request_model_read_scope(f.parent, f.input, plan).unwrap()
   complete_request_model_preparation(f.parent, f.input, plan).unwrap()
   let run = begin_request_model_managed_run(f.parent, f.request, scope).unwrap()
-  request_node_model_complete_prefix(run, f, prefix)
   let before = @resources.ledger_usage(f.parent.ledger)
   let read = @publication_host.prepare_client_node_model_read_layout(
     scope,
@@ -1984,9 +1942,6 @@ test "Request Node Model Plan retains actual layout extent before Scope read and
   @publication_host.stop_client_model_read(read).unwrap()
   @publication_host.settle_client_model_read(read, true).unwrap()
   assert_true(
-    cleanup_installed_managed_serialization_prefix(run, prefix).unwrap(),
-  )
-  assert_true(
     @publication_host.finish_client_model_read_scope(
       scope,
       f.compiled,
@@ -2002,7 +1957,7 @@ test "Request Node Model Plan retains actual layout extent before Scope read and
 
 ///|
 test "Request Node Model Plan keeps original layout refusal before Scope and leaves same parent cleanup" {
-  let (f, selected_module, _) = request_node_model_plan_inputs()
+  let (f, selected_module) = request_node_model_plan_inputs()
   let layout = request_node_model_layout_declaration(f.graph)
   let installation = request_node_model_layout_installation()
   let before = @resources.ledger_usage(f.parent.ledger)
@@ -2036,34 +1991,8 @@ test "Request Node Model Plan keeps original layout refusal before Scope and lea
 }
 
 ///|
-fn request_node_model_complete_prefix(
-  run : ClientInstalledManagedRun,
-  f : RequestSerializedModelFixture,
-  prefix : ClientInstalledManagedSerializationPreparation,
-) -> Unit raise {
-  let child = start_installed_managed_serialization_prefix(
-    run,
-    f.prepared,
-    prefix,
-  ).unwrap()
-  let mut complete = false
-  for _ in 0..<1000 {
-    match advance_client_serialization_prefix(child, 1).unwrap() {
-      @local.Complete(output, ..) => {
-        assert_eq(@execution.completed_row_count(output), 1)
-        complete = true
-        break
-      }
-      @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
-      _ => fail("same original Request Model prefix")
-    }
-  }
-  assert_true(complete)
-}
-
-///|
-test "Request Node Model read issued before prefix cannot refresh or claim the changed original Ledger" {
-  let (f, selected_module, prefix) = request_node_model_plan_inputs()
+test "Request Node Model read cannot refresh or claim after capacity changes on the same Ledger" {
+  let (f, selected_module) = request_node_model_plan_inputs()
   let layout = request_node_model_layout_declaration(f.graph)
   let installation = request_node_model_layout_installation()
   let plan = prepare_request_node_model_plan_fixture(
@@ -2099,7 +2028,9 @@ test "Request Node Model read issued before prefix cannot refresh or claim the c
     layout.layout_artifact_cid,
     None,
   ).unwrap()
-  request_node_model_complete_prefix(run, f, prefix)
+  let ledger = run.ledger.unwrap()
+  assert_true(physical_equal(ledger, f.parent.ledger))
+  let intervening = @resources.reserve_capacity(ledger, 1L, 1L).unwrap()
   assert_true(
     @publication_host.claim_client_node_model_preparation_layout(
       early_read,
@@ -2117,9 +2048,7 @@ test "Request Node Model read issued before prefix cannot refresh or claim the c
   // Retire this failed original; never issue a replacement read in its Scope.
   @publication_host.stop_client_model_read(early_read).unwrap()
   @publication_host.settle_client_model_read(early_read, true).unwrap()
-  assert_true(
-    cleanup_installed_managed_serialization_prefix(run, prefix).unwrap(),
-  )
+  @resources.settle_capacity(ledger, intervening).unwrap()
   assert_true(
     @publication_host.finish_client_model_read_scope(
       scope,
@@ -2136,19 +2065,7 @@ test "Request Node Model read issued before prefix cannot refresh or claim the c
 
 ///|
 test "Request acquired Node Model binds original provider and physical Plan on the same parent before Scope" {
-  let f = request_serialized_model_fixture(single_capture=true)
-  let (_, execution, measurement) = client_local_execution_limits(max_rows=1)
-  let prefix = prepare_test_model_serialization_prefix(
-    f.parent,
-    f.input,
-    f.request,
-    f.compiled,
-    f.definition,
-    execution,
-    measurement,
-    None,
-    None,
-  ).unwrap()
+  let f = request_serialized_model_fixture(single_capture=true, serialized=false)
   let provider = @execution.execution_capacity(7L, 9L).unwrap()
   let calls = Ref(0)
   // A missing original provider cannot enter any Query/module constructor.
@@ -2271,7 +2188,7 @@ test "Request acquired Node Model binds original provider and physical Plan on t
     20,
     20,
   ).unwrap()
-  assert_true(plan.content_prefix is Some(same) && physical_equal(same, prefix))
+  assert_true(plan.content_prefix is None)
   let scope = prepare_request_model_read_scope(f.parent, f.input, plan).unwrap()
   complete_request_model_preparation(f.parent, f.input, plan).unwrap()
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
@@ -2288,9 +2205,6 @@ test "Request acquired Node Model binds original provider and physical Plan on t
       f.graph,
       true,
     ).unwrap(),
-  )
-  assert_true(
-    cleanup_installed_managed_serialization_prefix(run, prefix).unwrap(),
   )
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)

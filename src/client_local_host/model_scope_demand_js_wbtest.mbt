@@ -113,7 +113,7 @@ test "Node Model demand retains distinct original bootstrap and complete read ov
 
 ///|
 test "same Request Model Scope uses configured planning demand and keeps original cleanup" {
-  let (f, selected_module, prefix) = request_node_model_plan_inputs()
+  let (f, selected_module) = request_node_model_plan_inputs()
   let layout = request_node_model_layout_declaration(f.graph)
   let plan = prepare_request_node_model_plan_fixture(
     f.parent,
@@ -160,7 +160,7 @@ test "same Request Model Scope uses configured planning demand and keeps origina
   assert_true(demand.planning_work > plan.model_limits.planning_work)
   assert_true(demand.planning_work < ordinary.planning_work)
   assert_true(physical_equal(plan.source_free.unwrap(), selected_module))
-  assert_true(physical_equal(plan.content_prefix.unwrap(), prefix))
+  assert_true(plan.content_prefix is None)
   let scope = prepare_request_model_read_scope(f.parent, f.input, plan).unwrap()
   complete_request_model_preparation(f.parent, f.input, plan).unwrap()
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
@@ -174,16 +174,13 @@ test "same Request Model Scope uses configured planning demand and keeps origina
       true,
     ).unwrap(),
   )
-  assert_true(
-    cleanup_installed_managed_serialization_prefix(run, prefix).unwrap(),
-  )
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
 
 ///|
 test "Node Model Plan keeps the exact physical component limits on its same claimed Scope" {
-  let (f, selected_module, prefix) = request_node_model_plan_inputs()
+  let (f, selected_module) = request_node_model_plan_inputs()
   let layout = request_node_model_layout_declaration(f.graph)
   let support = @environment.model_response_profile_limits(
     layout.response_profile,
@@ -230,7 +227,6 @@ test "Node Model Plan keeps the exact physical component limits on its same clai
   let scope = prepare_request_model_read_scope(f.parent, f.input, plan).unwrap()
   complete_request_model_preparation(f.parent, f.input, plan).unwrap()
   let run = begin_request_model_managed_run(f.parent, f.request, scope).unwrap()
-  request_node_model_complete_prefix(run, f, prefix)
   let read = @publication_host.prepare_client_node_model_read_layout(
     scope,
     f.compiled,
@@ -267,9 +263,6 @@ test "Node Model Plan keeps the exact physical component limits on its same clai
   @publication_host.stop_client_model_read(read).unwrap()
   @publication_host.settle_client_model_read(read, true).unwrap()
   assert_true(
-    cleanup_installed_managed_serialization_prefix(run, prefix).unwrap(),
-  )
-  assert_true(
     @publication_host.finish_client_model_read_scope(
       scope,
       f.compiled,
@@ -285,7 +278,7 @@ test "Node Model Plan keeps the exact physical component limits on its same clai
 
 ///|
 test "Node Model physical layout exact minimum admits while one-short and foreign refuse before Plan" {
-  let (f, selected_module, _) = request_node_model_plan_inputs()
+  let (f, selected_module) = request_node_model_plan_inputs()
   let original = request_node_model_layout_declaration(f.graph)
   let support = @environment.model_response_profile_limits(
     original.response_profile,
@@ -359,7 +352,7 @@ test "Node Model physical layout exact minimum admits while one-short and foreig
   ).unwrap()
   assert_true(physical_equal(plan.model_limits, effect_model_plan_limits))
   // No Scope/Model/transport was started. The original Request owns and
-  // retires its Plan, compilation, prefix and construction borrow unchanged.
+  // retires its Plan, compilation and construction borrow unchanged.
   @resources.return_preparation_body_borrow(f.holder).unwrap() |> ignore
   abort_request_preparation_after_cleanup(f.parent).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
