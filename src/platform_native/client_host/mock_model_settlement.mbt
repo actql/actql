@@ -632,9 +632,6 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
     }
     retained = next
     workspace = Int64::max(workspace, e)
-    // Pinned Native StringBuilder doubling and Map/Array bucket growth are
-    // independent contiguous constructors, not the logical R/E sum. The
-    // largest malformed envelope collection has at most one entry per byte.
     guard native_private_store_layout_block(layout.envelope_bytes)
       is Some(block) else {
       return Err(Encoding)
@@ -659,6 +656,11 @@ fn NativeLocalJournalCapture::prepare_private_store_layouts_construction(
 }
 
 ///|
+// The JSON decoder checks the envelope's fixed shape before parsing. The
+// constructor's total reference slots bound its largest backing array.
+let private_store_envelope_reference_slots : Int64 = @publication.private_evidence_envelope_json_construction().reference_slots
+
+///|
 fn native_private_store_layout_block(envelope_bytes : Int32) -> Int64? {
   let bytes = envelope_bytes.to_int64()
   let mut capacity = 8L
@@ -667,6 +669,6 @@ fn native_private_store_layout_block(envelope_bytes : Int32) -> Int64? {
   }
   @resources.managed_text_reference_placement(
     capacity,
-    reference_slots=capacity + 1L,
+    reference_slots=private_store_envelope_reference_slots,
   )
 }

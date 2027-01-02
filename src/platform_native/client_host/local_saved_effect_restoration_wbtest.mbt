@@ -58,6 +58,27 @@ test "Native saved constructor placement uses pinned text and reference extents"
 }
 
 ///|
+#cfg(target="native")
+test "Native private Store envelope placement grows text with a fixed reference bound" {
+  let (header, width, terminator, array_header, pointer) = @resources.managed_allocator_geometry().unwrap()
+  let envelope = @publication.private_evidence_envelope_json_construction()
+  let references = array_header + envelope.reference_slots * pointer
+  let extent = @publication.PrivateEvidenceExtent::StoreRecord(6000000)
+  let small = @publication.private_evidence_record_bytes(1, extent~).unwrap()
+  let large = @publication.private_evidence_record_bytes(4000000, extent~).unwrap()
+  assert_true(small > 128 && small <= 256)
+  assert_true(large > 4194304 && large <= 8388608)
+  assert_eq(
+    native_private_store_layout_block(small),
+    Some(Int64::max(header + 512L * width + terminator, references)),
+  )
+  assert_eq(
+    native_private_store_layout_block(large),
+    Some(header + 16777216L * width + terminator),
+  )
+}
+
+///|
 test "Effect preview display accounts for the admitted canonical text extent" {
   let text = "x".repeat(68079)
   let limits : @checkpoint.WireLimits = {
