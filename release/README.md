@@ -31,32 +31,32 @@ Ask the repository owner to approve the exact source SHA and artifacts
 before publishing packages, creating the tag, or integrating into `main`.
 Use the publication steps below for the approved artifact set.
 
-## v0.0.2 Initial Developer Preview release
+## v0.0.3 Developer Preview release
 
-The selected release is **v0.0.2, Initial Developer Preview**, for
-TypeScript/Node and the Native CLI, with `latest` as the intended npm channel.
-The user entrypoints are:
+The selected release is **v0.0.3, Developer Preview**, for
+TypeScript/Node and the Native CLI. Both cohorts stage on `verified-rc`.
+After approved promotion to `latest`, users install with:
 
 ```sh
 npm install @actql/node
 npm install -g actql
 ```
 
-Both Node and CLI target macOS arm64 and Linux x64/glibc at the same `0.0.2`
+Both Node and CLI target macOS arm64 and Linux x64/glibc at the same `0.0.3`
 version. The current macOS qualification host is 26; do not declare an older
 minimum without the final binary ABI and actual installed acceptance. Intel
 Macs, Windows, musl, Python, Explorer and managed Cloud deployment are outside
 this release. APIs, syntax and storage formats may
-change incompatibly during the preview; see [the release notes](notes/v0.0.2.md).
+change incompatibly during the preview; see [the release notes](notes/v0.0.3.md).
 Legacy version numbers and retained fixtures below remain historical inputs.
 Preparation commands produce local candidates, not registry availability.
 Staging, publication, tags and promotion retain the exact-byte, protected
 executor and owner-selected scope requirements below.
 
 The standard cohort is `@actql/client-wire`, `@actql/sdk`,
-`@actql/local-node`, and `@actql/node`, with the same selected `0.0.2` version
-and exact internal dependencies. The legacy `0.0.1` cohort file is not the
-v0.0.2 recipe and does not authorize replacing an existing public version.
+`@actql/local-node`, and `@actql/node`, with the same selected `0.0.3` version
+and exact internal dependencies. The legacy `0.0.1` cohort file remains a
+historical input and does not authorize replacing an existing public version.
 `@actql/sdk` remains a remote Client with no Local runtime or
 DuckDB. `@actql/node` includes the standard Local implementation; consumers do
 not assemble internal packages. `@actql/otel-node` is optional and independent.
@@ -342,11 +342,11 @@ authenticated execution and untested OS/CPU/libc/Node combinations are not
 claimed by this RC acceptance. Declare a support row only after that exact
 environment consumes the fixed artifacts successfully.
 
-The v0.0.2 Native CLI supports Local projects and quick queries, plus explicit
+The v0.0.3 Native CLI supports Local projects and quick queries, plus explicit
 Remote transport. Its macOS arm64 and Linux x64/glibc artifacts and acceptance
 are separate from the Node archives; neither supplies the other's evidence. The existing
 `actql@0.0.1` placeholder remains immutable. Follow the
-[Native CLI procedure](native-cli.md) for the selected v0.0.2 bytes and scope.
+[Native CLI procedure](native-cli.md) for the selected v0.0.3 bytes and scope.
 
 
 ## Optional standalone Explorer cohort

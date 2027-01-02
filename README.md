@@ -4,13 +4,13 @@
 
 **The SQL-based data & workflow engine for AI agents.**
 
-**v0.0.2 — Initial Developer Preview.** Start with TypeScript/Node
+**v0.0.3 — Developer Preview.** Start with TypeScript/Node
 (`npm install @actql/node`) or the CLI (`npm install -g actql`). Both target
 macOS arm64 and Linux x64 with glibc. The macOS qualification environment is
 26; earlier macOS versions are not yet declared supported. Python distribution
 is deferred. Public APIs, syntax, and storage formats may change incompatibly
 during the preview. See
-the [release notes](release/notes/v0.0.2.md) for scope and limitations.
+the [release notes](release/notes/v0.0.3.md) for scope and limitations.
 
 Read across SaaS, databases, and files, join and transform the data, and
 write results back. When a judgment is needed, an LLM makes it inside the same

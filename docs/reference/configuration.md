@@ -75,6 +75,14 @@ A Task reused at different coordinates needs its own receiver declaration at
 each dependent occurrence. The single-receiver document remains valid for
 a Program with one matching dependent occurrence.
 
+For a Native HTTP Model, put the policy document inline as
+`upstream_model_outputs` in the receiving installation's `run_policy_file`.
+Use the producer and receiver from the same checked Program and the Task,
+profile, binding, and schema CIDs declared by the installations you are about
+to adopt. Write the policy before running `actql adopt`. The declaration
+classifies the upstream result for that receiver without granting permission
+to send it.
+
 ## Host configuration
 
 `~/.config/actql/host.json`, created by `actql init`, or the file named with

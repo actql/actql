@@ -1,6 +1,6 @@
-# Native CLI v0.0.2 artifact and publication procedure
+# Native CLI v0.0.3 artifact and publication procedure
 
-The selected **v0.0.2 Initial Developer Preview** includes Native Local
+The selected **v0.0.3 Developer Preview** includes Native Local
 project/quick-query execution and explicit Remote HTTPS/mTLS transport. Its
 release platforms are macOS arm64 and Linux x64/glibc. The current macOS
 qualification host is 26; an earlier minimum requires the final binary ABI
@@ -9,12 +9,13 @@ that artifact's qualification. Intel Macs, Windows, musl and Python are outside
 this release. Public APIs, command syntax
 and storage formats may change incompatibly during the preview.
 
-The user entry is `npm install -g actql`, with `latest` as the selected release
-channel. The existing `actql@0.0.1` placeholder stays immutable. The explicit
-v0.0.2 version, source, artifacts and accepted scope must remain bound through
+The cohort stages on `verified-rc`. After approved promotion to `latest`,
+users install with `npm install -g actql`. The existing `actql@0.0.1`
+placeholder stays immutable. The explicit
+v0.0.3 version, source, artifacts and accepted scope must remain bound through
 the procedures below; package metadata alone cannot select or qualify a binary.
 See the [CLI README](../packages/native-cli/README.md) and
-[release notes](notes/v0.0.2.md) for the user-facing scope.
+[release notes](notes/v0.0.3.md) for the user-facing scope.
 
 Build from a clean fixed HEAD with the repository-pinned MoonBit compiler,
 under the existing local heavy guard. A Local release requires the normal
@@ -74,7 +75,7 @@ The tested OS/glibc/library set and an older untested bound are distinct.
 After both selected platform artifacts are qualified at the same clean source SHA:
 
 ```sh
-node scripts/native-cli-release.mjs prepare-local .artifacts/cli-rc-<sha> release/0.0.2/native-cli-cohort.json \
+node scripts/native-cli-release.mjs prepare-local .artifacts/cli-rc-<sha> release/0.0.3/native-cli-cohort.json \
   .artifacts/native-cli-darwin-arm64-<sha> \
   .artifacts/native-cli-linux-x64-gnu-<sha>
 node scripts/native-cli-release.mjs verify .artifacts/cli-rc-<sha>
@@ -89,8 +90,8 @@ source, executable digest, macOS deployment bound and Linux glibc before startin
 chooses another binary or executes a Node fallback engine.
 
 The cohort file has exactly `packageVersion`, `registry`, `access` and `tag`.
-Use `0.0.2`, the public npm registry URL, `public` access and the selected
-`latest` tag for this release. The shared version parser
+Use `0.0.3`, the public npm registry URL, `public` access and the selected
+`verified-rc` staging tag for this release. The shared version parser
 supports final, alpha, beta and RC spellings. These are local candidate inputs,
 not owner approval, registry availability or platform acceptance. Preparation
 clones metadata into its unique staging directory and preserves source files.

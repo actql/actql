@@ -1,6 +1,6 @@
 # Native CLI
 
-ActQL CLI v0.0.2 — Initial Developer Preview
+ActQL CLI v0.0.3 — Developer Preview
 
 ```sh
 npm install -g actql
@@ -15,7 +15,7 @@ macOS qualification environment is 26; the final binary's ABI and installed
 acceptance must establish any earlier minimum. Intel Macs, Windows and musl
 are outside this release. Public APIs, command syntax, and
 storage formats may change incompatibly during the preview. See the
-[release notes](../../release/notes/v0.0.2.md).
+[release notes](https://github.com/actql/actql/blob/main/release/notes/v0.0.3.md).
 
 The npm package installs a small launcher and the selected Native executable.
 Node 22.22.0 or newer starts the launcher; the executable itself is Node-free.
