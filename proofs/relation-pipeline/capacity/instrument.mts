@@ -134,12 +134,12 @@ function instrumentPackage(original: string) {
 export const replacements: Readonly<Partial<Record<string, readonly (readonly [string, string])[]>>> = {
   [packagePath]: [['supported_targets = "+js+wasm+native"', 'supported_targets = "+js+wasm+native"']],
   [providers]: [
-    ['  (provider.start)(\n    sequence,\n    inputs.map(input => RelationInput(input)),',
-      `  let declared = managed_provider_capacity(provider, sequence).unwrap()
-  println("ACTQL_PIPELINE_FAULT:{\\"kind\\":\\"capacity declaration\\",\\"steps\\":" + @execution.generated_sequence_step_count(sequence).to_string() + ",\\"retainedBytes\\":" + declared.retained_bytes.to_string() + ",\\"executionBytes\\":" + declared.execution_bytes.to_string() + "}")
-  (provider.start)(
-    sequence,
-    inputs.map(input => RelationInput(input)),`],
+    ['  match provider.start_extension {\n    Some(Numeric(start)) =>',
+      `  if managed_provider_capacity(provider, sequence) is Some(declared) {
+    println("ACTQL_PIPELINE_FAULT:{\\"kind\\":\\"capacity declaration\\",\\"steps\\":" + @execution.generated_sequence_step_count(sequence).to_string() + ",\\"retainedBytes\\":" + declared.retained_bytes.to_string() + ",\\"executionBytes\\":" + declared.execution_bytes.to_string() + "}")
+  }
+  match provider.start_extension {
+    Some(Numeric(start)) =>`],
   ],
   [rows]: [
     ['  let (session, token) = @bounded.start(\n    engine,', '  capacity_observe(state, "start")\n  let (session, token) = @bounded.start(\n    engine,'],

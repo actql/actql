@@ -74,6 +74,7 @@ test "observed ciphertext above the plaintext limit uses the existing envelope l
 }
 
 ///|
+#cfg(any(target="native", target="js"))
 test "private capture funding counts fixed JSON nodes and actual large envelope bytes" {
   let plain = 3_397_032
   let extent = @publication.StoreRecord(16_777_216)
