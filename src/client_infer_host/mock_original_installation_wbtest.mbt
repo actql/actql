@@ -152,7 +152,15 @@ fn original_mock_fixture(
     },
   }
   let (compiled, definition, ledger, read) = match shared_parent {
-    None => original_funded_start_read(prepared_program, plan, original_limits)
+    None =>
+      // The Read, the startup grant, and the shared attempt proof may
+      // coexist with every reserved attempt in this fixture.
+      original_funded_start_read(
+        prepared_program,
+        plan,
+        original_limits,
+        reservation_slots=slots + 3,
+      )
     Some(parent) => {
       let (compiled, definition) = original_input_capacity_run(
         prepared_program, plan,

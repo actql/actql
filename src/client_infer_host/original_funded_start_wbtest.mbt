@@ -5,6 +5,7 @@ fn original_funded_start_read(
   prepared : @publication_host.PreparedClientProgram,
   plan : @publication_host.ClientInferPlanGraph,
   limits : Limits,
+  reservation_slots~ : Int32 = 4,
 ) -> (
   @publication_host.ClientCompiledRun,
   @publication.PublicationContract,
@@ -22,7 +23,7 @@ fn original_funded_start_read(
   }).unwrap()
   let bootstrap = @resources.reserve_capacity(ledger, 3L, 2L).unwrap()
   let scope = @publication_host.begin_client_model_read_scope(
-    compiled, definition, plan, ledger, bootstrap, 4, 2, 0,
+    compiled, definition, plan, ledger, bootstrap, reservation_slots, 2, 0,
   ).unwrap()
   let read = @publication_host.prepare_client_model_read(scope, 7L, 5L).unwrap()
   (compiled, definition, ledger, read)
