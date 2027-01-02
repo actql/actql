@@ -52,6 +52,18 @@ priv struct NativeLocalFileComputeBinding {
 }
 
 ///|
+/// Return this run's installed engine before stopping its common task scope.
+fn NativeLocalFileComputeBinding::close(self : Self) -> Bool {
+  if self.installed is Some(engine) {
+    if !engine.close() {
+      return false
+    }
+    self.installed = None
+  }
+  true
+}
+
+///|
 /// Execute the complete original finite Query prefix with one Work/claim and
 /// one Common DAG. Each actual pending physical child remains cleanup-owned.
 pub async fn NativeLocalHostConnection::open_original_managed_relation_files_source_work(
@@ -116,9 +128,14 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
       }) => Some(FixedArray::make(count, None))
     _ => None
   }
+  let registered : NativeLocalFileComputeBinding? = compute_engine.map(compute => {
+    compute,
+    installed: None,
+  })
   let physical_children : Array[() -> Bool] = []
   let retain_physical_child = close => physical_children.push(close)
   let close_physical_children = () => {
+    registered.map_or(true, NativeLocalFileComputeBinding::close) &&
     close_managed_file_children(physical_children)
   }
   let close_sources = () => {
@@ -567,17 +584,12 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     return refuse(Configuration)
   }
   let plan = ManagedSourceFileExecution(rows, entries, evidence_entries)
-  let registered : NativeLocalFileComputeBinding? = compute_engine.map(compute => {
-    compute,
-    installed: None,
-  })
   let bind_compute : @local.ClientInstalledCaptureComputeBinding? = registered.map(selected => {
       (plan, run) => {
         let compute = selected.compute
         match compute.settings.bind_run(compute.physical, plan, run) {
           Ok(engine) => {
             selected.installed = Some(engine)
-            retain_physical_child(() => engine.close())
             Ok(engine.configured())
           }
           Err(primary) => Err(@native_engine.Strategy(primary))
@@ -797,9 +809,11 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     @local.input_stage_relation_snapshot_tasks(prepared),
   )
   let carrier_storage = snapshots.map(ports => ports.0)
+  // Source reads are returned by File Work after this Task scope stops.
+  // An ordered row companion still borrows its original DAG output here.
   let cleanup_ready = Some(() => {
     access.base.cleanup_entered() &&
-    close_physical_children() &&
+    registered.map_or(true, NativeLocalFileComputeBinding::close) &&
     snapshots
     .map(ports => {
       ports.1.retry_cleanup_in_original_operation(access.base.operation)
@@ -1174,6 +1188,7 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
     }
     Ok(value) => value
   }
+  owner.execution = Some(computed)
   // The terminal issuer will bind every Source from the completed Run,
   // independently of the narrower evidence each Model Read used.
   if model_graphs is Some(graphs) {
@@ -1204,7 +1219,6 @@ pub async fn NativeLocalHostConnection::open_original_managed_relation_files_sou
         )
     }
   }
-  owner.execution = Some(computed)
   match owner.require_current() {
     Err(issue) =>
       Err(
