@@ -925,14 +925,6 @@ test "original many small Text rows cross sixteen MiB total on the same finite o
 }
 
 ///|
-// Original authored machine Program, read as DATA. No test reconstructs its
-// implementation, supplies a provider, or repairs its typed graph.
-extern "js" fn original_graph_parallel_text(
-  loader : PublicationTestLoader,
-) -> String =
-  #|(loader)=>loader('node:fs').readFileSync(new URL('../../../../../scripts/fixtures/graph-parallel.program.json',import.meta.url),'utf8')
-
-///|
 fn original_graph_parallel_requirements(
   document : String,
 ) -> ClientLocalRequirements raise {
@@ -1001,9 +993,7 @@ fn original_graph_parallel_requirements(
 
 ///|
 test "original Graph parallel inputs derive finite Relation Text from literal originals" {
-  let document = original_graph_parallel_text(
-    publication_test_loader(publication_test_url()),
-  )
+  let document = publication_test_program_fixture("graph-parallel.program.json")
   let requirements = original_graph_parallel_requirements(document)
   let plan = requirements.capacity_plan
   let bound = client_local_original_values_text_bound(
@@ -1029,9 +1019,7 @@ test "original Graph parallel inputs derive finite Relation Text from literal or
 
 ///|
 test "Graph Relation Text proof keeps unknown predicate descendants on their original policy" {
-  let document = original_graph_parallel_text(
-    publication_test_loader(publication_test_url()),
-  )
+  let document = publication_test_program_fixture("graph-parallel.program.json")
   let original = original_graph_parallel_requirements(document).capacity_plan
   let unknown = original_graph_parallel_requirements(
       document.replace(old="key > 0", new="key > 0 AND true"),

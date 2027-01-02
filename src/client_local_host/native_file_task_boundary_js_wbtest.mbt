@@ -1,9 +1,4 @@
 ///|
-// Shared authored Program bytes, not a second lowering or generated oracle.
-extern "js" fn native_file_task_boundary_document() -> String =
-  #|() => process.getBuiltinModule('node:fs').readFileSync(process.cwd() + '/scripts/fixtures/native-file-task-boundary.json', 'utf8')
-
-///|
 // Real checked task coordinates for the exact normal CLI Program. The common
 // declaration uses the template's three fields; this is not Native File I/O,
 // the complete installed catalogue/keys, a Run, or physical cleanup evidence.
@@ -50,7 +45,9 @@ test "normal File boundary fixture retains thirty checked Task intervals" {
   let publication = @source_publication.prepare_published_query_environment(
     environment, publication_wire,
   ).unwrap()
-  let document = native_file_task_boundary_document()
+  let document = publication_test_program_fixture(
+    "native-file-task-boundary.json",
+  )
   let (owner, input) = native_driver_parent(document)
   prepare_request_native_document_check(
     owner,
@@ -88,7 +85,7 @@ test "normal File boundary fixture retains thirty checked Task intervals" {
   )
   abort_request_preparation_after_cleanup(owner).unwrap()
   let preparation = @publication_host.prepare_effect_free_client_program(
-    native_file_task_boundary_document(),
+    document,
     Json,
     pure_provider_environment(declaration),
     None,

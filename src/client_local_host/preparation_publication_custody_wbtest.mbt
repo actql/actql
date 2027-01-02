@@ -11,6 +11,11 @@ extern "js" fn publication_test_url() -> String =
   #|() => import.meta.url
 
 ///|
+// Read authored fixtures from the runner's staged scripts tree.
+extern "js" fn publication_test_program_fixture(name : String) -> String =
+  #|(name) => process.getBuiltinModule('node:fs').readFileSync(new URL('../../../../../scripts/fixtures/' + name, import.meta.url), 'utf8')
+
+///|
 // Preserve the original Array FFI/input boundary under this declaration only.
 #warnings("-deprecated")
 extern "js" fn publication_test_original(
