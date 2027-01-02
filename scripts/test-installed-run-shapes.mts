@@ -39,15 +39,17 @@ const settlementFixture = new URL('./fixtures/committed-model-settlement.fixture
 const [consumer, platformPackage, sourceSha, selection, ...extra] = process.argv.slice(2);
 const caseNormalizationSelected = selection === '--case-normalization';
 const modelImportsSelected = selection === '--additional-model-imports';
+const effectPublicationSelected = selection === '--effect-publication-ownership';
+const useModelImportStoreDefaults = modelImportsSelected || effectPublicationSelected;
 assert(consumer && platformPackage && sourceSha && extra.length === 0 &&
-  (selection === undefined || modelImportsSelected || selection === '--terminal-parity' ||
+  (selection === undefined || useModelImportStoreDefaults || selection === '--terminal-parity' ||
     selection === '--public-run-naming' || selection === '--engine-csv-providers' ||
     selection === '--checkpointless-effect-recovery' || selection === '--checkpointless-effect-recovery-sdk' ||
     caseNormalizationSelected) &&
   [consumer, platformPackage].every(isAbsolute), 'Pass the installed consumer, Native platform package and source SHA');
 const configuredStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
 if (selection === '--engine-csv-providers' || caseNormalizationSelected ||
-    (modelImportsSelected && configuredStoreDefaultsFile)) {
+    (useModelImportStoreDefaults && configuredStoreDefaultsFile)) {
   assert(configuredStoreDefaultsFile && isAbsolute(configuredStoreDefaultsFile), 'Pass the original product Store defaults');
 }
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
@@ -79,7 +81,7 @@ async function prepareModelImportStoreDefaults() {
   return file;
 }
 const engineStoreDefaultsFile = configuredStoreDefaultsFile ??
-  (modelImportsSelected ? await prepareModelImportStoreDefaults() : undefined);
+  (useModelImportStoreDefaults ? await prepareModelImportStoreDefaults() : undefined);
 
 // The child resolves the released SDK in the installed consumer. Issuance,
 // submission, each signed continuation and the cold read own separate PIDs.
@@ -415,6 +417,7 @@ console.log(JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? ite
 `;
 
 type Case = typeof matrix.cases[number] | typeof matrix.modelImports[number] | typeof providerCases.cases[number]
+  | typeof matrix.effectPublication[number]
   | Awaited<ReturnType<typeof installedCaseNormalizationCases>>[number];
 type Entry = 'cli' | 'sdk' | 'https';
 const terminalCases = [
@@ -595,25 +598,31 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     ? testCase.expectedContentBody : undefined;
   const expectedNamedResults = 'expectedNamedResults' in testCase ? testCase.expectedNamedResults ?? {} : {};
   const additionalResultNames = Object.keys(expectedNamedResults);
-  const resultName = 'resultName' in testCase ? testCase.resultName : 'answer';
-  if ('resultName' in testCase) report.resultName = resultName;
+  const fixtureResultName = 'resultName' in testCase ? testCase.resultName : undefined;
+  const resultName = fixtureResultName ?? 'answer';
+  if (fixtureResultName !== undefined) report.resultName = resultName;
   const finish = crossCheck && 'at' in crossCheck ? crossCheck : undefined;
   const modelRefusal = finish?.cause === 'activation' || finish?.cause === 'raw' ? finish.cause : 'ordinary';
   const source = finish?.cause === 'item-limit'
     ? testCase.source.replace('WHERE id = 1', 'WHERE id <= 2') : testCase.source;
   if (finish?.cause === 'item-limit') assert.notEqual(source, testCase.source);
   report.programSha256 = createHash('sha256').update(source).digest('hex');
+  const expectedBatches = 'expectedModelBatchSizes' in testCase ? testCase.expectedModelBatchSizes : undefined;
+  const modelBatchSizes = expectedBatches ?? testCase.expectedPosts.map(() => 1);
+  assert(modelBatchSizes.every(size => Number.isSafeInteger(size) && size > 0));
+  assert.equal(modelBatchSizes.reduce((total, size) => total + size, 0), testCase.expectedPosts.length);
+  const defaultModelItems = testCase.expectedPosts.length === 2 || (expectedRefusal && !undeclaredSource) ? 2 : 1;
   const fixture = {
-    modelItems: testCase.expectedPosts.length === 2 || (expectedRefusal && !undeclaredSource) ? 2 : 1,
+    modelItems: Math.max(defaultModelItems, ...modelBatchSizes),
     ...(undeclaredSource ? {omitResourceClassifications: true} : {}),
     ...(crossCheck && !undeclaredSource ? {terminalParity: modelRefusal} : {}),
     ...(dependentModel ? {dependentModel} : {}),
     ...(testCase.store ? {storeReview: entry === 'cli' ? 'initial-local' : 'external-signature'} : {}),
     ...(effectRecovery ? {settledEffectRecovery: true} : {}),
-    ...(modelImportsSelected && testCase.store && !crossCheck && !('expectedPreparationRefusal' in testCase)
+    ...(useModelImportStoreDefaults && testCase.store && !crossCheck && !('expectedPreparationRefusal' in testCase)
       ? {engineStoreDefaultsFile} : {}),
     ...(additionalResultNames.length > 0 ? {additionalResultNames} : {}),
-    ...('resultName' in testCase ? {
+    ...(fixtureResultName !== undefined ? {
       resultName, engineStoreDefaultsFile,
       csvInputs: 'csvInputs' in testCase ? testCase.csvInputs : providerCases.csv,
     } : {}),
@@ -1299,7 +1308,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       return;
     }
     const answered = new Set<string>();
-    for (const [index] of testCase.expectedPosts.entries()) {
+    let settledPosts = 0;
+    for (const [index, batchSize] of modelBatchSizes.entries()) {
       assert.equal(state.run_id, report.runId);
       assert.equal(state.status, 'waiting_checkpoint', JSON.stringify(terminal(state)));
       assert.equal(state.control?.physical_stop, 'confirmed');
@@ -1307,15 +1317,15 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       const checkpoint = state.checkpoint?.id ?? state.checkpoint?.checkpoint_id;
       assert(checkpoint && !answered.has(checkpoint));
       answered.add(checkpoint);
-      assert.equal(report.requests, index);
-      if (dependentModel) assert.equal(journalCounts(journal).client_model_call_settlements, index);
+      assert.equal(report.requests, settledPosts);
+      if (dependentModel) assert.equal(journalCounts(journal).client_model_call_settlements, settledPosts);
       assert.deepEqual(await readdir(destination), []);
       pendingApproval = {ref, checkpointId: checkpoint, before: observeModelApproval(journal, ref, checkpoint, report.requests)};
       if (entry === 'cli') {
         state = await native('approve-' + index, 'approve', checkpoint, '--signer', reviewer, '--wait', '--json');
       } else {
         const answer = await sdk(naming ? 'named-approve' : 'approve', 'approve-' + index, {checkpoint, kind: 'model_invocation',
-          nextCheckpoint: index + 1 < testCase.expectedPosts.length || testCase.store});
+          nextCheckpoint: index + 1 < modelBatchSizes.length || testCase.store});
         assert.deepEqual(answer.ref, ref);
         state = answer.state;
         rows = answer.rows;
@@ -1324,6 +1334,15 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       }
       pendingApproval = undefined;
       report.lastState = terminal(state);
+      settledPosts += batchSize;
+      if (expectedBatches !== undefined) {
+        assert.equal(report.requests, settledPosts);
+        const counts = journalCounts(journal);
+        assert.equal(counts.client_model_call_originals, settledPosts);
+        assert.equal(counts.client_model_call_settlements, settledPosts);
+        assert.equal(counts.client_effect_row_receipt, 0);
+        assert.equal(counts.public_index, 0);
+      }
     }
     let effectApproval: string | undefined;
     if (testCase.store) {
@@ -1359,7 +1378,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     assert.equal(beforeCold.client_runs, 1 + (report.namingControls?.stopped.length ?? 0));
     assert.equal(beforeCold.client_model_call_originals, testCase.expectedPosts.length);
     assert.equal(beforeCold.client_model_call_settlements, testCase.expectedPosts.length);
-    if ('resultName' in testCase) assert.equal(beforeCold.public_index, 1);
+    if (fixtureResultName !== undefined || expectedBatches !== undefined) assert.equal(beforeCold.public_index, 1);
     const requestsBeforeCold = report.requests;
     const originalStore = await verifyStore(ref.runDefinitionCid);
     const normalization = caseNormalizationSelected ? savedNormalizationReceipt(journal) : undefined;
@@ -1368,7 +1387,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       namedRows = await nativeNamedRows('first-published-result', state.run_id);
     }
     const cold = entry === 'cli' ? await (async () => {
-      const original = 'resultName' in testCase ? savedRunState(journal, state.run_id) : undefined;
+      const original = fixtureResultName !== undefined ? savedRunState(journal, state.run_id) : undefined;
       const startedAt = Date.now();
       const observed = await native('cold', 'status', state.run_id, '--json');
       const finishedAt = Date.now();
@@ -1400,7 +1419,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     }
     assert.deepEqual(terminal(cold.state), {runId: report.runId, status: 'succeeded', stop: 'confirmed',
       available: true, error: undefined});
-    if (entry !== 'cli' && 'resultName' in testCase) assert.equal(cold.state.revision, state.revision);
+    if (entry !== 'cli' && fixtureResultName !== undefined) assert.equal(cold.state.revision, state.revision);
     assert.deepEqual(cold.rows, rows);
     assert.deepEqual(namedRows ?? {}, expectedNamedResults);
     assert.deepEqual(cold.namedRows ?? {}, expectedNamedResults);
@@ -1416,7 +1435,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.deepEqual([content.metadata.content_cid, content.metadata.media_type, Number(content.metadata.size_bytes)],
         [cid, media_type, bytes]);
     } else {
-      if ('resultName' in testCase) {
+      if (fixtureResultName !== undefined) {
         const canonicalRows = (values: unknown[]) => values.map(value => canonicalText(value)).sort();
         assert.deepEqual(canonicalRows(cold.rows), canonicalRows(testCase.expectedRows));
       } else {
@@ -1436,7 +1455,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     report.storage = beforeCold;
     report.verified = {approvals: answered.size, ...(effectApproval ? {effectApproval} : {}),
       cold: terminal(cold.state), rows: cold.rows,
-      ...('resultName' in testCase ? {revision: cold.state.revision} : {}),
+      ...(fixtureResultName !== undefined ? {revision: cold.state.revision} : {}),
       ...(additionalResultNames.length > 0 ? {namedRows: cold.namedRows} : {}),
       writes: testCase.store ? 1 : 0, coldAdditionalRequests: report.requests - requestsBeforeCold};
     if (naming) {
@@ -1513,9 +1532,20 @@ const caseNormalizations = caseNormalizationSelected ? await (async () => {
     finally { connection.closeSync(); }
   } finally { database.closeSync(); }
 })() : [];
-const allCases = [...matrix.cases, ...matrix.modelImports, ...providerCases.cases, ...caseNormalizations];
+const modelImportCases = [...matrix.modelImports, ...matrix.effectPublication];
+const allCases = [...matrix.cases, ...modelImportCases, ...providerCases.cases, ...caseNormalizations];
 assert.equal(new Set(allCases.map(attempt => attempt.name)).size, allCases.length);
-const cases = modelImportsSelected ? matrix.modelImports
+const originalEffectCases = new Set([
+  'independent-model-content-producer-first-store',
+  'independent-model-content-producer-second-store',
+  'same-unit-model-content-producer-first-store',
+  'same-unit-model-content-producer-second-store',
+  'effect-import-values-and-file-model-store',
+]);
+const effectPublicationCases = matrix.modelImports.filter(candidate => originalEffectCases.has(candidate.name));
+assert.equal(effectPublicationCases.length, originalEffectCases.size);
+const cases = modelImportsSelected ? modelImportCases
+  : effectPublicationSelected ? [...effectPublicationCases, ...matrix.effectPublication]
   : selection === '--engine-csv-providers' ? providerCases.cases
   : caseNormalizationSelected ? caseNormalizations : matrix.cases;
 const reports: Report[] = [];
