@@ -196,12 +196,16 @@ test "strict window observes a pending peer Entry without starting it" {
 // Explicit bounded fixture contracts, not changed product/normal limits.
 // Reverse source rows also test that original typed-key order is independent
 // from input arrival and physical response order.
-fn window_sized_start(calls : Ref[Int32], count : Int32) -> Execution {
+fn window_sized_start(
+  calls : Ref[Int32],
+  count : Int32,
+  rows_in_scope~ : Int32 = count,
+) -> Execution {
   let keys = ["a", "b", "c", "d", "e"]
   let rows = Json::array(
-    Array::makei(count, index => {
+    Array::makei(rows_in_scope, index => {
       Json::object({
-        "id": Json::string(keys[count - index - 1]),
+        "id": Json::string(keys[rows_in_scope - index - 1]),
         "text": Json::string("hello"),
       })
     }),
@@ -764,4 +768,90 @@ test "original Model window cancelled sparse outcomes retain logical Slot and si
   assert_true(active.original_preparation is Some(_))
   read |> ignore
   assert_eq(calls.val, 4)
+}
+
+///|
+test "reverse Model settlement exports only successful logical slots around a failure" {
+  let calls = Ref(0)
+  let ready = [false, false, false]
+  let profile = window_sized_profile(4)
+  let (active, prefix, ledger, read) = original_io_consumer_fixture(
+    calls,
+    Ref(true),
+    Ref(true),
+    Ref(true),
+    slots=3,
+    capacity=fixture_quantity_capacity(132L, 2000L),
+    profile~,
+    start_original=Some(() => window_sized_start(calls, 4, rows_in_scope=3)),
+    per_slot=Some(slot => {
+      if !ready[slot] {
+        @model.PhysicalPending
+      } else if slot == 1 {
+        @model.PhysicalRejected(@model.Refusal, {
+          input_tokens: Some(0L),
+          output_tokens: Some(0L),
+        })
+      } else {
+        window_fixed_response(slot, profile~)
+      }
+    }),
+  )
+  let installation = Ref(0)
+  let admission = @resources.issue_model_io_admission(installation, 3, 3).unwrap()
+  let access = @resources.issue_model_io_access(admission, installation).unwrap()
+  @model.bind_prepared_model_io_access(
+    prepared_call_set(active).unwrap(),
+    access,
+  ).unwrap()
+  let mut total = prefix
+  for slot in [2, 1, 0] {
+    guard fixture_finish(active, initial_work=total) is AwaitIo(work~) else {
+      abort("the remaining original calls must still await a response")
+    }
+    assert_eq(calls.val, 3)
+    ready[slot] = true
+    guard fixture_finish(active, initial_work=work) is Settling(actual, work~) else {
+      abort("each original attempt must settle before the next response")
+    }
+    assert_eq(actual, slot)
+    let settlement = call_settlement(active).unwrap()
+    assert_eq(@model.model_call_settlement_slot(settlement), Some(slot))
+    assert_true(@model.acknowledge_model_call_settlement(settlement))
+    total = work
+  }
+  guard fixture_finish(active, initial_work=total) is Complete(output, ..) else {
+    abort("the outcomes publication must accept all three settled slots")
+  }
+  assert_eq(@relation.completed_row_count(output), 3)
+  window_assert_output(output, 0, "a")
+  assert_true(
+    @relation.completed_cell(output, 1, 1)
+    is Some(@relation.Text("failed:refusal")),
+  )
+  assert_true(@relation.completed_cell(output, 1, 2) is Some(@relation.Null))
+  window_assert_output(output, 2, "c")
+  let verified = acquire_capture(active).unwrap()
+  let (bundle, _) = read_exported_model_fixture_capture(verified)
+  assert_eq(@publication.model_capture_bundle_count(bundle), 2)
+  let model = active.model.unwrap()
+  for (record_index, slot) in [(0, 0), (1, 2)] {
+    let record = @publication.model_capture_bundle_record(bundle, record_index).unwrap()
+    @model.verify_completed_model_capture_value(model, slot, record, _ => true).unwrap()
+    assert_true(
+      @model.verify_completed_model_capture_value(model, 1, record, _ => {
+        abort("the original failure may not borrow a success body")
+      })
+      is Err(@model.OutputIdentity),
+    )
+  }
+  assert_true(@publication.release_model_capture_bundle_read(bundle))
+  assert_true(@model.release_verified_model_capture(verified))
+  window_cleanup_complete(active, ledger, read)
+  assert_eq(
+    @resources.model_io_admission_counts(admission, installation),
+    Some((0, 0)),
+  )
+  assert_true(@resources.close_model_io_access(access).unwrap())
+  assert_eq(calls.val, 3)
 }
