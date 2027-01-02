@@ -406,7 +406,7 @@ test('adopted Local records a failed Vectors Run after its partial Result writer
   const {stdout} = await execFileAsync(process.execPath, ['--input-type=module', '--eval', `
     import assert from 'node:assert/strict';
     import {connectLocal} from ${JSON.stringify(new URL('./fixtures/combined-control-host.mjs', import.meta.url).href)};
-    const [directory, original, submission, names] = process.argv.slice(1);
+    const [directory, original, submission, names, producerSteps] = process.argv.slice(1);
     let starts = 0;
     const client = await connectLocal({mode: 'local', owner: 'local', installation: {directory,
       authorization: {observe(name) {if (name === 'physical_start_reserved') starts++;}}}});
@@ -421,16 +421,28 @@ test('adopted Local records a failed Vectors Run after its partial Result writer
       assert.equal(status.status, 'failed');
       assert.equal(status.control.physical_stop, 'confirmed');
       assert.equal(status.result_available, false);
-      const attempts = (await run.explain({signal})).execution_attempts;
-      assert.deepEqual(attempts.map(({task, attempt}) => [task, attempt]),
-        Array.from({length: 9}, (_, task) => [task, 1]));
+      const explanation = await run.explain({signal});
+      assert.deepEqual(explanation.run_ref, ref);
+      const steps = explanation.plan_view.logical_map.steps;
+      const attempts = explanation.execution_attempts;
+      const tasks = attempts.map(({task}) => task);
+      assert.equal(new Set(tasks).size, tasks.length);
+      assert.ok(attempts.every(({attempt, logical_step_ids}) => attempt === 1 && logical_step_ids.length > 0));
+      const attemptedSteps = attempts.flatMap(({logical_step_ids}) => logical_step_ids);
+      const attempted = new Set(attemptedSteps);
+      assert.equal(attempted.size, attemptedSteps.length);
+      assert.deepEqual(attemptedSteps, steps.filter(({step_id}) => attempted.has(step_id)).map(({step_id}) => step_id));
+      const producer = steps.filter(({key}) => key.stage_ordinal === 0);
+      assert.equal(producer.length, Number(producerSteps));
+      assert.ok(producer.every(({step_id}) => attempted.has(step_id)));
       for (const name of JSON.parse(names)) {
         await assert.rejects(run.result(name).all({signal}), {code: 'ResultUnavailable', rowsYielded: 0});
       }
       assert.equal(starts, 0);
     } finally { await client.close(); }
     console.log(process.pid);
-  `, directory, JSON.stringify(starts[0]), JSON.stringify(submissionRef), JSON.stringify(retainedValuesResultNames)],
+  `, directory, JSON.stringify(starts[0]), JSON.stringify(submissionRef), JSON.stringify(retainedValuesResultNames),
+  String(input.stages[0].steps.length)],
   {timeout: 40_000});
   assert.match(stdout.trim(), /^\d+$/u);
   assert.notEqual(Number(stdout.trim()), process.pid);
@@ -1415,6 +1427,12 @@ test(`combined ${operation} COMMIT refused before SQLite still allows cleanup of
     observe: (name, details) => {
       if (name === 'physical_start_reserved') started = details.ref;
     }});
+  const journal = new DatabaseSync(join(directory, 'state/client.sqlite3'), {readOnly: true});
+  t.after(() => journal.close());
+  const readOriginalRows = () => journal.prepare(`
+    SELECT namespace, record_key, revision, CAST(body AS TEXT) AS body
+    FROM actql_records WHERE namespace IN ('client_runs', 'client_cancellations')
+    ORDER BY namespace, record_key`).all();
   const signal = AbortSignal.timeout(12_000);
   const requestId = 'uncommitted-cancellation';
   const submissionRef = fixture.client.newSubmission({nonce: requestId});
@@ -1441,6 +1459,14 @@ test(`combined ${operation} COMMIT refused before SQLite still allows cleanup of
     await assert.rejects(result.all({signal}), {code: 'ResultUnavailable'});
     await assert.rejects(result.deliveryAttempt('unopened-delivery-attempt', {signal}), {code: 'ResultUnavailable'});
     assert.ok(pending.control);
+    const pendingRows = readOriginalRows();
+    assert.equal(pendingRows.length, 1);
+    const original = pendingRows[0]!;
+    assert.equal(original.namespace, 'client_runs');
+    assert.equal(original.revision, pending.control.revision);
+    assert.ok(typeof original.body === 'string');
+    const enteredSource = JSON.parse(JSON.parse(original.body).source_progress);
+    assert.deepEqual(enteredSource, [[0, 0, null, 'started_unconfirmed', String(original.revision)]]);
     const cancelRef = {...run.ref, cancelId: 'cancel-uncommitted', expectedRevision: pending.control.revision};
     armed = true;
     if (operation === 'run.cancel()') {
@@ -1461,14 +1487,26 @@ test(`combined ${operation} COMMIT refused before SQLite still allows cleanup of
       assert.deepEqual(await run.lookupCancellation(cancelRef, {signal}), {kind: 'unknown', cancelRef});
     }
     assert.deepEqual((await run.status({signal})).control, pending.control);
+    assert.deepEqual(readOriginalRows(), pendingRows);
     t.diagnostic('Observed the original Run after one refused cancellation COMMIT');
     continueSource.resolve();
     assert.deepEqual((await submit).ref, run.ref);
     const completed = await run.wait({signal});
     assert.equal(completed.status, 'succeeded');
-    assert.deepEqual(completed.control, {revision: pending.control.revision + 1,
+    const completedRows = readOriginalRows();
+    assert.equal(completedRows.length, 1);
+    const saved = completedRows[0]!;
+    assert.equal(saved.namespace, 'client_runs');
+    assert.equal(saved.record_key, original.record_key);
+    assert.ok(typeof saved.body === 'string');
+    const receivedSource = JSON.parse(JSON.parse(saved.body).source_progress);
+    const receiptRevision = pending.control.revision + 1;
+    assert.deepEqual(receivedSource, [[0, 0, null, 'received', String(receiptRevision)]]);
+    assert.equal(saved.revision, receiptRevision + 1);
+    assert.deepEqual(completed.control, {revision: saved.revision,
       cancellation_requested: false, physical_stop: 'confirmed'});
     assert.deepEqual((await run.status({signal})).control, completed.control);
+    assert.deepEqual(readOriginalRows(), completedRows);
     assert.deepEqual(await run.result('answer').all(), [{id: 1}, {id: 2}]);
     await fixture.client.close();
     fixture.passed();
