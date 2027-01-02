@@ -11414,17 +11414,16 @@ async function checkInstalledSigned64Sum() {
       const refused = native(scenario.name, ['run', path, '--format', 'sql', '--json', ...selector,
         '--operation-attempt-id', scenario.name], 1);
       assert.equal(refused.stdout, '');
-      // The CLI parses before journal admission. The typed diagnostic is
-      // authoritative for this invocation. History alone cannot establish refusal.
-      assert.deepEqual(JSON.parse(refused.stderr), {code: 'ACTQL_E_PROGRAM_INVALID',
-        message: 'The query syntax is invalid. Run actql check with the same input and format for syntax diagnostics.'});
+      assert.deepEqual(JSON.parse(refused.stderr), {code: scenario.rejected.problem.code,
+        message: 'The original input could not be prepared.'});
       const lookup = native(scenario.name + '-cold', ['lookup-submission', ...selector]);
       assert.notEqual(lookup.pid, refused.pid);
       const saved = JSON.parse(lookup.stdout);
       assert.deepEqual(saved.submissionRef, JSON.parse(original.stdout));
       assert.equal(saved.kind, 'local_submission_lookup');
-      assert.equal(saved.history, 'unresolved');
-      assert.equal(saved.phase, undefined);
+      assert.equal(saved.history, 'retained');
+      assert.equal(saved.phase, 'not_accepted');
+      assert.deepEqual(saved.problem, scenario.rejected.problem);
       assert.equal(saved.ref, undefined);
       continue;
     }
