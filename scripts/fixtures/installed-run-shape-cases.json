@@ -1191,7 +1191,10 @@
             "label": "gamma"
           }
         ]
-      }
+      },
+      "expectedModelBatchSizes": [
+        1
+      ]
     },
     {
       "name": "independent-model-content-transitive-private-result-ancestor-store",
@@ -1216,7 +1219,67 @@
             "outcome": "ok"
           }
         ]
-      }
+      },
+      "expectedModelBatchSizes": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "effect-public-result-shares-values-with-store",
+      "shape": "b",
+      "model": false,
+      "store": true,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "effect-public-result-shares-values-with-store.json",
+      "expectedRows": [
+        {
+          "outcome": "first"
+        }
+      ],
+      "expectedStoreBody": "{\"outcome\":\"first\"}\n",
+      "expectedPosts": [],
+      "source": "{\"version\":\"actql/0.1\",\"id\":\"effect-public-result-shares-values-with-store\",\"stages\":[{\"id\":\"main\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"id\":{\"type\":\"string\",\"nullable\":false},\"text\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"id\":\"original-text\",\"text\":\"first\"}]},\"as\":\"input\"},{\"from\":\"input\",\"select\":[{\"outcome\":\"text\"}],\"as\":\"projected\"}],\"results\":{\"rows\":{\"from\":\"projected\",\"fields\":[\"outcome\"]}}},{\"id\":\"view\",\"inputs\":{\"original\":{\"result\":{\"stage\":\"main\",\"result\":\"rows\"}}},\"steps\":[{\"from\":\"original\",\"select\":[\"outcome\"],\"as\":\"projected\"}],\"results\":{\"note\":{\"from\":\"projected\",\"fields\":[\"outcome\"]}}},{\"id\":\"publish\",\"inputs\":{\"previous\":{\"result\":{\"stage\":\"main\",\"result\":\"rows\"}}},\"steps\":[{\"from\":\"previous\",\"select\":[\"outcome\"],\"as\":\"projected\"},{\"as\":\"attachment\",\"serialize\":{\"format\":\"jsonl\",\"fields\":[\"outcome\"],\"name\":\"one.jsonl\",\"bounds\":{\"max_rows\":1,\"max_bytes\":512},\"order_by\":[{\"field\":\"outcome\",\"dir\":\"asc\",\"nulls\":\"last\"}]},\"from\":\"projected\"}],\"effects\":{\"save00\":{\"command\":{\"from\":{\"result\":\"answer\"},\"target\":{\"published_store\":{\"target_ref\":\"connector://destination/files\",\"mapping_ref\":\"mapping:destination.local.files.store.v1\"}},\"contract\":\"command:destination.local.files.store.v1\",\"input\":{\"path\":{\"field\":\"name\"},\"content\":{\"field\":\"content\"}}}}},\"results\":{\"answer\":{\"from\":\"attachment\",\"fields\":[\"name\",\"content\",\"media_type\",\"size_bytes\",\"row_count\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"publish\",\"result\":\"answer\"}},\"note\":{\"from\":{\"stage\":\"view\",\"result\":\"note\"}}}}\n",
+      "expectedNamedResults": {
+        "note": [
+          {
+            "outcome": "first"
+          }
+        ]
+      },
+      "expectedModelBatchSizes": []
+    },
+    {
+      "name": "effect-public-result-shares-model-with-store",
+      "shape": "independent-model-content",
+      "model": true,
+      "store": true,
+      "format": "json",
+      "csv": false,
+      "secondTable": false,
+      "program": "effect-public-result-shares-model-with-store.json",
+      "expectedRows": [],
+      "expectedPosts": [
+        "first"
+      ],
+      "expectedStoreBody": "{\"outcome\":\"ok\",\"value\":{\"answer\":true}}\n",
+      "expectedContentBody": "{\"outcome\":\"ok\",\"value\":{\"answer\":true}}\n",
+      "source": "{\"version\":\"actql/0.1\",\"id\":\"effect-public-result-shares-model-with-store\",\"stages\":[{\"id\":\"produce\",\"inputs\":{},\"steps\":[{\"values\":{\"schema\":{\"id\":{\"type\":\"string\",\"nullable\":false}},\"rows\":[{\"id\":\"a\"}]},\"as\":\"items\"},{\"from\":\"items\",\"assert_rows\":{\"unique_by\":[\"id\"]},\"as\":\"keyed\"},{\"from\":\"keyed\",\"infer\":{\"contract\":\"model-task:first.v1\",\"key\":\"id\",\"input\":{\"text\":{\"literal\":\"first\"}}},\"as\":\"classified\"}],\"results\":{\"rows\":{\"from\":\"classified\",\"fields\":[\"outcome\",\"value\"]}}},{\"id\":\"view\",\"inputs\":{\"original\":{\"result\":{\"stage\":\"produce\",\"result\":\"rows\"}}},\"steps\":[{\"from\":\"original\",\"select\":[\"outcome\",\"value\"],\"as\":\"projected\"}],\"results\":{\"note\":{\"from\":\"projected\",\"fields\":[\"outcome\",\"value\"]}}},{\"id\":\"download\",\"inputs\":{\"original\":{\"result\":{\"stage\":\"produce\",\"result\":\"rows\"}}},\"steps\":[{\"from\":\"original\",\"select\":[\"outcome\",\"value\"],\"as\":\"projected\"},{\"from\":\"projected\",\"as\":\"attachment\",\"serialize\":{\"format\":\"jsonl\",\"fields\":[\"outcome\",\"value\"],\"name\":\"one.jsonl\",\"order_by\":[{\"field\":\"outcome\",\"dir\":\"asc\",\"nulls\":\"last\"}],\"bounds\":{\"max_rows\":1,\"max_bytes\":512}}}],\"results\":{\"answer\":{\"from\":\"attachment\",\"fields\":[\"name\",\"content\",\"media_type\",\"size_bytes\",\"row_count\"]}},\"effects\":{\"save00\":{\"command\":{\"from\":{\"result\":\"answer\"},\"target\":{\"published_store\":{\"target_ref\":\"connector://destination/files\",\"mapping_ref\":\"mapping:destination.local.files.store.v1\"}},\"contract\":\"command:destination.local.files.store.v1\",\"input\":{\"path\":{\"field\":\"name\"},\"content\":{\"field\":\"content\"}}}}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"download\",\"result\":\"answer\"}},\"note\":{\"from\":{\"stage\":\"view\",\"result\":\"note\"}}}}\n",
+      "expectedNamedResults": {
+        "note": [
+          {
+            "outcome": "ok",
+            "value": {
+              "answer": true
+            }
+          }
+        ]
+      },
+      "expectedModelBatchSizes": [
+        1
+      ]
     }
   ]
 }
