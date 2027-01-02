@@ -88,7 +88,6 @@ type NativeModelKeyedCapture = async (
 fn NativeLocalFileEffectWork::model_lookup_source(
   self : Self,
   item : NativeModelLookupOccurrence,
-  files : Array[LocalProjectMockFileSource]?,
   base : NativeLocalValuesOriginalAccess,
 ) -> NativeEffectModelLookupSource raise NativeLocalFileEffectContentIssue {
   let unavailable = "LocalOriginalModelKeyedPlanUnavailable"
@@ -100,11 +99,7 @@ fn NativeLocalFileEffectWork::model_lookup_source(
     is Some(checked_profile) else {
     refuse_model_effect_content(unavailable)
   }
-  let origins : NativeLocalListingOrigins = self.acquisition.recovery.map_or(
-    { project: None, declared: files, },
-    recovered => recovered.0,
-  )
-  let selected = origins.content_origin(content_ref, cid)
+  let selected = self.listings.content_origin(content_ref, cid)
   let sites = self.acquisition.bound_inputs.bind(inputs => inputs.sites)
   let site_view = match sites {
     Some(original) =>
@@ -179,7 +174,6 @@ fn NativeLocalFileEffectWork::model_lookup_source(
 fn NativeLocalFileEffectWork::prepare_model_lookup_sources(
   self : Self,
   items : Array[NativeModelLookupOccurrence],
-  files : Array[LocalProjectMockFileSource]?,
   read : NativeLiveEffectLookupRead,
 ) -> Array[NativeEffectModelLookupSource] raise Error {
   let (operation, policy, start) = read
@@ -192,7 +186,7 @@ fn NativeLocalFileEffectWork::prepare_model_lookup_sources(
   }
   let selected = Array(capacity=items.length())
   for item in items {
-    let source = self.model_lookup_source(item, files, base)
+    let source = self.model_lookup_source(item, base)
     if source.access.require_current_effect_source(start) is Err(issue) {
       raise before_effect_source_acquisition(issue)
     }
@@ -310,7 +304,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
   let restoring = match start {
     FirstEffectLookup => None
     ResumedEffectLookup(recovery) => {
-      guard recovery.matches_work(work) && self.acquisition.recovery is Some(_) else {
+      guard recovery.matches_work(work) &&
+        self.resumed_model is Some((_, original)) &&
+        physical_equal(recovery, original) else {
         refuse_model_effect_content("LocalOriginalContentBindingUnavailable")
       }
       match
@@ -520,13 +516,13 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::capture_model_content_in_origina
   })
   let lookup = preparation.lookup
   if restoring is Some(recovery) {
-    guard self.acquisition.recovery is Some((origins, inputs)) else {
+    guard self.acquisition.bound_inputs is Some(inputs) else {
       refuse_model_effect_content("LocalOriginalModelKeyedPlanUnavailable")
     }
     let current = () => {
       self.read_lifetime.is_live() && (ports.execution_current)()
     }
-    guard origins.select_lookup_listing(
+    guard self.listings.select_lookup_listing(
         origin,
         @strategy.host_task_steps(0, lineage.length()).map(rank => {
           @host.client_keyed_native_source_index(lookup, rank)

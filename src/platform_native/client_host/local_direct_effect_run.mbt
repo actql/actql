@@ -177,7 +177,6 @@ pub(all) struct NativeLocalFileEffectPorts[ScopeIssue] {
 
 ///|
 pub(all) struct NativeLocalFileEffectModelPorts {
-  files : Array[LocalProjectMockFileSource]?
   adoption_cid : String
   models : Array[NativeClientMockModelWork]
   approval : NativeLocalModelApproval?
@@ -646,6 +645,7 @@ fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
   live : () -> Bool,
+  listings : NativeLocalListingOrigins,
   values~ : @local.ClientLocalValuesInstallationData?,
   model_work~ : Array[NativeClientMockModelWork] = [],
 ) -> Result[
@@ -666,6 +666,7 @@ fn[I] NativeLocalEffectCompilation::adopt_file_effect_work(
     body,
     plan,
     capture_recipes,
+    listings,
     work => {
       selected.retain_bound_sources(work, site)
       retain(work)
@@ -684,6 +685,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_effect_work_in_original_read(
   body : @resources.PreparationBodyBorrow[@host.PreparedClientEffectComputation],
   plan : @local.ClientInstalledEffectManagedPlan,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
+  listings : NativeLocalListingOrigins,
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
   keyed~ : (NativeLocalSiteKeyedPlan, @local.ClientInstalledSequenceContracts)? = None,
@@ -696,6 +698,7 @@ pub fn[I] NativeLocalEffectCompilation::adopt_effect_work_in_original_read(
     self.materials.prepared,
     plan,
     capture_recipes,
+    listings,
   )
   retain(work)
   self
@@ -1342,7 +1345,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
 ) -> NativeClientSubmittedIntentRecord raise Error {
   let (principal, connection) = policy.subjects()
   let first = self.first
-  let { files, adoption_cid, models, approval, select_evaluation, await_io, } = model
+  let { adoption_cid, models, approval, select_evaluation, await_io, } = model
   guard !first._retained_models.is_empty() &&
     self.acquisition.sources.is_empty() &&
     first.matches_model_work_before_store(models) else {
@@ -1466,9 +1469,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_model_in_original_read(
     policy,
     FirstValuesStart(original_start),
   )
-  let lookup_sources = self.prepare_model_lookup_sources(
-    lookups, files, lookup_read,
-  )
+  let lookup_sources = self.prepare_model_lookup_sources(lookups, lookup_read)
   guard self.prepare_first_effect_source_reception(
       run,
       operation,
@@ -1773,11 +1774,7 @@ pub async fn[ScopeIssue] NativeLocalFileEffectWork::run_resumed_model_in_origina
     refuse_model_effect_content("LocalOriginalModelContentUnavailable")
   }
   let lookup_read : NativeLiveEffectLookupRead = (operation, policy, start)
-  let lookup_sources = self.prepare_model_lookup_sources(
-    lookups,
-    None,
-    lookup_read,
-  ) catch {
+  let lookup_sources = self.prepare_model_lookup_sources(lookups, lookup_read) catch {
     NativeLocalDirectFileEffectIssue::Authority(
       SiteReadFailure(AccountDenied | DelegationUnavailable),
     ) as failure => return finish_failed(failure)
