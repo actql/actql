@@ -38,15 +38,17 @@ const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project
 const settlementFixture = new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href;
 const [consumer, platformPackage, sourceSha, selection, ...extra] = process.argv.slice(2);
 const caseNormalizationSelected = selection === '--case-normalization';
+const modelImportsSelected = selection === '--additional-model-imports';
 assert(consumer && platformPackage && sourceSha && extra.length === 0 &&
-  (selection === undefined || selection === '--additional-model-imports' || selection === '--terminal-parity' ||
+  (selection === undefined || modelImportsSelected || selection === '--terminal-parity' ||
     selection === '--public-run-naming' || selection === '--engine-csv-providers' ||
     selection === '--checkpointless-effect-recovery' || selection === '--checkpointless-effect-recovery-sdk' ||
     caseNormalizationSelected) &&
   [consumer, platformPackage].every(isAbsolute), 'Pass the installed consumer, Native platform package and source SHA');
-const engineStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
-if (selection === '--engine-csv-providers' || caseNormalizationSelected) {
-  assert(engineStoreDefaultsFile && isAbsolute(engineStoreDefaultsFile), 'Pass the original product Store defaults');
+const configuredStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
+if (selection === '--engine-csv-providers' || caseNormalizationSelected ||
+    (modelImportsSelected && configuredStoreDefaultsFile)) {
+  assert(configuredStoreDefaultsFile && isAbsolute(configuredStoreDefaultsFile), 'Pass the original product Store defaults');
 }
 const checkout = checkoutState(fileURLToPath(new URL('../', import.meta.url)));
 assert(checkout.clean && checkout.revision === sourceSha, 'Use the exact clean acceptance source');
@@ -63,6 +65,21 @@ execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-keyo
   '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'], {stdio: 'ignore'});
 const tls = {key: await readFile(key), cert: await readFile(certificate)};
 const cli = join(consumer, 'node_modules/actql/bin/actql.mjs');
+
+async function prepareModelImportStoreDefaults() {
+  const project = join(scratch.path, 'store-default-project');
+  await runChild(process.execPath, [cli, 'init', '--template', 'deal-review-mock', project], {
+    cwd: scratch.path, timeout: deadline,
+  });
+  const {native: {run}} = JSON.parse(await readFile(join(project, '.actql', 'source', 'run.json'), 'utf8'));
+  const {result_payload_bytes, store_capacity_bytes, store_objects, store_record_bytes} = run;
+  const file = join(scratch.path, 'store-defaults.json');
+  await writeFile(file, canonicalText({result_payload_bytes, store_capacity_bytes, store_objects, store_record_bytes}),
+    {flag: 'wx'});
+  return file;
+}
+const engineStoreDefaultsFile = configuredStoreDefaultsFile ??
+  (modelImportsSelected ? await prepareModelImportStoreDefaults() : undefined);
 
 // The child resolves the released SDK in the installed consumer. Issuance,
 // submission, each signed continuation and the cold read own separate PIDs.
@@ -593,6 +610,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     ...(dependentModel ? {dependentModel} : {}),
     ...(testCase.store ? {storeReview: entry === 'cli' ? 'initial-local' : 'external-signature'} : {}),
     ...(effectRecovery ? {settledEffectRecovery: true} : {}),
+    ...(modelImportsSelected && testCase.store && !crossCheck && !('expectedPreparationRefusal' in testCase)
+      ? {engineStoreDefaultsFile} : {}),
     ...(additionalResultNames.length > 0 ? {additionalResultNames} : {}),
     ...('resultName' in testCase ? {
       resultName, engineStoreDefaultsFile,
@@ -1496,7 +1515,7 @@ const caseNormalizations = caseNormalizationSelected ? await (async () => {
 })() : [];
 const allCases = [...matrix.cases, ...matrix.modelImports, ...providerCases.cases, ...caseNormalizations];
 assert.equal(new Set(allCases.map(attempt => attempt.name)).size, allCases.length);
-const cases = selection === '--additional-model-imports' ? matrix.modelImports
+const cases = modelImportsSelected ? matrix.modelImports
   : selection === '--engine-csv-providers' ? providerCases.cases
   : caseNormalizationSelected ? caseNormalizations : matrix.cases;
 const reports: Report[] = [];
@@ -1554,7 +1573,7 @@ if (caseNormalizationSelected) {
     }
   }
 }
-if (selection === '--additional-model-imports') {
+if (modelImportsSelected) {
   for (const name of ['effect-import-values-and-file-model', 'effect-import-values-and-file-model-store']) {
     const testCase = matrix.modelImports.find(candidate => candidate.name === name);
     assert(testCase);
@@ -1562,7 +1581,7 @@ if (selection === '--additional-model-imports') {
       observeCase(entry, testCase, {cause: 'undeclared-source'})));
   }
 }
-if (selection === '--additional-model-imports' || selection === '--terminal-parity') {
+if (modelImportsSelected || selection === '--terminal-parity') {
   const programs = ['c-m1-w0', 'c-m1-w1'].map(name => {
     const testCase = matrix.cases.find(candidate => candidate.name === name);
     assert(testCase);
@@ -1596,7 +1615,7 @@ if (selection === '--additional-model-imports' || selection === '--terminal-pari
   ]);
   assert.equal(reports.length - start, 29);
 }
-if (selection === '--additional-model-imports' || selection === '--public-run-naming') {
+if (modelImportsSelected || selection === '--public-run-naming') {
   const runNaming = {cause: 'public-run-naming'} as const;
   for (const [name, entries] of [
     ['c-m0-w0', ['cli', 'sdk', 'https']],
