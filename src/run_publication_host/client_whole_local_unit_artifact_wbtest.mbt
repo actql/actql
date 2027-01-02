@@ -78,13 +78,6 @@ fn check_ordinary_whole_local_unit_handoff(
     logical: right.3,
     evidence: right.4,
   }
-  let sources = admit_client_infer_source_receipts(
-    occurrences[0],
-    { 0: first, 1: second },
-    client_request_authority_scope_cid(request),
-    "2026-11-12T00:00:00.000Z",
-    "2026-11-12T00:00:02.000Z",
-  ).unwrap()
   let ledger = @resources.create_ledger({
     planning_work: 1000000,
     attempts: 32,
@@ -137,6 +130,14 @@ fn check_ordinary_whole_local_unit_handoff(
     .unwrap()
   let run = @strategy.open_pending_source_inputs_dag(graph, ledger).unwrap()
   let decisions = graph.bound_source_decisions().unwrap()
+  let sources = admit_client_infer_source_receipts(
+    occurrences[0],
+    decisions,
+    { 0: first, 1: second },
+    client_request_authority_scope_cid(request),
+    "2026-11-12T00:00:00.000Z",
+    "2026-11-12T00:00:02.000Z",
+  ).unwrap()
   for slot, source in [left.0, right.0] {
     let (ordinal, decision) = decisions.direct_entry(slot).unwrap()
     guard decision.delivery is @strategy_view.Supply([port]) else {
@@ -1250,26 +1251,33 @@ fn check_ordinary_whole_local_unit_handoff(
     )
     is Err(ForeignInput),
   )
-  retained.val = false
-  assert_true(client_infer_call_scope_snapshot(restored) is Err(ForeignInput))
-  assert_false(saved_model_imported_scope_matches(compiled, restored, saved))
   let snapshot_value = parse_plan_identity_value(snapshot, 1000000, 100000, 100).unwrap()
   let empty_sources = parse_plan_identity_value("[]", 10, 10, 10).unwrap()
   let without_sources = @canonical.object_with_replaced_fields(snapshot_value, [
     ("sources", empty_sources),
   ]).unwrap()
+  let missing = read_client_infer_saved_call_scope(
+    compiled,
+    definition,
+    occurrence,
+    plan,
+    @canonical.stringify_value(without_sources, 1000000, 100000, 100),
+    client_request_authority_scope_cid(request),
+    () => retained.val,
+  ).unwrap()
+  let missing_port = restore_whole_result_artifact_input(
+    missing, input, 0, artifact, manifest, reader_original,
+  ).unwrap()
+  assert_false(missing_port.matches_producer_sources(None))
   assert_true(
-    read_client_infer_saved_call_scope(
-      compiled,
-      definition,
-      occurrence,
-      plan,
-      @canonical.stringify_value(without_sources, 1000000, 100000, 100),
-      client_request_authority_scope_cid(request),
-      () => true,
-    )
+    restore_client_infer_call_scope(missing, input, model_receipt, result_inputs=[
+      missing_port,
+    ])
     is Err(ForeignInput),
   )
+  retained.val = false
+  assert_true(client_infer_call_scope_snapshot(restored) is Err(ForeignInput))
+  assert_false(saved_model_imported_scope_matches(compiled, restored, saved))
   @execution.cancel_completed_relation_export_receipt(model_receipt)
   assert_true(@local_query_time.cleanup_client_infer_input(child).unwrap())
   @execution.cancel_completed_relation_export_receipt(receipt)

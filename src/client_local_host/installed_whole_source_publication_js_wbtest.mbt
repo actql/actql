@@ -12,6 +12,15 @@ async test "cooperative Whole Source attaches its checked input before Compute" 
 }
 
 ///|
+async test "publication uses the bound Whole port when the original plan offered Query capture" {
+  check_whole_source_publication_fixture(
+    pending=true,
+    already_supplied=true,
+    original_query=true,
+  )
+}
+
+///|
 async test "ordered query publishes only Take and retires the same pending Read" {
   for offset in 0..<4 {
     check_whole_source_publication_fixture(
@@ -304,6 +313,7 @@ async fn check_whole_source_publication_fixture(
   host_only~ : Bool = false,
   companion_tight~ : Bool = false,
   earlier_filter~ : Bool = false,
+  original_query~ : Bool = false,
   ordered_attempt~ : OrderedAttemptFixture = AllowOrderedAttempt,
 ) -> Unit {
   let declaration = if ordered {
@@ -325,6 +335,14 @@ async fn check_whole_source_publication_fixture(
     document.replace_all(
       old="\"steps\":[",
       new="\"steps\":[{\"filter\":{\"is_null\":{\"field\":\"score\"}}},",
+    )
+  } else {
+    document
+  }
+  let document = if original_query {
+    document.replace(
+      old="\"steps\":[",
+      new="\"steps\":[{\"filter\":\"id > 0\"},",
     )
   } else {
     document
@@ -384,8 +402,15 @@ async fn check_whole_source_publication_fixture(
     3,
   ).unwrap()
   let selected = test_select_installed_source_input(prepared, request, 0, 0)
-  guard selected is @sourceviews.WholeInputRoute(original) else {
-    fail("unfiltered Source must select whole input before Plan construction")
+  let original = match selected {
+    @sourceviews.QueryRoute(query) if original_query =>
+      @sourceviews.derive_source_acquisition(
+        @sourceviews.query_acquisition_owner(query),
+        @sourceviews.query_acquisition_source_index(query),
+        10000,
+      ).unwrap()
+    @sourceviews.WholeInputRoute(original) if !original_query => original
+    _ => fail("fixture did not select the expected original Source route")
   }
   assert_eq(
     @strategy.graph_captured_prefix(
@@ -450,6 +475,22 @@ async fn check_whole_source_publication_fixture(
   ).unwrap()
   assert_eq(@strategy.graph_captured_prefix(plan.graph), 0)
   assert_eq(plan.captures.length(), 0)
+  if original_query {
+    assert_eq(
+      @publication_host.client_direct_acquisition_binding_at(
+        plan.direct_occurrences.unwrap(),
+        0,
+      ),
+      Some(@publication_host.CaptureTask(0)),
+    )
+    assert_true(installed_plan_query_capacity(plan, 0) is None)
+    guard plan.graph.direct_source_decision(0) is Ok(decision) &&
+      decision.whole_read_ports(source.original) is Some(ports) else {
+      fail("the admitted Whole Read must own the actual receiver")
+    }
+    assert_eq(ports.length(), 1)
+    assert_eq((ports[0].consumer, ports[0].input), (0, 0))
+  }
   let holder = borrow_request_program_plan_input(parent, input).unwrap()
   let body_result = Ok(
     prepare_request_capture_module_body(
@@ -1382,7 +1423,7 @@ async fn check_whole_source_publication_fixture(
       selection.prepare_ordered_query() is Err(OrderReadRefused(Retired)),
     )
   }
-  if pushed {
+  if pushed || original_query {
     assert_false(
       installed_source_captures_match_run(
         capture_plan,

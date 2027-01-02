@@ -2211,6 +2211,11 @@ async fn native_mock_readme_content_join_adopt(
     }
     assert_eq(content_values, 2)
     let model_lookup = if collect_closure {
+      let decisions = @local_values.installed_effect_managed_source_decisions(
+        owner,
+        prepared,
+        first.request,
+      ).native_content_join_stage("bound Model Source receivers")
       let selected_sources = captures.map(value => {
         @row_host.row_captured_input_source(value).unwrap()
       })
@@ -2236,6 +2241,7 @@ async fn native_mock_readme_content_join_adopt(
         if originals.all(original => original is Query(_)) {
           @run_host.admit_client_infer_composed_sources(
             graph.occurrence,
+            decisions,
             selected,
             source_identities,
             originals.map(original => {
@@ -2255,6 +2261,7 @@ async fn native_mock_readme_content_join_adopt(
           assert_true(originals.all(original => original is Whole(_, _)))
           @run_host.admit_client_infer_composed_whole_sources(
             graph.occurrence,
+            decisions,
             selected,
             source_identities,
             originals.map(original => {

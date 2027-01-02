@@ -36,7 +36,8 @@ fn model_effect_read_controls(count : Int32) -> Int64? {
     3L * count.to_int64() +
     9L * array.record_headers +
     2L * receipts.record_headers,
-    reference_slots: 54L +
+    // One reference also retains the bound Source decisions for this scope.
+    reference_slots: 55L +
     7L * count.to_int64() +
     9L * array.reference_slots +
     2L * receipts.reference_slots,

@@ -67,13 +67,18 @@ fn bind_client_keyed_captured_source_metadata(
       1000000,
     )
     is Ok(direct) &&
+    client_keyed_native_direct_index(composed, index) is Some(direct_index) &&
+    composed.captured_run() is Some(run) &&
+    @strategy.captured_dag_graph(run).direct_source_decision(direct_index)
+    is Ok(decision) &&
     client_infer_source_tuple_matches(
       client_composed_keyed_original_program(composed),
       source,
       identity,
       original,
-      index,
+      direct_index,
       direct,
+      decision,
     ) &&
     client_keyed_left_available(lookup.left) else {
     return Err(Assembly("foreign_captured_source_metadata"))

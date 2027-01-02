@@ -352,151 +352,6 @@ fn client_keyed_left_source_matches(
 }
 
 ///|
-pub fn borrow_client_original_composed_keyed_ledger(
-  scope : ClientModelReadScope,
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : ClientInferPlanGraph,
-  keyed : ClientKeyedAcquisition,
-  sources : Array[@query.CapturedInputSource],
-  captures : @row_host.RowCapturedInputs,
-  prefix~ : @resources.Reservation? = None,
-) -> Result[@resources.Ledger, ClientModelReadPreparationIssue] {
-  let owner = plan.owner
-  guard plan.direct_sources() is Some(direct) &&
-    client_captured_source_originals(captures) is Some(originals) &&
-    sources.length() == originals.length() else {
-    return Err(ForeignRun)
-  }
-  guard client_model_origin_matches(scope.origin, compiled, definition, plan) &&
-    client_compiled_run_matches(compiled, owner) &&
-    check_client_compiled_run_definition(compiled, definition) is Ok(_) &&
-    keyed.program is KeyedEffect(effect) &&
-    compiled.compilation is Effects(allowed) &&
-    physical_equal(allowed.compilation.owner, effect) &&
-    client_infer_occurrence_matches_keyed_source(plan.occurrence, keyed) &&
-    @strategy.graph_keyed_model_plan_inputs_complete(
-      owner.graph,
-      plan.task,
-      plan.source_ordinal,
-    ) &&
-    sources.length() == client_direct_acquisition_occurrence_count(direct) else {
-    return Err(ForeignRun)
-  }
-  let identity = @checked.source_identity(@strategy.graph_program(owner.graph))
-  for slot, source in sources {
-    guard client_direct_acquisition_occurrence_at(direct, slot)
-      is Some((stage, input, task)) &&
-      @strategy.graph_task_owner(owner.graph, task) is Some(preparation) &&
-      @query.captured_source_matches(source, identity, preparation) &&
-      @row_host.row_captured_inputs_source_at(captures, slot) is Some(actual) &&
-      physical_equal(source, actual) else {
-      return Err(ForeignRun)
-    }
-    if (
-        originals[slot] is QuerySourceOriginal(_) &&
-        !(client_direct_acquisition_binding_at(direct, slot)
-        is Some(CaptureTask(selected)) &&
-        selected == task)
-      ) ||
-      !client_keyed_source_origin_matches(
-        owner,
-        stage,
-        input,
-        task,
-        source,
-        originals[slot],
-      ) {
-      return Err(ForeignRun)
-    }
-  }
-  // Liveness can reenter. The actual census after those callbacks owns the
-  // loan; no usage snapshot or successful quote can replace this witness.
-  if !@resources.original_ledger_preparation_available(scope.identity) ||
-    !@row_host.row_captured_inputs_borrowed_available(captures, scope.ledger) ||
-    (
-      prefix is Some(original) &&
-      !@resources.original_borrowed_reservation_available(
-        scope.identity,
-        scope.ledger,
-        original,
-      )
-    ) {
-    return Err(Resource(@resources.ChangedOriginalState))
-  }
-  Ok(scope.ledger)
-}
-
-///|
-pub fn retain_client_original_composed_keyed_captures(
-  scope : ClientModelReadScope,
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : ClientInferPlanGraph,
-  keyed : ClientKeyedAcquisition,
-  rows : Array[@row_host.RowSourceCapture],
-) -> Result[
-  (
-    @resources.Ledger,
-    @row_host.RowCapturedInputs,
-    Array[@query.CapturedInputSource],
-  ),
-  ClientModelReadPreparationIssue,
-] {
-  guard client_model_origin_matches(scope.origin, compiled, definition, plan) &&
-    @row_host.retain_row_captured_inputs(rows, scope.ledger, 100000)
-    is Some(captures) else {
-    return Err(ForeignRun)
-  }
-  let sources = []
-  for row in rows {
-    match @row_host.row_capture_source(row) {
-      Ok(source) => sources.push(source)
-      Err(_) => return Err(ForeignRun)
-    }
-  }
-  borrow_client_original_composed_keyed_ledger(
-    scope, compiled, definition, plan, keyed, sources, captures,
-  ).map(ledger => (ledger, captures, sources))
-}
-
-///|
-// Actual adopted Run inputs may share their Ledger with retained preparation
-// and fixed control originals. Borrow each exact Row pair, not a pristine
-// whole-Ledger census. Checked Source/graph/Scope binding remains above.
-pub fn borrow_client_original_composed_keyed_captures(
-  scope : ClientModelReadScope,
-  compiled : ClientCompiledRun,
-  definition : @publication.PublicationContract,
-  plan : ClientInferPlanGraph,
-  keyed : ClientKeyedAcquisition,
-  rows : Array[@row_host.RowSourceCapture],
-) -> Result[
-  (
-    @resources.Ledger,
-    @row_host.RowCapturedInputs,
-    Array[@query.CapturedInputSource],
-  ),
-  ClientModelReadPreparationIssue,
-] {
-  guard client_model_origin_matches(scope.origin, compiled, definition, plan) &&
-    @row_host.borrow_row_captured_inputs(rows, scope.ledger, 100000)
-    is Some(captures) else {
-    return Err(ForeignRun)
-  }
-  let sources = []
-  for row in rows {
-    match @row_host.row_capture_source(row) {
-      Ok(source) => sources.push(source)
-      Err(_) => return Err(ForeignRun)
-    }
-  }
-  borrow_client_original_composed_keyed_ledger(
-    scope, compiled, definition, plan, keyed, sources, captures,
-  ).map(ledger => (ledger, captures, sources))
-}
-
-///|
 fn client_composed_keyed_original_current(
   value : ClientComposedKeyedOriginal,
 ) -> Bool {
@@ -1223,13 +1078,15 @@ fn client_composed_keyed_host_source_inventory_match(
     guard acquisitions.get(rank).bind(index => decisions.at(index))
       is Some(decision) &&
       decision.direct_read_index() is Some(slot) &&
-      client_direct_acquisition_occurrence_at(direct, slot)
-      is Some((stage, input, task)) &&
+      direct.checks.get(slot) is Some(check) &&
+      physical_equal(check, decision.original) &&
+      @checked.source_execution_subject(check) is subject &&
+      decision.direct_opening_task() is Some(task) &&
       originals.get(rank) is Some(original) &&
       client_keyed_source_origin_matches(
         plan.owner,
-        stage,
-        input,
+        subject.stage,
+        subject.input,
         task,
         source,
         original,

@@ -152,8 +152,31 @@ test "Whole Model siblings bind the same ordered observations at their own recei
   let live = Ref(true)
   let left = mixed_whole_infer_capture(prepared, 0, live)
   let right = mixed_whole_infer_capture(prepared, 1, live)
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let sequence = run_materials_limits().sequence
+  let reads = [left.2, right.2].mapi((slot, acquisition) => {
+    let (_, _, task) = client_direct_acquisition_occurrence_at(direct, slot).unwrap()
+    let assessment = @planning.assess_checked_source_pushdown(
+      WholeInputRoute(acquisition),
+      @strategy.graph_task_owner(prepared.graph, task).unwrap(),
+      None,
+      {
+        work: 1000000,
+        bindings: sequence.max_bindings,
+        name_bytes: sequence.max_name_bytes,
+        expression: sequence.expressions,
+      },
+    ).unwrap()
+    @strategy_view.OriginalRead(acquisition, assessment)
+  })
+  let graph = plan_client_source_decisions(direct, reads[:], 1000000)
+    .unwrap()
+    .bind()
+    .unwrap()
+  let decisions = graph.bound_source_decisions().unwrap()
   let first = admit_client_infer_composed_whole_sources(
     siblings[0],
+    decisions,
     [left.0, right.0],
     [left.1, right.1],
     [left.2, right.2],
@@ -183,28 +206,6 @@ test "Whole Model siblings bind the same ordered observations at their own recei
   assert_false(client_infer_composed_whole_sources_original(first, siblings[1]))
   assert_true(client_infer_composed_whole_sources_original(second, siblings[1]))
   assert_false(physical_equal(first, second))
-  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
-  let sequence = run_materials_limits().sequence
-  let reads = [left.2, right.2].mapi((slot, acquisition) => {
-    let (_, _, task) = client_direct_acquisition_occurrence_at(direct, slot).unwrap()
-    let assessment = @planning.assess_checked_source_pushdown(
-      WholeInputRoute(acquisition),
-      @strategy.graph_task_owner(prepared.graph, task).unwrap(),
-      None,
-      {
-        work: 1000000,
-        bindings: sequence.max_bindings,
-        name_bytes: sequence.max_name_bytes,
-        expression: sequence.expressions,
-      },
-    ).unwrap()
-    @strategy_view.OriginalRead(acquisition, assessment)
-  })
-  let graph = plan_client_source_decisions(direct, reads[:], 1000000)
-    .unwrap()
-    .bind()
-    .unwrap()
-  let decisions = graph.bound_source_decisions().unwrap()
   fn open(
     captures : Array[@query.CapturedInputSource],
   ) -> @strategy.CapturedDAG raise {
@@ -311,7 +312,7 @@ test "independent Models lend only their own checked Source receipt on live and 
   let live = Ref(true)
   let left = mixed_whole_infer_capture(prepared, 0, live)
   let right = mixed_whole_infer_capture(prepared, 1, live)
-  let issued = admit_client_infer_composed_whole_sources(
+  let issued = test_admit_client_infer_composed_whole_sources(
     models[0],
     [left.0, right.0],
     [left.1, right.1],
@@ -349,7 +350,7 @@ test "independent Models lend only their own checked Source receipt on live and 
     evidence: right.4,
   }
   fn admit(model, receipts) {
-    admit_client_infer_source_receipts(
+    test_admit_client_infer_source_receipts(
       model,
       receipts,
       "sha256:" + "a".repeat(64),
@@ -371,7 +372,7 @@ test "independent Models lend only their own checked Source receipt on live and 
     client_infer_composed_named_source_observations(first_only).length(),
     1,
   )
-  let borrowed_again = admit_client_infer_source_receipts(
+  let borrowed_again = test_admit_client_infer_source_receipts(
     models[0],
     { 0: left_receipt },
     "sha256:" + "a".repeat(64),
@@ -391,7 +392,7 @@ test "independent Models lend only their own checked Source receipt on live and 
     "2026-11-12T00:00:01.000Z",
   )
   assert_true(
-    admit_client_infer_source_receipts(
+    test_admit_client_infer_source_receipts(
       models[0],
       { 0: left_receipt },
       "sha256:" + "a".repeat(64),
@@ -455,7 +456,7 @@ test "mixed Whole Model sources retain imported producer and local ordinal throu
   let live = Ref(true)
   let left = mixed_whole_infer_capture(prepared, 0, live)
   let right = mixed_whole_infer_capture(prepared, 1, live)
-  let sources = admit_client_infer_composed_whole_sources(
+  let sources = test_admit_client_infer_composed_whole_sources(
     models[0],
     [left.0, right.0],
     [left.1, right.1],
@@ -550,7 +551,7 @@ test "mixed Whole Model sources reject equal foreign Plan and swapped or missing
       ([left.0], [left.1], [left.2], [left.3], [left.4]),
     ] {
     assert_true(
-      admit_client_infer_composed_whole_sources(
+      test_admit_client_infer_composed_whole_sources(
         models[0],
         captures,
         identities,
@@ -681,7 +682,7 @@ test "mixed Whole Model transformed completion refuses equal foreign completion 
   let models = prepared_client_composed_infer_occurrences(prepared).unwrap()
   let left = mixed_whole_infer_capture(prepared, 0, Ref(true))
   let right = mixed_whole_infer_capture(prepared, 1, Ref(true))
-  let sources = admit_client_infer_composed_whole_sources(
+  let sources = test_admit_client_infer_composed_whole_sources(
     models[0],
     [left.0, right.0],
     [left.1, right.1],
@@ -789,7 +790,7 @@ test "mixed Whole Model transformed completion refuses equal foreign completion 
   let changed = { ..models[0], task: 0, }
   assert_false(client_infer_composed_sources_matches(sources, changed))
   assert_true(
-    admit_client_infer_composed_whole_sources(
+    test_admit_client_infer_composed_whole_sources(
       changed,
       [left.0, right.0],
       [left.1, right.1],
@@ -921,7 +922,7 @@ test "one checked Source lends one receipt to both receiving Result aliases" {
     0,
     Ref(true),
   )
-  let captured = admit_client_infer_composed_whole_sources(
+  let captured = test_admit_client_infer_composed_whole_sources(
     occurrence,
     [source],
     [identity],
@@ -963,7 +964,7 @@ test "one checked Source lends one receipt to both receiving Result aliases" {
     Ref(true),
   )
   assert_true(
-    admit_client_infer_composed_whole_sources(
+    test_admit_client_infer_composed_whole_sources(
       other,
       [left_source],
       [left_identity],

@@ -53,6 +53,7 @@ struct ClientInferSourceInput {
 /// dispatch and does not own a separate execution or authorization path.
 pub struct ClientInferComposedSources {
   occurrence : ClientInferOccurrence
+  priv decisions : @strategy_view.BoundSourceDecisions
   inputs : Map[Int32, ClientInferSourceInput]
   ports : Array[(Int32, String)]
   observation_ports : Array[(Int32, String)]
@@ -66,6 +67,7 @@ pub struct ClientInferComposedSources {
 ///|
 pub fn admit_client_infer_composed_sources(
   occurrence : ClientInferOccurrence,
+  decisions : @strategy_view.BoundSourceDecisions,
   captures : Array[@query.CapturedInputSource],
   identities : Array[@query.CapturedSourceRelationIdentity],
   requirements : Array[@planning.QueryRequirement],
@@ -78,6 +80,7 @@ pub fn admit_client_infer_composed_sources(
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
   admit_client_infer_composed_sources_owned(
     occurrence,
+    decisions,
     captures,
     identities,
     requirements.map(requirement => {
@@ -95,6 +98,7 @@ pub fn admit_client_infer_composed_sources(
 ///|
 pub fn admit_client_infer_composed_whole_sources(
   occurrence : ClientInferOccurrence,
+  decisions : @strategy_view.BoundSourceDecisions,
   captures : Array[@query.CapturedInputSource],
   identities : Array[@query.CapturedSourceRelationIdentity],
   originals : Array[@acquisition.SourceAcquisition],
@@ -107,6 +111,7 @@ pub fn admit_client_infer_composed_whole_sources(
 ) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
   admit_client_infer_composed_sources_owned(
     occurrence,
+    decisions,
     captures,
     identities,
     originals.map(original => ClientInferSourceOriginal::Whole(original)),
@@ -208,6 +213,7 @@ fn client_infer_source_observation_ports(
 ///|
 pub fn admit_client_infer_composed_sources_owned(
   occurrence : ClientInferOccurrence,
+  decisions : @strategy_view.BoundSourceDecisions,
   captures : Array[@query.CapturedInputSource],
   identities : Array[@query.CapturedSourceRelationIdentity],
   originals : Array[ClientInferSourceOriginal],
@@ -237,6 +243,7 @@ pub fn admit_client_infer_composed_sources_owned(
   }
   admit_client_infer_source_receipts(
     occurrence,
+    decisions,
     receipts,
     authority_scope_cid,
     started_at,
@@ -250,6 +257,7 @@ pub fn admit_client_infer_composed_sources_owned(
 /// retain receipts for other Tasks, and later Tasks can still need new sources.
 pub fn admit_client_infer_source_receipts(
   occurrence : ClientInferOccurrence,
+  decisions : @strategy_view.BoundSourceDecisions,
   receipts : Map[Int32, ClientInferSourceReceipt],
   authority_scope_cid : String,
   started_at : String,
@@ -271,14 +279,19 @@ pub fn admit_client_infer_source_receipts(
   let captured_at = slot => receipts.get(slot).map(receipt => receipt.source)
   for slot in 0..<direct.bindings.length() {
     guard receipts.get(slot) is Some(receipt) else { continue }
-    let binding = direct.bindings[slot]
+    guard decisions.direct(slot) is Ok(decision) &&
+      decision.direct_opening_task() is Some(task) else {
+      return Err(ForeignInput)
+    }
     let used = ports.any(port => port.0 == slot)
-    if used && binding is CaptureTask(task) && task >= occurrence.task {
+    if used &&
+      decision.delivery is @strategy_view.Completed(_, _) &&
+      task >= occurrence.task {
       return Err(ForeignInput)
     }
     let { source, identity, original, .. } = receipt
     guard client_infer_source_tuple_matches(
-      owner, source, identity, original, slot, direct,
+      owner, source, identity, original, slot, direct, decision,
     ) else {
       return Err(ForeignInput)
     }
@@ -286,7 +299,7 @@ pub fn admit_client_infer_source_receipts(
     // the original lookup producer. Its receiving Result is a separate proof.
     if used &&
       original is Whole(_) &&
-      binding.task() != occurrence.task &&
+      task != occurrence.task &&
       keyed is Some(observed) &&
       client_keyed_left_uses_source_slot(observed.lookup, slot) &&
       !client_composed_keyed_lookup_has_source_producer(
@@ -338,7 +351,14 @@ pub fn admit_client_infer_source_receipts(
     is Ok(observation_ports) else {
     return Err(ForeignInput)
   }
-  Ok({ occurrence, inputs, ports, observation_ports, keyed: keyed_input, })
+  Ok({
+    occurrence,
+    decisions,
+    inputs,
+    ports,
+    observation_ports,
+    keyed: keyed_input,
+  })
 }
 
 ///|
@@ -471,14 +491,16 @@ pub fn client_infer_composed_sources_matches(
     return false
   }
   for slot, input in value.inputs {
-    if !client_infer_source_tuple_matches(
+    guard value.decisions.direct(slot) is Ok(decision) &&
+      client_infer_source_tuple_matches(
         occurrence.owner,
         input.source,
         input.identity,
         input.original,
         slot,
         direct,
-      ) {
+        decision,
+      ) else {
       return false
     }
   }
@@ -506,9 +528,11 @@ pub fn client_infer_composed_sources_matches(
 pub fn borrow_client_infer_inherited_source_scope(
   original : ClientInferComposedSources,
   occurrence : ClientInferOccurrence,
+  decisions : @strategy_view.BoundSourceDecisions,
   receipts : Map[Int32, ClientInferSourceReceipt],
 ) -> ClientInferComposedSources? {
-  guard original.keyed is Some((_, observed, _)) &&
+  guard physical_equal(original.decisions, decisions) &&
+    original.keyed is Some((_, observed, _)) &&
     client_infer_required_direct_source_slots(occurrence) is Ok(required) &&
     required.all(slot => {
       original.inputs.get(slot) is Some(input) &&
@@ -669,11 +693,31 @@ fn client_infer_composed_sources_match_graph(
   value : ClientInferComposedSources,
   run : @strategy.CapturedDAG,
 ) -> Bool {
+  let graph = @strategy.captured_dag_graph(run)
   client_infer_composed_unkeyed_sources_original(value, value.occurrence) &&
+  graph.bound_source_decisions() is Ok(decisions) &&
+  physical_equal(decisions, value.decisions) &&
   @strategy.graph_matches_original_source_view(
-    @strategy.captured_dag_graph(run),
+    graph,
     value.occurrence.owner.graph,
   )
+}
+
+///|
+fn ClientInferSourceOriginal::retained_route(
+  self : Self,
+) -> @acquisition.SourceAcquisitionRoute {
+  match self {
+    Query(requirement) =>
+      @acquisition.QueryRoute(
+        @query.query_sequence_requirement(
+          @planning.query_material_owner(
+            @planning.query_requirement_material(requirement),
+          ),
+        ),
+      )
+    Whole(acquisition) => @acquisition.WholeInputRoute(acquisition)
+  }
 }
 
 ///|
@@ -683,38 +727,13 @@ fn ClientInferSourceInput::matches_run(
   slot : Int32,
   after_completion : Bool,
 ) -> Bool {
-  let graph = @strategy.captured_dag_graph(run)
-  match self.original {
-    Query(requirement) => {
-      let query = @query.query_sequence_requirement(
-        @planning.query_material_owner(
-          @planning.query_requirement_material(requirement),
-        ),
-      )
-      guard graph.direct_source_decision(slot) is Ok(decision) &&
-        decision.matches_query_read(query) &&
-        decision.delivery is @strategy_view.Completed(port, _) else {
-        return false
-      }
-      @strategy.captured_task_source_matches(run, port.task, self.source)
-    }
-    Whole(acquisition) => {
-      guard graph.direct_source_decision(slot) is Ok(decision) &&
-        decision.whole_read_ports(acquisition) is Some(ports) &&
-        !ports.is_empty() else {
-        return false
-      }
-      ports.all(port => {
-        @strategy.captured_source_input_original_matches(
-          run,
-          port.consumer,
-          port.input,
-          self.source,
-          after_completion~,
-        )
-      })
-    }
-  }
+  @strategy.captured_direct_source_receipt_matches(
+    run,
+    slot,
+    self.original.retained_route(),
+    self.source,
+    _ => after_completion,
+  )
 }
 
 ///|
@@ -885,22 +904,40 @@ fn client_infer_source_tuple_matches(
   original : ClientInferSourceOriginal,
   slot : Int32,
   direct : ClientDirectAcquisitionOccurrences,
+  decision : @strategy_view.SourceDecision,
 ) -> Bool {
+  guard direct.checks.get(slot) is Some(check) &&
+    physical_equal(check, decision.original) &&
+    decision.direct_read_index() == Some(slot) else {
+    return false
+  }
   match original {
     Query(requirement) => {
-      guard client_direct_acquisition_binding_at(direct, slot)
-        is Some(CaptureTask(task)) else {
+      guard original.retained_route() is @acquisition.QueryRoute(query) &&
+        decision.matches_query_read(query) &&
+        decision.delivery is @strategy_view.Completed(port, _) else {
         return false
       }
       client_captured_task_tuple_matches(
-        owner, source, identity, requirement, task,
+        owner,
+        source,
+        identity,
+        requirement,
+        port.task,
       )
     }
     Whole(acquisition) => {
-      guard client_direct_acquisition_occurrence_at(direct, slot)
-        is Some((stage, input, task)) &&
-        client_source_acquisition_matches_program(
-          owner, stage, input, acquisition,
+      guard decision.whole_read_ports(acquisition) is Some(ports) &&
+        !ports.is_empty() &&
+        decision.direct_opening_task() is Some(task) else {
+        return false
+      }
+      let subject = @checked.source_execution_subject(check)
+      guard client_source_acquisition_matches_program(
+          owner,
+          subject.stage,
+          subject.input,
+          acquisition,
         ) &&
         client_task_source_owner_matches(owner, source, task) else {
         return false

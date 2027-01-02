@@ -261,6 +261,12 @@ test "mixed three Source Effect invocation preserves ordered originals and rejec
   let second = effect_mixed_query_capture(prepared, 1, live)
   let third = effect_mixed_query_capture(prepared, 2, live)
   let owner = client_effect_program_view(prepared)
+  let routes = [
+    ClientInferSourceOriginal::Whole(whole.2).retained_route(),
+    ClientInferSourceOriginal::Query(second.2).retained_route(),
+    ClientInferSourceOriginal::Query(third.2).retained_route(),
+  ]
+  let decisions = test_bound_source_receivers(direct, slot => routes.get(slot))
   for
     (slot, capture, identity, original) in [
       (0, whole.0, whole.1, ClientInferSourceOriginal::Whole(whole.2)),
@@ -269,7 +275,13 @@ test "mixed three Source Effect invocation preserves ordered originals and rejec
     ] {
     assert_true(
       client_infer_source_tuple_matches(
-        owner, capture, identity, original, slot, direct,
+        owner,
+        capture,
+        identity,
+        original,
+        slot,
+        direct,
+        decisions.direct(slot).unwrap(),
       ),
     )
     assert_false(
@@ -280,6 +292,7 @@ test "mixed three Source Effect invocation preserves ordered originals and rejec
         original,
         (slot + 1) % 3,
         direct,
+        decisions.direct((slot + 1) % 3).unwrap(),
       ),
     )
   }

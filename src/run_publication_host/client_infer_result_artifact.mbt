@@ -544,6 +544,10 @@ fn client_infer_whole_result_sources_match(
     return false
   }
   let graph = @strategy.captured_dag_graph(producer.run)
+  guard graph.bound_source_decisions() is Ok(decisions) &&
+    physical_equal(decisions, tuple.decisions) else {
+    return false
+  }
   let found = Set([])
   // Receiving aliases share the receipt at their checked Direct slot.
   // The address check still rejects a second slot claiming that occurrence.
@@ -587,6 +591,38 @@ fn client_infer_result_artifact_original_current(
     Whole(artifact, manifest, _) =>
       client_whole_local_result_manifest_matches(manifest, artifact)
   }
+}
+
+///|
+/// The recorded Effect Result can carry its own producer's Source lineage.
+/// This is used after validating the actual restored manifest and Result.
+fn ClientInferResultArtifactInput::recorded_effect_source_receipts(
+  self : Self,
+  definition : @publication.PublicationContract,
+) -> @strategy_view.CheckedSourceReceipts? {
+  guard self.original is Effect(artifact, _) &&
+    artifact.source is ResultSource(borrow, _) &&
+    client_effect_local_artifact_run_definition_cid(artifact) ==
+    Some(@publication.publication_contract_identity(definition)) else {
+    return None
+  }
+  let graph = self.occurrence.owner.graph
+  let original = @strategy.captured_any_result_borrow_occurrence(borrow)
+  let target = @results.port_target(
+    @execution.managed_result_occurrence_port(original),
+  )
+  guard @strategy_view.graph_stage_target_task(
+      graph,
+      artifact.invocation.unit,
+      target,
+    )
+    is Some(task) &&
+    @strategy_view.checked_result_provenance(graph, task, original)
+    is Ok(provenance) &&
+    @strategy_view.checked_operand_source_receipts(provenance) is Ok(receipts) else {
+    return None
+  }
+  Some(receipts)
 }
 
 ///|

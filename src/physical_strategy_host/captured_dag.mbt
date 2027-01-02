@@ -2971,6 +2971,40 @@ pub fn captured_task_source_matches(
 }
 
 ///|
+/// Verify the original receipt against every receiving port of this Run.
+/// The bound decision owns the route; the receipt supplies its exact Read.
+pub fn captured_direct_source_receipt_matches(
+  run : CapturedDAG,
+  occurrence : Int32,
+  original : @acquisition.SourceAcquisitionRoute,
+  source : @query.CapturedInputSource,
+  receipt_completed : (Int32) -> Bool,
+) -> Bool {
+  guard run.graph.direct_source_decision(occurrence) is Ok(decision) else {
+    return false
+  }
+  match original {
+    @acquisition.QueryRoute(query) =>
+      decision.matches_query_read(query) &&
+      decision.delivery is @graph.Completed(port, _) &&
+      captured_task_source_matches(run, port.task, source)
+    @acquisition.WholeInputRoute(whole) =>
+      decision.whole_read_ports(whole) is Some(ports) &&
+      !ports.is_empty() &&
+      @query.captured_source_matches_selected_acquisition(source, whole) &&
+      ports.all(port => {
+        captured_source_input_original_matches(
+          run,
+          port.consumer,
+          port.input,
+          source,
+          after_completion=receipt_completed(port.consumer),
+        )
+      })
+  }
+}
+
+///|
 /// Exact live capture of the admitted Run, not only an equal Run definition.
 pub fn captured_effect_run_matches_checked(
   run : CapturedEffectRunDAG,

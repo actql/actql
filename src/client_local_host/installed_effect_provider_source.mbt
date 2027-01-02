@@ -125,24 +125,33 @@ pub fn installed_effect_managed_source_occurrence(
   request : @publication_host.ClientRequestIdentity,
   slot : Int32,
 ) -> Result[(Int32, Int32, Int32), ClientInstalledManagedRunIssue] {
+  guard installed_effect_managed_source_decisions(owner, prepared, request)
+    is Ok(decisions) &&
+    decisions.direct(slot) is Ok(decision) &&
+    decision.direct_opening_task() is Some(task) else {
+    return Err(ForeignOriginal)
+  }
+  let subject = @checked.source_execution_subject(decision.original)
+  Ok((subject.stage, subject.input, task))
+}
+
+///|
+/// Borrow the same admitted source decisions from the installed Effect Run.
+pub fn installed_effect_managed_source_decisions(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientEffectComputation,
+  request : @publication_host.ClientRequestIdentity,
+) -> Result[@graph.BoundSourceDecisions, ClientInstalledManagedRunIssue] {
   guard owner.original is Some(original) &&
     physical_equal(original, owner) &&
     owner.ledger is Some(_) &&
     physical_equal(owner.request, request) &&
-    owner.preparation is Some(PlannedEffectManaged(_, plan)) else {
+    owner.preparation is Some(PlannedEffectManaged(_, plan)) &&
+    prepared_installed_effect_source_decisions(plan, prepared, request)
+    is Ok(Some(decisions)) else {
     return Err(ForeignOriginal)
   }
-  match prepared_installed_effect_source_occurrences(plan, prepared, request) {
-    Ok(Some(selected)) =>
-      match
-        @publication_host.client_direct_acquisition_occurrence_at(
-          selected, slot,
-        ) {
-        Some(coordinate) => Ok(coordinate)
-        None => Err(ForeignOriginal)
-      }
-    _ => Err(ForeignOriginal)
-  }
+  Ok(decisions)
 }
 
 ///|
@@ -196,13 +205,12 @@ pub fn begin_installed_effect_managed_source_read(
   }
   // The Run retains this same partially attached read before any later
   // current check can fail. Failure never issues a replacement read or Root.
-  guard plan.direct_occurrences is Some(selected) &&
-    installed_direct_occurrences_match_owner(selected, Effect(prepared)) &&
-    @publication_host.client_direct_acquisition_occurrence_at(
-      selected, occurrence,
+  guard installed_effect_managed_source_occurrence(
+      owner, prepared, request, occurrence,
     )
-    is Some((stage, input, task)) &&
-    plan.graph.is_capture_task(task) else {
+    is Ok((stage, input, task)) &&
+    plan.graph.direct_source_decision(occurrence)
+    is Ok({ delivery: @graph.Completed(_, _), .. }) else {
     return Err(ForeignOriginal)
   }
   let read = match
@@ -308,11 +316,12 @@ pub fn begin_installed_effect_managed_whole_source_read(
   }
   guard plan.whole_sources.get(occurrence) is Some(Some((selected, source))) &&
     physical_equal(selected, declaration) &&
-    plan.direct_occurrences is Some(coordinates) &&
-    @publication_host.client_direct_acquisition_occurrence_at(
-      coordinates, occurrence,
+    installed_effect_managed_source_occurrence(
+      owner, prepared, request, occurrence,
     )
-    is Some((stage, input, task)) &&
+    is Ok((stage, input, task)) &&
+    plan.graph.direct_source_decision(occurrence) is Ok(decision) &&
+    decision.whole_read_ports(source.original) is Some(_) &&
     @publication_host.client_source_acquisition_matches_effect_program(
       prepared,
       stage,

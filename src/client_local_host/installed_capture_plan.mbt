@@ -484,23 +484,16 @@ fn installed_plan_source_index(
   if plan.whole_sources.is_empty() || plan.captures.is_empty() {
     return Some(occurrence)
   }
-  guard plan.direct_occurrences is Some(direct) &&
-    @publication_host.client_direct_acquisition_occurrence_at(
-      direct, occurrence,
-    )
-    is Some((_, _, task)) &&
-    plan.graph.is_capture_task(task) == query else {
+  guard plan.graph.direct_source_decision(occurrence) is Ok(decision) &&
+    (decision.delivery is @graph.Completed(_, _)) == query else {
     return None
   }
   let mut index = 0
   for slot in 0..<occurrence {
-    guard @publication_host.client_direct_acquisition_occurrence_at(
-        direct, slot,
-      )
-      is Some((_, _, owner)) else {
+    guard plan.graph.direct_source_decision(slot) is Ok(previous) else {
       return None
     }
-    if plan.graph.is_capture_task(owner) == query {
+    if (previous.delivery is @graph.Completed(_, _)) == query {
       index += 1
     }
   }
@@ -545,47 +538,40 @@ fn installed_source_captures_match_receipts(
   receipt_completed : (Int32) -> Bool,
 ) -> Bool {
   let graph = @strategy.captured_dag_graph(run)
-  guard plan.direct_occurrences is Some(direct) &&
+  guard plan.direct_occurrences is Some(_) &&
     physical_equal(plan.graph, graph) &&
     !captures.is_empty() &&
     captures.length() == installed_plan_source_count(plan) else {
     return false
   }
   for index, source in captures {
-    match
-      @publication_host.client_direct_acquisition_binding_at(direct, index) {
-      Some(@publication_host.SupplyPort(task, input)) => {
+    guard graph.direct_source_decision(index) is Ok(decision) else {
+      return false
+    }
+    // The capacity inventory is indexed by the route of the bound receiver.
+    let original : @sourceviews.SourceAcquisitionRoute = match
+      decision.delivery {
+      @graph.Supply(_) | @graph.OrderedCandidate(_) => {
         guard prepared_installed_managed_whole_source_capacity(plan, index)
-          is Some(capacity) &&
-          graph.direct_source_decision(index) is Ok(decision) &&
-          decision.whole_read_ports(capacity.original) is Some(ports) &&
-          ports.get(0) is Some(first) &&
-          first.consumer == task &&
-          first.input == input &&
-          @query.captured_source_matches_selected_acquisition(
-            source,
-            capacity.original,
-          ) else {
+          is Some(capacity) else {
           return false
         }
-        if !ports.all(port => {
-            @strategy.captured_source_input_original_matches(
-              run,
-              port.consumer,
-              port.input,
-              source,
-              after_completion=receipt_completed(port.consumer),
-            )
-          }) {
-          return false
-        }
+        @sourceviews.WholeInputRoute(capacity.original)
       }
-      Some(@publication_host.CaptureTask(task)) =>
-        if installed_plan_query_capacity(plan, index) is None ||
-          !@strategy.captured_task_source_matches(run, task, source) {
+      @graph.Completed(_, _) => {
+        guard installed_plan_query_capacity(plan, index) is Some(capacity) &&
+          installed_pending_query_original(decision, capacity.requirement)
+          is Some(query) else {
           return false
         }
-      None => return false
+        @sourceviews.QueryRoute(@query.query_sequence_requirement(query))
+      }
+      @graph.Lookup(_, _, _) => return false
+    }
+    if !@strategy.captured_direct_source_receipt_matches(
+        run, index, original, source, receipt_completed,
+      ) {
+      return false
     }
   }
   true

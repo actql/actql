@@ -314,6 +314,7 @@ test "A signed read scope grants only the original Effect Source acquisition" {
     compiled.owner,
     1000000,
   ).unwrap()
+  let decisions = test_bound_source_receivers(occurrences, _ => None)
   let selected = client_direct_acquisition_occurrence_subject(occurrences, 0).unwrap()
   let facts = @planning.selected_source_evidence_facts(selected.source).unwrap()
   let tuple : @authorization.AccessTuple = {
@@ -362,6 +363,7 @@ test "A signed read scope grants only the original Effect Source acquisition" {
     allowed,
     definition,
     occurrences,
+    decisions.direct(0).unwrap(),
     0,
     source,
     physical,
@@ -387,6 +389,7 @@ test "A signed read scope grants only the original Effect Source acquisition" {
       allowed,
       definition,
       occurrences,
+      decisions.direct(0).unwrap(),
       0,
       source,
       { ..physical, resource: "/fixture/another.db", },
@@ -637,6 +640,7 @@ test "A mixed acquisition prefix resumes only the same held Whole and pending Qu
     prepared,
     client_standard_effect_computation_limits().effects.max_work,
   ).unwrap()
+  let decisions = test_bound_source_receivers(occurrences, _ => None)
   assert_eq(client_direct_acquisition_occurrence_count(occurrences), 3)
   let prepared_scopes = []
   for index in 0..<3 {
@@ -687,6 +691,7 @@ test "A mixed acquisition prefix resumes only the same held Whole and pending Qu
         allowed,
         definition,
         occurrences,
+        decisions.direct(index).unwrap(),
         index,
         original,
         tuple,

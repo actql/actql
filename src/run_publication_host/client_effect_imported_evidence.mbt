@@ -47,19 +47,13 @@ fn ClientEffectImportedDirectCustody::current(self : Self) -> Bool {
   let run = @strategy.captured_effect_run_dag(self.captured)
   let source = self.original.source
   guard source.receipts.get(self.slot) is Some(receipt) else { return false }
-  let capture = receipt.source
-  match source.occurrences.bindings[self.slot] {
-    CaptureTask(task) =>
-      @strategy.captured_task_source_matches(run, task, capture)
-    SupplyPort(task, input) =>
-      @strategy.captured_source_input_original_matches(
-        run,
-        task,
-        input,
-        capture,
-        after_completion=true,
-      )
-  }
+  @strategy.captured_direct_source_receipt_matches(
+    run,
+    self.slot,
+    receipt.original.retained_route(),
+    receipt.source,
+    _ => true,
+  )
 }
 
 ///|

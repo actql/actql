@@ -447,7 +447,7 @@ test "historical independent INFER scopes resolve the same checked Source by its
     0,
     Ref(true),
   )
-  let original = admit_client_infer_composed_sources(
+  let original = test_admit_client_infer_composed_sources(
     occurrences[0],
     [capture],
     [identity],
@@ -556,7 +556,7 @@ test "historical INFER source scope follows the original checked Result through 
       Ref(true),
     )
     let admit = occurrence => {
-      admit_client_infer_composed_sources(
+      test_admit_client_infer_composed_sources(
         occurrence,
         [capture],
         [identity],

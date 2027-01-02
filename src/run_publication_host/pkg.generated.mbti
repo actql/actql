@@ -163,17 +163,17 @@ pub fn admit_client_effect_unit_dependency_capture(ClientEffectRunMaterials, @ph
 
 pub fn admit_client_host_signer_configuration(String, ClientHostSignerReadLimits) -> Result[ClientHostSignerConfiguration, ClientHostSignerConfigurationIssue]
 
-pub fn admit_client_infer_composed_sources(ClientInferOccurrence, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@query_planning.QueryRequirement], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
+pub fn admit_client_infer_composed_sources(ClientInferOccurrence, @physical_strategy.BoundSourceDecisions, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@query_planning.QueryRequirement], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
 
-pub fn admit_client_infer_composed_sources_owned(ClientInferOccurrence, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientInferSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
+pub fn admit_client_infer_composed_sources_owned(ClientInferOccurrence, @physical_strategy.BoundSourceDecisions, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[ClientInferSourceOriginal], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
 
-pub fn admit_client_infer_composed_whole_sources(ClientInferOccurrence, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@sourceview_resolution.SourceAcquisition], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
+pub fn admit_client_infer_composed_whole_sources(ClientInferOccurrence, @physical_strategy.BoundSourceDecisions, Array[@execution_query.CapturedInputSource], Array[@execution_query.CapturedSourceRelationIdentity], Array[@sourceview_resolution.SourceAcquisition], Array[@run_publication.RunEvidenceValue], Array[@run_publication.RunEvidenceValue], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
 
 pub fn admit_client_infer_occurrence_egress(ClientInferOccurrence, @check_environment.ModelExecutionContract, () -> ClientInferEgressObservation?) -> Result[ClientInferEgressAdmission, ClientInferEgressIssue]
 
 pub fn admit_client_infer_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientRunMaterialsLimits[@lowering_relation.SequenceLimits], restore_normalization? : ((PreparedClientProgram, String) -> Bool)?, before_typed_environment~ : ((@execution_relation.PreparationRepresentationUnits) -> Bool)?, before_measurement~ : (@execution_relation.PreparationRepresentationUnits) -> Bool, before_compilation~ : (ClientPureCompilationConstruction) -> Bool, graph~ : Bool) -> Result[ClientTaskRunMaterials, ClientTaskRunMaterialsIssue]
 
-pub fn admit_client_infer_source_receipts(ClientInferOccurrence, Map[Int32, ClientInferSourceReceipt], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
+pub fn admit_client_infer_source_receipts(ClientInferOccurrence, @physical_strategy.BoundSourceDecisions, Map[Int32, ClientInferSourceReceipt], String, String, String, keyed? : ClientKeyedLookupObservation?) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
 
 pub fn admit_client_keyed_serialization_captured_input(PreparedClientProgram, ClientSerializationPlanGraph, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, ClientKeyedLookupObservation, String, String, String) -> Result[ClientSerializationCapturedInput, @run_publication.RunEvidenceValueIssue]
 
@@ -437,13 +437,9 @@ pub fn bind_transferred_client_effect_local_result_artifact(ClientEffectRunMater
 
 pub fn borrow_captured_effect_result_publication_export(@physical_strategy_host.CapturedEffectRunDAG, @physical_strategy_host.CapturedEffectInputs, Int32, @physical_strategy_host.CapturedEffectLocalResultExport, @execution_relation.CompletedOutputExport, @execution_relation.CompletedRelationExportReceipt, PublicationOutputExportLimits, producer? : ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody]?) -> Result[PublicationOutputExport, PublicationOutputExportIssue]
 
-pub fn borrow_client_infer_inherited_source_scope(ClientInferComposedSources, ClientInferOccurrence, Map[Int32, ClientInferSourceReceipt]) -> ClientInferComposedSources?
+pub fn borrow_client_infer_inherited_source_scope(ClientInferComposedSources, ClientInferOccurrence, @physical_strategy.BoundSourceDecisions, Map[Int32, ClientInferSourceReceipt]) -> ClientInferComposedSources?
 
 pub fn borrow_client_original_captured_prefix_ledger(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, Int32, Int32, @execution_query.CapturedInputSource) -> Result[@physical_resources.Ledger, ClientModelReadPreparationIssue]
-
-pub fn borrow_client_original_composed_keyed_captures(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture]) -> Result[(@physical_resources.Ledger, @client_row_source_host.RowCapturedInputs, Array[@execution_query.CapturedInputSource]), ClientModelReadPreparationIssue]
-
-pub fn borrow_client_original_composed_keyed_ledger(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, prefix? : @physical_resources.Reservation?) -> Result[@physical_resources.Ledger, ClientModelReadPreparationIssue]
 
 pub fn borrow_client_original_keyed_captured_ledger(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, PreparedClientProgram, ClientKeyedAcquisition, @execution_query.CapturedInputSource, prefix? : @physical_resources.Reservation?) -> Result[@physical_resources.Ledger, ClientModelReadPreparationIssue]
 
@@ -3283,7 +3279,7 @@ pub fn prepare_client_effect_source_dispatch(ClientEffectAllowedRun, @run_public
 
 pub fn prepare_client_effect_source_input_binding(ClientEffectCompilation, request? : ClientRequestIdentity?) -> Result[@remote_site_protocol.RemoteInputBinding, ClientEffectSourceDispatchIssue]
 
-pub fn prepare_client_effect_source_read_occurrence(ClientRequestIdentity, ClientEffectAllowedRun, @run_publication.PublicationContract, ClientDirectAcquisitionOccurrences, Int32, ClientSourceAcquisitionOriginal, @execution_authorization.AccessTuple, @json.Json, @json.Json, @execution_authorization.AccessTuple) -> Result[ClientEffectSourceReadOccurrence, ClientEffectReadIssue]
+pub fn prepare_client_effect_source_read_occurrence(ClientRequestIdentity, ClientEffectAllowedRun, @run_publication.PublicationContract, ClientDirectAcquisitionOccurrences, @physical_strategy.SourceDecision, Int32, ClientSourceAcquisitionOriginal, @execution_authorization.AccessTuple, @json.Json, @json.Json, @execution_authorization.AccessTuple) -> Result[ClientEffectSourceReadOccurrence, ClientEffectReadIssue]
 
 pub fn prepare_client_effect_source_unit(ClientEffectSourceUnitInputs, Int32, @run_publication.PublicationContract, Int32, Int32, Int32) -> Result[ClientEffectCombinedSourceUnit, ClientEffectAcquiredEvidenceIssue]
 
@@ -3922,8 +3918,6 @@ pub fn retain_client_infer_whole_result_reader(ClientInferOccurrence, ClientWhol
 pub fn[E] retain_client_journal_point_fact(ClientJournalOriginalDataStamp, ClientJournalPhysicalReadTarget, Result[ClientJournalPhysicalRow?, E]) -> ClientJournalPointFact?
 
 pub fn retain_client_keyed_lookup_planned_request(ClientKeyedLookupInput, ClientKeyedRequest) -> Result[Unit, ClientKeyedRequestIssue]
-
-pub fn retain_client_original_composed_keyed_captures(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture]) -> Result[(@physical_resources.Ledger, @client_row_source_host.RowCapturedInputs, Array[@execution_query.CapturedInputSource]), ClientModelReadPreparationIssue]
 
 pub fn retain_client_run_journal_row_original(Bytes, ClientRequestIdentity, @run_publication.PublicationContract, require_retained_identity? : Bool, before_construction? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?) -> Result[ClientRunJournalRowOriginal, ClientJournalDecodingIssue]
 
@@ -6242,6 +6236,7 @@ pub struct ClientInferComposedSources {
   ports : Array[(Int32, String)]
   observation_ports : Array[(Int32, String)]
   keyed : (Array[ClientInferSourceReceiver], ClientKeyedLookupObservation, @run_publication.ModelSourceObservation)?
+  // private fields
 }
 
 pub(all) enum ClientInferDependencyEdge {

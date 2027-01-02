@@ -849,7 +849,9 @@ fn infer_scope_expected_sources(
     return Ok([])
   }
   let direct = select_client_direct_acquisition_occurrences(owner, 1000000)
-  if direct is Ok(direct) && direct.scope_requires_source_observations() {
+  if direct is Ok(direct) &&
+    client_infer_direct_source_ports(occurrence, direct) is Ok(ports) &&
+    !ports.is_empty() {
     return infer_scope_expected_direct_sources(occurrence, direct)
   }
 
@@ -902,36 +904,6 @@ fn infer_scope_expected_sources(
     return Err(ForeignInput)
   }
   infer_scope_expected_direct_sources(occurrence, direct)
-}
-
-///|
-// A supplied physical port keeps its Source observation even when Result
-// manifests already account for every input port.
-fn ClientDirectAcquisitionOccurrences::scope_requires_source_observations(
-  self : Self,
-) -> Bool {
-  self.bindings.any(binding => binding is SupplyPort(_, _))
-}
-
-///|
-// Only a checked acquisition inventory can establish that a Result manifest
-// needs no separate Source observations.
-fn infer_scope_expected_manifest_sources(
-  occurrence : ClientInferOccurrence,
-  inventory : Result[
-    ClientDirectAcquisitionOccurrences,
-    ClientDirectAcquisitionOccurrenceIssue,
-  ],
-) -> Result[
-  Array[(String, @planning.QuerySourceEvidenceFacts)],
-  ClientInferCallScopeIssue,
-] {
-  match inventory {
-    Ok(direct) if direct.scope_requires_source_observations() =>
-      infer_scope_expected_direct_sources(occurrence, direct)
-    Ok(_) => Ok([])
-    Err(_) => Err(ForeignInput)
-  }
 }
 
 ///|
@@ -1114,27 +1086,9 @@ pub fn read_client_infer_saved_call_scope(
     result_inputs.length(),
   )
   let expected = if all_result_ports && sources.is_empty() {
-    // The original bound publication can authenticate a producer solely
-    // through its manifest. A Whole source tuple cannot be omitted.
-    if compiled.definition_binding is Some(original) &&
-      original.binding is EffectDefinition(binding) &&
-      client_infer_occurrence_matches_effect(occurrence, binding.computation) &&
-      @publication.publication_contract_identity(original.definition) ==
-      @publication.publication_contract_identity(definition) {
-      []
-    } else {
-      match
-        infer_scope_expected_manifest_sources(
-          occurrence,
-          select_client_direct_acquisition_occurrences(
-            occurrence.owner,
-            1000000,
-          ),
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-    }
+    // The saved Result ports describe this shape. A later custody check uses
+    // the actual bound receipts to validate any retained Source observations.
+    []
   } else {
     match infer_scope_expected_sources(occurrence, plan=Some(plan)) {
       Ok(value) => value
@@ -1467,6 +1421,25 @@ pub fn restore_client_infer_call_scope(
     if value.result_inputs.get(index) !=
       Some((port.interface.input_name, cid, manifest)) {
       return Err(ForeignInput)
+    }
+  }
+  if sources is None && named_sources.is_empty() && !result_inputs.is_empty() {
+    guard client_infer_occurrence_source_receipts(occurrence) is Ok(required) else {
+      return Err(ForeignInput)
+    }
+    if !required.is_empty() {
+      let covered = Set([])
+      for port in result_inputs {
+        if port.recorded_effect_source_receipts(value.definition)
+          is Some(receipts) {
+          for address in receipts.iter() {
+            covered.insert(address)
+          }
+        }
+      }
+      if !required.iter().all(address => covered.contains(address)) {
+        return Err(ForeignInput)
+      }
     }
   }
   guard client_infer_input_custody(occurrence, sources) is Ok(custody) else {

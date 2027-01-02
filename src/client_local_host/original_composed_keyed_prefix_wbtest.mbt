@@ -1753,6 +1753,7 @@ async fn original_composed_keyed_consumer(
     let source_closure = match
       @publication_host.admit_client_infer_composed_whole_sources(
         model._occurrence,
+        selected.bound_source_decisions().unwrap(),
         sources,
         whole_identities,
         whole_capacities.map(value => value.original),
@@ -1921,42 +1922,14 @@ async fn original_composed_keyed_consumer(
       is Some(_),
     )
   }
-  let selected_inputs = if whole {
-    let sources = closed_inputs.filter_map(
-      @row_source_host.row_captured_input_source,
-    )
-    let captured = @row_source_host.borrow_row_captured_input_originals(
-      closed_inputs, ledger, 100000,
-    ).unwrap()
-    @publication_host.borrow_client_original_composed_keyed_ledger(
-      scope,
-      model.compiled,
-      model.definition,
-      model.graph,
-      keyed,
-      sources,
-      captured,
-    ).map(ledger => (ledger, captured, sources))
-  } else if shared {
-    @publication_host.borrow_client_original_composed_keyed_captures(
-      scope,
-      model.compiled,
-      model.definition,
-      model.graph,
-      keyed,
-      captures,
-    )
+  let sources = if whole {
+    closed_inputs.filter_map(@row_source_host.row_captured_input_source)
   } else {
-    @publication_host.retain_client_original_composed_keyed_captures(
-      scope,
-      model.compiled,
-      model.definition,
-      model.graph,
-      keyed,
-      captures,
-    )
+    captures.map(capture => {
+      @row_source_host.row_capture_source(capture).unwrap()
+    })
   }
-  let (_, _, sources) = selected_inputs.unwrap()
+  assert_eq(sources.length(), 2)
   let children = []
   let source_results = []
   for
@@ -3937,6 +3910,7 @@ async fn original_composed_keyed_consumer(
     )
     assert_eq(@resources.ledger_usage(ledger), usage)
   }
+  let source_decisions = selected.bound_source_decisions().unwrap()
   let admit_sources = (
     selected,
     selected_identities,
@@ -3947,6 +3921,7 @@ async fn original_composed_keyed_consumer(
     if whole {
       @publication_host.admit_client_infer_composed_whole_sources(
         model._occurrence,
+        source_decisions,
         selected,
         selected_identities,
         whole_capacities.map(capacity => capacity.original),
@@ -3960,6 +3935,7 @@ async fn original_composed_keyed_consumer(
     } else {
       @publication_host.admit_client_infer_composed_sources(
         model._occurrence,
+        source_decisions,
         selected,
         selected_identities,
         requirements,
@@ -4019,7 +3995,7 @@ async fn original_composed_keyed_consumer(
     }
     if parallel {
       let independent = @publication_host.admit_client_infer_source_receipts(
-        second, receipts, authority, started, completed,
+        second, source_decisions, receipts, authority, started, completed,
       ).unwrap()
       assert_true(
         @publication_host.client_infer_composed_sources_matches(
@@ -4042,6 +4018,7 @@ async fn original_composed_keyed_consumer(
       assert_true(
         @publication_host.admit_client_infer_source_receipts(
           second,
+          source_decisions,
           receipts,
           authority,
           started,
@@ -4080,7 +4057,7 @@ async fn original_composed_keyed_consumer(
       )
     } else {
       let selected = @publication_host.borrow_client_infer_inherited_source_scope(
-        source_closure, second, receipts,
+        source_closure, second, source_decisions, receipts,
       ).unwrap()
       assert_true(physical_equal(selected, source_closure))
       assert_true(
@@ -4103,6 +4080,7 @@ async fn original_composed_keyed_consumer(
     assert_true(
       @publication_host.admit_client_infer_composed_sources(
         model._occurrence,
+        source_decisions,
         [sources[0]],
         identities,
         requirements,

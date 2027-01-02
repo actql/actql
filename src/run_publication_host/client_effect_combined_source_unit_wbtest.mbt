@@ -2630,7 +2630,7 @@ fn combined_source_unit_completed_fixture(
             WholeSourceOriginal(acquisition) => Whole(acquisition)
           }
         })
-        let ancestry = admit_client_infer_composed_sources_owned(
+        let ancestry = test_admit_client_infer_composed_sources_owned(
           occurrence, captures, identities, model_originals, logical, sources, authority,
           "2026-11-11T00:00:01.000Z", "2026-11-11T00:00:02.000Z",
         ).unwrap()
@@ -2767,7 +2767,7 @@ fn combined_source_unit_completed_fixture(
         )
       }
       let ancestry = if shared_ancestry {
-        let value = admit_client_infer_composed_sources_owned(
+        let value = test_admit_client_infer_composed_sources_owned(
           occurrence,
           captures,
           identities,
@@ -2781,7 +2781,7 @@ fn combined_source_unit_completed_fixture(
         assert_eq(value.inputs.length(), 2)
         assert_eq(value.ports.map(port => port.1), ["rows", "rows"])
         assert_true(
-          admit_client_infer_composed_sources_owned(
+          test_admit_client_infer_composed_sources_owned(
             occurrence,
             [left.0, left.0],
             [left.1, left.1],
@@ -3507,10 +3507,6 @@ fn combined_source_unit_completed_fixture(
             0,
           )
           assert_true(exhausted is Err(WorkLimit))
-          assert_true(
-            infer_scope_expected_manifest_sources(occurrence, exhausted)
-            is Err(ForeignInput),
-          )
         }
         let port = restore_effect_result_artifact_input(
           restored,

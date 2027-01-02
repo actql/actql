@@ -199,7 +199,11 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
         (if model_source_binding { 2L + source_count } else { 0L }),
         reference_slots: 35L +
         5L * source_count +
-        (if model_source_binding { 1L + 3L * source_count } else { 0L }),
+        (if model_source_binding {
+          1L + 3L * source_count + member_count
+        } else {
+          0L
+        }),
         scalar_words: 20L +
         11L * source_count +
         (if model_source_binding { 1L + source_count } else { 0L }),
@@ -544,6 +548,11 @@ fn NativeClientRelationFileWork::bind_file_model_source_receipts(
       }
     None => (None, evidence.completed)
   }
+  guard @local.installed_managed_publication_dag(managed, self.prepared)
+    is Ok(dag) &&
+    @strategy.captured_dag_graph(dag).bound_source_decisions() is Ok(decisions) else {
+    return Err(FileWorkSourceBinding)
+  }
   if keyed is None && reads.whole_inputs is Some(held) {
     for earlier in 0..<index {
       guard held.sources.get(earlier)
@@ -551,6 +560,7 @@ fn NativeClientRelationFileWork::bind_file_model_source_receipts(
         @host.borrow_client_infer_inherited_source_scope(
           previous,
           graph.occurrence,
+          decisions,
           evidence.receipts,
         )
         is Some(scope) else {
@@ -569,6 +579,7 @@ fn NativeClientRelationFileWork::bind_file_model_source_receipts(
   }
   guard @host.admit_client_infer_source_receipts(
       graph.occurrence,
+      decisions,
       evidence.receipts,
       evidence.scope,
       evidence.started,

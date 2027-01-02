@@ -178,7 +178,7 @@ fn assert_mixed_model_acquisition_relations(
         reversed~,
         inline_amount~,
       )
-      let sources = admit_client_infer_composed_whole_sources(
+      let sources = test_admit_client_infer_composed_whole_sources(
         occurrence,
         originals.map(value => value.0),
         originals.map(value => value.1),
@@ -312,7 +312,7 @@ test "one original Result import and one inline Source retain both Model source 
       ),
     ],
   ) {
-    admit_client_infer_composed_whole_sources(
+    test_admit_client_infer_composed_whole_sources(
       occurrence,
       values.map(value => value.0),
       values.map(value => value.1),
@@ -343,7 +343,7 @@ test "one original Result import and one inline Source retain both Model source 
 ///|
 test "inline Source and original import closure survives the following Model boundary" {
   let (_, occurrence, originals) = mixed_model_source_fixture(following=true)
-  let accepted = admit_client_infer_composed_whole_sources(
+  let accepted = test_admit_client_infer_composed_whole_sources(
     occurrence,
     originals.map(value => value.0),
     originals.map(value => value.1),
@@ -397,7 +397,7 @@ test "publication origin projection retains checked inheritance without another 
     following=true,
     live=Some(live),
   )
-  let sources = admit_client_infer_composed_whole_sources(
+  let sources = test_admit_client_infer_composed_whole_sources(
     first,
     originals.map(value => value.0),
     originals.map(value => value.1),
@@ -546,7 +546,7 @@ test "a restored inline Source retains the live Model evidence before and after 
       0,
       original_catalog=true,
     )
-    let sources = admit_client_infer_composed_whole_sources(
+    let sources = test_admit_client_infer_composed_whole_sources(
       occurrence,
       [input],
       [identity],

@@ -14,6 +14,7 @@ fn NativeLocalEffectReadBinding::prepare(
   self : Self,
   first : NativeLocalEffectCompilation,
   occurrences : @host.ClientDirectAcquisitionOccurrences,
+  decision : @strategy_view.SourceDecision,
   slot : Int32,
 ) -> Result[@host.ClientEffectSourceReadOccurrence, NativeClientRunJournalIssue] {
   @host.prepare_client_effect_source_read_occurrence(
@@ -21,6 +22,7 @@ fn NativeLocalEffectReadBinding::prepare(
     first.allowed,
     first.definition,
     occurrences,
+    decision,
     slot,
     self.source,
     self.physical_tuple,
@@ -249,10 +251,28 @@ fn NativeLocalFileEffectWork::prepare_source_read_occurrence(
       first.request,
     )
     is Ok(Some(direct)) &&
-    native_effect_input_occurrence(direct, slot) is Some(occurrence) &&
+    @local.prepared_installed_effect_source_decisions(
+      plan,
+      first.materials.prepared,
+      first.request,
+    )
+    is Ok(Some(decisions)) &&
+    decisions.direct(slot) is Ok(decision) &&
+    decision.direct_opening_task() is Some(task) &&
     self.source_at(slot) is Some(selected) else {
     return Err(ForeignRun)
   }
+  let subject = @checked.source_execution_subject(decision.original)
+  guard @planning.selected_source_evidence_facts(subject.source) is Some(facts) else {
+    return Err(ForeignRun)
+  }
+  let occurrence = {
+    slot,
+    coordinates: (subject.stage, subject.input, task),
+    subject,
+    facts,
+  }
+
   let (principal, connection) = policy.subjects()
   let projected = match selected {
     ResidentQuery(query) =>
@@ -267,7 +287,7 @@ fn NativeLocalFileEffectWork::prepare_source_read_occurrence(
     SiteRows(site) =>
       native_effect_row_read_binding(plan, occurrence, site.profile, principal)
   }
-  projected.bind(binding => binding.prepare(first, direct, slot))
+  projected.bind(binding => binding.prepare(first, direct, decision, slot))
 }
 
 ///|

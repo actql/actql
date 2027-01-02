@@ -734,6 +734,8 @@ pub fn installed_effect_managed_registered_query_capture(ClientInstalledManagedR
 
 pub fn installed_effect_managed_run_requirements(@run_publication_host.PreparedClientEffectComputation, Array[@client_row_source_host.RowDeclaration], String, String, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?) -> Result[Array[Int64], ClientInstalledManagedRunIssue]
 
+pub fn installed_effect_managed_source_decisions(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@physical_strategy.BoundSourceDecisions, ClientInstalledManagedRunIssue]
+
 pub fn installed_effect_managed_source_input_kind(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32) -> Result[ClientInstalledEffectSourceInputKind, ClientInstalledManagedRunIssue]
 
 pub fn installed_effect_managed_source_occurrence(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int32) -> Result[(Int32, Int32, Int32), ClientInstalledManagedRunIssue]

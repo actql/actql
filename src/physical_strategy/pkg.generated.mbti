@@ -512,6 +512,7 @@ pub struct SourceDecision {
   stopped_by : @execution_query.SourceDecisionStop
   // private fields
 }
+pub fn SourceDecision::direct_opening_task(Self) -> Int32?
 pub fn SourceDecision::direct_read_index(Self) -> Int32?
 pub fn SourceDecision::matches_query_read(Self, @sourceview_resolution.QueryAcquisition) -> Bool
 pub fn SourceDecision::matches_whole_read(Self, @sourceview_resolution.SourceAcquisition) -> Bool

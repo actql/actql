@@ -68,23 +68,22 @@ fn native_source_metadata_phase(
 }
 
 ///|
+fn ClientComposedKeyedOriginal::captured_run(
+  self : Self,
+) -> @strategy.CapturedDAG? {
+  match self.origin {
+    SourceReadOrigin(_, run, _, _) => Some(run)
+    ModelOrigin(_, _) | SourceEffectOrigin(_) =>
+      self.host.map(@strategy.captured_effect_run_dag)
+  }
+}
+
+///|
 fn client_keyed_native_direct_index(
   original : ClientComposedKeyedOriginal,
   index : Int32,
 ) -> Int32? {
-  let run = match original.origin {
-    SourceReadOrigin(_, run, _, _) => run
-    ModelOrigin(_, _) =>
-      match original.host {
-        Some(host) => @strategy.captured_effect_run_dag(host)
-        None => return Some(index)
-      }
-    SourceEffectOrigin(_) =>
-      match original.host {
-        Some(host) => @strategy.captured_effect_run_dag(host)
-        None => return None
-      }
-  }
+  guard original.captured_run() is Some(run) else { return None }
   let graph = @strategy.captured_dag_graph(run)
   guard bound_client_keyed_source_port(original.keyed, graph)
     is Some((lookup, _, decisions)) &&
@@ -179,8 +178,10 @@ pub fn prepare_client_keyed_native_source_evidence(
     )
     is Ok(direct) &&
     client_keyed_native_direct_index(composed, index) is Some(direct_index) &&
-    client_direct_acquisition_occurrence_at(direct, direct_index)
-    is Some((_, _, task)) &&
+    composed.captured_run() is Some(run) &&
+    @strategy.captured_dag_graph(run).direct_source_decision(direct_index)
+    is Ok(decision) &&
+    decision.direct_opening_task() is Some(task) &&
     client_keyed_left_available(lookup.left) else {
     return Err(Assembly("foreign_native_source_metadata"))
   }
@@ -190,8 +191,8 @@ pub fn prepare_client_keyed_native_source_evidence(
   }
   lookup.identifying = true
   let result = build_client_keyed_native_source_evidence(
-    lookup, left, composed, source, task, index, direct_index, direct, original,
-    capture, request, retention, observed_at, values, payload_wire, logical_wire,
+    lookup, left, composed, source, task, index, direct_index, direct, decision,
+    original, capture, request, retention, observed_at, values, payload_wire, logical_wire,
     schema, max_work, workspace, max_bytes, max_nodes, max_depth,
   )
   lookup.identifying = false
@@ -260,6 +261,7 @@ fn build_client_keyed_native_source_evidence(
   index : Int32,
   direct_index : Int32,
   direct : ClientDirectAcquisitionOccurrences,
+  decision : @strategy_view.SourceDecision,
   original : ClientInferSourceOriginal,
   capture : ClientLookupSourceOrigin,
   request : ClientRequestIdentity,
@@ -324,6 +326,7 @@ fn build_client_keyed_native_source_evidence(
     original,
     direct_index,
     direct,
+    decision,
   ) else {
     return Err(ForeignLeft)
   }

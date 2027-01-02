@@ -180,6 +180,8 @@ pub fn captured_dag_strategy(CapturedDAG) -> StrategyRevision?
 
 pub fn captured_dag_strategy_revision(CapturedDAG) -> Int32
 
+pub fn captured_direct_source_receipt_matches(CapturedDAG, Int32, @sourceview_resolution.SourceAcquisitionRoute, @execution_query.CapturedInputSource, (Int32) -> Bool) -> Bool
+
 pub fn captured_effect_apply_preflight_target_version_changed(CapturedEffectApplyPreflightIssue) -> Bool
 
 pub fn captured_effect_checked_proposal_row_available(CapturedEffectCheckedProposalRow) -> Bool

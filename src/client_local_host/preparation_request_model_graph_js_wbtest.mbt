@@ -2404,7 +2404,7 @@ fn request_plain_captured_model_case(
     let receipt = csv_model_query_receipt(
       f, dag, acquisition, capture, original_source, requirement,
     )
-    let sources = csv_model_query_sources(f, receipt)
+    let sources = csv_model_query_sources(f, dag, receipt)
     assert_true(
       @publication_host.client_infer_composed_sources_matches(
         sources,
@@ -2590,10 +2590,12 @@ fn csv_model_query_receipt(
 ///|
 fn csv_model_query_sources(
   f : RequestSerializedModelFixture,
+  dag : @strategy.CapturedDAG,
   receipt : @publication_host.ClientInferSourceReceipt,
 ) -> @publication_host.ClientInferComposedSources {
   @publication_host.admit_client_infer_source_receipts(
     f.occurrence,
+    @strategy.captured_dag_graph(dag).bound_source_decisions().unwrap(),
     { 0: receipt },
     @publication_host.client_request_authority_scope_cid(f.request),
     csv_model_query_interval.0,
@@ -3684,7 +3686,7 @@ async fn run_csv_model_publication(
         f, run, acquisition, capture, captured, requirement,
       )
       receipt.val = Some(original)
-      sources.val = Some(csv_model_query_sources(f, original))
+      sources.val = Some(csv_model_query_sources(f, run, original))
       Ok((OriginalRows(capture), ()))
     },
     _ => MissingOutput,

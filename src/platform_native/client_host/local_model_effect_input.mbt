@@ -178,12 +178,21 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
       },
     )
   })
+  guard @local.prepared_installed_effect_source_decisions(
+      plan,
+      self._retained_prepared,
+      self.first.request,
+    )
+    is Ok(Some(decisions)) else {
+    refuse_model_effect_input("LocalOriginalModelSourcesUnavailable")
+  }
   if keyed is None {
     for previous in self.model_reads {
       guard previous.sources is Some(original) &&
         @host.borrow_client_infer_inherited_source_scope(
           original,
           occurrence,
+          decisions,
           held.receipts,
         )
         is Some(inherited) else {
@@ -194,6 +203,7 @@ fn NativeLocalFileEffectWork::prepare_model_effect_sources(
   }
   let admitted = @host.admit_client_infer_source_receipts(
     occurrence,
+    decisions,
     held.receipts,
     authority,
     started_at,

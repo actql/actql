@@ -111,6 +111,7 @@ pub fn prepare_client_effect_source_read_occurrence(
   allowed : ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
   occurrences : ClientDirectAcquisitionOccurrences,
+  decision : @strategy_view.SourceDecision,
   ordinal : Int32,
   source : ClientSourceAcquisitionOriginal,
   physical_tuple : @authorization.AccessTuple,
@@ -124,13 +125,15 @@ pub fn prepare_client_effect_source_read_occurrence(
     prepared_client_effect_request_scope(prepared, request) is Ok(_) &&
     bind_client_effect_compiled_run(prepared, allowed, definition) is Ok(_) &&
     @publication.run_definition_run_id(definition) is Ok(run_id) &&
-    client_direct_acquisition_occurrence_at(occurrences, ordinal)
-    is Some((stage, input, task)) &&
-    client_direct_acquisition_binding_at(occurrences, ordinal) is Some(binding) &&
-    source.whole_input == (binding is SupplyPort(_, _)) &&
-    source.coordinates == [stage, input, task] &&
-    client_direct_acquisition_occurrence_subject(occurrences, ordinal)
-    is Some(selected) &&
+    occurrences.checks.get(ordinal) is Some(original) &&
+    physical_equal(original, decision.original) &&
+    decision.direct_read_index() == Some(ordinal) &&
+    decision.direct_opening_task() is Some(task) &&
+    source.whole_input ==
+    (decision.delivery
+    is (@strategy_view.Supply(_) | @strategy_view.OrderedCandidate(_))) &&
+    @checked.source_execution_subject(original) is selected &&
+    source.coordinates == [selected.stage, selected.input, task] &&
     @planning.selected_source_evidence_facts(selected.source) is Some(facts) &&
     source.source_ref == facts.source_ref &&
     source.source_contract_cid == facts.source_contract_cid &&
@@ -172,8 +175,8 @@ pub fn prepare_client_effect_source_read_occurrence(
     checked_source["outputContractCid"] = Json(source.selection_cids[2])
   }
   let fields : Map[String, Json] = {
-    "stage": Json(stage),
-    "input": Json(input),
+    "stage": Json(selected.stage),
+    "input": Json(selected.input),
     "task": Json(ordinal),
     "checkedSource": Json::object(checked_source),
     "readTuple": {
@@ -195,7 +198,10 @@ pub fn prepare_client_effect_source_read_occurrence(
     allowed,
     definition,
     ordinal,
-    address: @strategy_view.DirectInput(stage~, input~),
+    address: @strategy_view.DirectInput(
+      stage=selected.stage,
+      input=selected.input,
+    ),
     source_ref: source.source_ref,
     account_tuple,
     run_id,

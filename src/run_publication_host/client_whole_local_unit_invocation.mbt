@@ -238,6 +238,8 @@ pub fn prepare_client_whole_local_unit_invocation(
   for slot in slots {
     guard original_receipts is Some((receipts, capture_interval)) &&
       receipts.get(slot) is Some(receipt) &&
+      @strategy.captured_dag_graph(run).direct_source_decision(slot)
+      is Ok(decision) &&
       client_infer_source_tuple_matches(
         compiled.owner,
         receipt.source,
@@ -245,6 +247,7 @@ pub fn prepare_client_whole_local_unit_invocation(
         receipt.original,
         slot,
         direct,
+        decision,
       ) else {
       return Err(ForeignCapturedInput)
     }

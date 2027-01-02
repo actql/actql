@@ -225,6 +225,18 @@ pub fn SourceDecision::direct_read_index(self : Self) -> Int32? {
 }
 
 ///|
+/// The Task that opens the Direct read. Whole data can also feed the other
+/// receiving ports in the same decision without owning another read.
+pub fn SourceDecision::direct_opening_task(self : Self) -> Int32? {
+  match self.delivery {
+    Completed(port, _) => Some(port.task)
+    Supply(ports) | OrderedCandidate({ supply: ports, .. }) =>
+      ports.get(0).map(port => port.consumer)
+    Lookup(_, _, _) => None
+  }
+}
+
+///|
 /// Borrow the original Query that supplies this bound occurrence.
 pub fn SourceDecision::query_acquisition(
   self : Self,
