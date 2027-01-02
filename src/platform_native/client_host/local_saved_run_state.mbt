@@ -770,7 +770,6 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
   operations~ : NativeClientJournalOperationAccess,
   expected_checkpoint_state~ : String? = None,
   model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
-  reconcile_unobserved_start~ : Bool = false,
 ) -> Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue] {
   let reads = Some(operations.reads)
   // Status is already admitted in this Read. The Model evidence readers
@@ -813,7 +812,7 @@ fn NativeLocalHostConnection::lookup_submitted_run_state_with_authority(
             run,
             operations,
             model_store,
-            reconcile_unobserved_start~,
+            ObserveSavedStart,
           )
         })
       if !current() {
@@ -842,7 +841,7 @@ fn NativeLocalPolicyAuthority::restore_saved_run_in_snapshot(
   run : NativeClientRunRecord,
   operations : NativeClientJournalOperationAccess,
   model_store : (@publication_store.Store, String, NativeLocalStoreOperation)?,
-  reconcile_unobserved_start~ : Bool = false,
+  start : NativeSavedRunStartObservation,
 ) -> Result[(NativeClientSavedRunState?, Bool), NativeClientRunJournalIssue] {
   let model = match (authority.capture, model_store) {
     (Some(captured), Some((store, namespace_id, operation))) if operations.reads.before_metadata_construction
@@ -880,12 +879,7 @@ fn NativeLocalPolicyAuthority::restore_saved_run_in_snapshot(
     restore_native_saved_run_state(submitted, run, operations.reads, model~) {
     Ok((None, false)) =>
       authority.host.journal
-      .observe_unpublished_accepted_run(
-        submitted,
-        run,
-        operations.reads,
-        reconcile_unobserved_start~,
-      )
+      .observe_unpublished_accepted_run(submitted, run, operations.reads, start)
       .map(value => (value, false))
     Ok((None, true)) if model_store is Some(_) && model is None =>
       Err(CustodyLost)

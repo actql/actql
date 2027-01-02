@@ -40,7 +40,6 @@ fn InstalledPublicationStatusOwner::saved_status(
   self : Self,
   reference : InstalledLocalRunRef,
   now : Double,
-  reconcile_unobserved_start~ : Bool = false,
   observe_selection~ : ((@installed_host.NativeClientOriginalRunSelection) -> Unit)? = None,
 ) -> Result[
   Result[
@@ -72,12 +71,7 @@ fn InstalledPublicationStatusOwner::saved_status(
     selected : @installed_host.NativeClientOriginalRunSelection,
   ) => {
     journal
-    .restore_status_original_in_original_read(
-      authority,
-      selected,
-      now,
-      reconcile_unobserved_start~,
-    )
+    .restore_status_original_in_original_read(authority, selected, now)
     .map_err(issue => Adoption(issue))
   }
   original
@@ -486,7 +480,6 @@ async fn InstalledPublicationStatusOwner::observe_saved_model_status(
   now : () -> Double,
   ports : InstalledLocalCheckpointPorts,
   realization : String?,
-  reconcile_unobserved_start~ : Bool = false,
 ) -> Result[
   (
     @installed_host.NativeSavedRunStatusObservation,
@@ -500,7 +493,6 @@ async fn InstalledPublicationStatusOwner::observe_saved_model_status(
     .saved_status(
       reference,
       now(),
-      reconcile_unobserved_start~,
       observe_selection=Some(run => selected.val = Some(run)),
     )
     .bind(saved => {

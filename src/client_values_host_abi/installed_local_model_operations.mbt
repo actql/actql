@@ -261,17 +261,8 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
       Err(issue) => Err(SavedState(issue))
     }
   }
-  async fn status(
-    reconcile_unobserved_start : Bool,
-  ) -> Result[String, InstalledLocalRuntimeIssue] noraise {
-    match
-      owner.observe_saved_model_status(
-        reference,
-        now,
-        ports,
-        realization,
-        reconcile_unobserved_start~,
-      ) {
+  async fn status() -> Result[String, InstalledLocalRuntimeIssue] noraise {
+    match owner.observe_saved_model_status(reference, now, ports, realization) {
       Ok((observation, _)) => project(observation)
       Err(issue) => Err(issue)
     }
@@ -279,17 +270,15 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
   // A committed checkpoint can already own an active registered transfer.
   // Borrow its control Read just as status does. Only an idle Host can
   // acquire the original answer slot and reconcile a retained claim.
-  let reconcile_unobserved_start = self.original.active_run_control_store()
-    is None &&
-    self.original.retained_carrier_cleanup() is None
-  if !reconcile_unobserved_start {
-    return status(false)
+  if self.original.active_run_control_store() is Some(_) ||
+    self.original.retained_carrier_cleanup() is Some(_) {
+    return status()
   }
   let continuations : @installed_host.NativeLocalRunReconciliationPorts[
     async () -> Result[String, InstalledLocalRuntimeIssue] noraise,
   ] = {
     stopped: saved => () => reply(Ok(saved)),
-    observe: () => async fn() noraise { status(true) },
+    observe: () => async fn() noraise { status() },
     read_access: target => {
       async fn() noraise {
         match
@@ -301,7 +290,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
             answer_origin,
             _ => (),
           ) {
-          Ok(_) => status(false)
+          Ok(_) => status()
           Err(issue) => Err(issue)
         }
       }
@@ -328,11 +317,10 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
               is Err(issue) {
               return Err(issue)
             }
-            status(false)
+            status()
           }
           Ok(OriginalModelHandoffObserved(saved)) => reply(Ok(saved))
-          Ok(OriginalModelHandoffIdle(reason)) =>
-            status(!(reason is @host.ModelClaimBusy))
+          Ok(OriginalModelHandoffIdle) => status()
           Err(issue) => Err(issue)
         }
       }
@@ -355,7 +343,7 @@ async fn InstalledLocalSdkLease::reconcile_original_run(
 priv enum InstalledOriginalModelHandoff {
   OriginalModelHandoffWork(InstalledLocalSubmission)
   OriginalModelHandoffObserved(@installed_host.NativeClientSavedRunState)
-  OriginalModelHandoffIdle(@host.ClientModelResumeClaim)
+  OriginalModelHandoffIdle
 }
 
 ///|
@@ -374,8 +362,8 @@ fn InstalledLocalSdkLease::handoff_original_model_target(
     ) => ()
     Ok(@installed_host.OriginalModelResumeObserved(saved)) =>
       return Ok(OriginalModelHandoffObserved(saved))
-    Ok(@installed_host.OriginalModelResumeNotClaimed(reason)) =>
-      return Ok(OriginalModelHandoffIdle(reason))
+    Ok(@installed_host.OriginalModelResumeNotClaimed(_)) =>
+      return Ok(OriginalModelHandoffIdle)
     Err(issue) => return Err(issue)
   }
   guard self.original.foreground_submission() is Some(submission) &&

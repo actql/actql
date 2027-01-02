@@ -184,6 +184,7 @@ fn NativeLocalHostConnection::observe_original_run_availability(
           run,
           operations,
           Some((store, namespace_id, operation)),
+          ObserveSavedStart,
         )
         .map(result => (result, run))
       })

@@ -479,7 +479,8 @@ For Native Local File Effects, `reconcile --ref-file <path>` settles the
 original Run when its committed publication and saved File responses can be
 confirmed. The existing saved approval and current Run authority must still
 match. Reconciliation leaves unresolved evidence in custody and never repeats
-the File write. `status` and `result` remain read-only.
+the File write. While the original owner is still running, `reconcile`
+returns the current state of that Run. `status` and `result` remain read-only.
 
 **`result`** reads a named Result of a finished Run — to stdout with
 `--format`, or to files with `--output` / `--deliver`. `--receipt` saves a

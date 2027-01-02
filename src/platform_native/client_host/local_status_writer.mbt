@@ -34,21 +34,26 @@ fn NativeLocalJournalCapture::return_status_writer(self : Self) -> Bool {
 }
 
 ///|
+priv enum NativeSavedRunStartObservation {
+  ObserveSavedStart
+  ConfirmUnownedStart
+}
+
+///|
 fn[T] NativeLocalJournalCapture::with_saved_run_start_observation(
   self : Self,
   authority : NativeLocalPolicyAuthority,
-  observe : (Bool, (Bool) -> Unit) -> Result[
+  observe : (NativeSavedRunStartObservation, (Bool) -> Unit) -> Result[
     Result[T, NativeClientSavedRunStateIssue],
     NativeLocalAdoptionIssue,
   ],
-  reconcile_unobserved_start~ : Bool = false,
 ) -> Result[Result[T, NativeClientSavedRunStateIssue], NativeLocalAdoptionIssue] {
   let candidate = Ref(false)
-  let prior = observe(reconcile_unobserved_start, value => candidate.val = value)
-  guard !reconcile_unobserved_start && candidate.val && prior is Ok(Ok(_)) else {
-    return prior
-  }
-  self.observe_unowned_start(authority, prior, () => observe(true, _ => ()))
+  let prior = observe(ObserveSavedStart, value => candidate.val = value)
+  guard candidate.val && prior is Ok(Ok(_)) else { return prior }
+  self.observe_unowned_start(authority, prior, () => {
+    observe(ConfirmUnownedStart, _ => ())
+  })
 }
 
 ///|

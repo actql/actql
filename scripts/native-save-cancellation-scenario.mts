@@ -4,6 +4,7 @@ import {on, once} from 'node:events';
 import {mkdir, readFile, readdir, realpath, stat, writeFile} from 'node:fs/promises';
 import {basename, join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import type {RunState} from '@actql/sdk';
 import {setTimeout as pause} from 'node:timers/promises';
 import {observeFileStarts, watchFileAcquisition} from './fixtures/native-file-cancellation-observation.mjs';
 import {canonicalText} from './check-canonical-json.mjs';
@@ -69,6 +70,17 @@ const resultMaterialKeys = "SELECT record_key FROM actql_records WHERE namespace
 
 function runRows(db: DatabaseSync) {
   return db.prepare("SELECT namespace, record_key, revision, body FROM actql_records WHERE namespace IN ('client_runs', 'client_submitted_intents', 'public_index') ORDER BY namespace, record_key").all();
+}
+
+function assertLiveReconciliation(before: RunState, after: RunState) {
+  assert.equal(before.status, 'running');
+  assert.equal(after.status, before.status);
+  assert.equal(after.run_id, before.run_id);
+  assert.equal(after.revision, before.revision);
+  assert.equal(before.control?.physical_stop, 'unknown');
+  assert.deepEqual(after.control, before.control);
+  assert.deepEqual(after.next_action, before.next_action);
+  assert.equal(after.result_available, false);
 }
 
 function refusal(result: CommandResult) {
@@ -553,7 +565,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import {join} from 'node:path';
-const [project, sourceDirectory, payloadDirectory, input, submission, mode] = process.argv.slice(1);
+const [project, sourceDirectory, payloadDirectory, input, submission, mode, originalRef] = process.argv.slice(1);
 if (mode === 'produce') {
   const payloadRoot = fs.realpathSync(payloadDirectory) + '/';
   const {openSync, writeSync} = fs;
@@ -586,20 +598,30 @@ const client = await open({stateDir: project, durability: 'durable', installatio
   },
 }}});
 try {
-  const submissionPath = join(sourceDirectory, submission);
-  const submissionRef = mode === 'produce' ? client.newSubmission() :
-    JSON.parse(fs.readFileSync(submissionPath, 'utf8'));
-  if (mode === 'produce') fs.writeFileSync(submissionPath, JSON.stringify(submissionRef), {mode: 0o600, flag: 'wx'});
-  const execution = await client.run(fs.readFileSync(join(sourceDirectory, input), 'utf8'), {
-    format: 'json', submissionRef, attemptId: mode === 'produce' ? 'initial-save' : 'recover-save',
-  });
-  assert.equal(mode, 'replay', 'The original SDK save was allowed to finish');
-  const observed = await client.lookupSubmission(submissionRef);
-  assert.equal(observed.kind, 'ready');
-  assert.deepEqual(execution.ref, observed.admission.ref);
-  const state = await execution.status();
-  assert.deepEqual(starts, []);
-  console.log(JSON.stringify({ref: execution.ref, status: state.status, runId: state.run_id}));
+  if (mode === 'observe-live') {
+    const ref = JSON.parse(originalRef);
+    const execution = await client.attach(ref);
+    assert.deepEqual(execution.ref, ref);
+    const before = await execution.status();
+    const after = await execution.reconcile();
+    assert.deepEqual(starts, []);
+    console.log(JSON.stringify({before, after}));
+  } else {
+    const submissionPath = join(sourceDirectory, submission);
+    const submissionRef = mode === 'produce' ? client.newSubmission() :
+      JSON.parse(fs.readFileSync(submissionPath, 'utf8'));
+    if (mode === 'produce') fs.writeFileSync(submissionPath, JSON.stringify(submissionRef), {mode: 0o600, flag: 'wx'});
+    const execution = await client.run(fs.readFileSync(join(sourceDirectory, input), 'utf8'), {
+      format: 'json', submissionRef, attemptId: mode === 'produce' ? 'initial-save' : 'recover-save',
+    });
+    assert.equal(mode, 'replay', 'The original SDK save was allowed to finish');
+    const observed = await client.lookupSubmission(submissionRef);
+    assert.equal(observed.kind, 'ready');
+    assert.deepEqual(execution.ref, observed.admission.ref);
+    const state = await execution.status();
+    assert.deepEqual(starts, []);
+    console.log(JSON.stringify({ref: execution.ref, status: state.status, runId: state.run_id}));
+  }
 } finally {
   await client.close();
 }`;
@@ -626,8 +648,17 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       return reply;
     };
     const runArgs = ['run', '--program-file', input, '--format', 'json', '--json', '--submission-ref-file', submission];
-    const sdkArgs = (mode: 'produce' | 'replay') => ['--input-type=module', '-e', sdkCancellationReplay,
-      project, sourceDirectory, payloadDirectory, input, submission, mode];
+    const sdkArgs = (mode: 'produce' | 'replay' | 'observe-live') => ['--input-type=module', '-e',
+      sdkCancellationReplay, project, sourceDirectory, payloadDirectory, input, submission, mode];
+    const sdkObserve = (args: string[]) => {
+      const child = spawnSync(process.execPath, args, {
+        cwd: consumer, env: environment, encoding: 'utf8', timeout: 15_000,
+      });
+      assert.ifError(child.error);
+      distinct(child.pid);
+      return {pid: child.pid, value: json({code: child.status, signal: child.signal,
+        stdout: child.stdout, stderr: child.stderr})};
+    };
     let owner;
     if (producer === 'cli') {
       const original = await command(['new-submission', '--request-id', 'cancelled-save']);
@@ -641,6 +672,24 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
     const database = new DatabaseSync(journal, {readOnly: true});
     try {
       const staged = await waitForStagedSave(database, project, owner, new Set(), Date.now() + 30_000, false, payloadDirectory);
+      let liveReconcile: {pid: number; ref: RunReference; runId: string} | undefined;
+      if (producer === 'cli') {
+        const original = json(await command(['lookup-submission', '--submission-ref-file', submission])) as Lookup;
+        const rows = runRows(database);
+        const verifyStarts = observeFileStarts(database, false);
+        const status = json(await command(['status', '--submission-ref-file', submission, '--json']));
+        assert.equal(status.controlRevision, original.controlRevision);
+        assert.equal(String(status.state.control?.revision), status.controlRevision);
+        const observed = sdkObserve([...sdkArgs('observe-live'), JSON.stringify(original.ref)]);
+        assert.notEqual(observed.pid, owner.child.pid);
+        assertLiveReconciliation(status.state, observed.value.before);
+        assertLiveReconciliation(observed.value.before, observed.value.after);
+        assert.deepEqual(runRows(database), rows);
+        verifyStarts();
+        assert.equal(owner.child.exitCode, null);
+        assert.equal(owner.child.signalCode, null);
+        liveReconcile = {pid: observed.pid, ref: original.ref, runId: observed.value.after.run_id};
+      }
       // The interrupted owner held the Local adoption lock. Its partial
       // Save survives the process and the next CLI must acquire that lock.
       assert.equal(owner.child.kill('SIGKILL'), true);
@@ -649,6 +698,10 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       const verifyStarts = observeFileStarts(database, false);
       const lookup = ['lookup-submission', '--submission-ref-file', submission];
       const original = json(await command(lookup)) as Lookup;
+      if (liveReconcile) {
+        assert.deepEqual(original.ref, liveReconcile.ref);
+        assert.equal(original.requestId, liveReconcile.runId);
+      }
       await writeFile(join(sourceDirectory, reference), JSON.stringify(original.ref), {mode: 0o600, flag: 'wx'});
       const selector = ['--submission-ref-file', submission, '--ref-file', reference];
       const cancellation = json(await command(['cancel', ...selector,
@@ -676,12 +729,7 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       assert.deepEqual([retained.dev, retained.ino, retained.size], [partial.dev, partial.ino, partial.size]);
       verifyStarts();
       if (producer === 'cli') {
-        const child = spawnSync(process.execPath, sdkArgs('replay'), {
-          cwd: consumer, env: environment, encoding: 'utf8', timeout: 15_000,
-        });
-        assert.ifError(child.error);
-        distinct(child.pid);
-        const replay = json({code: child.status, signal: child.signal, stdout: child.stdout, stderr: child.stderr});
+        const {value: replay} = sdkObserve(sdkArgs('replay'));
         assert.deepEqual(replay, {ref: original.ref, status: 'cancelled', runId: before.state.run_id});
       } else {
         const replay = json(await command([...runArgs, '--operation-attempt-id', 'recover-save']));
@@ -721,6 +769,7 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
         additionalPhysicalStarts: 0,
         publications,
         stagedSaveRetired: true,
+        liveReconcilePid: liveReconcile?.pid,
       };
     } finally {
       if (owner.child.exitCode === null && owner.child.signalCode === null) owner.child.kill('SIGKILL');
@@ -1107,7 +1156,12 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
     refusal(await command(runArgs));
     refusal(await command([...runArgs, '--submission-ref-file', submission, '--operation-attempt-id', 'racing-original']));
     if (waiting) refusal(await command(['approve', waiting.next_action.checkpoint_id, '--wait', '--json']));
-    refusal(await command(['--mode', 'local', 'reconcile', '--ref-file', reference]));
+    const live = json(await command(['--mode', 'local', 'reconcile', '--ref-file', reference, '--json']));
+    assert.equal(String(before.state.control?.revision), before.controlRevision);
+    assertLiveReconciliation(before.state, live);
+    assert.deepEqual(await status(), before);
+    assert.equal(original.child.exitCode, null);
+    assert.equal(original.child.signalCode, null);
     assert.deepEqual(runRows(db), initialRows, 'no concurrent write admitted a Run or mutated its original');
     // Keep a real, unfinished SQLite write with a deliberately invalid Run
     // body. The ordinary observer must see the previously committed original.

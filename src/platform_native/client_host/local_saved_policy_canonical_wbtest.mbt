@@ -445,7 +445,12 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
                   .bind(pair => {
                     let (submitted, run) = pair
                     host.journal
-                    .observe_unpublished_accepted_run(submitted, run, reads)
+                    .observe_unpublished_accepted_run(
+                      submitted,
+                      run,
+                      reads,
+                      ObserveSavedStart,
+                    )
                     .map(state => (submitted, run, state))
                   })
                 },

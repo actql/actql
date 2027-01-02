@@ -90,6 +90,7 @@ pub fn NativeLocalJournalCapture::observe_saved_owners_in_original_read(
           run,
           operations,
           None,
+          ObserveSavedStart,
         ) {
         Ok((Some(value), _)) => value
         Ok(_) => return Ok(Err("ClientOperationUnavailable"))

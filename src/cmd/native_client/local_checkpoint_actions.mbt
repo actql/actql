@@ -588,7 +588,6 @@ fn LocalCommandPreparationOriginal::observe_reconciliation_in_original_read(
         authority,
         original,
         @env.now().to_double(),
-        reconcile_unobserved_start=true,
       ),
     ),
   )

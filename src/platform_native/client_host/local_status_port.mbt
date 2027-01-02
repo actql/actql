@@ -800,7 +800,6 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
   original : NativeClientOriginalRunSelection,
   now : Double,
   model_store~ : (@publication_store.Store, String, NativeLocalStoreOperation)? = None,
-  reconcile_unobserved_start~ : Bool = false,
 ) -> Result[
   Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue],
   NativeLocalAdoptionIssue,
@@ -819,40 +818,19 @@ pub fn NativeLocalJournalCapture::restore_status_original_in_original_read(
           authority,
           operations=queries.operation_access(),
           model_store~,
-          reconcile_unobserved_start~,
         ),
       )
     }
-    self.with_saved_run_start_observation(
-      authority,
-      (reconcile, candidate) => {
-        let start = if reconcile_unobserved_start {
-          SavedStartAlreadyReconciled
-        } else if reconcile {
-          ConfirmUnownedStart
-        } else {
-          ObserveSavedStart
-        }
-        self
-        .read_saved_run_observation_snapshot(
-          queries, authority, original, start,
-        )
-        .map(pair => {
-          let (state, unobserved) = pair
-          candidate(unobserved)
-          state
-        })
-      },
-      reconcile_unobserved_start~,
-    )
+    self.with_saved_run_start_observation(authority, (start, candidate) => {
+      self
+      .read_saved_run_observation_snapshot(queries, authority, original, start)
+      .map(pair => {
+        let (state, unobserved) = pair
+        candidate(unobserved)
+        state
+      })
+    })
   })
-}
-
-///|
-priv enum NativeSavedRunStartAuthority {
-  ObserveSavedStart
-  ConfirmUnownedStart
-  SavedStartAlreadyReconciled
 }
 
 ///|
@@ -871,14 +849,14 @@ fn NativeLocalJournalCapture::check_saved_run_observation_authority(
 
 ///|
 // Restore by the authenticated original under one deferred SQLite snapshot.
-// The caller decides whether it already has proof of an unowned start.
+// Only the common Store entrance can confirm an unowned start.
 // Observation does not acquire publication custody or create a start claim.
 fn NativeLocalJournalCapture::read_saved_run_observation_snapshot(
   self : Self,
   queries : NativeLocalJournalReadQueries,
   authority : NativeLocalPolicyAuthority,
   original : NativeClientOriginalRunSelection,
-  start : NativeSavedRunStartAuthority,
+  start : NativeSavedRunStartObservation,
 ) -> Result[
   (Result[NativeClientSavedRunState, NativeClientSavedRunStateIssue], Bool),
   NativeLocalAdoptionIssue,
@@ -902,11 +880,7 @@ fn NativeLocalJournalCapture::read_saved_run_observation_snapshot(
           run,
           operations,
           None,
-          reconcile_unobserved_start=match start {
-            ObserveSavedStart => false
-            ConfirmUnownedStart => unobserved
-            SavedStartAlreadyReconciled => true
-          },
+          start,
         )
       })
     Ok(

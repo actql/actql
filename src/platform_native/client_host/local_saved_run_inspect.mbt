@@ -19,7 +19,7 @@ pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(
   self.with_original_journal_queries((host, queries) => {
     let operations = queries.operation_access()
     let reads = operations.reads
-    let observe = (reconcile, candidate) => {
+    let observe = (start, candidate) => {
       queries.with_original_journal_snapshot(reads, () => {
         let inspected = host.journal
           .read_selected_saved_run_locked(host.epoch, original, reads)
@@ -84,11 +84,7 @@ pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(
             }
             native_saved_run_inspect(original, run, limits, inspect_park, () => {
               authority.restore_saved_run_in_snapshot(
-                submission,
-                run,
-                operations,
-                model_store,
-                reconcile_unobserved_start=reconcile && unobserved,
+                submission, run, operations, model_store, start,
               )
             })
           })
@@ -99,7 +95,7 @@ pub fn NativeLocalJournalCapture::inspect_saved_run_in_original_read(
     // can instead use the same original writer entrance as status.
     match model_store {
       None => self.with_saved_run_start_observation(authority, observe)
-      Some(_) => observe(false, _ => ())
+      Some(_) => observe(ObserveSavedStart, _ => ())
     }
   })
 }

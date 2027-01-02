@@ -162,7 +162,8 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     largeModelApprovalEntry !== undefined || selection === '--lookup-model-egress' || selection === '--values-model-store' ||
     selection === '--model-effect-writer-undeclared' ||
     selection === '--values-model-result' || selection === '--model-unit-imports' ||
-    selection === '--engine-public-acceptance' || selection === '--model-send-cancellation' || laterSourceAcceptance ||
+    selection === '--cancelled-save-replay' || selection === '--engine-public-acceptance' ||
+    selection === '--model-send-cancellation' || laterSourceAcceptance ||
     laterRegisteredQueryAcceptance || sourceExpiresWhileSending ||
     selection === '--lookup-before-source-review-sdk' || lookupBeforeSourceReviewCapacity || selection === '--lookup-two-source-reviews' ||
     selection === '--lookup-two-source-reviews-https' ||
@@ -11982,6 +11983,8 @@ try {
     if (failures.length) throw new AggregateError(failures, 'Late Source approval and cold read');
   } else if (selection === '--engine-public-acceptance') {
     await checkEnginePublicAcceptance(engineAcceptanceOutput);
+  } else if (selection === '--cancelled-save-replay') {
+    await checkCancelledSaveReplay();
   } else if (selection === '--model-send-cancellation') {
     const failures: Error[] = [];
     const entries = modelCancellationSdkOnly ? ['sdk'] as const : ['cli', 'sdk'] as const;

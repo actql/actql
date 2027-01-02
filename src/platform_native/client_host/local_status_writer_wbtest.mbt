@@ -42,11 +42,20 @@ test "a missing owner is observed only under the adopted publication writer" {
           @utf8.encode(wire),
         )
         .unwrap()
-      capture.observe_unowned_start(authority, Ok(false), () => {
-        rechecks.val += 1
-        Ok(held.val is Some(_))
+      capture.with_saved_run_start_observation(authority, (start, candidate) => {
+        match start {
+          ObserveSavedStart => {
+            candidate(true)
+            Ok(Ok(false))
+          }
+          ConfirmUnownedStart => {
+            rechecks.val += 1
+            Ok(Ok(held.val is Some(_)))
+          }
+        }
       })
     })
+    .unwrap()
     .unwrap()
     .unwrap()
   }

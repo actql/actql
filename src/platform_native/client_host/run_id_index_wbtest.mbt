@@ -341,7 +341,7 @@ test "reconciliation reports an unobserved physical start without changing the R
     .read("client_submitted_intents", reference.request_id)
     .unwrap()
   let original = Ref(None)
-  let observe = (reconcile_unobserved_start : Bool) => {
+  let observe = (start : NativeSavedRunStartObservation) => {
     journal
     .transaction_with_reads(
       () => {
@@ -358,7 +358,7 @@ test "reconciliation reports an unobserved physical start without changing the R
             submitted,
             run,
             operations.reads,
-            reconcile_unobserved_start~,
+            start,
           )
         })
       },
@@ -367,7 +367,7 @@ test "reconciliation reports an unobserved physical start without changing the R
     .unwrap()
     .unwrap()
   }
-  let status = observe(false)
+  let status = observe(ObserveSavedStart)
   assert_true(status.wire().contains("\"status\":\"running\""))
   let (submission, run) = original.val.unwrap()
   assert_true(run.unobserved_compute_start(submission))
@@ -392,12 +392,12 @@ test "reconciliation reports an unobserved physical start without changing the R
       run_state_original: Some(status.wire()),
     }),
   )
-  let reconciled = observe(true)
+  let reconciled = observe(ConfirmUnownedStart)
   assert_true(reconciled.wire().contains("\"status\":\"needs_reconciliation\""))
   assert_true(reconciled.wire().contains("\"kind\":\"reconcile_run\""))
   assert_true(reconciled.wire().contains("\"physical_stop\":\"unknown\""))
   assert_eq(reconciled.control_revision(), start.observed_revision)
-  assert_eq(observe(false).wire(), status.wire())
+  assert_eq(observe(ObserveSavedStart).wire(), status.wire())
   let after = database.read("client_runs", run_key).unwrap()
   assert_eq(after.revision, before.revision)
   assert_eq(after.body, before.body)
@@ -423,7 +423,7 @@ test "reconciliation reports an unobserved physical start without changing the R
     )
     .unwrap()
   assert_eq(cancelled.action, @host.AcceptCancellation)
-  let requested = observe(false)
+  let requested = observe(ObserveSavedStart)
   let (submission, run) = original.val.unwrap()
   assert_true(run.cancellation_requested())
   assert_false(run.initial_compute_started())
@@ -438,7 +438,7 @@ test "reconciliation reports an unobserved physical start without changing the R
   assert_false(later.admits_initial_settlement_read(Some(head), true, true))
   assert_true(run.unobserved_compute_start(submission))
   assert_true(requested.wire().contains("\"status\":\"running\""))
-  let interrupted = observe(true)
+  let interrupted = observe(ConfirmUnownedStart)
   let wire = interrupted.wire()
   assert_true(wire.contains("\"status\":\"needs_reconciliation\""))
   assert_true(wire.contains("\"reason\":\"execution_unknown\""))
@@ -450,7 +450,7 @@ test "reconciliation reports an unobserved physical start without changing the R
     database.read("client_runs", run_key).unwrap().revision,
     run.revision,
   )
-  assert_eq(observe(true).wire(), wire)
+  assert_eq(observe(ConfirmUnownedStart).wire(), wire)
   database.close_checked().unwrap()
   authority.crypto.close_checked().unwrap()
 }
