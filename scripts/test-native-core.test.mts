@@ -2398,6 +2398,7 @@ test('Native first-member capture uses the original scoped Request provider and 
   assert(expectedCapacityCases && expectedCapacityCases.length > 0);
   assert.deepEqual(registered.get(publicationPath)?.map(test => test.name), [
     'Native completed canonical dependencies retain data without accumulating parser scratch',
+    'an original Relation body keeps its retained size but does not normalize the entire wire as one key',
   ]);
   for (const zero of [false, true]) {
     const f = fixture(t, {scoped: true, effectCapture: true});
