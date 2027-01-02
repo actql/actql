@@ -189,7 +189,7 @@ priv struct ClientInstalledModelInputContent {
 priv enum ClientInstalledContentShape {
   NoEffectContent
   CheckedModelInputContent(ClientInstalledModelInputContent)
-  BoundPureContent(@publication_host.ClientSerializationPlanGraph)
+  BoundPureContent(ClientInstalledContentSchemaBounds)
   BoundEffectContent(ClientInstalledEffectContentPreparation)
 }
 
@@ -347,11 +347,13 @@ fn installed_managed_owner_shape_supported(
       occurrences.any(occurrence => {
         physical_equal(occurrence, original.consumer)
       })
-    (Pure(prepared), BoundPureContent(component)) =>
+    (Pure(prepared), BoundPureContent(bounds)) => {
+      let component = bounds.component
       serialized == [(component.task, component.step)] &&
       @publication_host.client_serialization_plan_matches_program(
         component, prepared,
       )
+    }
     (Effect(_), BoundPureContent(_)) => false
     (Effect(prepared), BoundEffectContent(original)) =>
       installed_effect_content_preparation_matches(original, prepared)

@@ -33,6 +33,7 @@ type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source
     resultName?: string;
     csvInputs?: {events: string; labels: string; extras?: string};
     engineCsvRows?: number;
+    terminalCapacityRows?: number;
     engineStoreDefaultsFile?: string;
     terminalParity?: 'activation' | 'raw' | 'ordinary'; omitResourceClassifications?: true;
     settledEffectRecovery?: true;
@@ -79,7 +80,8 @@ async function prepareDirectModelProject(project: string, peer: string, expected
   const fixture = modelProgram?.fixture;
   const declareResources = selection !== '--omit-resource-classifications' && !fixture?.omitResourceClassifications;
   const fixtureRows = fixture?.engineCsvRows;
-  const configuredRowLimit = fixtureRows === undefined ? 32 : fixtureRows + 1;
+  const configuredRowLimit = fixture?.terminalCapacityRows ??
+    (fixtureRows === undefined ? 32 : fixtureRows + 1);
   await prepareNativeNumericOperator({project, assets, libraries: {sqlite: library('sqlite'), crypto: library('crypto')},
     runtimeWire, maxRows: configuredRowLimit,
     maxArtifactRows: configuredRowLimit,

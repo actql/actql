@@ -2,11 +2,32 @@
 // Actual checked Catalog/Query/listing and the existing Compute constructor.
 // No physical Source, Effect permission or normal artifact is issued here.
 test "captured Source row bounds survive into the same Compute configuration" {
-  let (declaration, prepared, _, _, _, _, requirement) = original_keyed_run_fixture(
-    selector_free=true,
+  let (declaration, environment) = original_keyed_declaration_environment(
     listing_maximum=1000L,
     listing_bytes=1000000L,
   )
+  let document =
+    #|{"version":"actql/0.1","id":"original-listing-compute-bounds","stages":[{"id":"capture","inputs":{"files":{"connector":"content-fixture","resource":"files","request":{"paths":null,"glob":null}}},"steps":[{"from":"files","filter":"name IS NOT NULL","as":"matched"},{"from":"matched","select":["name","resource","version"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["name","resource","version"]}}},{"id":"compute","inputs":{"rows":{"result":{"stage":"capture","result":"rows"}}},"steps":[{"assert_rows":{"unique_by":["name"]}},{"select":["name","resource","version"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["name","resource","version"]}}}],"results":{"rows":{"from":{"stage":"compute","result":"rows"}}}}
+  let prepared = original_prefix_prepared_fixture(
+    source=true,
+    environment_override=Some(environment),
+    document_override=Some(document),
+  )
+  let contracts = prepare_installed_sequence_contracts(
+    source_query_original_registry,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
+  let requirement = prepare_local_query_requirement(
+    prepared,
+    0,
+    0,
+    contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+  ).unwrap()
   let acquisition = @row_source_host.prepare_row_acquisition(
     declaration,
     requirement,
@@ -16,12 +37,6 @@ test "captured Source row bounds survive into the same Compute configuration" {
   ).unwrap()
   let capture = installed_row_capture_capacity(acquisition).unwrap()
   assert_true(physical_equal(capture.requirement, requirement))
-  let contracts = prepare_installed_sequence_contracts(
-    source_query_original_registry,
-    source_query_original_values,
-    Some(source_query_original_fragment),
-    None,
-  ).unwrap()
   let domain = installed_capture_rows(
     prepared,
     @publication_host.prepared_client_graph(prepared),
@@ -39,7 +54,7 @@ test "captured Source row bounds survive into the same Compute configuration" {
   ).unwrap()
   let compute = prepare_installed_compute_preparation(
     Pure(prepared),
-    None,
+    QuoteCheckedContent(NoEffectContent),
     sequences,
     domain,
     installed_source_plan_capacities([capture], [], None).unwrap(),
@@ -102,7 +117,7 @@ test "captured Source row bounds survive into the same Compute configuration" {
   let limits = fn(source_capacities) {
     prepare_installed_compute_preparation(
       Pure(prepared),
-      None,
+      QuoteCheckedContent(NoEffectContent),
       sequences,
       domain,
       source_capacities,

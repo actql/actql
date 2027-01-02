@@ -87,9 +87,16 @@ fn[I] begin_preparation_owned_installed_managed_run_original(
     @publication_host.client_request_parameters_cid(request) {
     return Err(ForeignOriginal)
   }
-  let content = installed_source_free_serialization_original(original)
-    .map(component => BoundPureContent(component))
-    .unwrap_or(NoEffectContent)
+  let content = match installed_source_free_serialization_original(original) {
+    None => NoEffectContent
+    Some(component) => {
+      guard original.capacity_plan.content_bounds is Some(bounds) &&
+        physical_equal(bounds.component, component) else {
+        return Err(ForeignOriginal)
+      }
+      BoundPureContent(bounds)
+    }
+  }
   if !installed_managed_owner_shape_supported(
       original.owner,
       BuiltModels([]),
@@ -135,9 +142,16 @@ fn[I] begin_preparation_owned_installed_capture_run_original(
     return Err(ForeignOriginal)
   }
   // Carry the capture's bound component through the original owner check.
-  let content = plan.serialization
-    .map(component => BoundPureContent(component))
-    .unwrap_or(NoEffectContent)
+  let content = match plan.serialization {
+    None => NoEffectContent
+    Some(component) => {
+      guard plan.capacity_plan.content_bounds is Some(bounds) &&
+        physical_equal(bounds.component, component) else {
+        return Err(ForeignOriginal)
+      }
+      BoundPureContent(bounds)
+    }
+  }
   if !installed_managed_owner_shape_supported(
       Pure(prepared),
       BuiltModels([]),

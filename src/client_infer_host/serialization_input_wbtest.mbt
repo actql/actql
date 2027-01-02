@@ -258,6 +258,7 @@ fn content_fixture_model_input(
   @input.ClientInferInputExecution,
   @local.ManagedProviderExecution,
   @local.ManagedProviderInput,
+  @relation.GeneratedSequence,
 ) {
   let (occurrence, boundary) = original_composed_test_input(prepared)
   let (producer, completed) = fixture_complete_checked_relation(
@@ -274,7 +275,7 @@ fn content_fixture_model_input(
     limits.measurement,
     limits.mapping,
   ).unwrap()
-  (active, producer, input)
+  (active, producer, input, boundary)
 }
 
 ///|
@@ -322,7 +323,7 @@ test "actual serialized Content reaches checked Infer mapping without replaying 
     assert_true(
       @relation.execute_generated_sequence(segment, [], limits.input) is Err(_),
     )
-    let (active, producer, _) = content_fixture_model_input(
+    let (active, producer, _, _) = content_fixture_model_input(
       prepared, output, segment, limits,
     )
     let mut rows = None
@@ -389,40 +390,21 @@ test "serialized Infer completion uses its selected prefix before a later checke
   ).unwrap()
   assert_eq(@relation.generated_sequence_step_count(segment), 1)
   assert_eq(@relation.generated_sequence_step_index_at(segment, 0), Some(2))
-  let owner = @publication_host.client_infer_occurrence_preparation(occurrence)
-  let semantic = @lower.prepare_sequence_with_infer_boundary(
-    owner,
-    3,
-    @publication_host.client_standard_values_sequence_limits(),
-    serialization=Some(1),
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let (model_task, unit, step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  assert_eq(step, 3)
+  let projection_task = @strategy.graph_stage_operation_task(
+    graph,
+    unit,
+    step + 1,
   ).unwrap()
-  let contracts = @relation.admit_relation_registry(
-    @canonical.from_json(
-      @json.parse(infer_fixture_registry),
-      10000,
-      100,
-      100000,
-    ),
-    @canonical.from_json(@json.parse(infer_fixture_values), 10000, 100, 100000),
-    { max_body_bytes: 100000, max_body_nodes: 10000, max_body_depth: 100, },
-  ).unwrap()
-  let whole = @relation.prepare_generated_sequence(
-    contracts,
-    semantic,
-    [],
-    [
-      @lower.node_id(
-        @lower.node_at(@lower.bound_preparation(owner), 2).unwrap(),
-      ),
-    ],
-    100000,
-    10000,
-  ).unwrap()
-  let selected = @relation.select_generated_sequence_range(whole, 2, 2).unwrap()
-  assert_true(@lower.sequence_count(semantic) > 3)
-  let (active, producer, _) = content_fixture_model_input(
+  assert_true(model_task != projection_task)
+  let (active, producer, _, selected) = content_fixture_model_input(
     prepared, output, segment, limits,
   )
+  assert_eq(@relation.generated_sequence_infer_boundary(selected), Some(step))
   let mut rows = None
   for _ in 0..<10000 {
     match @input.advance_client_infer_input(active, 7).unwrap() {
@@ -438,14 +420,7 @@ test "serialized Infer completion uses its selected prefix before a later checke
   let completion = @relation.prepare_infer_completion(selected, rows, 3).unwrap()
   assert_true(@relation.infer_completion_matches_rows(completion, rows))
   assert_eq(@relation.completion_preparation_terminal_step(completion), 3)
-  assert_true(
-    @relation.prepare_infer_completion(
-      @relation.select_generated_sequence_range(whole, 1, 1).unwrap(),
-      rows,
-      3,
-    )
-    is None,
-  )
+  assert_true(@relation.prepare_infer_completion(segment, rows, step) is None)
   assert_true(@input.cleanup_client_infer_input(active).unwrap())
   assert_true(@local.cleanup_managed_provider(producer).unwrap())
   assert_true(@relation.prepare_infer_completion(selected, rows, 3) is None)
@@ -511,7 +486,7 @@ test "checked Content predecessor refuses foreign reads and revocation after pos
     100000,
     10000,
   ).unwrap()
-  let (active, producer, input) = content_fixture_model_input(
+  let (active, producer, input, _) = content_fixture_model_input(
     prepared, output, segment, limits,
   )
   assert_true(
@@ -586,7 +561,7 @@ test "serialized Infer cancellation and mapping exhaustion preserve generation c
     } else {
       { ..limits.mapping, max_work: 0, }
     }
-    let (active, producer, _) = content_fixture_model_input(
+    let (active, producer, _, _) = content_fixture_model_input(
       prepared,
       output,
       segment,

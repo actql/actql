@@ -88,6 +88,12 @@ fn client_local_schema_step_row_bound(
 }
 
 ///|
+priv enum ClientLocalSchemaSerializationScope {
+  CompleteOwner
+  CheckedSerializationPrefix(@lower.PreparedSerialization)
+}
+
+///|
 fn client_local_schema_proof_inventory(
   sequences : Array[@execution.GeneratedSequence],
   max_work~ : Int32 = client_local_schema_proof_work(),
@@ -98,8 +104,8 @@ fn client_local_schema_proof_inventory(
   workspace~ : ClientLocalSchemaProofWorkspace? = None,
   effect_sources~ : @strategy.CheckedEffectComputationDAG? = None,
   closed_carriers~ : Bool = false,
-  content~ : ClientInstalledEffectContentPreparation? = None,
-  serialization_prefix~ : @lower.PreparedSerialization? = None,
+  content~ : ClientInstalledContentSchemaBounds? = None,
+  serialization_scope~ : ClientLocalSchemaSerializationScope = CompleteOwner,
 ) -> ClientLocalSchemaProofInventory? {
   if sequences.is_empty() || max_work < 1 || sequences.length() > max_work {
     return None
@@ -127,13 +133,14 @@ fn client_local_schema_proof_inventory(
     ) {
     return None
   }
-  if content is Some(selected) &&
-    !(graph is Some(original) &&
-    physical_equal(
-      original,
-      installed_managed_owner_graph(Effect(selected.prepared)),
-    )) {
-    return None
+  if content is Some(selected) {
+    let component = selected.component
+    guard graph is Some(original) &&
+      @strategy.graph_task_owner(original, component.task) is Some(owner) &&
+      physical_equal(owner, @lower.serialization_owner(component.barrier)) &&
+      @strategy.graph_task_target(original, component.task) == Some(@pipeline.Step(component.step)) else {
+      return None
+    }
   }
   let mut remaining = max_work
   let carrier_bound = if closed_carriers &&
@@ -277,8 +284,8 @@ fn client_local_schema_proof_inventory(
       input_names += name_bytes.to_int64()
       output_names += name_bytes.to_int64()
     }
-    let node_count = match serialization_prefix {
-      Some(barrier) => {
+    let node_count = match serialization_scope {
+      CheckedSerializationPrefix(barrier) => {
         guard physical_equal(owner, @lower.serialization_owner(barrier)) else {
           return None
         }
@@ -286,7 +293,7 @@ fn client_local_schema_proof_inventory(
         // ContentRef is built by the separately funded Serialization child.
         @lower.serialization_step(barrier)
       }
-      None => @lower.node_count(prepared)
+      CompleteOwner => @lower.node_count(prepared)
     }
     for node_index in 0..<node_count {
       guard @lower.node_at(prepared, node_index) is Some(node) else {

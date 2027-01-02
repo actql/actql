@@ -13,7 +13,7 @@ pub(all) struct ModelCaptureExportLimits {
 priv enum CaptureExportPhase {
   Begin
   SelectCapture
-  Evidence
+  Evidence(Int32)
   Response(@admitted.WireEmitCursor)
   EndCapture
   EndPass
@@ -64,7 +64,7 @@ pub fn start_model_capture_export(
     Some(retained),
     None,
     0,
-    capture.owner.state.captures.length(),
+    capture.owner.state.requests.length(),
     limits,
   )
   if result is Err(_) {
@@ -89,7 +89,7 @@ pub fn start_model_call_settlement_export(
     return Err(OutputIdentity)
   }
   let (first, end) = match outcome {
-    Success(index) => (index, index + 1)
+    Success(_) => (slot, slot + 1)
     NoResponseFailure(_) => (0, 0)
     UnresolvedUnknown => return Err(OutputIdentity)
   }
@@ -182,14 +182,22 @@ fn emit_capture_export_step(
       if state.index == state.end {
         state.phase = EndPass
       } else {
-        @encode.begin_object(writer)
-        @encode.key(writer, "evidence")
-        state.phase = Evidence
+        // Outcome positions are logical Slots. Successful capture arrays
+        // keep their physical arrival order for custody.
+        match model_outcome_at(owner, state.index) {
+          Some(Success(index)) => {
+            @encode.begin_object(writer)
+            @encode.key(writer, "evidence")
+            state.phase = Evidence(index)
+          }
+          Some(NoResponseFailure(_)) => state.index += 1
+          _ => raise @encode.InvalidStructure
+        }
       }
-    Evidence => {
+    Evidence(index) => {
       // Invocation evidence is a flat admitted 16-KiB/1,024-node document.
       // This cap does not permit an entire response subtree in one step.
-      let evidence = owner.invocation_evidence[state.index]
+      let evidence = owner.invocation_evidence[index]
       match @publication.model_invocation_evidence_version(evidence) {
         Some("actql-model-invocation-evidence/0.1") => ()
         Some("actql-model-invocation-evidence/0.2") =>
@@ -200,14 +208,14 @@ fn emit_capture_export_step(
         evidence, 16384, 1024, 16,
       )
       @encode.emit_document(writer, document)
-      let slot = owner.captures[state.index]
+      let slot = owner.captures[index]
       @encode.key(writer, "model_call_slot_cid")
       @encode.string_value(writer, slot.slot_cid)
       @encode.key(writer, "semantic_request_cid")
       @encode.string_value(writer, slot.fixed_request_cid)
       @encode.key(writer, "structured_response")
       state.phase = Response(
-        @admitted.start_wire_emit(owner.responses[state.index], writer),
+        @admitted.start_wire_emit(owner.responses[index], writer),
       )
     }
     Response(cursor) =>

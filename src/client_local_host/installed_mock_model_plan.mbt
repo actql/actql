@@ -7,7 +7,7 @@ fn terminal_model_content_component(
 
 ///|
 pub struct ClientInstalledContentProvider {
-  priv component : @publication_host.ClientSerializationPlanGraph
+  priv output_bounds : ClientInstalledContentSchemaBounds
   priv provider : @local.ManagedProvider
 }
 
@@ -19,7 +19,7 @@ fn terminal_model_content_provider_matches(
   match (terminal_model_content_component(compilation), content) {
     (None, None) => true
     (Some(selected), Some(original)) =>
-      physical_equal(selected, original.component)
+      physical_equal(selected, original.output_bounds.component)
     _ => false
   }
 }

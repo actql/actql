@@ -115,7 +115,7 @@ fn prepare_installed_capture_plan_for_sources_owned(
       Ok(installed_content_provider_factory(provider_factory, terminal))
     },
     content=match terminal {
-      Some(original) => BoundPureContent(original.component)
+      Some(original) => BoundPureContent(original.output_bounds)
       None => NoEffectContent
     },
     query_time~,

@@ -7,7 +7,7 @@ import {access, mkdir, readFile, readdir, realpath, rename, stat, writeFile} fro
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
-import {isAbsolute, join} from 'node:path';
+import {dirname, isAbsolute, join, resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
@@ -41,12 +41,13 @@ const caseNormalizationSelected = selection === '--case-normalization';
 const modelImportsSelected = selection === '--additional-model-imports';
 const effectPublicationSelected = selection === '--effect-publication-ownership';
 const csvInferStoreSelected = selection === '--csv-infer-store';
+const terminalCapacitySelected = selection === '--terminal-capacity-matrix';
 const useModelImportStoreDefaults = modelImportsSelected || effectPublicationSelected;
 assert(consumer && platformPackage && sourceSha && extra.length === 0 &&
   (selection === undefined || useModelImportStoreDefaults || selection === '--terminal-parity' ||
     selection === '--public-run-naming' || selection === '--engine-csv-providers' ||
     selection === '--checkpointless-effect-recovery' || selection === '--checkpointless-effect-recovery-sdk' ||
-    caseNormalizationSelected || csvInferStoreSelected) &&
+    caseNormalizationSelected || csvInferStoreSelected || terminalCapacitySelected) &&
   [consumer, platformPackage].every(isAbsolute), 'Pass the installed consumer, Native platform package and source SHA');
 const configuredStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
 if (selection === '--engine-csv-providers' || caseNormalizationSelected ||
@@ -417,9 +418,29 @@ try {
 console.log(JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? item.toString() : item));
 `;
 
+type TerminalCapacityCase = {
+  name: string;
+  source: string;
+  program: string;
+  format: 'json' | 'aql';
+  csv: boolean;
+  store: boolean;
+  model: false;
+  secondTable: false;
+  resultName: 'file';
+  csvInputs?: {events: string; labels: string};
+  expectedRows: [];
+  expectedPosts: [];
+  expectedStoreBody: string | null;
+  expectedContentBody: string;
+  attachmentRows: number;
+  terminalCapacityRows: number;
+  terminalCapacityArtifactBytes: number;
+};
 type Case = typeof matrix.cases[number] | typeof matrix.modelImports[number] | typeof providerCases.cases[number]
   | typeof matrix.effectPublication[number]
-  | Awaited<ReturnType<typeof installedCaseNormalizationCases>>[number];
+  | Awaited<ReturnType<typeof installedCaseNormalizationCases>>[number]
+  | TerminalCapacityCase;
 type Entry = 'cli' | 'sdk' | 'https';
 const terminalCases = [
   {cause: 'activation', at: 'submit', status: 'failed', posts: 0, entries: 0,
@@ -631,6 +652,10 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       resultPayloadBytes: 65_536, secondTable: testCase.secondTable,
       modelDataPolicy: testCase.secondTable ? matrix.modelPolicies.eventsAndLabels : matrix.modelPolicies.events,
     } : {modelDataPolicy: JSON.parse(modelObservationPolicy([]))}),
+    ...('terminalCapacityRows' in testCase ? {
+      terminalCapacityRows: testCase.terminalCapacityRows,
+      resultPayloadBytes: testCase.terminalCapacityArtifactBytes,
+    } : {}),
   };
   const document = {file: testCase.program, format: testCase.format, source,
     ...(lateRefusal ? {} : {fixture})};
@@ -1382,10 +1407,24 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     if (fixtureResultName !== undefined || expectedBatches !== undefined) assert.equal(beforeCold.public_index, 1);
     const requestsBeforeCold = report.requests;
     const originalStore = await verifyStore(ref.runDefinitionCid);
+    const terminalContent = 'terminalCapacityRows' in testCase ? await (async () => {
+      const run = JSON.parse(await readFile(join(project, 'source', 'run.json'), 'utf8'));
+      const store = join(project, run.native.run.store_name);
+      const files = (await readdir(store)).filter(file => /^captured-content-[0-9a-f]{64}$/u.test(file));
+      assert.equal(files.length, 1);
+      const path = join(store, files[0]);
+      assert.equal(await readFile(path, 'utf8'), testCase.expectedContentBody);
+      const {dev, ino, mtimeNs, ctimeNs} = await stat(path, {bigint: true});
+      return {path, original: [dev, ino, mtimeNs, ctimeNs]};
+    })() : undefined;
     const normalization = caseNormalizationSelected ? savedNormalizationReceipt(journal) : undefined;
     if (entry === 'cli') {
       rows = await nativeRows('first-published-result', state.run_id);
       namedRows = await nativeNamedRows('first-published-result', state.run_id);
+    }
+    if (terminalContent) {
+      const programPath = join(project, document.file);
+      await rename(programPath, programPath + '.withheld');
     }
     const cold = entry === 'cli' ? await (async () => {
       const original = fixtureResultName !== undefined ? savedRunState(journal, state.run_id) : undefined;
@@ -1451,6 +1490,10 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       report.normalizationJournalCid = normalization.cid;
     }
     assert.deepEqual(await verifyStore(ref.runDefinitionCid), originalStore);
+    if (terminalContent) {
+      const {dev, ino, mtimeNs, ctimeNs} = await stat(terminalContent.path, {bigint: true});
+      assert.deepEqual([dev, ino, mtimeNs, ctimeNs], terminalContent.original);
+    }
     assert.equal(report.requests, testCase.expectedPosts.length);
     assert.ifError(peerError);
     report.storage = beforeCold;
@@ -1545,10 +1588,52 @@ const originalEffectCases = new Set([
 ]);
 const effectPublicationCases = matrix.modelImports.filter(candidate => originalEffectCases.has(candidate.name));
 assert.equal(effectPublicationCases.length, originalEffectCases.size);
+async function readTerminalCapacityCases(): Promise<TerminalCapacityCase[]> {
+  const filename = process.env.ACTQL_TERMINAL_CAPACITY_MATRIX;
+  assert(filename && isAbsolute(filename), 'Pass the original terminal capacity selection');
+  const selected = JSON.parse(await readFile(filename, 'utf8')) as {
+    adoption: {relationAndArtifactRows: number; installedArtifactProfileBytes: number};
+    scenarios: Array<{
+      input: 'values' | 'csv'; rows: number; store: boolean; program: string; programSha256: string;
+      expectedContent: string; expectedBytes: number; expectedContentCid: string;
+      csv: {path: string; sha256: string} | null;
+    }>;
+  };
+  const original = selected.scenarios.filter(row => row.input === 'csv' || row.store);
+  assert.equal(original.length, 6);
+  const inputs = dirname(filename);
+  return Promise.all(original.map(async row => {
+    const [source, expectedContent] = await Promise.all([
+      readFile(resolve(inputs, row.program), 'utf8'),
+      readFile(resolve(inputs, row.expectedContent), 'utf8'),
+    ]);
+    assert.equal(createHash('sha256').update(source).digest('hex'), row.programSha256);
+    assert.equal(Buffer.byteLength(expectedContent), row.expectedBytes);
+    assert.equal('sha256:' + createHash('sha256').update(expectedContent).digest('hex'), row.expectedContentCid);
+    let csvInputs: TerminalCapacityCase['csvInputs'];
+    if (row.input === 'csv') {
+      assert(row.csv);
+      const events = await readFile(resolve(inputs, row.csv.path), 'utf8');
+      assert.equal(createHash('sha256').update(events).digest('hex'), row.csv.sha256);
+      csvInputs = {events, labels: providerCases.csv.labels};
+    }
+    return {
+      name: `terminal-${row.input}-${row.rows}-${row.store ? 'store' : 'result'}`,
+      program: row.input === 'csv' ? 'terminal.aql' : 'terminal.program.json',
+      source, format: row.input === 'csv' ? 'aql' : 'json', csv: row.input === 'csv', store: row.store,
+      secondTable: false, model: false, resultName: 'file', csvInputs,
+      expectedRows: [], expectedPosts: [], expectedStoreBody: row.store ? expectedContent : null,
+      expectedContentBody: expectedContent, attachmentRows: row.rows,
+      terminalCapacityRows: selected.adoption.relationAndArtifactRows,
+      terminalCapacityArtifactBytes: selected.adoption.installedArtifactProfileBytes,
+    };
+  }));
+}
 const cases = modelImportsSelected ? modelImportCases
   : effectPublicationSelected ? [...effectPublicationCases, ...matrix.effectPublication]
   : selection === '--engine-csv-providers' ? providerCases.cases
   : caseNormalizationSelected ? caseNormalizations
+  : terminalCapacitySelected ? await readTerminalCapacityCases()
   : csvInferStoreSelected ? matrix.cases.filter(({name}) => name === 'c-m1-w1') : matrix.cases;
 if (csvInferStoreSelected) assert.equal(cases.length, 1, 'Expected the original CSV INFER and STORE case');
 const reports: Report[] = [];
@@ -1582,9 +1667,15 @@ if (checkpointlessEffectSelected) {
   assert.equal(reports.length, entries.length * 4);
 }
 if (!checkpointlessEffectSelected && selection !== '--terminal-parity' && selection !== '--public-run-naming') {
-  await Promise.all((['cli', 'sdk'] as const).map(async entry => {
+  const observeEntry = async (entry: Entry) => {
     for (const testCase of cases) await observeCase(entry, testCase);
-  }));
+  };
+  if (terminalCapacitySelected) {
+    await observeEntry('cli');
+    await observeEntry('sdk');
+  } else {
+    await Promise.all((['cli', 'sdk'] as const).map(observeEntry));
+  }
   assert.equal(reports.length, cases.length * 2);
 }
 if (caseNormalizationSelected) {

@@ -365,7 +365,7 @@ test "installed Content node bound is original-contextual and never a global ref
   let content = installed_effect_content_fixture(keep_content=true)
   let owner = @lower.serialization_owner(content.component.barrier)
   let (contract, nodes, _) = installed_content_schema_node_bound(
-    content, owner, 10000,
+    installed_effect_content_schema_bounds(content), owner, 10000,
   ).unwrap()
   assert_eq(nodes, content.reference_nodes)
   assert_true(
@@ -392,9 +392,9 @@ test "installed Content node bound is original-contextual and never a global ref
   )
   let foreign = installed_effect_content_fixture(keep_content=true)
   assert_true(
-    installed_content_schema_node_bound(foreign, owner, 10000) is None,
+    installed_content_schema_node_bound(installed_effect_content_schema_bounds(foreign), owner, 10000) is None,
   )
-  assert_true(installed_content_schema_node_bound(content, owner, 0) is None)
+  assert_true(installed_content_schema_node_bound(installed_effect_content_schema_bounds(content), owner, 0) is None)
 }
 
 ///|

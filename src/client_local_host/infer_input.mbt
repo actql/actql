@@ -133,9 +133,11 @@ pub fn start_client_composed_infer_input(
       @publication_host.client_infer_boundary_sequence_matches(
         occurrence, sequence,
       ) &&
-      inputs.get(slot) is Some(@local.RelationInput(read)) &&
-      @execution.producer_read_original_output(read) is Some(output) else {
+      inputs.get(slot) is Some(@local.RelationInput(read)) else {
       return Err(UnsupportedProgram)
+    }
+    guard @execution.producer_read_original_output(read) is Some(output) else {
+      return Err(Mapping(InputUnavailable))
     }
     let (owner, _, target, expressions) = match
       completed_infer_input_expressions(occurrence) {

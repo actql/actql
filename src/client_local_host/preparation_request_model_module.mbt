@@ -591,7 +591,14 @@ fn installed_terminal_content_provider(
     step => (ports.retain)(step, demand),
     None,
     true,
-  ).map(provider => ClientInstalledContentProvider::{ component, provider, })
+  ).map(provider => ClientInstalledContentProvider::{
+    output_bounds: {
+      component,
+      reference_nodes: demand.limits.reference_nodes,
+      reference_bytes: demand.limits.reference_bytes,
+    },
+    provider,
+  })
 }
 
 ///|

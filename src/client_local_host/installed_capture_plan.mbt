@@ -404,7 +404,7 @@ fn prepare_installed_managed_capture_plan_owned(
   let compute = match
     prepare_installed_compute_preparation(
       Pure(prepared),
-      None,
+      QuoteCheckedContent(content),
       sequences,
       rows,
       source_capacities,
@@ -465,7 +465,7 @@ fn prepare_installed_managed_capture_plan_owned(
     capacity_plan: compute.capacity_plan,
     configuration: Some(compute.configuration),
     serialization: match content {
-      BoundPureContent(component) => Some(component)
+      BoundPureContent(bounds) => Some(bounds.component)
       _ => None
     },
     compilation: None,

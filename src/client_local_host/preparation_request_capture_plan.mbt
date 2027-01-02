@@ -108,7 +108,7 @@ pub fn[I] prepare_request_source_free_terminal_module(
       installed.fragment_body,
       installed.ordered_body,
       BuiltModels([]),
-      BoundPureContent(terminal.component),
+      BoundPureContent(terminal.output_bounds),
     )
     .map_err(issue => ClientRequestCapturePlanIssue::Plan(issue))
     .unwrap_or_error()

@@ -2,13 +2,14 @@
 // Fixed same-Request control census; no payload bodies or engine-heap claim.
 // Retained: selected typed profiles and their schema DTO (6H/5R/35W);
 // capacity+return with the selected row scalar (2H/2R/4W);
-// Node generation/output/workspace/bundle (4H/3R/30W), existing-map entry and
+// Node generation/output/workspace/bundle (4H/3R/30W), original Content
+// output schema bounds (1H/1R/2W), existing-map entry and
 // original bag links (1H/5R/1W). The original checked input schema and
 // text/wire bodies remain borrowed.
 let request_serialization_output_retained_controls : Int64 = @execution.preparation_representation_cost({
-    record_headers: 13L,
-    reference_slots: 16L,
-    scalar_words: 70L,
+    record_headers: 14L,
+    reference_slots: 17L,
+    scalar_words: 72L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   },
@@ -26,9 +27,9 @@ let request_serialization_output_retained_controls : Int64 = @execution.preparat
 // The checked nested input shape uses the existing Local proof scratch.
 // These are finite actual constructor carriers, never a row-sized allowance.
 let request_serialization_output_execution_controls : Int64 = @execution.preparation_representation_cost({
-      record_headers: 13L + 6L + 22L + 3L + 2L + 32L + 4L,
-      reference_slots: 16L + 6L + 20L + 4L + 32L + 5L,
-      scalar_words: 70L + 63L + 60L + 39L + 4L + 32L + 57L,
+      record_headers: 14L + 6L + 22L + 3L + 2L + 32L + 4L,
+      reference_slots: 17L + 6L + 20L + 4L + 32L + 5L,
+      scalar_words: 72L + 63L + 60L + 39L + 4L + 32L + 57L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
     },

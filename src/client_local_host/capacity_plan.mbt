@@ -23,6 +23,7 @@ priv struct ClientLocalCapacityPlan {
   dispatch_name_bytes : Int32
   graph : @strategy.CheckedDAG?
   graph_offset : Int32
+  content_bounds : ClientInstalledContentSchemaBounds?
   _retained_result_envelope : ClientLocalResultEnvelope?
   publication : ClientLocalResultPublicationPlan?
   schema_inventory : ClientLocalSchemaProofInventory?
@@ -47,18 +48,27 @@ fn client_local_capacity_plan(
   scalar_values~ : Bool = false,
   graph~ : @strategy.CheckedDAG? = None,
   graph_offset~ : Int32 = 0,
-  content~ : ClientInstalledEffectContentPreparation? = None,
+  content~ : ClientInstalledContentShape = NoEffectContent,
   source_free_max_work~ : Int32? = None,
   meter_unbounded_inner_join~ : Bool = false,
   metered_rows~ : Int32? = None,
   serialization_prefix~ : @lower.PreparedSerialization? = None,
 ) -> ClientLocalCapacityPlan {
+  let content_bounds : ClientInstalledContentSchemaBounds? = match content {
+    BoundPureContent(original) => Some(original)
+    BoundEffectContent(original) => Some(installed_effect_content_schema_bounds(original))
+    NoEffectContent | CheckedModelInputContent(_) => None
+  }
+  let serialization_scope = match serialization_prefix {
+    Some(barrier) => CheckedSerializationPrefix(barrier)
+    None => CompleteOwner
+  }
   let ordinary_inventory = if scalar_values {
     client_local_schema_proof_inventory(
       sequences,
       graph~,
       graph_offset~,
-      serialization_prefix~,
+      serialization_scope~,
     )
   } else {
     None
@@ -72,7 +82,7 @@ fn client_local_capacity_plan(
           graph~,
           graph_offset~,
           closed_carriers=true,
-          serialization_prefix~,
+          serialization_scope~,
         )
       } else {
         None
@@ -88,8 +98,8 @@ fn client_local_capacity_plan(
           graph_offset~,
           scalar_only=false,
           leaf_only=true,
-          content~,
-          serialization_prefix~,
+          content=content_bounds,
+          serialization_scope~,
         )
       } else {
         None
@@ -106,7 +116,7 @@ fn client_local_capacity_plan(
           scalar_only=false,
           leaf_only=true,
           closed_carriers=true,
-          serialization_prefix~,
+          serialization_scope~,
         )
       } else {
         None
@@ -120,7 +130,7 @@ fn client_local_capacity_plan(
         graph~,
         graph_offset~,
         scalar_only=false,
-        serialization_prefix~,
+        serialization_scope~,
       )
   }
   let dispatch_bounds = client_local_dispatch_bounds(dispatch_inventory, graph)
@@ -189,7 +199,7 @@ fn client_local_capacity_plan(
   // A flat unproved Text relation uses a finite quote. Measured allocation
   // can still admit its actual Text.
   let work_text_wire = if proven_text_wire is None &&
-    content is None &&
+    content_bounds is None &&
     scalar_demand is None &&
     metered_rows is None &&
     value_node_demand is Some(demand) &&
@@ -213,7 +223,7 @@ fn client_local_capacity_plan(
       text_bound: match leaf_text_wire {
         Some((bytes, _, _)) => Some(bytes)
         None =>
-          match content {
+          match content_bounds {
             Some(selected) =>
               installed_content_text_bound(
                 selected,
@@ -241,7 +251,7 @@ fn client_local_capacity_plan(
   // execution limits are independent and remain unchanged. Captured suffixes
   // use the same complete record proof, including Event record projections;
   // Carrier-private storage is not measured as a synthetic row here.
-  let measurement = if (content is Some(_) || graph_offset > 0) &&
+  let measurement = if (content_bounds is Some(_) || graph_offset > 0) &&
     value_node_demand is Some(demand) &&
     demand.nodes <= 1073741823 {
     {
@@ -395,7 +405,7 @@ fn client_local_capacity_plan(
   // The same producer proof bounds every JSON node, including its opaque
   // reference envelope; arbitrary ContentRef still has no such proof. Use a
   // conservative punctuation/numeric envelope per node and escaped text.
-  let content_wire = if content is Some(_) &&
+  let content_wire = if content_bounds is Some(_) &&
     checked_text is Some(bytes) &&
     value_node_demand is Some(demand) {
     client_local_json_leaf_wire_byte_bound(demand.nodes, 1, bytes.to_int64())
@@ -592,6 +602,7 @@ fn client_local_capacity_plan(
     dispatch_name_bytes: dispatch_bounds.1,
     graph,
     graph_offset,
+    content_bounds,
     _retained_result_envelope: result_envelope,
     publication,
     schema_inventory: inventory,

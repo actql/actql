@@ -186,8 +186,17 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       is Err(TaskBinding(ForeignRun)),
     )
     let (execution, settlements, _) = drive_terminal_content_for_test(
-      setup, task, content, compiled, definition, foreign_definition, authority,
-      "rows.jsonl", 2, b"{\"id\":1}\n{\"id\":2}\n", quantum=16,
+      setup,
+      task,
+      content,
+      compiled,
+      definition,
+      foreign_definition,
+      authority,
+      "rows.jsonl",
+      2,
+      b"{\"id\":1}\n{\"id\":2}\n",
+      quantum=16,
     )
     assert_true(unavailable_rejected.val)
     if row_guard {
@@ -238,58 +247,78 @@ fn drive_terminal_content_for_test(
   Int32,
   @publication_host.ClientSerializationGeneration?,
 ) raise {
+  drive_checked_terminal_content_for_test(
+    task,
+    () => {
+      let (step, demand) = content.val.unwrap()
+      settle_terminal_content_for_test(
+        step, demand, compiled, definition, foreign_definition, authority, name,
+        rows, expected,
+      )
+      client_local_content_step_generation(step)
+    },
+    scheduler => {
+      execute_source_free_local_tasks_guarded(
+        setup,
+        quantum,
+        100000,
+        () => true,
+        scheduled_model=Some(scheduler),
+      )
+    },
+  )
+}
+
+///|
+fn drive_checked_terminal_content_for_test(
+  task : Int32,
+  settle : () -> @publication_host.ClientSerializationGeneration? raise,
+  run : (LocalScheduledModelDriver) -> Result[
+    LocalValuesExecution,
+    LocalValuesExecutionFailure,
+  ],
+) -> (
+  Result[LocalValuesExecution, LocalValuesExecutionFailure],
+  Int32,
+  @publication_host.ClientSerializationGeneration?,
+) raise {
   let observed : Ref[Error?] = Ref(None)
   let settlements = Ref(0)
   let generation = Ref(None)
-  let execution = execute_source_free_local_tasks_guarded(
-    setup,
-    quantum,
-    100000,
-    () => true,
-    scheduled_model=Some((selected, operations) => {
-      if selected != task {
-        return None
+  let execution = run((selected, operations) => {
+    if selected != task {
+      return None
+    }
+    Some(quantum => {
+      let progress = match (operations.advance)(quantum) {
+        Ok(value) => value
+        Err(issue) => return Err(Driver(issue))
       }
-      Some(quantum => {
-        let progress = match (operations.advance)(quantum) {
-          Ok(value) => value
-          Err(issue) => return Err(Driver(issue))
-        }
-        if progress.complete {
-          return Ok(ModelComplete)
-        }
-        if progress.settlement is Some(1) {
-          return Ok(
-            ModelAwaitPhysical(() => {
-              settlements.val += 1
-              try {
-                let (step, demand) = content.val.unwrap()
-                settle_terminal_content_for_test(
-                  step, demand, compiled, definition, foreign_definition, authority,
-                  name, rows, expected,
-                )
-                // The installed caller retains this generation before the
-                // provider relinquishes its transient output owner.
-                generation.val = client_local_content_step_generation(step)
-                Ok(())
-              } catch {
-                issue => {
-                  observed.val = Some(issue)
-                  Err(Fenced)
-                }
+      if progress.complete {
+        return Ok(ModelComplete)
+      }
+      if progress.settlement is Some(1) {
+        return Ok(
+          ModelAwaitPhysical(() => {
+            settlements.val += 1
+            try {
+              generation.val = settle()
+              Ok(())
+            } catch {
+              issue => {
+                observed.val = Some(issue)
+                Err(Fenced)
               }
-            }),
-          )
-        }
-        if progress.waiting ||
-          progress.await_io ||
-          progress.settlement is Some(_) {
-          return Err(UnsupportedGraph)
-        }
-        Ok(ModelYield)
-      })
-    }),
-  )
+            }
+          }),
+        )
+      }
+      if progress.waiting || progress.await_io || progress.settlement is Some(_) {
+        return Err(UnsupportedGraph)
+      }
+      Ok(ModelYield)
+    })
+  })
   if observed.val is Some(issue) {
     raise issue
   }
@@ -300,6 +329,31 @@ fn drive_terminal_content_for_test(
 fn settle_terminal_content_for_test(
   step : ClientLocalContentStep,
   demand : ClientSerializationOutputDemand,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  foreign_definition : @publication.PublicationContract,
+  authority : String,
+  name : String,
+  row_count : Int32,
+  expected : Bytes,
+) -> Unit raise {
+  settle_terminal_content_with_limits_for_test(
+    step,
+    demand.limits,
+    compiled,
+    definition,
+    foreign_definition,
+    authority,
+    name,
+    row_count,
+    expected,
+  )
+}
+
+///|
+fn settle_terminal_content_with_limits_for_test(
+  step : ClientLocalContentStep,
+  limits : ClientSerializationWorkspaceLimits,
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
   foreign_definition : @publication.PublicationContract,
@@ -320,7 +374,6 @@ fn settle_terminal_content_for_test(
     (row_count, expected.length()),
   )
   assert_eq(completion.content_cid, "sha256:" + @sha.hex(expected))
-  let limits = demand.limits
   let evidence = @publication_host.bind_client_serialization_input_identity(
     compiled,
     input,
@@ -423,7 +476,10 @@ fn open_live_terminal_content_for_test(
   f : RequestSerializationPlanFixture,
   run : ClientInstalledManagedRun,
   request : @publication_host.ClientRequestIdentity,
-) -> Result[@builtin.ConfiguredComputeHost[@strategy.RunIssue]?, ClientInstalledManagedRunIssue] {
+) -> Result[
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue]?,
+  ClientInstalledManagedRunIssue,
+] {
   let installed = f.contracts.original
   open_installed_managed_source_free_host(
     run,
@@ -450,18 +506,32 @@ fn drive_live_terminal_content_for_test(
   Int32,
   @publication_host.ClientSerializationGeneration?,
 ) raise {
-  let component = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
+  let component = @publication_host.client_compiled_run_serialization(
+    f.compiled,
+  ).unwrap()
   let foreign_compiled = @publication_host.issue_client_task_compiled_run(
-    f.prepared, f.compilation, "sha256:" + "c".repeat(64),
-    "sha256:" + "b".repeat(64), "2099-01-01T00:00:00.000Z",
+    f.prepared,
+    f.compilation,
+    "sha256:" + "c".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
   ).unwrap()
   let foreign = @publication_host.issue_client_compiled_run_definition(
     foreign_compiled, "another-terminal-run", "changed-original", "2026-10-31T00:00:00.000Z",
     "2099-01-01T00:00:00.000Z",
   ).unwrap()
   drive_terminal_content_for_test(
-    setup, component.task, content, f.compiled, f.definition, foreign,
-    "sha256:" + "a".repeat(64), name, rows, expected, quantum=1024,
+    setup,
+    component.task,
+    content,
+    f.compiled,
+    f.definition,
+    foreign,
+    "sha256:" + "a".repeat(64),
+    name,
+    rows,
+    expected,
+    quantum=1024,
   )
 }
 

@@ -45,7 +45,6 @@ fn prepare_installed_managed_serialization(
   execution : @execution.SequenceExecutionLimits,
   measurement : @execution.FixedInputGuardMeasureLimits,
   workspace : @execution.ExecutionCapacity?,
-  terminal_output : ClientSerializationOutputDemand?,
   whole_plan~ : ClientInstalledManagedCapturePlan? = None,
   model~ : @publication_host.ClientInferPlanGraph? = None,
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
@@ -162,25 +161,6 @@ fn prepare_installed_managed_serialization(
   }
   guard sequence is Some(sequence) else { return Err(Unsupported) }
 
-  let (execution, measurement) = match terminal_output {
-    Some(_) => {
-      // The physical Source ceiling is an acquisition guard, not an upfront
-      // claim on the Compute workspace. Settled inputs can grow this quote.
-      let rows = @publication_host.prepared_client_values_max_rows(prepared)
-      let plan = client_local_capacity_plan(
-        [sequence],
-        rows,
-        scalar_values=true,
-        metered_rows=whole_plan.map(_ => rows),
-        serialization_prefix=Some(component.barrier),
-        meter_unbounded_inner_join=@publication_host.prepared_client_meters_inner_join(
-          prepared,
-        ),
-      )
-      (plan.execution, plan.measurement)
-    }
-    None => (execution, measurement)
-  }
   guard execution.max_work > 0 &&
     execution.rows.max_rows >= 0 &&
     measurement.max_bytes >= 0 &&
@@ -301,7 +281,7 @@ fn prepare_installed_managed_serialization(
     request,
     _observed_compiled: compiled,
     _observed_definition: definition,
-    terminal_output,
+    terminal_output: None,
     whole_plan,
     upstream,
     sequence,

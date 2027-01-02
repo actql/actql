@@ -1,9 +1,27 @@
 ///|
+priv struct ClientInstalledContentSchemaBounds {
+  component : @publication_host.ClientSerializationPlanGraph
+  reference_nodes : Int32
+  reference_bytes : Int32
+}
+
+///|
+fn installed_effect_content_schema_bounds(
+  content : ClientInstalledEffectContentPreparation,
+) -> ClientInstalledContentSchemaBounds {
+  {
+    component: content.component,
+    reference_nodes: content.reference_nodes,
+    reference_bytes: content.reference_bytes,
+  }
+}
+
+///|
 // A contextual bound from this SAME installed producer, never a bound on the
 // open ContentRef type. Restrict the proof to its source-free original owner
 // and a transparent unary suffix; unsupported transformations keep fallback.
 fn installed_content_schema_node_bound(
-  content : ClientInstalledEffectContentPreparation,
+  content : ClientInstalledContentSchemaBounds,
   owner : @lower.BoundPrepared,
   max_work : Int32,
 ) -> (@contract.Contract, Int32, Int32)? {

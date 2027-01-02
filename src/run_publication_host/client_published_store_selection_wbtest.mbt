@@ -500,9 +500,11 @@ test "saved published STORE measures the original terminal Content compiler with
   ).unwrap()
   assert_true(client_effect_compilation_construction_matches(measured, owner))
   let geometry = client_effect_compilation_construction_geometry(measured)
-  let (content, _) = geometry.terminal_content.unwrap()
-  assert_eq(content.nodes.length(), 2)
-  assert_eq(content.edges.length(), 1)
+  let (content_geometry, _) = geometry.terminal_content.unwrap()
+  assert_true(content_geometry.prefix is None)
+  assert_true(content_geometry.input_edge is None)
+  assert_eq(content_geometry.nodes, [content_geometry.node])
+  assert_true(content_geometry.edges.is_empty())
   let compiled = issue_selected_client_effect_compilation(
     selection,
     manifests,
@@ -515,12 +517,49 @@ test "saved published STORE measures the original terminal Content compiler with
     None,
     geometry.executable_plan,
   ).unwrap()
-  assert_true(
-    physical_equal(
-      compiled.compiled.serialization.unwrap().owner.graph,
-      @strategy.checked_effect_computation_graph(owner.graph),
+  let graph = @strategy.checked_effect_computation_graph(owner.graph)
+  let content = compiled.compiled.serialization.unwrap()
+  assert_true(physical_equal(content.owner.graph, graph))
+  let receiver = content.result_receiver.unwrap()
+  assert_true(physical_equal(receiver.graph, graph))
+  assert_eq(receiver.task, content.task)
+  assert_eq(
+    @strategy_view.graph_task_operation_receiving_slot(
+      graph,
+      content.task,
+      @lower.serialization_owner(content.barrier),
+      content.step,
+      0,
     ),
+    Some(receiver.slot),
   )
+  let (producer, source_step) = client_serialization_relation_producer(
+    graph,
+    content.task,
+    content.barrier,
+  ).unwrap()
+  let input = assert_composed_infer_input(
+    graph,
+    producer,
+    @pipeline.Step(source_step),
+    content.task,
+    @execution.OperationOperand(content.step, 0),
+  )
+  let values = issue_prepared_client_task_fragment(
+    content.owner,
+    producer,
+    defaults.sequence,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  let plan = parse_plan_identity_value(
+    compiled.compiled.plan.plan.wire,
+    limits.max_executable_plan_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+  ).unwrap()
+  assert_composed_infer_plan_input(plan, graph, input, values, content.input)
 
   let account_scope = "sha256:" + "a".repeat(64)
   let expires_at = "2026-10-10T00:00:00.000Z"
@@ -678,17 +717,38 @@ test "source-free published STORE selects the same checked Model to Content edge
   ).unwrap()
   let producer = client_serialization_relation_producer(graph, task, barrier)
   let (producer_task, producer_step) = producer.unwrap()
-  let (_, stage, model_step) = client_infer_occurrence_coordinates(occurrence)
-  assert_eq(
-    Some(producer_step),
-    client_infer_occurrence_output_step(occurrence),
+  let (model_task, stage, model_step) = client_infer_occurrence_coordinates(
+    occurrence,
   )
+  let model_output = client_infer_occurrence_output_step(occurrence).unwrap()
+  let target = @pipeline.serialization_order_input(
+    @lower.serialization_order(barrier),
+  )
+  assert_eq(target, @pipeline.Step(producer_step))
+  assert_true(model_task != producer_task)
+  assert_composed_infer_input(
+    graph,
+    model_task,
+    @pipeline.Step(model_output),
+    producer_task,
+    @execution.OperationOperand(producer_step, 0),
+  )
+  |> ignore
+  assert_composed_infer_input(
+    graph,
+    producer_task,
+    target,
+    task,
+    @execution.OperationOperand(step, 0),
+  )
+  |> ignore
   assert_eq(
     Some(producer_task),
     @strategy.graph_stage_operation_task(graph, stage, producer_step),
   )
   assert_true(
-    client_serialization_relation_producer(graph, task - 1, barrier) is None,
+    client_serialization_relation_producer(graph, producer_task, barrier)
+    is None,
   )
   let sequence = @lower.prepare_serialization_input_sequence(
     barrier,
@@ -700,6 +760,11 @@ test "source-free published STORE selects the same checked Model to Content edge
   assert_true(
     @lower.sequence_step(sequence, model_step)
     is Some(@lower.CompletedProducerBoundary(_)),
+  )
+  assert_true(
+    @lower.sequence_step(sequence, producer_step)
+    is Some(@lower.CompletedProducerBoundary(selected)) &&
+    selected == producer_step,
   )
 }
 

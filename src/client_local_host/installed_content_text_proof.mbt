@@ -3,7 +3,7 @@
 // never bounds open ContentRef or arbitrary unbounded Text contracts. Inspect
 // every original schema and expression, including dormant expression children.
 fn installed_content_text_bound(
-  content : ClientInstalledEffectContentPreparation,
+  content : ClientInstalledContentSchemaBounds,
   sequences : Array[@execution.GeneratedSequence],
   demand : ClientLocalValueNodeDemand,
   ceiling : Int32,

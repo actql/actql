@@ -114,7 +114,7 @@ test "settled Model recovery uses the checked original slot without a new Entry"
   }
   let replacement = Json::object({
     "reason": Json::null(),
-    "risk": Json::string("changed saved response"),
+    "risk": Json::string("high"),
   })
   assert_true(fields["structured_response"] != replacement)
   fields["structured_response"] = replacement

@@ -209,7 +209,7 @@ fn assert_composed_infer_plan_input(
 ///|
 test "a Model completion supplies the checked fused WHERE and SELECT interval" {
   let document =
-    #|{"version":"actql/0.1","id":"model-filter-suffix","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"hello"}]}},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}}},{"filter":"id = 'a'"},{"select":["id","outcome","value"],"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+    #|{"version":"actql/0.1","id":"model-filter-suffix","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true}},"rows":[{"id":"a","text":"hello"}]},"as":"seed"},{"assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"classified"},{"filter":{"eq":[{"field":"id"},{"literal":"a"}]}},{"select":["id","outcome","value"],"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
   let prepared = client_composed_infer_test_program(authored=Some(document))
   let graph = prepared_client_graph(prepared)
   let model = prepared_client_composed_infer_occurrence(prepared).unwrap()
@@ -355,14 +355,27 @@ test "Model original graph parts keep tighter codec bounds and refuse foreign or
   assert_true(
     client_infer_graph_original_parts(equal_copy, prepared, b, n, d) is None,
   )
+  let bounds = run_materials_limits()
+  assert_true(
+    issue_prepared_client_multi_infer_task_plan_graph(
+      prepared,
+      [component],
+      bounds.sequence,
+      bounds.max_evidence_bytes,
+      bounds.max_evidence_nodes,
+      bounds.max_evidence_depth,
+      source_free_policy=None,
+    )
+    is Ok(_),
+  )
   assert_true(
     issue_prepared_client_multi_infer_task_plan_graph(
       prepared,
       [changed],
-      run_materials_limits().sequence,
-      b,
-      n,
-      d,
+      bounds.sequence,
+      bounds.max_evidence_bytes,
+      bounds.max_evidence_nodes,
+      bounds.max_evidence_depth,
       source_free_policy=None,
     )
     is Err(UnsupportedGraph),
@@ -2121,12 +2134,18 @@ test "joined task uses the existing Model barrier compiler with both inputs" {
   let join_owner = @strategy.graph_task_owner(checked_graph, join).unwrap()
   let join_preparation = @lower.bound_preparation(join_owner)
   let join_operation = @lower.node_at(join_preparation, 0).unwrap()
+  let checked = @strategy.graph_program(checked_graph)
+  let join_unit = @strategy.graph_task_unit_index(checked_graph, join).unwrap()
+  let declaration = @syntax.stages(@checked.checked_source_program(checked))[join_unit]
   for index, name in ["left_rows", "right_rows"] {
     assert_eq(
       @lower.node_input_target(join_operation, index),
       Some(@pipeline.Input(index)),
     )
-    assert_eq(@lower.input_id(join_preparation, index), Some(name))
+    assert_eq(
+      @syntax.stage_input_declaration_name_at(declaration, index),
+      Some(name),
+    )
     let producer = @strategy.graph_stage_operation_task(checked_graph, index, 0).unwrap()
     let edge = assert_composed_infer_input(
       checked_graph,
@@ -2136,8 +2155,18 @@ test "joined task uses the existing Model barrier compiler with both inputs" {
       @execution.OperationOperand(0, index),
     )
     let input = select_client_task_plan_input(checked_graph, edge, None).unwrap()
+    let slot = @strategy.data_edge_input(input.edge)
+    assert_eq(input.destination_port, client_task_input_label(slot))
+    let (_, expected_contract) = client_task_carrier_contract(
+      input.carrier,
+      100000,
+      10000,
+      100,
+    ).unwrap()
     assert_true(
-      @canonical.object_field(inputs, input.destination_port) is Some(_),
+      @canonical.object_field(inputs, input.destination_port)
+      is Some(@canonical.String(contract)) &&
+      contract == expected_contract,
     )
   }
   assert_true(
@@ -2333,7 +2362,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
   let environment = client_composed_effect_test_environment(base)
   let document =
     #|{"version":"actql/0.1","id":"infer-effect","stages":[{"id":"source","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false},"text":{"type":"string","nullable":true},"value":{"type":"number","nullable":false}},"rows":[{"id":"a","text":"hello","value":1}]},"as":"input"},{"assert_rows":{"unique_by":["id"]},"as":"joined"},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"field":"text"}}},"as":"inferred"},{"join":{"with":"joined","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"value":"right.value"}},"as":"selected"}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"create":{"target":"connector://crm/account","mapping":"mapping:crm.account.v1","from":{"result":"out"}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
-  let owner = match
+  let prepare = (bounds : ClientEffectComputationLimits) => {
     prepare_client_effect_computation(
       Unsubmitted,
       document,
@@ -2341,8 +2370,16 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
       environment,
       None,
       [],
-      limits,
-    ) {
+      bounds,
+    )
+  }
+  assert_true(prepare(limits) is Err(Graph(@strategy_view.TaskLimit)))
+  let task_limit = client_standard_program_preparation_limits().max_tasks
+  let composed_limits = {
+    ..limits,
+    program: { ..limits.program, max_tasks: task_limit, },
+  }
+  let owner = match prepare(composed_limits) {
     Ok(owner) => owner
     Err(Candidate(@checked.Computation(issue))) => raise issue
     Err(Syntax(_)) => fail("Effect syntax")
@@ -2365,13 +2402,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
       100,
       source_free_policy=None,
     )
-    is Err(
-      Graph(
-        Fragment(
-          Pipeline(Sequence(@lower.KernelFailure(2, @lower.MissingKernelNode))),
-        ),
-      ),
-    ),
+    is Err(Graph(Fragment(Pipeline(ClientTaskPipelineIssue::Encoding)))),
   )
   let occurrence = prepared_client_effect_infer_occurrence(owner).unwrap()
   let execution = client_infer_graph_test_execution(
@@ -2608,15 +2639,7 @@ test "Effect compiler keeps the original Model barrier and KEEP in one Plan" {
     )
     is Err(Issue(Graph(_))),
   )
-  let foreign = prepare_client_effect_computation(
-    Unsubmitted,
-    document,
-    Json,
-    environment,
-    None,
-    [],
-    limits,
-  ).unwrap()
+  let foreign = prepare(composed_limits).unwrap()
   assert_true(
     issue_prepared_client_effect_compilation(
       foreign,
@@ -2731,13 +2754,7 @@ test "two acquired roots JOIN INFER KEEP and downstream Effect compile together"
       100,
       source_free_policy=None,
     )
-    is Err(
-      Graph(
-        Fragment(
-          Pipeline(Sequence(@lower.KernelFailure(3, @lower.MissingKernelNode))),
-        ),
-      ),
-    ),
+    is Err(Graph(Fragment(Pipeline(ClientTaskPipelineIssue::Encoding)))),
   )
   let execution = client_infer_graph_test_execution(
     occurrence.owner,
@@ -2754,6 +2771,7 @@ test "two acquired roots JOIN INFER KEEP and downstream Effect compile together"
     100,
     include_results=false,
   ).unwrap()
+  assert_true(client_infer_occurrence_matches_plan(occurrence, component))
   let compilation = issue_prepared_client_effect_compilation(
     owner,
     run_materials_manifests(),
@@ -2768,6 +2786,14 @@ test "two acquired roots JOIN INFER KEEP and downstream Effect compile together"
   ).unwrap()
   assert_true(
     physical_equal(client_effect_compilation_owner(compilation), owner),
+  )
+  let (original, checked_occurrence) = client_effect_compilation_infer_original(
+    compilation,
+  ).unwrap()
+  assert_true(physical_equal(original, component))
+  assert_eq(
+    client_infer_occurrence_coordinates(checked_occurrence),
+    client_infer_occurrence_coordinates(occurrence),
   )
   assert_eq(compilation.compiled.result_names, ["published"])
   // Both independent captures remain prerequisites of the actual JOIN task.

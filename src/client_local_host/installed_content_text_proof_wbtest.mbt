@@ -20,7 +20,7 @@ fn installed_content_text_plan(
     100,
     scalar_values=true,
     graph=Some(installed_managed_owner_graph(Effect(content.prepared))),
-    content=Some(content),
+    content=BoundEffectContent(content),
   )
 }
 
@@ -51,7 +51,7 @@ test "same serializer metadata text configures original providers and transport"
   let foreign = installed_effect_content_fixture(keep_content=true)
   assert_true(
     installed_content_text_bound(
-      foreign,
+      installed_effect_content_schema_bounds(foreign),
       plan.sequences,
       plan.value_node_demand.unwrap(),
       500000,
@@ -68,7 +68,12 @@ test "metadata overwrite is not the original serializer text proof" {
   )
   let owner = @lower.serialization_owner(content.component.barrier)
   assert_true(
-    installed_content_schema_node_bound(content, owner, 10000) is None,
+    installed_content_schema_node_bound(
+      installed_effect_content_schema_bounds(content),
+      owner,
+      10000,
+    )
+    is None,
   )
 }
 

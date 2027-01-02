@@ -23,8 +23,10 @@ fn original_keyed_left_prefix_provider(
     @publication_host.client_keyed_acquisition_coordinates(keyed)
     is Some((_, task, join)) &&
     @publication_host.client_keyed_direct_acquisition_coordinates(keyed)
-    is Some((_, input, _)) &&
-    @publication_host.prepare_client_query_acquisition(prepared, task, input)
+    is Some((direct_stage, input, _)) &&
+    @publication_host.prepare_client_query_acquisition(
+      prepared, direct_stage, input,
+    )
     is Ok(query) &&
     @sourceviews.query_acquisition_capture(query) is @pipeline.Step(capture) &&
     @lower.node_at(

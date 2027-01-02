@@ -265,8 +265,8 @@ fn quote_installed_compute(
   sequences : Array[@execution.GeneratedSequence],
   max_rows : Int32,
   first : Int32,
+  content : ClientInstalledContentShape,
   metered_rows~ : Int32? = None,
-  content~ : ClientInstalledEffectContentPreparation? = None,
   source_free_max_work~ : Int32? = None,
 ) -> Result[
   (ClientLocalCapacityPlan, ClientLocalSequenceCapacity),
@@ -311,9 +311,15 @@ fn quote_installed_compute(
 }
 
 ///|
+priv enum InstalledComputeQuote {
+  AlreadyQuoted(ClientInstalledManagedSourceFreePreparation)
+  QuoteCheckedContent(ClientInstalledContentShape)
+}
+
+///|
 fn prepare_installed_compute_preparation(
   owner : ClientLocalSequenceOwner,
-  source_free : ClientInstalledManagedSourceFreePreparation?,
+  quote : InstalledComputeQuote,
   sequences : Array[@execution.GeneratedSequence],
   rows : InstalledComputeRows,
   source_capacities : Array[(Int64, Int64)],
@@ -329,8 +335,8 @@ fn prepare_installed_compute_preparation(
   work_policy~ : @local_driver.LocalWorkPolicy = Unspecified,
 ) -> Result[ClientInstalledComputePreparation, ClientInstalledManagedRunIssue] {
   let graph = physical_graph.unwrap_or(installed_managed_owner_graph(owner))
-  let (compute_sequences, capacity_plan, local_capacity) = match source_free {
-    Some(original) =>
+  let (compute_sequences, capacity_plan, local_capacity) = match quote {
+    AlreadyQuoted(original) =>
       (
         original.sequences,
         original.capacity_plan,
@@ -341,7 +347,7 @@ fn prepare_installed_compute_preparation(
           simultaneous: None,
         },
       )
-    None => {
+    QuoteCheckedContent(content) => {
       let first = @strategy.graph_captured_prefix(graph)
       let tail = []
       for task in first..<sequences.length() {
@@ -354,6 +360,7 @@ fn prepare_installed_compute_preparation(
           tail,
           rows.quote,
           first,
+          content,
           metered_rows=rows.metered,
         ) {
         Ok(quote) => quote
@@ -389,8 +396,8 @@ fn prepare_installed_compute_preparation(
     Some(value) => value
     None => return Err(Unsupported)
   }
-  let compute_limits = match source_free {
-    Some(_) => {
+  let compute_limits = match quote {
+    AlreadyQuoted(_) => {
       if !source_capacities.is_empty() ||
         !transport_bytes.is_empty() ||
         !transport_execution_bytes.is_empty() {
@@ -398,7 +405,7 @@ fn prepare_installed_compute_preparation(
       }
       actual_local_capacity.limits
     }
-    None => {
+    QuoteCheckedContent(_) => {
       guard multi_captured_capacity_limits_selected(
           graph,
           source_capacities,
@@ -482,10 +489,7 @@ fn prepare_installed_zero_acquisition_plan(
       sequences,
       client_local_owner_sequence_limits(owner).max_rows,
       0,
-      content=match content {
-        BoundEffectContent(effect) => Some(effect)
-        _ => None
-      },
+      content,
       source_free_max_work~,
     ) {
     Ok(quote) => quote
@@ -525,7 +529,7 @@ fn attach_installed_compute_configuration(
 ] {
   let compute = prepare_installed_compute_preparation(
     Pure(prepared),
-    Some(original),
+    AlreadyQuoted(original),
     original.sequences,
     installed_capture_rows(
       prepared,

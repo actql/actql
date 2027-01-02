@@ -166,7 +166,7 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
   let environment = @publication_host.admit_local_relation_check_environment(
     wire, cid,
   ).unwrap()
-  for (count, refuse_memory) in [(10000, false), (10001, false), (10001, true)] {
+  for (count, one_byte_short) in [(10000, false), (10001, false), (10001, true)] {
     let rows = StringBuilder()
     let expected = StringBuilder()
     for index in 0..<count {
@@ -178,238 +178,158 @@ test "terminal Serialization borrows admitted rows on both sides of ten thousand
       expected.write_string(row)
       expected.write_char('\n')
     }
+    let bytes = @utf8.encode(expected.to_string())
+    let ceiling = if one_byte_short {
+      bytes.length() - 1
+    } else {
+      bytes.length()
+    }
     let text = request_serialization_document
       .replace(old="{\"id\":2},{\"id\":1}", new=rows.to_string())
       .replace(old="\"max_rows\":2", new="\"max_rows\":10001")
-      .replace(old="\"max_bytes\":128", new="\"max_bytes\":200000")
+      .replace(old="\"max_bytes\":128", new="\"max_bytes\":\{ceiling}")
     let f = request_serialization_plan_fixture(
       text~,
       max_rows=10001,
-      max_bytes=200000,
+      max_bytes=ceiling,
       environment=Some(environment),
       captured_document=true,
     )
-    let selected = prepare_request_terminal_serialization_plan(
-      f.parent,
-      f.input,
-      f.request,
-      f.compiled,
-      f.definition,
-    ).unwrap()
-    assert_eq(selected.terminal_output.unwrap().generation_rows, 10001)
-    assert_eq(selected.execution.rows.max_rows, count)
-    complete_request_serialization_preparation(f.parent, f.input, selected).unwrap()
-    assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
-    let run = begin_request_content_managed_run(f.parent, f.request).unwrap()
-    if refuse_memory {
-      let ledger = f.parent.ledger
-      let usage = @resources.ledger_usage(ledger)
-      let available = @resources.ledger_limits(ledger).execution_bytes -
-        usage.reserved_execution_bytes
-      let blocker = @resources.reserve_capacity(
-        ledger,
-        0L,
-        available - selected.limits.execution_bytes + 1L,
-      ).unwrap()
-      assert_true(
-        start_installed_managed_serialization_prefix(run, f.prepared, selected)
-        is Err(SerializationPrefix(Physical(ExecutionLimit))),
+    let content = Ref(None)
+    let starts = Ref(0)
+    let returns = Ref(0)
+    let ports = terminal_content_test_ports(content, starts, {
+      cancel: () => true,
+      stopped: () => true,
+      cleanup: () => {
+        returns.val += 1
+        Ok(true)
+      },
+    })
+    let run = prepare_live_terminal_content_for_test(f, ports)
+    let setup = open_live_terminal_content_for_test(f, run, f.request)
+      .unwrap()
+      .unwrap()
+    let (executed, settlements, _) = drive_live_terminal_content_for_test(
+      f, setup, content, "out.jsonl", count, bytes,
+    )
+    if starts.val == 0 && executed is Err(failure) {
+      let diagnostic = match local_values_execution_failure_issue(failure) {
+        Driver(issue) =>
+          @local_driver.local_dispatch_failure_diagnostic(issue).0
+        _ => "unexpected failure before Content"
+      }
+      fail(
+        "terminal content predecessor for \{count} rows refused: \{diagnostic}",
       )
-      assert_true(run.serialization_prefix is None)
-      @resources.settle_capacity(ledger, blocker).unwrap()
-      retire_installed_managed_run(run).unwrap()
-      assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
-      continue
     }
-    let demand = selected.terminal_output.unwrap()
-    let prefix = start_installed_managed_serialization_prefix(
-      run,
-      f.prepared,
-      selected,
-    ).unwrap()
-    let mut completed = None
-    for _ in 0..<1000 {
-      match advance_client_serialization_prefix(prefix, 1024).unwrap() {
-        @local.Complete(result, ..) => {
-          completed = Some(result)
-          break
-        }
-        @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
-        @local.Failed(@connector.Execution(issue), progress~, ..) =>
-          match issue {
-            @execution.InputLimit =>
-              fail("terminal prefix InputLimit after \{progress} rows")
-            @execution.Capture(_, @execution.CaptureLimit) =>
-              fail("terminal prefix CaptureLimit after \{progress} rows")
-            @execution.Rows(_, @execution.RowLimit) =>
-              fail("terminal prefix RowLimit after \{progress} rows")
-            _ =>
-              fail("terminal prefix rejected execution after \{progress} rows")
-          }
-        _ => fail("original terminal prefix did not complete")
+    assert_eq(starts.val, 1)
+    let (_, demand) = content.val.unwrap()
+    assert_eq(demand.generation_rows, 10001)
+    assert_eq(demand.limits.generation_bytes, ceiling)
+    if one_byte_short {
+      let failure = executed.unwrap_err()
+      assert_true(
+        local_values_execution_failure_issue(failure)
+        is Driver(Configuration(SerializationByteLimit)),
+      )
+      assert_eq(settlements, 0)
+      assert_true(retry_local_values_execution_failure_cleanup(failure))
+    } else {
+      assert_eq(settlements, 1)
+      let execution = executed.unwrap()
+      let task = @publication_host.client_compiled_run_serialization(f.compiled).unwrap().task
+      let quote = @strategy.strategy_assessment(
+        @strategy.captured_managed_task_strategy(execution.run, task).unwrap(),
+      )
+      assert_true(execution.close())
+      if count == 10000 {
+        assert_terminal_task_execution_one_byte_short(
+          text,
+          environment,
+          ceiling,
+          quote.execution_bytes,
+        )
       }
     }
-    let graph = @publication_host.client_compiled_run_serialization(f.compiled).unwrap()
-    let output = completed.unwrap()
-    let read = @execution.prepare_serialization_input_read(
-      graph.barrier,
-      output,
-    ).unwrap()
-    let limits = terminal_test_measured_limits(
-      graph.barrier,
-      read,
-      demand.limits,
-    )
-    assert_eq(limits.export_limits.max_rows, count)
-    let encoder = @publication_host.start_client_serialization_encoder(
-      graph.barrier,
-      max_rows=demand.generation_rows,
-      max_bytes=limits.generation_bytes,
-      max_value_nodes=limits.generation_nodes,
-      max_value_depth=limits.generation_depth,
-      max_frames=limits.generation_frames,
-    ).unwrap()
-    let input = @publication_host.bind_client_serialization_input_read(
-      graph.barrier,
-      read,
-      encoder,
-      None,
-    ).unwrap()
-    assert_eq(@publication_host.client_serialization_input_rows(input), count)
-    let scan = @publication_host.start_client_serialization_input_identity(
-      input,
-      limits.export_limits.values,
-      limits.export_limits.payload_wire,
-      limits.export_limits.logical_wire,
-      limits.export_limits.schema,
-      selected.execution.max_work,
-      limits.identity_slots,
-    ).unwrap()
-    let mut scanned = false
-    for _ in 0..<1000 {
-      if @execution.advance_completed_relation_identity_scan(scan, 1024).unwrap().0 {
-        scanned = true
-        break
-      }
-    }
-    assert_true(scanned)
-    let receipt = @execution.finish_completed_relation_identity_scan(scan).unwrap()
-    @publication_host.bind_client_serialization_input_identity(
-      f.compiled,
-      input,
-      receipt,
-      limits.contract_bytes,
-      limits.contract_nodes,
-      limits.contract_depth,
-    ).unwrap()
-    |> ignore
-    @execution.cancel_completed_relation_export_receipt(receipt)
-    @execution.cancel_completed_relation_identity_scan(scan) |> ignore
-    let expected = expected.to_string()
-    let (encoded, oversized) = terminal_test_bytes(encoder, input, count)
-    assert_false(oversized)
-    assert_eq(encoded, expected)
-    assert_eq(
-      @publication.finish_content_bytes(encoder).unwrap().row_count,
-      count,
-    )
-    @publication.cancel_content_byte_encoder(encoder)
-    if count == 10001 {
-      let encoder = @publication_host.start_client_serialization_encoder(
-        graph.barrier,
-        max_rows=demand.generation_rows,
-        max_bytes=expected.length() - 1,
-        max_value_nodes=limits.generation_nodes,
-        max_value_depth=limits.generation_depth,
-        max_frames=limits.generation_frames,
-      ).unwrap()
-      let input = @publication_host.bind_client_serialization_input_read(
-        graph.barrier,
-        read,
-        encoder,
-        None,
-      ).unwrap()
-      assert_true(terminal_test_bytes(encoder, input, count).1)
-      @publication.cancel_content_byte_encoder(encoder)
-    }
-    assert_true(
-      cleanup_installed_managed_serialization_prefix(run, selected).unwrap(),
-    )
+    assert_eq(returns.val, 1)
     retire_installed_managed_run(run).unwrap()
     assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
   }
 }
 
 ///|
-fn terminal_test_measured_limits(
-  barrier : @lower.PreparedSerialization,
-  input : @execution.SerializationInputRead,
-  limits : ClientSerializationWorkspaceLimits,
-) -> ClientSerializationWorkspaceLimits raise {
-  let cursor = input.measure(limits.export_limits.values).unwrap()
-  for _ in 0..<1000 {
-    let (result, work) = @execution.advance_completed_serialization_measure(
-      cursor, 1024,
-    )
-    assert_true(work >= 0 && work <= 1024)
-    if result.unwrap() is Some(geometry) {
-      let (usage, nodes) = input.geometry_usage(geometry).unwrap()
-      let other = @execution.prepare_serialization_input_read(
-        barrier,
-        input.output(),
-      ).unwrap()
-      assert_true(other.geometry_usage(geometry) is None)
-      let measured = size_measured_serialization_workspace(
-        barrier,
-        input.row_count().unwrap(),
-        limits,
-        usage,
-        nodes,
-      ).unwrap()
-      assert_eq(measured.generation_bytes, limits.generation_bytes)
-      assert_true(
-        measured.export_limits.payload_wire.max_bytes <=
-        limits.export_limits.payload_wire.max_bytes,
-      )
-      assert_true(
-        measured.export_limits.payload_wire.max_nodes <=
-        limits.export_limits.payload_wire.max_nodes,
-      )
-      break measured
-    }
-  } nobreak {
-    fail("the completed Relation must supply its original dimensions")
-  }
-}
-
-///|
-fn terminal_test_bytes(
-  encoder : @publication.ContentByteEncoder,
-  input : @publication_host.ClientSerializationInput,
-  rows : Int32,
-) -> (String, Bool) raise {
-  let result = StringBuilder()
-  for phase in 0..<=rows {
-    if phase > 0 {
-      @publication_host.start_client_serialization_input_row(input, phase - 1).unwrap()
-    }
-    let mut ready = false
-    for _ in 0..<1000 {
-      match @publication.advance_content_bytes(encoder, 32) {
-        ContentBytesContinue(piece, ..) => result.write_string(piece)
-        ContentBytesReady(piece, ..) => {
-          result.write_string(piece)
-          ready = true
-          break
+fn assert_terminal_task_execution_one_byte_short(
+  text : String,
+  environment : @checked.CheckEnvironment,
+  ceiling : Int32,
+  required : Int64,
+) -> Unit raise {
+  let f = request_serialization_plan_fixture(
+    text~,
+    max_rows=10001,
+    max_bytes=ceiling,
+    environment=Some(environment),
+    captured_document=true,
+  )
+  let content = Ref(None)
+  let starts = Ref(0)
+  let returns = Ref(0)
+  let ports = terminal_content_test_ports(content, starts, {
+    cancel: () => true,
+    stopped: () => true,
+    cleanup: () => {
+      returns.val += 1
+      Ok(true)
+    },
+  })
+  let run = prepare_live_terminal_content_for_test(f, ports)
+  let setup = open_live_terminal_content_for_test(f, run, f.request)
+    .unwrap()
+    .unwrap()
+  let task = @publication_host.client_compiled_run_serialization(f.compiled).unwrap().task
+  let ledger = f.parent.ledger
+  let limit = @resources.ledger_limits(ledger).execution_bytes
+  let block = Ref(None)
+  let before_attempts = Ref(None)
+  let scope = open_source_free_local_tasks_guarded(
+    setup,
+    1024,
+    100000,
+    () => true,
+    prepare_task=Some((index, original) => {
+      if index == task {
+        if !local_task_preparation_matches(original, original.run, task) ||
+          block.val is Some(_) ||
+          required <= 0L {
+          return Err(Fenced)
         }
-        ContentBytesFailed(ContentByteLimit, ..) =>
-          return (result.to_string(), true)
-        ContentBytesFailed(issue, ..) => fail(@debug.to_string(issue))
+        let usage = @resources.ledger_usage(ledger)
+        let bytes = limit - usage.reserved_execution_bytes - required + 1L
+        match @resources.reserve_capacity(ledger, 0L, bytes) {
+          Ok(reservation) => {
+            block.val = Some(reservation)
+            before_attempts.val = Some(usage.attempts)
+          }
+          Err(_) => return Err(Fenced)
+        }
       }
-    }
-    assert_true(ready)
-  }
-  (result.to_string(), false)
+      Ok(())
+    }),
+  ).unwrap()
+  let failure = drive_local_task_execution_scope(scope).unwrap_err()
+  assert_eq(local_values_execution_failure_task(failure), Some(task))
+  assert_true(
+    local_values_execution_failure_issue(failure)
+    is Driver(Execution(Physical(ExecutionLimit))),
+  )
+  assert_eq((starts.val, returns.val), (0, 0))
+  assert_true(content.val is None)
+  assert_eq(Some(@resources.ledger_usage(ledger).attempts), before_attempts.val)
+  @resources.settle_capacity(ledger, block.val.unwrap()).unwrap()
+  assert_true(retry_local_values_execution_failure_cleanup(failure))
+  retire_installed_managed_run(run).unwrap()
+  assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
 
 ///|

@@ -217,6 +217,8 @@ fn original_mock_fixture(
       5L,
       100L,
       5L,
+      // The saved inventory reserves its mask on the same entered Read.
+      input_body_read=saved_inventory.map(_ => read),
     )
   } else {
     let consumer = @publication_host.claim_client_model_read_preparation(

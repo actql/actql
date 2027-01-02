@@ -487,7 +487,7 @@ async fn assert_scheduled_whole_content(
     contracts,
     installed_row_input_policy(adopted_rows, 8192, 8192, 2, 5000),
     None,
-    serialization=Some(terminal.component),
+    serialization=Some(terminal.output_bounds.component),
   ).unwrap()
   let (values, fragment, ordered) = installed_sequence_bodies(contracts)
   prepare_request_installed_capture_inventory(

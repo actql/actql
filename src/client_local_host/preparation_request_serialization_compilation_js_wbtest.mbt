@@ -222,7 +222,7 @@ test "Content Plan retains its own record and limits only after both same-parent
     assert_true(
       @publication_host.client_compiled_run_serialization(f.compiled)
       is Some(original) &&
-      physical_equal(original, selected.component),
+      physical_equal(original, selected.output_bounds.component),
     )
     assert_eq(
       @resources.preparation_capacity_working_extents(capacity, f.input),

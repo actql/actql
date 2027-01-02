@@ -168,7 +168,7 @@ test "set output expression Whole Source preparation retains its original graph"
   assert_eq(rows.metered, Some(max_rows))
   let runtime = prepare_installed_compute_preparation(
     Pure(prepared),
-    None,
+    QuoteCheckedContent(NoEffectContent),
     sequences,
     rows,
     installed_source_plan_capacities([], [source], None).unwrap(),

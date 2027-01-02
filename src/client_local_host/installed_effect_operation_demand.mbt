@@ -852,7 +852,10 @@ pub fn prepare_installed_effect_managed_source_plan(
   let compute = match
     prepare_installed_compute_preparation(
       Effect(prepared),
-      source_free,
+      match source_free {
+        Some(original) => AlreadyQuoted(original)
+        None => QuoteCheckedContent(content_shape)
+      },
       sequences,
       rows,
       source_capacities,

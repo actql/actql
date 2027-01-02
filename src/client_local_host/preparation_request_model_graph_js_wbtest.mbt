@@ -29,7 +29,6 @@ fn[I] prepare_test_model_serialization_prefix(
     workspace,
     Some(graph),
     query_time,
-    None,
   )
 }
 

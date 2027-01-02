@@ -62,7 +62,8 @@ fn client_local_value_node_proof_retained_bytes() -> Int64? {
     record_headers: 2L,
     // Two original coheld optional weighted scalars plus the independent
     // immutable Carrier-mode bit; retain both existing proof inventories.
-    reference_slots: 5L,
+    // Include the Plan’s reference to its original Content proof.
+    reference_slots: 6L,
     // The same original schema inventory retains its flat-JSON-leaf bit.
     scalar_words: 8L,
     owned_utf16_units: 0L,
