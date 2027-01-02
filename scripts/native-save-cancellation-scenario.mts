@@ -611,7 +611,7 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
   }>;
   run: (args: readonly string[], cwd: string) => Promise<CommandResult & {pid: number}>;
 }) {
-  for (const producer of ['cli', 'sdk'] as const) {
+  const recover = async (producer: 'cli' | 'sdk') => {
     const {root: project, sourceDirectory, journal, payloadDirectory, options, input} = await prepare(producer);
     const submission = 'submission.json', reference = 'run-reference.json';
     const processes = new Set<number>();
@@ -704,15 +704,42 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
       assert.deepEqual(observed.state.control, final.state.control);
       assert.equal(save.get(original.ref.runDefinitionCid), undefined);
       verifyStarts();
-      assert.equal(database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count, 0);
+      const publications = database.prepare("SELECT count(*) AS count FROM actql_records WHERE namespace = 'public_index'").get()!.count;
+      assert.equal(publications, 0);
       await assert.rejects(stat(staged.path), {code: 'ENOENT'});
       console.log(`Installed ${producer.toUpperCase()} cancelled Save recovered by the other entry point`);
+      return {
+        case: `cancelled-save-from-${producer}`,
+        outcome: 'passed' as const,
+        producer,
+        recovery: producer === 'cli' ? 'sdk' : 'cli',
+        runId: final.state.run_id,
+        status: final.state.status,
+        physicalStop: final.state.control?.physical_stop,
+        beforeRevision: String(before.controlRevision),
+        finalRevision: String(final.controlRevision),
+        additionalPhysicalStarts: 0,
+        publications,
+        stagedSaveRetired: true,
+      };
     } finally {
       if (owner.child.exitCode === null && owner.child.signalCode === null) owner.child.kill('SIGKILL');
       await owner.completed;
       database.close();
     }
+  };
+  const cases: (Awaited<ReturnType<typeof recover>> | {case: string; outcome: 'failed'})[] = [];
+  const failures: Error[] = [];
+  for (const producer of ['cli', 'sdk'] as const) {
+    try {
+      cases.push(await recover(producer));
+    } catch (cause) {
+      const name = `cancelled-save-from-${producer}`;
+      cases.push({case: name, outcome: 'failed'});
+      failures.push(new Error(name, {cause}));
+    }
   }
+  return {cases, failures};
 }
 
 export async function runNativeSaveAfterSealCancellationScenario({root, binary, environment, run}: {

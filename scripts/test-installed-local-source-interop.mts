@@ -4147,7 +4147,7 @@ async function checkHttpsFailedSecondSourceTable() {
 async function checkCancelledSaveReplay() {
   const environment = {...process.env,
     ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(platformPackage)};
-  await runInstalledSaveCancellationReplay({root: scratch.path, consumer,
+  const {cases, failures} = await runInstalledSaveCancellationReplay({root: scratch.path, consumer,
     binary: join(platformPackage, 'bin/actql-native-client'), environment,
     prepare: async producer => {
       const {root, sourceDirectory, journal, payloadDirectory, program} =
@@ -4160,6 +4160,8 @@ async function checkCancelledSaveReplay() {
       const step = child([cli, ...args], cwd, environment, 'cancelled-save-' + args[0]);
       return {pid: step.pid, code: step.status, signal: step.signal, stdout: step.stdout, stderr: step.stderr};
     }});
+  report.push(...cases);
+  if (failures.length) throw new AggregateError(failures, 'Installed cancelled Save recovery checks failed');
 }
 
 const terminalContentOperation = `

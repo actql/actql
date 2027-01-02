@@ -1334,7 +1334,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'source-runs') }}
         env:
           SOURCE_RUN_SCOPE: ${{ matrix.scope }}
+          TMPDIR: ${{ runner.temp }}/installed-source-runs
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
         run: |
+          mkdir -p "$TMPDIR"
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           selection=()
           if [[ "$SOURCE_RUN_SCOPE" == source-runs ]]; then
@@ -1343,6 +1346,14 @@ jobs:
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
             "$consumer/node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so" "${selection[@]}"
+      - name: Retain installed Source Run receipts
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'source-runs' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: phase2-installed-source-runs-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-source-runs/actql-installed-source-interop-*/report.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Exercise CSV INT64 Model approval and recovery through the installed CLI and SDK
         if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
         run: |
