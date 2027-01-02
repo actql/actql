@@ -42,6 +42,8 @@ pub fn acknowledge_captured_relation_sample_start(CapturedDAG, CapturedTaskBound
 
 pub fn admit_operational_estimate_sidecar_json(String, PolicyRequest, PolicyCandidateSet, String, String, Int64) -> Result[OperationalEstimateSidecar, SearchIssue]
 
+pub fn admit_pinned_completed_unit_results(CapturedCompletedUnitResults, CapturedDAG, Int32, Int32, Int32) -> Result[Unit, RunIssue]
+
 pub fn admit_placement_policy_response_json(String, PolicyRequest, String) -> Result[PolicyResponse, SearchIssue]
 
 pub fn advance_captured_effect_command_key_validation(CapturedEffectCommandKeyValidation, Int32) -> Result[@bounded_execution.Observation[Int32, @execution_relation.CompletedResultKeyIssue], CapturedEffectCommandKeyIssue]

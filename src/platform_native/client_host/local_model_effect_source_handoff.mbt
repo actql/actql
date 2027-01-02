@@ -399,6 +399,88 @@ priv enum NativeEffectModelUnitPreparation {
 }
 
 ///|
+// Both the Result receiver and Effect publication borrow this Work's table.
+fn NativeLocalFileEffectWork::fund_effect_unit_producers(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+) -> Result[
+  FixedArray[NativeWholeModelProducer?],
+  @local.ClientInstalledManagedRunIssue,
+] {
+  guard self.effect_capture is Some(original) &&
+    physical_equal(original, captured) else {
+    return Err(ForeignOriginal)
+  }
+  if self.model_producers is Some(producers) {
+    return Ok(producers)
+  }
+  let graph = @strategy.captured_dag_graph(
+    @strategy.captured_effect_run_dag(captured),
+  )
+  let units = @checked.unit_count(@strategy.graph_program(graph))
+  guard @execution.preparation_array_representation(1L, units.to_int64(), false)
+    .bind(@execution.preparation_representation_cost)
+    .bind(bytes => @execution.execution_capacity(bytes, bytes))
+    is Some(capacity) else {
+    return Err(InsufficientCapacity)
+  }
+  @local.reserve_effect_unit_publication_capacity(
+    run,
+    self._retained_plan,
+    self.first.request,
+    capacity,
+  ).map(_ => {
+    let producers = FixedArray::make(units, None)
+    self.model_producers = Some(producers)
+    if self.result_inputs is Some(inputs) {
+      inputs.model_producers = Some(producers)
+    }
+    producers
+  })
+}
+
+///|
+// Retain the checked producer before its first Effect or Result consumer.
+fn NativeLocalFileEffectWork::retain_effect_unit_producer(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  captured : @strategy.CapturedEffectRunDAG,
+  unit : Int32,
+  report : (NativeLocalEffectProposalIssue) -> Unit,
+) -> NativeWholeModelProducer raise Error {
+  let plan = self._retained_plan
+  let request = self.first.request
+  let dag = @strategy.captured_effect_run_dag(captured)
+  let graph = @strategy.captured_dag_graph(dag)
+  let producers = self
+    .fund_effect_unit_producers(run, captured)
+    .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
+    .require_native_local_effect_proposal(report)
+  guard producers.get(unit) is Some(selected) &&
+    @checked.unit_publication_count(@strategy.graph_program(graph), unit)
+    is Some(count) else {
+    refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+  }
+  let producer = match
+    retain_native_whole_model_producer(selected, dag, unit, count, 65536, capacity => {
+      @local.reserve_effect_unit_publication_capacity(
+        run, plan, request, capacity,
+      )
+      is Ok(_)
+    }) {
+    Ok(value) => value
+    Err(@local.Driver(Execution(issue))) => {
+      let refusal = NativeLocalEffectProposalIssue::UnitPublication(Pin(issue))
+      Err(refusal).require_native_local_effect_proposal(report)
+    }
+    Err(_) => refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
+  }
+  producers[unit] = Some(producer)
+  producer
+}
+
+///|
 // Pin the actual completed Task before its next checked consumer starts.
 // The existing Effect owner retains each export before any later callback.
 fn NativeLocalFileEffectWork::retain_effect_unit_exports(
@@ -414,60 +496,7 @@ fn NativeLocalFileEffectWork::retain_effect_unit_exports(
   }
   let plan = self._retained_plan
   let request = self.first.request
-  let dag = @strategy.captured_effect_run_dag(captured)
-  let graph = @strategy.captured_dag_graph(dag)
-  if self.model_producers is None {
-    let units = @checked.unit_count(@strategy.graph_program(graph))
-    let capacity = @execution.preparation_array_representation(
-        1L,
-        units.to_int64(),
-        false,
-      )
-      .bind(@execution.preparation_representation_cost)
-      .bind(bytes => @execution.execution_capacity(bytes, bytes))
-      .require_original_effect_model_source_input()
-    @local.reserve_effect_unit_publication_capacity(
-      run, plan, request, capacity,
-    )
-    .map_err(issue => NativeLocalEffectProposalIssue::Managed(issue))
-    .require_native_local_effect_proposal(report)
-    self.model_producers = Some(FixedArray::make(units, None))
-  }
-  guard self.model_producers is Some(producers) &&
-    producers.get(unit) is Some(selected) else {
-    refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
-  }
-  let producer = match selected {
-    Some(original) => original
-    None => {
-      guard @checked.unit_publication_count(
-          @strategy.graph_program(graph),
-          unit,
-        )
-        is Some(count) else {
-        refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
-      }
-      let producer = match
-        native_pin_whole_model_producer(dag, unit, count, 65536, capacity => {
-          @local.reserve_effect_unit_publication_capacity(
-            run, plan, request, capacity,
-          )
-          is Ok(_)
-        }) {
-        Ok(value) => value
-        Err(@local.Driver(Execution(issue))) => {
-          let refusal = NativeLocalEffectProposalIssue::UnitPublication(
-            Pin(issue),
-          )
-          Err(refusal).require_native_local_effect_proposal(report)
-        }
-        Err(_) =>
-          refuse_model_effect_input("LocalOriginalEffectImportsUnavailable")
-      }
-      producers[unit] = Some(producer)
-      producer
-    }
-  }
+  let producer = self.retain_effect_unit_producer(run, captured, unit, report)
   let inputs = @local.borrow_installed_effect_model_unit_results(
       run,
       plan,

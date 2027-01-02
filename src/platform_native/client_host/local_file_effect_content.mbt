@@ -897,9 +897,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::execute_direct_effect_capture(
       scheduled_model=driver,
       prepare_task~,
       cleanup_ready=Some(() => {
-        self.model_source_units.is_empty() &&
-        self.model_producers is None &&
-        self.return_task_result_inputs()
+        self.effect_unit_loans_returned() && self.return_task_result_inputs()
       }),
     ) {
     Ok(value) => value

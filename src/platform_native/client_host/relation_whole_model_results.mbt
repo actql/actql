@@ -472,6 +472,30 @@ fn native_pin_whole_model_producer(
 }
 
 ///|
+fn retain_native_whole_model_producer(
+  original : NativeWholeModelProducer?,
+  run : @strategy.CapturedDAG,
+  unit : Int32,
+  count : Int32,
+  max_work : Int32,
+  fund : (@execution.ExecutionCapacity) -> Bool,
+) -> Result[NativeWholeModelProducer, @local.LocalValuesExecutionIssue] {
+  match original {
+    Some(producer) =>
+      @strategy.admit_pinned_completed_unit_results(
+        producer.pins,
+        run,
+        unit,
+        count,
+        max_work,
+      )
+      .map(_ => producer)
+      .map_err(issue => Driver(Execution(issue)))
+    None => native_pin_whole_model_producer(run, unit, count, max_work, fund)
+  }
+}
+
+///|
 fn NativeWholeModelProducer::prepare_export(
   self : Self,
   selected : @local.LocalTaskPreparation,

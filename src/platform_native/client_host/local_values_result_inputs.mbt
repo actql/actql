@@ -221,31 +221,27 @@ fn[P] NativeTaskResultInputs::stage(
       Some(producers) => producers[unit]
       None => units.get(unit)
     }
-    let original = match original {
-      Some(value) => value
-      None => {
-        guard @checked.unit_publication_count(
-            @strategy.graph_program(graph),
-            unit,
-          )
-          is Some(count) &&
-          count <= entries else {
-          return Err(refusal.val.unwrap_or(UnsupportedGraph))
-        }
-        let value = match
-          native_pin_whole_model_producer(run, unit, count, entries, fund) {
-          Ok(value) => value
-          Err(UnsupportedGraph) =>
-            return Err(refusal.val.unwrap_or(UnsupportedGraph))
-          Err(issue) => return Err(issue)
-        }
-        match inputs.model_producers {
-          Some(producers) => producers[unit] = Some(value)
-          None => units[unit] = value
-        }
-        value
+    guard @checked.unit_publication_count(@strategy.graph_program(graph), unit)
+      is Some(count) &&
+      count <= entries else {
+      return Err(refusal.val.unwrap_or(UnsupportedGraph))
+    }
+    let producer = match
+      retain_native_whole_model_producer(
+        original, run, unit, count, entries, fund,
+      ) {
+      Ok(value) => value
+      Err(UnsupportedGraph) =>
+        return Err(refusal.val.unwrap_or(UnsupportedGraph))
+      Err(issue) => return Err(issue)
+    }
+    if original is None {
+      match inputs.model_producers {
+        Some(producers) => producers[unit] = Some(producer)
+        None => units[unit] = producer
       }
     }
+    let original = producer
     let result = match
       native_completed_unit_result_input_index(original.pins, port) {
       Ok(result) => result
@@ -417,7 +413,11 @@ fn NativeLocalFileEffectWork::retain_task_result_inputs(
     raise Execution(Fenced)
   }
   match NativeTaskResultInputs::new(captured_run) {
-    Ok(inputs) => self.result_inputs = inputs
+    Ok(inputs) =>
+      self.result_inputs = inputs.map(input => {
+        input.model_producers = self.model_producers
+        input
+      })
     Err(issue) => raise Execution(issue)
   }
   // Register the return owner before invoking the first staged Result loan.
@@ -433,6 +433,17 @@ fn NativeLocalFileEffectWork::retain_task_result_inputs(
         )
         is Ok(backing) else {
         return Err(@local.UnsupportedGraph)
+      }
+      guard @local.local_task_preparation_matches(selected, captured_run, task) &&
+        current() else {
+        return Err(Fenced)
+      }
+      match self.fund_effect_unit_producers(run, captured) {
+        Ok(_) => ()
+        Err(@local.ForeignOriginal | @local.Retired) => return Err(Fenced)
+        Err(@local.Preparation(@resources.Resource(issue))) =>
+          return Err(Driver(Execution(Physical(issue))))
+        Err(_) => return Err(UnsupportedGraph)
       }
       inputs.stage(
         captured_run,
@@ -455,7 +466,9 @@ fn NativeLocalFileEffectWork::return_task_result_inputs(self : Self) -> Bool {
     if !inputs.close() {
       return false
     }
-    self.result_inputs = None
+    if inputs.model_producers is None {
+      self.result_inputs = None
+    }
   }
   true
 }

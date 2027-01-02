@@ -149,8 +149,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
     is Ok(_)
   }
   let model_count = models.length().to_int64()
-  guard self.model_producers is None &&
-    @shape.collection_construction_extent({
+  guard @shape.collection_construction_extent({
       records: 1L,
       record_references: 3L,
       record_words: 0L,
@@ -431,8 +430,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_managed_effect_models_in_ori
       cleanup_ready=Some(() => {
         // Task rejection tries cleanup before the File owner can bind the
         // original attempt. Let close_request retire it after binding.
-        self.model_source_units.is_empty() &&
-        self.model_producers is None &&
+        self.effect_unit_loans_returned() &&
         models.all(work => {
           work.managed_task_output is None && work.terminal_evidence() is None
         }) &&

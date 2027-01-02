@@ -1123,3 +1123,295 @@ test "File Effect completed observations use the receiving Model row bound" {
     },
   )
 }
+
+///|
+#cfg(target="js")
+test "File Effect and its Result receiver use one producer and return both aliases" {
+  let (directory, _, _) = product_staging_test_roots()
+  let policy = @local.client_local_resource_policy()
+  let limits = @local.client_local_preparation_initial_limits(policy).unwrap()
+  exercise_initial_recovery_open(
+    directory + "/sdk-installation",
+    directory,
+    @node_filesystem.node_local_filesystem(),
+    @local_journal.open_host_journal,
+    (opened, capture, _, _) => {
+      assert_true(opened is Ok(None))
+      let resources = capture.unwrap().original_resources.unwrap()
+      let (environment, input) = file_model_program(0, @local.Effect)
+      let document = @json.parse(input)
+      guard document is Object(envelope) &&
+        envelope["input"] is Object(program) &&
+        program["stages"] is Array(stages) &&
+        program["results"] is Object(results) else {
+        fail("expected the original File Effect")
+      }
+      stages.push(
+        @json.parse(
+          (
+            #|{"id":"public_note","inputs":{"rows":{"result":{"stage":"input","result":"rows"}}},"from":"rows","steps":[{"select":["id"],"as":"selected"}],"results":{"note":{"from":"selected","fields":["id"]}}}
+          ),
+        ),
+      )
+      results["note"] = @json.parse(
+        (
+          #|{"from":{"stage":"public_note","result":"note"}}
+        ),
+      )
+      let intent = @host.prepare_client_submitted_intent(
+        document.stringify(),
+        65536,
+        8192,
+        64,
+      ).unwrap()
+      let publication = @source_publication.prepare_published_query_environment(
+        environment,
+        "{\"environmentCid\":\"" +
+        @checked.checking_environment_cid(environment) +
+        "\",\"aliases\":[]}",
+      ).unwrap()
+      let values = file_effect_model_demand_values()
+      for effect_first in [true, false] {
+        let request = resources.host.prepare_local_request_scope(intent)
+        defer request.close().unwrap()
+        let (_, initial) = request
+          .acquire(limits.retained_bytes + limits.execution_bytes, limits, {
+            bootstrap_retained: 1048576L,
+            bootstrap_execution: 1048576L,
+          })
+          .unwrap()
+        request.enter().unwrap()
+        defer request.leave().unwrap()
+        let parent = @local.begin_backed_request_preparation(
+          initial, intent, policy,
+        ).unwrap()
+        let (submitted, body) = prepare_native_client_submitted_request(
+          parent, intent, environment, publication,
+        ).unwrap()
+        guard body is Effect(body) else { fail("expected Effect body") }
+        let original = compile_native_local_effect(
+          submitted,
+          "sha256:" + "a".repeat(64),
+          "sha256:" + "b".repeat(64),
+          "file-effect-shared-result",
+          if effect_first {
+            "effect-first"
+          } else {
+            "result-first"
+          },
+          "2026-11-05T00:00:00.000Z",
+          "2099-01-01T00:00:00.000Z",
+          before_body=(_, _, _, _) => true,
+          writers=NoEffectWriters,
+          values=Some(values),
+        ).unwrap()
+        assert_true(original.result_units.requires_public_result_evidence(0))
+        assert_true(
+          original.result_units.shares_effect_and_public_result_evidence(0),
+        )
+        let prepared = original.materials.prepared
+        let extent = @local.prepare_installed_effect_operation_extent(
+          "fixture.update",
+          @execution.execution_capacity(1048576L, 1048576L).unwrap(),
+          0L,
+          false,
+        ).unwrap()
+        let operation = @local.prepare_installed_effect_operation_demand(
+          prepared,
+          1,
+          "save",
+          [extent],
+          [extent],
+        ).unwrap()
+        let source : NativeFileEffectPlanInputs = {
+          sources: [],
+          protocols: None,
+          transfer_bytes: [],
+          execution_bytes: [],
+        }
+        let plan = original.prepare_checked_file_effect_plan(
+          source,
+          values.installed_contracts,
+          original.file_effect_plan_bodies(
+            values.installed_contracts,
+            Some(values),
+            source,
+          ),
+          [operation],
+          None,
+          None,
+          _ => [],
+        )
+        let run = original
+          .adopt_file_plan(parent, intent, body, plan, () => (), _ => ())
+          .unwrap()
+        let (host, captured, _) = @local.open_installed_effect_managed_host(
+            run,
+            original.bound,
+            [],
+          )
+          .unwrap()
+          .unwrap()
+        let work = NativeLocalFileEffectWork::new(original, prepared, plan, [])
+        work.effect_host = Some(host)
+        work.effect_capture = Some(captured)
+        let dag = @strategy.captured_effect_run_dag(captured)
+        let ledger = @strategy.captured_dag_ledger(dag)
+        let receiver_current = Ref(true)
+        let receive = work
+          .retain_task_result_inputs(run, captured, () => receiver_current.val)
+          .unwrap()
+        let matches = Ref(false)
+        let callback_failure : Ref[Error?] = Ref(None)
+        let tasks = @local.open_retained_effect_local_tasks_guarded(
+          host,
+          captured,
+          256,
+          100000,
+          () => true,
+          receive_input=(_, _, _, _) => Err(UnsupportedGraph),
+          prepare_task=Some((task, selected) => {
+            let inputs = work.result_inputs.unwrap()
+            if !inputs.receives(task) {
+              return receive(task, selected)
+            }
+            let check = fn() raise {
+              let retained = @resources.ledger_usage(ledger)
+              let previous_table = work.model_producers
+              receiver_current.val = false
+              assert_true(receive(task, selected) is Err(Fenced))
+              receiver_current.val = true
+              assert_true(physical_equal(work.model_producers, previous_table))
+              assert_eq(@resources.ledger_usage(ledger), retained)
+              let effect_pin = if effect_first {
+                Some(
+                  work.retain_effect_unit_producer(run, captured, 0, _ => ()),
+                )
+              } else {
+                None
+              }
+              receive(task, selected).unwrap()
+              let table = work.model_producers.unwrap()
+              assert_true(
+                physical_equal(inputs.model_producers.unwrap(), table),
+              )
+              assert_true(inputs.units.is_empty())
+              let receiver_pin = table[0].unwrap()
+              let before = @resources.ledger_usage(ledger)
+              let actual = work.retain_effect_unit_producer(run, captured, 0, _ => {
+                ()
+              })
+              assert_true(physical_equal(receiver_pin, actual))
+              if effect_pin is Some(first) {
+                assert_true(physical_equal(first, actual))
+              }
+              assert_eq(@resources.ledger_usage(ledger), before)
+              // A receiver bound of one accepts the sole Result entry, but
+              // cannot cover that entry and the completed producer Task.
+              for cached in [None, Some(actual)] {
+                assert_true(
+                  retain_native_whole_model_producer(cached, dag, 0, 1, 1, _ => {
+                    true
+                  })
+                  is Err(Driver(Execution(PreviewWorkLimit))),
+                )
+              }
+              assert_true(
+                @strategy.admit_pinned_completed_unit_results(
+                  actual.pins,
+                  dag,
+                  1,
+                  1,
+                  65536,
+                )
+                is Err(ForeignCandidate),
+              )
+              matches.val = true
+            }
+            check() catch {
+              issue => {
+                callback_failure.val = Some(issue)
+                return Err(Fenced)
+              }
+            }
+            Ok(())
+          }),
+          cleanup_ready=Some(() => {
+            work.effect_unit_loans_returned() &&
+            work.return_task_result_inputs()
+          }),
+        ).unwrap()
+        let execution = @local.drive_local_task_execution_scope(tasks)
+        if callback_failure.val is Some(issue) {
+          raise issue
+        }
+        work.suffix = Some(execution.unwrap())
+        assert_true(matches.val)
+        let table = work.model_producers.unwrap()
+        let inputs = work.result_inputs.unwrap()
+        let pin = table[0].unwrap()
+        let borrowed = @local.borrow_installed_effect_model_unit_results(
+          run,
+          plan,
+          original.request,
+          captured,
+          0,
+          pin.pins,
+          original.result_units,
+        ).unwrap()
+        assert_eq(
+          @strategy.captured_effect_local_unit_result_count(borrowed),
+          1,
+        )
+        assert_true(
+          @strategy.release_captured_effect_local_unit_inputs(borrowed),
+        )
+        // Leave the existing DAG pin admission uncommitted to exercise the
+        // real false return from the physical pin owner.
+        let admission = @strategy.prepare_captured_effect_pin_admission(
+          captured,
+        )
+        let census = @strategy.census_captured_effect_dependency_ports(
+          captured,
+          65536,
+          64,
+          _ => true,
+        ).unwrap()
+        let pending = @strategy.pin_censused_captured_effect_sources(
+          census,
+          None,
+          admission,
+        ).unwrap()
+        assert_false(work.close_effect_task_suffix())
+        assert_true(physical_equal(work.model_producers.unwrap(), table))
+        assert_true(physical_equal(inputs.model_producers.unwrap(), table))
+        assert_true(
+          @strategy.captured_completed_unit_results_match(pin.pins, dag, 0),
+        )
+        assert_true(
+          @strategy.complete_captured_effect_pin_admission(admission, pending),
+        )
+        assert_true(@strategy.release_captured_effect_inputs(pending))
+        assert_true(work.close_effect_task_suffix())
+        assert_true(
+          work.model_producers is None && inputs.model_producers is None,
+        )
+        assert_true(work.close_effect_task_suffix())
+        assert_false(
+          @strategy.captured_completed_unit_results_match(pin.pins, dag, 0),
+        )
+        @local.retire_installed_managed_run(run).unwrap()
+        let usage = @resources.ledger_usage(ledger)
+        assert_eq((usage.holdings, usage.live_reservations), (0, 0))
+        assert_eq(
+          (
+            usage.held_bytes,
+            usage.reserved_retention_bytes,
+            usage.reserved_execution_bytes,
+          ),
+          (0L, 0L, 0L),
+        )
+      }
+    },
+  )
+}

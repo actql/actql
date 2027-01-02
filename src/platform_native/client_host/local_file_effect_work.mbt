@@ -594,11 +594,8 @@ fn NativeLocalFileEffectWork::close_effect_task_suffix(self : Self) -> Bool {
       self.model_source_units.truncate(index)
     }
   }
-  if self.model_producers is Some(producers) {
-    if !retire_native_whole_model_producers(producers) {
-      return false
-    }
-    self.model_producers = None
+  if !self.retire_effect_unit_producers() {
+    return false
   }
   if self.suffix_failure is Some(failure) {
     if !@local.retry_local_values_execution_failure_cleanup(failure) {
@@ -611,6 +608,30 @@ fn NativeLocalFileEffectWork::close_effect_task_suffix(self : Self) -> Bool {
       return false
     }
     self.suffix = None
+  }
+  true
+}
+
+///|
+// The slot table can be allocated before a pin is admitted. Early cleanup
+// must defer to the Request owner only while a Result loan is still owned.
+fn NativeLocalFileEffectWork::effect_unit_loans_returned(self : Self) -> Bool {
+  self.model_source_units.is_empty() &&
+  self.model_producers
+  .map(producers => producers.iter().all(producer => producer is None))
+  .unwrap_or(true)
+}
+
+///|
+fn NativeLocalFileEffectWork::retire_effect_unit_producers(self : Self) -> Bool {
+  if self.model_producers is Some(producers) {
+    if !retire_native_whole_model_producers(producers) {
+      return false
+    }
+    self.model_producers = None
+    if self.result_inputs is Some(inputs) {
+      inputs.model_producers = None
+    }
   }
   true
 }

@@ -66,26 +66,12 @@ fn append_checked_local_unit_result_ports(
 }
 
 ///|
-/// The complete checked Result inventory of a finished Unit in one Run.
-/// The original pin set owns liveness and cleanup for every declared Result.
-struct CapturedCompletedUnitResults {
-  run : CapturedDAG
-  unit : Int32
-  pins : CapturedAnyResultOutputSet
-}
-
-///|
-/// Retain a finished Unit before starting its consumers. Select all its
-/// declared Result ports from the checked wiring, including private Results.
-pub fn pin_captured_completed_unit_results(
+fn checked_completed_unit_result_inventory(
   run : CapturedDAG,
   unit : Int32,
   max_pins : Int32,
   max_work : Int32,
-) -> Result[CapturedCompletedUnitResults, RunIssue] {
-  if run.stopped {
-    return Err(Stopped)
-  }
+) -> Result[@ports.ResultPorts, RunIssue] {
   let remaining = match
     require_captured_local_unit_completion(run, unit, max_work) {
     Ok(value) => value
@@ -107,9 +93,38 @@ pub fn pin_captured_completed_unit_results(
   if count == 0 || count > max_pins || count > remaining {
     return Err(PreviewWorkLimit)
   }
+  Ok(publications)
+}
+
+///|
+/// The complete checked Result inventory of a finished Unit in one Run.
+/// The original pin set owns liveness and cleanup for every declared Result.
+struct CapturedCompletedUnitResults {
+  run : CapturedDAG
+  unit : Int32
+  pins : CapturedAnyResultOutputSet
+}
+
+///|
+/// Retain a finished Unit before starting its consumers. Select all its
+/// declared Result ports from the checked wiring, including private Results.
+pub fn pin_captured_completed_unit_results(
+  run : CapturedDAG,
+  unit : Int32,
+  max_pins : Int32,
+  max_work : Int32,
+) -> Result[CapturedCompletedUnitResults, RunIssue] {
+  if run.stopped {
+    return Err(Stopped)
+  }
+  let publications = match
+    checked_completed_unit_result_inventory(run, unit, max_pins, max_work) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let ports = []
   match
-    append_checked_local_unit_result_ports(graph, unit, publications, ports) {
+    append_checked_local_unit_result_ports(run.graph, unit, publications, ports) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -123,6 +138,23 @@ pub fn pin_captured_completed_unit_results(
     return Err(Stopped)
   }
   Ok({ run, unit, pins, })
+}
+
+///|
+/// Recheck the receiver's inventory allowance when borrowing an existing pin set.
+pub fn admit_pinned_completed_unit_results(
+  value : CapturedCompletedUnitResults,
+  run : CapturedDAG,
+  unit : Int32,
+  max_pins : Int32,
+  max_work : Int32,
+) -> Result[Unit, RunIssue] {
+  guard captured_completed_unit_results_match(value, run, unit) else {
+    return Err(ForeignCandidate)
+  }
+  checked_completed_unit_result_inventory(run, unit, max_pins, max_work).map(_ => {
+    ()
+  })
 }
 
 ///|
