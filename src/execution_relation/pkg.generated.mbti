@@ -24,7 +24,6 @@ import {
   "actql/actql/value_admission",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
-  "moonbitlang/core/ref",
 }
 
 // Values
@@ -1124,11 +1123,13 @@ pub fn managed_input_binding_captured_rows(ManagedInputBinding, @lowering_relati
 
 pub fn managed_input_binding_for_operation(ManagedInputBinding, @lowering_relation.BoundPrepared, Int32, Int32) -> ManagedInputBinding?
 
+pub fn managed_input_binding_has_identity(ManagedInputBinding, ManagedInputBindingIdentity) -> Bool
+
 pub fn managed_input_binding_has_original_carrier_read(ManagedInputBinding, CarrierManagedProducerRead) -> Bool
 
 pub fn managed_input_binding_has_original_reader(ManagedInputBinding, ProducerRead) -> Bool
 
-pub fn managed_input_binding_identity(ManagedInputBinding) -> @ref.Ref[Unit]
+pub fn managed_input_binding_identity(ManagedInputBinding) -> ManagedInputBindingIdentity
 
 pub fn managed_input_binding_matches_carrier_reference(ManagedInputBinding, CarrierManagedCompletionReference) -> Bool
 
@@ -2872,6 +2873,8 @@ pub(all) enum ManagedInputBacking {
 }
 
 type ManagedInputBinding
+
+type ManagedInputBindingIdentity
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ManagedObligationIssue {

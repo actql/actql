@@ -326,7 +326,14 @@ test "Event record proof borrows only complete original fields and leaves closed
 ///|
 test "Signed64 record cells retain one value node without a numeric wire proof" {
   let signed = @contract.primitive(Signed64Type, nullable=false)
-  assert_eq(@admitted.contract_value_node_bound(signed, Ref(1), 1), Some(1L))
+  assert_eq(
+    @admitted.contract_value_node_bound(
+      signed,
+      @admitted.ContractValueNodeWork::new(1),
+      1,
+    ),
+    Some(1L),
+  )
   let schema = @schema.from_fields(
     [(@schema.Unqualified("id"), signed)],
     max_fields=1,

@@ -620,7 +620,7 @@ pub fn select_client_effect_content_sources(
     }
   }
   let mut lookup = None
-  for address in required {
+  for address in required.iter() {
     if address is @strategy_view.LookupInput(stage=_, input=_, step=_) {
       guard lookup is None else { return Err(mismatch) }
       lookup = Some(address)

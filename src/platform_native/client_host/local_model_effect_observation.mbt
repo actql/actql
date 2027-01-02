@@ -50,7 +50,7 @@ fn verify_effect_model_source_receipts_in_original_read(
   graph : @strategy_view.CheckedDAG,
   count : Int32,
 ) -> Unit raise Error {
-  let required = terminal_model_source_receipt_requirements(graph)
+  let required = graph.all_source_receipts()
   guard required.length() == count else {
     raise NativeLocalFileEffectModelIssue::Step(
       "LocalOriginalModelObservationUnavailable",

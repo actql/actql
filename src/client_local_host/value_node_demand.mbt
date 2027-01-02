@@ -84,7 +84,7 @@ fn client_local_json_schema_nodes(
   if max_work < 0 || roots > 2147483647 - max_work {
     return None
   }
-  let work = Ref(max_work + roots)
+  let work = @admitted.ContractValueNodeWork::new(max_work + roots)
   let mut nodes = 1L
   let mut flat = true
   for index in 0..<@schema.field_count(schema) {
@@ -94,11 +94,8 @@ fn client_local_json_schema_nodes(
     let child = match content {
       Some((contract, nodes)) if physical_equal(original, contract) &&
         @schema.field_reference_name(field) == "content" &&
-        work.val > 0 &&
-        depth >= 0 => {
-        work.val -= 1
-        Some(nodes.to_int64())
-      }
+        depth >= 0 &&
+        work.spend(1) => Some(nodes.to_int64())
       _ => @admitted.contract_value_node_bound(original, work, depth)
     }
     guard child is Some(child) && nodes <= 2147483647L - child else {
@@ -106,7 +103,7 @@ fn client_local_json_schema_nodes(
     }
     nodes += child
   }
-  Some((nodes, max_work - work.val, flat))
+  Some((nodes, max_work - work.remaining(), flat))
 }
 
 ///|

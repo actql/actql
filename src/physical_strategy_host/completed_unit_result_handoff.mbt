@@ -324,7 +324,6 @@ pub fn[T] retain_captured_managed_result_view(
           ) else {
           return false
         }
-        let identity = @execution.managed_input_binding_identity(loan)
         let actual = @execution.producer_read_binding_identity(read)
         if run.lifetimes[task].result_reads is Some(bindings) &&
           bindings.iter().find_first(entry => entry.input == input)
@@ -332,14 +331,17 @@ pub fn[T] retain_captured_managed_result_view(
           return physical_equal(saved.port, port) &&
             saved.producer_task == edge.producer &&
             saved.binding is ManagedResultRead(previous, previous_read) &&
-            physical_equal(identity, previous) &&
+            @execution.managed_input_binding_has_identity(loan, previous) &&
             physical_equal(actual, previous_read)
         }
         record_captured_result_input(
           run,
           edge,
           port,
-          ManagedResultRead(identity, actual),
+          ManagedResultRead(
+            @execution.managed_input_binding_identity(loan),
+            actual,
+          ),
           read,
         )
         return true
@@ -376,10 +378,7 @@ fn commit_captured_result_inputs(
         })
       ManagedResultRead(original, _) =>
         admitted is Some(input) &&
-        physical_equal(
-          @execution.managed_input_binding_identity(input),
-          original,
-        )
+        @execution.managed_input_binding_has_identity(input, original)
     }
     if !consumed {
       ignore(bindings.remove(index))

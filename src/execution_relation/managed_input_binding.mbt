@@ -253,10 +253,24 @@ pub fn managed_input_binding_captured_rows(
 }
 
 ///|
-/// Immutable use-site identity of this admitted binding. It carries no
-/// callbacks, storage, or ownership of the managed completion.
-pub fn managed_input_binding_identity(value : ManagedInputBinding) -> Ref[Unit] {
-  value.identity
+/// Immutable use-site identity. The underlying marker never leaves this
+/// module and retains no callbacks, storage, or managed completion.
+struct ManagedInputBindingIdentity(Ref[Unit])
+
+///|
+pub fn managed_input_binding_identity(
+  value : ManagedInputBinding,
+) -> ManagedInputBindingIdentity {
+  ManagedInputBindingIdentity(value.identity)
+}
+
+///|
+pub fn managed_input_binding_has_identity(
+  value : ManagedInputBinding,
+  identity : ManagedInputBindingIdentity,
+) -> Bool {
+  let ManagedInputBindingIdentity(original) = identity
+  physical_equal(value.identity, original)
 }
 
 ///|

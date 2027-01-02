@@ -206,7 +206,7 @@ fn local_prepaid_relation_demand(
   let count = @execution.generated_sequence_step_count(sequence)
   guard count > 0 else { return None }
   let step_rows : Map[Int32, LocalPrepaidRelationStepRows] = Map([])
-  let proof_work = Ref(limits.max_work)
+  let proof_work = @admitted.ContractValueNodeWork::new(limits.max_work)
   let mut nodes = 1L
   let mut input_nodes : Int64? = Some(0L)
   let mut checked_text = 0
@@ -377,7 +377,7 @@ fn local_prepaid_scalar_output_text(
 ///|
 fn local_prepaid_row_nodes(
   schema : @schema.Schema,
-  work : Ref[Int32],
+  work : @admitted.ContractValueNodeWork,
   depth : Int32,
 ) -> Int64? {
   guard @schema.all_fields_required(schema) else { return None }
@@ -479,7 +479,7 @@ fn local_guarded_row_text(
   kernel : @lower.PreparedKernel,
   input_bytes : Int32,
   limits : @execution.ValueLimits,
-  work : Ref[Int32],
+  work : @admitted.ContractValueNodeWork,
 ) -> Int32? {
   if @lower.kernel_is_projection(kernel) {
     return Some(input_bytes)
@@ -494,15 +494,17 @@ fn local_guarded_row_text(
       return None
     }
     if @lower.expression_contract(value).shape is @contract.Text(_) {
+      let available = work.remaining()
       let (quote, remaining) = @lower.expression_text_output_bytes(
         value,
         input_bytes,
         limits.max_text_bytes,
         limits.max_depth,
-        work.val,
+        available,
       )
-      work.val = remaining
-      guard quote is Some(bytes) else { return None }
+      guard work.spend(available - remaining) && quote is Some(bytes) else {
+        return None
+      }
       largest = Int32::max(largest, bytes)
     }
   }

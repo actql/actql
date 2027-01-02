@@ -1,15 +1,4 @@
 ///|
-fn terminal_model_source_receipt_requirements(
-  graph : @strategy_view.CheckedDAG,
-) -> @set.Set[@strategy_view.SourceOccurrenceAddress] {
-  let required = @set.Set([])
-  for address in graph.source_occurrence_addresses() {
-    required.insert(address)
-  }
-  required
-}
-
-///|
 /// Direct receipts use installed slots. Keyed receipts use the checked Source
 /// address. Both come from the terminal Run, even when no Model read them.
 fn complete_native_model_observation_sources(

@@ -369,7 +369,12 @@ test "installed Content node bound is original-contextual and never a global ref
   ).unwrap()
   assert_eq(nodes, content.reference_nodes)
   assert_true(
-    @admitted.contract_value_node_bound(contract, Ref(10000), 100) is None,
+    @admitted.contract_value_node_bound(
+      contract,
+      @admitted.ContractValueNodeWork::new(10000),
+      100,
+    )
+    is None,
   )
   let schema = @lower.preparation_schema_at(
     @lower.bound_preparation(owner),

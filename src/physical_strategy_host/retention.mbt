@@ -23,7 +23,10 @@ priv struct CapturedResultRead {
 ///|
 priv enum CapturedResultReadBinding {
   OrdinaryResultRead(@execution.ProducerBindingIdentity)
-  ManagedResultRead(Ref[Unit], @execution.ProducerBindingIdentity)
+  ManagedResultRead(
+    @execution.ManagedInputBindingIdentity,
+    @execution.ProducerBindingIdentity,
+  )
 }
 
 ///|

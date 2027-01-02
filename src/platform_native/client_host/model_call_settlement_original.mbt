@@ -510,7 +510,7 @@ fn NativeClientMockModelWork::verify_original_model_source_receipts(
 fn NativeClientMockModelWork::verify_original_source_receipts(
   self : Self,
   record : NativeClientRunRecord,
-  required : @set.Set[@strategy_view.SourceOccurrenceAddress],
+  required : @strategy_view.CheckedSourceReceipts,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard record.source_progress is Some(wire) else { return Err(CustodyLost) }
   let (fund_read, _) = self.capture.original_model_resume_read_funding()

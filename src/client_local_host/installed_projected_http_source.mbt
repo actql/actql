@@ -784,7 +784,7 @@ fn fund_projected_page_wire(
 ///|
 fn projected_wire_cell_nodes(
   contract : @contract.Contract,
-  work : Ref[Int32],
+  work : @admitted.ContractValueNodeWork,
 ) -> Int64? {
   match contract.shape {
     // Both admitted temporal values emit a single string, independent of
@@ -805,7 +805,9 @@ fn InstalledProjectedHttpRead::projected_wire_node_bound(
   // the writer still admits each actual value against the selected contract.
   let count = rows.length().to_int64()
   let mut nodes = 1L + count
-  let work = Ref(client_local_schema_proof_work())
+  let work = @admitted.ContractValueNodeWork::new(
+    client_local_schema_proof_work(),
+  )
   for index, name in self.columns {
     guard (self.column_contract)(index) is Some(contract) else {
       return cap.to_int()

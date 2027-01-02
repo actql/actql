@@ -437,7 +437,7 @@ fn NativeClientRelationFileWork::prepare_managed_whole_source_evidence(
 fn NativeClientRelationFileWork::verify_file_source_receipts_in_original_read(
   self : Self,
   work : NativeClientMockModelWork,
-  required : @set.Set[@strategy_view.SourceOccurrenceAddress],
+  required : @strategy_view.CheckedSourceReceipts,
 ) -> Result[Unit, NativeClientSourceWorkIssue] {
   guard physical_equal(
     work.capture,
@@ -607,7 +607,7 @@ fn NativeClientRelationFileWork::completed_model_observation_sources(
     return Err(FileWorkSourceBinding)
   }
   let graph = @strategy.captured_dag_graph(run)
-  let required = terminal_model_source_receipt_requirements(graph)
+  let required = graph.all_source_receipts()
   match self.verify_file_source_receipts_in_original_read(leader, required) {
     Ok(_) => ()
     Err(issue) => return Err(issue)

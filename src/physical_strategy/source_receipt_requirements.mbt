@@ -1,7 +1,8 @@
 ///|
 /// The original logical Source occurrence. A Task can receive multiple
 /// occurrences, and one occurrence can feed multiple Tasks.
-#derive(Eq, Hash, Debug)
+#derive(Eq, Hash)
+#derive(Debug)
 pub(all) enum SourceOccurrenceAddress {
   DirectInput(stage~ : Int32, input~ : Int32)
   LookupInput(stage~ : Int32, input~ : Int32, step~ : Int32)
@@ -71,11 +72,51 @@ fn CheckedDAG::checked_source_receipt_occurrences(
 }
 
 ///|
+/// The original checked receipt addresses. Callers can observe membership
+/// and order without taking ownership of the backing collection.
+struct CheckedSourceReceipts(Set[SourceOccurrenceAddress])
+
+///|
+pub fn CheckedSourceReceipts::contains(
+  self : Self,
+  address : SourceOccurrenceAddress,
+) -> Bool {
+  self.0.contains(address)
+}
+
+///|
+pub fn CheckedSourceReceipts::length(self : Self) -> Int32 {
+  self.0.length()
+}
+
+///|
+pub fn CheckedSourceReceipts::is_empty(self : Self) -> Bool {
+  self.0.is_empty()
+}
+
+///|
+pub fn CheckedSourceReceipts::iter(
+  self : Self,
+) -> Iter[SourceOccurrenceAddress] {
+  self.0.iter()
+}
+
+///|
+/// Require every original receipt when publishing terminal Run evidence.
+pub fn CheckedDAG::all_source_receipts(self : Self) -> CheckedSourceReceipts {
+  let required = Set([])
+  for address in self.source_occurrence_addresses() {
+    required.insert(address)
+  }
+  CheckedSourceReceipts(required)
+}
+
+///|
 /// Require only the receipts reached by the already selected operand. This
 /// borrows its checked lineage even before physical delivery is restored.
 pub fn checked_operand_source_receipts(
   operand : CheckedOperandProvenance,
-) -> Result[Set[SourceOccurrenceAddress], GraphIssue] {
+) -> Result[CheckedSourceReceipts, GraphIssue] {
   let required = Set([])
   for (source, address) in operand.graph.checked_source_receipt_occurrences() {
     let needed = match address {
@@ -91,7 +132,7 @@ pub fn checked_operand_source_receipts(
       required.insert(address)
     }
   }
-  Ok(required)
+  Ok(CheckedSourceReceipts(required))
 }
 
 ///|

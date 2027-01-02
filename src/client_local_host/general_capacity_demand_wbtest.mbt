@@ -385,32 +385,68 @@ test "bounded contract node proof preserves nullable empty work depth and opaque
     nullable=true,
     max_items=Some(2L),
   ).unwrap()
-  let work = Ref(4)
+  let work = @admitted.ContractValueNodeWork::new(4)
   assert_eq(@admitted.contract_value_node_bound(array, work, 3), Some(7L))
-  assert_eq(work.val, 0)
-  assert_true(@admitted.contract_value_node_bound(array, Ref(3), 3) is None)
-  assert_true(@admitted.contract_value_node_bound(array, Ref(4), 1) is None)
+  assert_eq(work.remaining(), 0)
+  assert_true(
+    @admitted.contract_value_node_bound(
+      array,
+      @admitted.ContractValueNodeWork::new(3),
+      3,
+    )
+    is None,
+  )
+  assert_true(
+    @admitted.contract_value_node_bound(
+      array,
+      @admitted.ContractValueNodeWork::new(4),
+      1,
+    )
+    is None,
+  )
   let unbounded = @contract.array_contract(text, nullable=false).unwrap()
   assert_true(
-    @admitted.contract_value_node_bound(unbounded, Ref(100), 100) is None,
+    @admitted.contract_value_node_bound(
+      unbounded,
+      @admitted.ContractValueNodeWork::new(100),
+      100,
+    )
+    is None,
   )
   let empty = @contract.array_contract(
     unbounded,
     nullable=false,
     max_items=Some(0L),
   ).unwrap()
-  assert_eq(@admitted.contract_value_node_bound(empty, Ref(1), 0), Some(1L))
+  assert_eq(
+    @admitted.contract_value_node_bound(
+      empty,
+      @admitted.ContractValueNodeWork::new(1),
+      0,
+    ),
+    Some(1L),
+  )
   let overflow = @contract.array_contract(
     text,
     nullable=false,
     max_items=Some(2147483647L),
   ).unwrap()
   assert_true(
-    @admitted.contract_value_node_bound(overflow, Ref(100), 100) is None,
+    @admitted.contract_value_node_bound(
+      overflow,
+      @admitted.ContractValueNodeWork::new(100),
+      100,
+    )
+    is None,
   )
   let json_contract = @contract.primitive(JsonType, nullable=false)
   assert_true(
-    @admitted.contract_value_node_bound(json_contract, Ref(100), 100) is None,
+    @admitted.contract_value_node_bound(
+      json_contract,
+      @admitted.ContractValueNodeWork::new(100),
+      100,
+    )
+    is None,
   )
   let content = @contract.content_reference_contract(
     None,
@@ -418,7 +454,12 @@ test "bounded contract node proof preserves nullable empty work depth and opaque
     max_name_bytes=100,
   ).unwrap()
   assert_true(
-    @admitted.contract_value_node_bound(content, Ref(100), 100) is None,
+    @admitted.contract_value_node_bound(
+      content,
+      @admitted.ContractValueNodeWork::new(100),
+      100,
+    )
+    is None,
   )
 }
 
@@ -643,7 +684,11 @@ test "Decimal node demand preserves original coefficient and input wire backing"
         decoded + node - retained,
       )
       assert_eq(
-        @admitted.contract_value_node_bound(original, Ref(1), 0),
+        @admitted.contract_value_node_bound(
+          original,
+          @admitted.ContractValueNodeWork::new(1),
+          0,
+        ),
         Some(1L),
       )
     }
@@ -672,16 +717,26 @@ test "checked ResourceRef node demand follows the original closed scalar envelop
       max_depth: 4,
       max_text_bytes: 1000,
     }).unwrap()
-    let work = Ref(1)
+    let work = @admitted.ContractValueNodeWork::new(1)
     // The admitted Resource envelope is one object with eight scalar fields,
     // not a scalar cell. No issuer/current callback or reference is created.
     assert_eq(@admitted.contract_value_node_bound(original, work, 0), Some(9L))
-    assert_eq(work.val, 0)
+    assert_eq(work.remaining(), 0)
     assert_true(
-      @admitted.contract_value_node_bound(original, Ref(0), 0) is None,
+      @admitted.contract_value_node_bound(
+        original,
+        @admitted.ContractValueNodeWork::new(0),
+        0,
+      )
+      is None,
     )
     assert_true(
-      @admitted.contract_value_node_bound(original, Ref(1), -1) is None,
+      @admitted.contract_value_node_bound(
+        original,
+        @admitted.ContractValueNodeWork::new(1),
+        -1,
+      )
+      is None,
     )
     let repeated = @contract.array_contract(
       original,
@@ -689,7 +744,11 @@ test "checked ResourceRef node demand follows the original closed scalar envelop
       max_items=Some(2L),
     ).unwrap()
     assert_eq(
-      @admitted.contract_value_node_bound(repeated, Ref(2), 1),
+      @admitted.contract_value_node_bound(
+        repeated,
+        @admitted.ContractValueNodeWork::new(2),
+        1,
+      ),
       Some(19L),
     )
   }

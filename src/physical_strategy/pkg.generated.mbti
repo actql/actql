@@ -15,7 +15,6 @@ import {
   "actql/actql/sourceview_resolution",
   "actql/actql/stage_syntax",
   "moonbitlang/core/debug",
-  "moonbitlang/core/set",
 }
 
 // Values
@@ -49,7 +48,7 @@ pub fn checked_effect_table_input_task(CheckedEffectTableInputPort) -> Int32
 
 pub fn checked_operand_provenance(CheckedDAG, Int32, Int32, Int32) -> Result[CheckedOperandProvenance, GraphIssue]
 
-pub fn checked_operand_source_receipts(CheckedOperandProvenance) -> Result[@set.Set[SourceOccurrenceAddress], GraphIssue]
+pub fn checked_operand_source_receipts(CheckedOperandProvenance) -> Result[CheckedSourceReceipts, GraphIssue]
 
 pub fn checked_result_provenance(CheckedDAG, Int32, @execution_relation.ManagedResultOccurrence) -> Result[CheckedOperandProvenance, GraphIssue]
 
@@ -236,6 +235,7 @@ pub fn BoundSourceDecisions::occurrences(Self) -> Iter[SourceOccurrenceAddress]
 pub fn BoundSourceDecisions::receiving(Self, Int32) -> ArrayView[Int32]?
 
 type CheckedDAG
+pub fn CheckedDAG::all_source_receipts(Self) -> CheckedSourceReceipts
 pub fn CheckedDAG::bound_source_decisions(Self) -> Result[BoundSourceDecisions, SourceDecisionIssue]
 pub fn CheckedDAG::capture_count(Self) -> Int32
 pub fn CheckedDAG::captured_prefix_value(Self) -> Int32
@@ -357,6 +357,12 @@ pub struct CheckedSourceLineage {
 pub fn CheckedSourceLineage::contains(Self, @program_check.SourceExecution) -> Result[Bool, GraphIssue]
 pub fn CheckedSourceLineage::reaches_step(Self, Int32, Int32) -> Bool
 pub fn CheckedSourceLineage::receives(Self, Int32, Int32) -> Bool
+
+type CheckedSourceReceipts
+pub fn CheckedSourceReceipts::contains(Self, SourceOccurrenceAddress) -> Bool
+pub fn CheckedSourceReceipts::is_empty(Self) -> Bool
+pub fn CheckedSourceReceipts::iter(Self) -> Iter[SourceOccurrenceAddress]
+pub fn CheckedSourceReceipts::length(Self) -> Int32
 
 pub(all) enum CheckedTaskExecution {
   UnpartitionedUnit

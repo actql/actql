@@ -571,7 +571,7 @@ fn captured_result_operand_matches(
       physical_equal(@execution.producer_read_binding_identity(read), binding) &&
       @execution.producer_read_matches_lent_output(read, output, saved.producer)
     (ManagedResultRead(binding, _), LoanedRelation(producer, loan)) =>
-      physical_equal(@execution.managed_input_binding_identity(loan), binding) &&
+      @execution.managed_input_binding_has_identity(loan, binding) &&
       @execution.completed_output_occurrences_same(producer, saved.producer) &&
       captured_managed_operand_loan_live(run, edge, loan)
     (OrdinaryResultRead(_), Committed) =>

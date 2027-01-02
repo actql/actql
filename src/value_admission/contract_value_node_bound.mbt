@@ -1,15 +1,40 @@
 ///|
+/// Remaining checked contract visits shared by the fields of one proof.
+struct ContractValueNodeWork {
+  mut visits : Int32
+}
+
+///|
+pub fn ContractValueNodeWork::new(visits : Int32) -> Self {
+  { visits, }
+}
+
+///|
+pub fn ContractValueNodeWork::remaining(self : Self) -> Int32 {
+  self.visits
+}
+
+///|
+/// Spend checked proof work, including work used by a refused visit.
+pub fn ContractValueNodeWork::spend(self : Self, visits : Int32) -> Bool {
+  if visits < 0 || visits > self.visits {
+    return false
+  }
+  self.visits -= visits
+  true
+}
+
+///|
 /// Maximum admitted JSON nodes from the original closed value contract.
 /// Text, traversal and physical allocation remain independently bounded.
 pub fn contract_value_node_bound(
   contract : @contract.Contract,
-  work : Ref[Int32],
+  work : ContractValueNodeWork,
   depth : Int32,
 ) -> Int64? {
-  if work.val < 1 || depth < 0 {
+  if depth < 0 || !work.spend(1) {
     return None
   }
-  work.val -= 1
   match contract.shape {
     @contract.Number | @contract.Boolean | @contract.Text(_) => Some(1L)
     @contract.Vector(dimensions~) => {

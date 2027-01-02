@@ -192,9 +192,9 @@ fn ClientRunSourceProgress::retain_received_bodies(
 /// Sources keep their original position and do not authorize a new dispatch.
 pub fn ClientRunSourceProgress::verify_receipts(
   self : Self,
-  required : Set[@strategy_view.SourceOccurrenceAddress],
+  required : @strategy_view.CheckedSourceReceipts,
 ) -> Result[Unit, ClientRunSourceProgressIssue] {
-  for address in required {
+  for address in required.iter() {
     match self.observe(address) {
       Ok(Received(_)) => ()
       Ok(_) => return Err(RequiredSourceUnavailable)

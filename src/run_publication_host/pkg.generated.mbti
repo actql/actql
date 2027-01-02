@@ -50,7 +50,6 @@ import {
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/ref",
-  "moonbitlang/core/set",
 }
 
 // Values
@@ -1336,7 +1335,7 @@ pub fn client_infer_occurrence_result_import_bound(ClientInferOccurrence) -> Int
 
 pub fn client_infer_occurrence_result_import_count(ClientInferOccurrence) -> Int32
 
-pub fn client_infer_occurrence_source_receipts(ClientInferOccurrence) -> Result[@set.Set[@physical_strategy.SourceOccurrenceAddress], @physical_strategy.GraphIssue]
+pub fn client_infer_occurrence_source_receipts(ClientInferOccurrence) -> Result[@physical_strategy.CheckedSourceReceipts, @physical_strategy.GraphIssue]
 
 pub fn client_infer_occurrence_target_name(ClientInferOccurrence) -> String?
 
@@ -9116,7 +9115,7 @@ pub fn ClientRunSourceProgress::occurrences(Self) -> Iter[(@physical_strategy.So
 pub fn ClientRunSourceProgress::pending_read_approval(Self, @physical_strategy.SourceOccurrenceAddress) -> ClientRunSourceReadApproval?
 pub fn ClientRunSourceProgress::start(Self, @physical_strategy.SourceOccurrenceAddress, Int64) -> Result[Self, ClientRunSourceProgressIssue]
 pub fn ClientRunSourceProgress::verify_receipt_bodies(Self, Iter[(@physical_strategy.SourceOccurrenceAddress, String)]) -> Result[Unit, ClientRunSourceProgressIssue]
-pub fn ClientRunSourceProgress::verify_receipts(Self, @set.Set[@physical_strategy.SourceOccurrenceAddress]) -> Result[Unit, ClientRunSourceProgressIssue]
+pub fn ClientRunSourceProgress::verify_receipts(Self, @physical_strategy.CheckedSourceReceipts) -> Result[Unit, ClientRunSourceProgressIssue]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ClientRunSourceProgressIssue {
