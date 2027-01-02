@@ -741,7 +741,12 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
   // Use the existing capture wire decoder and construction shape.
   guard saved_effect_capture_codec_capacity(wire, limits)
     is Ok((geometry, construction)) &&
-    native_saved_material_input_raw(geometry.input_utf16_units) is Some(block) &&
+    native_saved_material_input_raw(
+      geometry.input_utf16_units,
+      geometry.node_upper.to_int64(),
+      geometry.longest_quoted_raw_utf16,
+    )
+    is Some(block) &&
     @execution.checked_preparation_add_product(
       capture_retained,
       construction.retained_bytes,

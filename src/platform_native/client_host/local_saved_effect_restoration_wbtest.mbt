@@ -79,6 +79,47 @@ test "Native private Store envelope placement grows text with a fixed reference 
 }
 
 ///|
+test "saved material placement separates the captured CSV text from its JSON values" {
+  // The original capture has 3,397,032 UTF16 units, 25,188 values and
+  // a largest text of 520 units. These are sizing data, not admitted evidence.
+  guard native_saved_material_input_shape(3397032, 25188L, 520)
+    is Some((text, references, scalars)) else {
+    fail("expected placement geometry")
+  }
+  assert_eq(text, 13588128L)
+  assert_eq(references, 100768L)
+  assert_eq(scalars, 4096L)
+  assert_eq(
+    native_saved_material_input_shape(1024, 25188L, 1).unwrap().1,
+    references,
+  )
+  let more_values = native_saved_material_input_shape(3397032, 700000L, 520).unwrap()
+  assert_eq(more_values.0, text)
+  assert_eq(more_values.1, 2800016L)
+  assert_eq(more_values.2, scalars)
+}
+
+///|
+#cfg(target="native")
+test "Native saved material placement covers both text and reference backings" {
+  let (header, width, terminator, array_header, pointer) = @resources.managed_allocator_geometry().unwrap()
+  let text_span = header + 16777216L * width + terminator
+  let ref_span = array_header + 131073L * pointer
+  let scalar_span = array_header + 4096L * 4L
+  assert_eq(
+    native_saved_material_input_raw(3397032, 25188L, 520),
+    Some(Int64::max(text_span, Int64::max(ref_span, scalar_span))),
+  )
+  // Dense small literals make the reference array the largest object.
+  let dense_ref_span = array_header + 4194305L * pointer
+  assert_eq(
+    native_saved_material_input_raw(1400001, 700000L, 1),
+    Some(dense_ref_span),
+  )
+  assert_eq(native_saved_material_input_raw(1024, 2L, 1022), Some(scalar_span))
+}
+
+///|
 test "Effect preview display accounts for the admitted canonical text extent" {
   let text = "x".repeat(68079)
   let limits : @checkpoint.WireLimits = {

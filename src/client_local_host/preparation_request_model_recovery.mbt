@@ -17,6 +17,22 @@ pub fn[E] measure_model_recovery_capacity(
   fund_probe : (Int64) -> Result[Unit, E],
   unknown_geometry : E,
 ) -> Result[@execution.ExecutionCapacity, E] {
+  measure_model_recovery_construction(
+    material_kind, count, wire_at, containers, fund_probe, unknown_geometry,
+  ).map(shape => shape.0)
+}
+
+///|
+/// Return placement data from the same wire census used to quote the decoder.
+/// The value count includes the independently funded Environment tree.
+pub fn[E] measure_model_recovery_construction(
+  material_kind : ModelRecoveryMaterialKind,
+  count : Int32,
+  wire_at : (Int32) -> String,
+  containers : Int32,
+  fund_probe : (Int64) -> Result[Unit, E],
+  unknown_geometry : E,
+) -> Result[(@execution.ExecutionCapacity, Int64, Int32), E] {
   guard count >= 0 && containers >= 0 else { return Err(unknown_geometry) }
   let controls = request_model_material_preflight_control_bytes
   match fund_probe(controls) {
@@ -25,6 +41,8 @@ pub fn[E] measure_model_recovery_capacity(
   }
   let mut nodes = 0L
   let mut bytes = 0L
+  let mut environment_nodes = 0L
+  let mut longest_text = 0
   let mut environment_capacity : @execution.ExecutionCapacity? = None
   for index in 0..<count {
     let wire = wire_at(index)
@@ -33,6 +51,7 @@ pub fn[E] measure_model_recovery_capacity(
     }
     nodes += geometry.node_upper.to_int64()
     bytes += geometry.input_bytes.to_int64()
+    longest_text = Int32::max(longest_text, geometry.longest_quoted_raw_utf16)
     if index != 0 || geometry.node_upper > 32 || geometry.depth_upper > 2 {
       continue
     }
@@ -69,6 +88,10 @@ pub fn[E] measure_model_recovery_capacity(
             guard request_model_material_json_geometry(body) is Some(inner) else {
               return Err(unknown_geometry)
             }
+            longest_text = Int32::max(
+              longest_text,
+              inner.longest_quoted_raw_utf16,
+            )
             if field == "check_environment" {
               // The initial wire reader's inventory already pays for this JSON
               // parser and index as well as typed wire admission. Do not also
@@ -92,6 +115,7 @@ pub fn[E] measure_model_recovery_capacity(
                 return Err(unknown_geometry)
               }
               environment_capacity = Some(capacity)
+              environment_nodes = inner.node_upper.to_int64()
             } else {
               nodes += inner.node_upper.to_int64()
               bytes += inner.input_bytes.to_int64()
@@ -127,6 +151,10 @@ pub fn[E] measure_model_recovery_capacity(
                       }
                       nodes += geometry.node_upper.to_int64()
                       bytes += geometry.input_bytes.to_int64()
+                      longest_text = Int32::max(
+                        longest_text,
+                        geometry.longest_quoted_raw_utf16,
+                      )
                       Ok(())
                     },
                   )
@@ -145,13 +173,13 @@ pub fn[E] measure_model_recovery_capacity(
     return Err(unknown_geometry)
   }
   match environment_capacity {
-    None => Ok(layout)
+    None => Ok((layout, nodes, longest_text))
     Some(environment) => {
       guard @execution.add_execution_capacity(layout, environment)
         is Some(total) else {
         return Err(unknown_geometry)
       }
-      Ok(total)
+      Ok((total, nodes + environment_nodes, longest_text))
     }
   }
 }

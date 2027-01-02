@@ -1112,6 +1112,8 @@ pub fn[E] measure_effect_model_recovery_compiler(@run_publication_host.ClientEff
 
 pub fn[E] measure_model_recovery_capacity(ModelRecoveryMaterialKind, Int32, (Int32) -> String, Int32, (Int64) -> Result[Unit, E], E) -> Result[@execution_relation.ExecutionCapacity, E]
 
+pub fn[E] measure_model_recovery_construction(ModelRecoveryMaterialKind, Int32, (Int32) -> String, Int32, (Int64) -> Result[Unit, E], E) -> Result[(@execution_relation.ExecutionCapacity, Int64, Int32), E]
+
 pub fn model_recovery_snapshot_capacity(Int32, Int32, Int32) -> @execution_relation.ExecutionCapacity?
 
 pub fn observe_installed_managed_run_cleanup(ClientInstalledManagedRun, (@physical_resources.LedgerUsage) -> Unit) -> Unit

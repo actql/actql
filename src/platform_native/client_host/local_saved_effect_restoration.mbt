@@ -5,6 +5,7 @@ priv struct NativeLocalSavedEffectRestoration {
   packet : NativeClientRetainedEffectMaterials
   retained_submission_input : @host.ClientEffectRetainedSubmissionInput?
   mut capacity : @execution.ExecutionCapacity
+  mut constructor_raw : Int64
   computation_retained_bytes : Int64
   fields : @decode.ObjectView
   original_review_wire : String
@@ -49,7 +50,7 @@ priv enum NativeLocalSavedEffectRestorationPhase {
 let native_saved_restoration_control_bytes : Int64 = @execution.preparation_representation_cost({
     record_headers: 136L,
     reference_slots: 538L,
-    scalar_words: 269L,
+    scalar_words: 270L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   },
@@ -223,9 +224,9 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     Err(issue) => return Err(issue)
   }
   let geometry = @decode.observe_subtree_construction_geometry(cursor)
-  let (capacity, computation_retained_bytes) = match
+  let (capacity, computation_retained_bytes, material_nodes, material_text) = match
     self.capture.with_original_journal_queries((_, queries) => {
-      @local.measure_model_recovery_capacity(
+      @local.measure_model_recovery_construction(
         EffectMaterial,
         1,
         _ => packet.materials_wire,
@@ -236,7 +237,8 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
           .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
         },
         ConfigurationLimit,
-      ).bind(computation => {
+      ).bind(shape => {
+        let (computation, material_nodes, material_text) = shape
         guard saved_effect_restoration_capacities(
             computation,
             wire,
@@ -246,7 +248,7 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
           is Some(quote) else {
           return Err(ConfigurationLimit)
         }
-        Ok(quote)
+        Ok((quote.0, quote.1, material_nodes, material_text))
       })
     }) {
     Err(issue) => return Err(issue)
@@ -278,6 +280,24 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  let review_text = Int32::max(geometry.max_key_utf16, geometry.max_text_utf16)
+  // The admitted continuation has separately decoded contract wires. One
+  // such retained text can contain at most one value per UTF16 unit.
+  let review_nodes = Int32::max(geometry.nodes, review_text).to_int64()
+  guard native_saved_material_input_raw(
+      Int32::max(wire.length(), packet.materials_wire.length()),
+      Int64::max(
+        material_nodes,
+        Int64::max(review_nodes, preview_geometry.node_upper.to_int64()),
+      ),
+      Int32::max(
+        material_text,
+        Int32::max(review_text, preview_geometry.longest_quoted_raw_utf16),
+      ),
+    )
+    is Some(constructor_raw) else {
+    return Err(ConfigurationLimit)
+  }
   guard @local.installed_effect_response_capacity_with_key_extent(
       capacity,
       preview_geometry.input_bytes,
@@ -293,6 +313,7 @@ fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_read(
     packet,
     retained_submission_input,
     capacity,
+    constructor_raw,
     computation_retained_bytes,
     fields,
     original_review_wire,
@@ -689,10 +710,18 @@ fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
   guard !self.retired && restoration.phase is Prepared else {
     return Err(StoreOperationCapture(OriginalResourceScopePending))
   }
-  let (_, construction) = match
+  let (geometry, construction) = match
     saved_effect_capture_codec_capacity(captured, wire_limits) {
     Ok(value) => value
     Err(issue) => return Err(StoreOperationCapture(issue))
+  }
+  guard native_saved_material_input_raw(
+      geometry.input_utf16_units,
+      geometry.node_upper.to_int64(),
+      geometry.longest_quoted_raw_utf16,
+    )
+    is Some(raw) else {
+    return Err(StoreOperationCapture(ConfigurationLimit))
   }
   guard saved_effect_capture_then_restore_capacity(
       construction,
@@ -704,6 +733,7 @@ fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
     return Err(StoreOperationCapture(ConfigurationLimit))
   }
   restoration.capacity = combined
+  restoration.constructor_raw = Int64::max(restoration.constructor_raw, raw)
   restoration.phase = CaptureReady
   Ok(combined)
 }
@@ -888,14 +918,45 @@ fn saved_effect_constructor_issue(
 // The original input spelling bounds parser/decoded text and source collection
 // storage, not compiled IR. The compiler hook separately supplies its actual
 // measured artifact placement. Pinned headers/elements remain Native-owned.
-fn native_saved_material_input_raw(units : Int32) -> Int64? {
+fn native_saved_material_input_raw(
+  units : Int32,
+  nodes : Int64,
+  longest_text : Int32,
+) -> Int64? {
+  guard native_saved_material_input_shape(units, nodes, longest_text)
+    is Some((text, references, scalars)) &&
+    native_saved_effect_constructor_placement(text, references) is Some(raw) else {
+    return None
+  }
+  Some(
+    Int64::max(raw, @resources.managed_fixed_value_array_placement(scalars, 4L)),
+  )
+}
+
+///|
+fn native_saved_material_input_shape(
+  units : Int32,
+  nodes : Int64,
+  longest_text : Int32,
+) -> (Int64, Int64, Int64)? {
   guard units >= 0 &&
+    nodes >= 0L &&
+    nodes <= 2147483647L &&
+    longest_text >= 0 &&
     @canonical_value.nfc_lf_retained_output_units(units.to_int64())
-    is Some(normalized) else {
+    is Some(normalized) &&
+    @canonical_value.nfc_lf_retained_output_units(longest_text.to_int64())
+    is Some(normalized_token) else {
     return None
   }
   let text = Int64::max(units.to_int64() * 3L + 8L, normalized)
-  native_saved_effect_constructor_placement(text, 16L + 4L * units.to_int64())
+  // Unicode normalization's longest token uses Int32 scalar arrays. These
+  // are neither JSON-node references nor full-input UTF16 text buffers.
+  let mut scalars = 256L
+  while scalars < normalized_token {
+    scalars *= 2L
+  }
+  Some((text, 16L + 4L * nodes, scalars))
 }
 
 ///|
@@ -948,7 +1009,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
     self.capture.read_operation.may_reuse() &&
     !resources.interrupted &&
     resources.active_phase is None &&
-    self._retained_continuation is Some(wire) &&
+    self._retained_continuation is Some(_) &&
     self.retained_persisted is Some(persisted) else {
     return Err(OriginalResourceScopePending)
   }
@@ -982,21 +1043,11 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
       capture_ready == (restoration.capture_wire is Some(_)) else {
       return Err(Journal(CustodyLost))
     }
-    let input_units = Int32::max(
-      wire.length(),
-      restoration.packet.materials_wire.length(),
-    )
-    let input_units = restoration.capture_wire.map_or(input_units, text => {
-      Int32::max(input_units, text.length())
-    })
-    guard native_saved_material_input_raw(input_units) is Some(raw) else {
-      return Err(ConfigurationLimit)
-    }
     match
       entry.prepare_constructor_in_entered_scope(
         @execution.execution_capacity_retained_bytes(restoration.capacity),
         @execution.execution_capacity_execution_bytes(restoration.capacity),
-        raw,
+        restoration.constructor_raw,
       ) {
       Err(issue) => return Err(saved_effect_constructor_issue(issue))
       Ok(_) => ()
