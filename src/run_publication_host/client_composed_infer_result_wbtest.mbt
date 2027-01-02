@@ -82,25 +82,48 @@ test "captured INFER retains its original result port before a managed Graph suf
   }
   assert_eq(prepared_client_captured_prefix_count(prepared), 1)
   let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
-  assert_eq(client_infer_occurrence_coordinates(occurrence), (2, 0, 4))
-  assert_eq(client_infer_occurrence_output_step(occurrence), Some(4))
+  let (model_task, unit, model_step) = client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  assert_eq((unit, model_step), (0, 4))
+  assert_eq(client_infer_occurrence_output_step(occurrence), Some(model_step))
   let graph = prepared.graph
-  let expected = [(0, 2), (2, 4), (4, 5), (5, 6), (6, 7), (7, 9)]
-  assert_eq(@strategy.graph_task_count(graph), expected.length())
-  for consumer, (step, end) in expected {
-    let interval = @strategy.graph_task_interval(graph, consumer).unwrap()
-    assert_eq((interval.unit, interval.first, interval.end), (0, step, end))
-    if consumer == 0 {
-      continue
+  let interval = @strategy.graph_task_interval(graph, model_task).unwrap()
+  assert_eq(
+    (interval.unit, interval.first, interval.end),
+    (unit, model_step, model_step + 1),
+  )
+  let mut predecessor = @strategy.graph_stage_operation_task(graph, unit, 0).unwrap()
+  for step in 1..<=8 {
+    let consumer = @strategy.graph_stage_operation_task(graph, unit, step).unwrap()
+    if consumer != predecessor {
+      let edge = @strategy_view.graph_task_output_ports(graph, predecessor)
+        .unwrap()
+        .iter()
+        .filter_map(port => {
+          match port {
+            @strategy_view.TaskDataOutput(edge) if edge.consumer == consumer =>
+              Some(edge)
+            _ => None
+          }
+        })
+        .find_first(edge => edge.operation_input == Some((step, 0)))
+        .unwrap()
+      assert_eq(edge.producer, predecessor)
+      assert_eq(edge.target, @pipeline.Step(step - 1))
+      let owner = @strategy.graph_task_owner(graph, consumer).unwrap()
+      assert_eq(
+        @strategy_view.graph_task_operation_receiving_slot(
+          graph, consumer, owner, step, 0,
+        ),
+        Some(edge.input),
+      )
     }
-    let edge = @strategy.graph_data_at(graph, consumer - 1).unwrap()
-    assert_eq(
-      (edge.producer, edge.consumer, edge.target),
-      (consumer - 1, consumer, @pipeline.Step(step - 1)),
-    )
-    assert_eq(@strategy.data_edge_operation_input(edge), Some((step, 0)))
+    predecessor = consumer
   }
-  assert_eq(@strategy.graph_result_task(graph, 0), Some(5))
+  let result_task = @strategy.graph_result_task(graph, 0).unwrap()
+  assert_eq(result_task, predecessor)
+  assert_true(result_task != model_task)
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
   let bounds = {
     ..run_materials_limits(),
@@ -129,13 +152,56 @@ test "captured INFER retains its original result port before a managed Graph suf
   assert_eq(compilation.infers.length(), 1)
   assert_true(physical_equal(compilation.infers[0], component))
   assert_eq(client_task_compilation_result_names(compilation), ["answer"])
+  let selected = @strategy.graph_result_occurrence(graph, 0).unwrap()
+  let port = @execution.managed_result_occurrence_port(selected)
+  assert_eq(@results.port_target(port), @pipeline.Step(8))
+  guard compilation.plan.plan.transformations is [projection] else {
+    fail("Expected projection of the original ordered Result")
+  }
+  assert_true(physical_equal(projection.occurrence, selected))
+  assert_eq(client_result_transformation_task(projection), result_task)
+  let result_node = client_compilation_result_node_id(projection.result)
+  assert_eq(model_result_plan_roots(compilation.plan.plan.wire), [
+    ("answer", "requested_result", result_node, "projected"),
+  ])
+  let producer = issue_prepared_client_task_fragment(
+    prepared,
+    result_task,
+    bounds.sequence,
+    100000,
+    10000,
+    100,
+  ).unwrap()
+  let body = parse_plan_identity_value(
+    compilation.plan.plan.wire,
+    100000,
+    10000,
+    100,
+  ).unwrap()
+  guard @canonical.object_field(body, "data_edges")
+    is Some(@canonical.Array(edges)) else {
+    fail("Missing Result projection input")
+  }
+  let incoming = @canonical.array_values(edges).filter(edge => {
+    @canonical.object_field(edge, "to") is Some(to) &&
+    composed_infer_wire_ref(to, result_node, "input_0")
+  })
+  assert_eq(incoming.length(), 1)
+  assert_true(
+    @canonical.object_field(incoming[0], "from") is Some(from) &&
+    composed_infer_wire_ref(from, producer.node_id, producer.output_port),
+  )
+  assert_true(
+    @canonical.object_field(incoming[0], "contract_cid")
+    is Some(@canonical.String(cid)) &&
+    cid == producer.output_contract_cid,
+  )
 }
 
 ///|
-fn captured_infer_result_fixture() -> (
-  PreparedClientEffectComputation,
-  ClientInferPlanGraph,
-) raise {
+fn captured_infer_result_fixture(
+  model_result~ : Bool = false,
+) -> (PreparedClientEffectComputation, ClientInferPlanGraph) raise {
   let (_, _, base_limits) = client_composed_effect_base_fixture()
   let (original, _, _, _) = composed_infer_run_materials_fixture()
   let checked = @strategy.graph_program(original.graph)
@@ -162,6 +228,14 @@ fn captured_infer_result_fixture() -> (
       old="\"from\":{\"result\":\"rows\"}",
       new="\"from\":{\"result\":\"write_rows\"}",
     )
+  let document = if model_result {
+    document.replace(
+      old="\"rows\":{\"from\":\"reviewed\",\"fields\":[\"value\"]}",
+      new="\"rows\":{\"from\":\"inferred\",\"fields\":[\"id\",\"outcome\",\"value\"]}",
+    )
+  } else {
+    document
+  }
   let owner = prepare_client_effect_computation(
     Unsubmitted,
     document,
@@ -172,40 +246,36 @@ fn captured_infer_result_fixture() -> (
     { ..base_limits, program: client_standard_program_preparation_limits(), },
   ).unwrap()
   let occurrence = prepared_client_effect_infer_occurrence(owner).unwrap()
-  assert_eq(client_infer_occurrence_coordinates(occurrence), (3, 2, 3))
+  let (model_task, unit, model_step) = client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  assert_eq((unit, model_step), (2, 3))
   let graph = occurrence.owner.graph
-  for (task, first, end) in [(2, 0, 3), (3, 3, 4), (4, 4, 5), (5, 5, 6)] {
-    let interval = @strategy.graph_task_interval(graph, task).unwrap()
-    assert_eq((interval.unit, interval.first, interval.end), (2, first, end))
-    assert_eq(
-      @strategy.graph_task_target(graph, task),
-      Some(@pipeline.Step(end - 1)),
-    )
+  let effect = graph.effect_members()[0]
+  let effect_task = effect.producer_task().unwrap()
+  let expected_result_step = if model_result {
+    model_step
+  } else {
+    model_step + 1
   }
+  let result_task = @strategy.graph_stage_operation_task(
+    graph, unit, expected_result_step,
+  ).unwrap()
+  assert_eq(@strategy.graph_result_task(graph, 0), Some(result_task))
+  let result = @strategy.graph_result_occurrence(graph, 0).unwrap()
   assert_eq(
-    @strategy.graph_stage_target_task(
-      occurrence.owner.graph,
-      2,
-      @pipeline.Step(4),
-    ),
-    Some(4),
+    @results.port_target(@execution.managed_result_occurrence_port(result)),
+    @pipeline.Step(expected_result_step),
   )
   assert_eq(
-    @strategy.graph_stage_target_task(
-      occurrence.owner.graph,
-      2,
-      @pipeline.Step(5),
-    ),
-    Some(5),
+    @strategy.graph_stage_operation_task(graph, unit, model_step),
+    Some(model_task),
   )
   assert_eq(
-    @results.port_target(
-      @execution.managed_result_occurrence_port(
-        @strategy.graph_result_occurrence(occurrence.owner.graph, 0).unwrap(),
-      ),
-    ),
-    @pipeline.Step(4),
+    @strategy.graph_task_target(graph, effect_task),
+    Some(@pipeline.Step(5)),
   )
+  assert_true(result_task != effect_task)
   let component = issue_prepared_client_composed_infer_plan_graph(
     occurrence,
     client_infer_graph_test_execution(
@@ -224,9 +294,11 @@ fn captured_infer_result_fixture() -> (
 }
 
 ///|
-test "captured JOIN INFER Result retains its original intermediate producer in an Effect compilation" {
-  let (owner, component) = captured_infer_result_fixture()
-  let compiled = match
+fn compile_captured_infer_result(
+  owner : PreparedClientEffectComputation,
+  component : ClientInferPlanGraph,
+) -> ClientEffectCompilation raise {
+  match
     issue_prepared_client_effect_compilation(
       owner,
       run_materials_manifests(),
@@ -253,19 +325,88 @@ test "captured JOIN INFER Result retains its original intermediate producer in a
       fail("original intermediate Result compilation admission")
     Err(_) => fail("original intermediate Result preparation")
   }
+}
+
+///|
+fn model_result_plan_roots(
+  wire : String,
+) -> Array[(String, String, String, String)] {
+  let plan = parse_plan_identity_value(wire, 100000, 10000, 100).unwrap()
+  guard @canonical.object_field(plan, "root_refs")
+    is Some(@canonical.Array(roots)) else {
+    abort("the checked plan must issue its root list")
+  }
+  @canonical.array_values(roots).map(root => {
+    let text = (value, field) => {
+      guard @canonical.object_field(value, field)
+        is Some(@canonical.String(text)) else {
+        abort("the issued root must identify its exact port")
+      }
+      text
+    }
+    let from = @canonical.object_field(root, "ref").unwrap()
+    (
+      text(root, "name"),
+      text(root, "role"),
+      text(from, "node_id"),
+      text(from, "port"),
+    )
+  })
+}
+
+///|
+fn checked_model_result_root(
+  owner : PreparedClientProgram,
+  task : Int32,
+  name : String,
+  role : String,
+) -> (String, String, String, String) {
+  let fragment = issue_prepared_client_task_fragment(
+    owner,
+    task,
+    run_materials_limits().sequence,
+    100000,
+    10000,
+    100,
+  ).unwrap()
+  (name, role, fragment.node_id, fragment.output_port)
+}
+
+///|
+fn assert_captured_infer_result_roots(
+  compiled : ClientEffectCompilation,
+  component : ClientInferPlanGraph,
+) -> Unit raise {
+  let owner = component.owner
+  let graph = owner.graph
+  let result = @strategy.graph_result_task(graph, 0).unwrap()
+  let effect = graph.effect_members()[0].producer_task().unwrap()
+  let (model, _, _) = client_infer_occurrence_coordinates(component.occurrence)
+  assert_true(result != model && result != effect && model != effect)
+  assert_eq(model_result_plan_roots(compiled.compiled.plan.plan.wire), [
+    checked_model_result_root(owner, result, "published", "requested_result"),
+    checked_model_result_root(owner, effect, "save", "effect_result"),
+  ])
+}
+
+///|
+test "captured JOIN INFER Result retains its original intermediate producer in an Effect compilation" {
+  let (owner, component) = captured_infer_result_fixture()
+  let compiled = compile_captured_infer_result(owner, component)
   assert_eq(compiled.compiled.result_names, ["published"])
   // This task now completes the exact named one-field Relation itself.
   // No redundant projection may substitute a different producer occurrence.
   assert_eq(compiled.compiled.plan.plan.transformations.length(), 0)
   assert_true(physical_equal(compiled.compiled.infer.unwrap(), component))
-  let producer = client_infer_result_producer(
-    component.occurrence,
-    0,
-    component.result_producers,
-  ).unwrap()
-  assert_eq(producer.0, 4)
-  assert_eq(producer.1, "task_2_after_infer_4")
-  assert_eq(producer.1, component.output.node_id)
+  assert_true(
+    client_infer_result_producer(
+      component.occurrence,
+      0,
+      component.result_producers,
+    )
+    is None,
+  )
+  assert_captured_infer_result_roots(compiled, component)
   let allowed = issue_client_effect_allowed_run(
     compiled,
     "sha256:" + "a".repeat(64),
@@ -299,7 +440,7 @@ test "captured JOIN INFER Result retains its original intermediate producer in a
 
 ///|
 test "captured INFER Result transformation refuses a foreign occurrence and wrong producer step or port" {
-  let (_, component) = captured_infer_result_fixture()
+  let (_, component) = captured_infer_result_fixture(model_result=true)
   let occurrence = component.occurrence
   let producer = client_infer_result_producer(
     occurrence,
@@ -319,11 +460,13 @@ test "captured INFER Result transformation refuses a foreign occurrence and wron
   ).unwrap()
   assert_true(original.transformation is None)
   let from = @canonical.object_field(original.root, "ref").unwrap()
-  assert_true(
-    @canonical.object_field(from, "node_id")
-    is Some(@canonical.String("task_2_after_infer_4")),
-  )
-  let (_, foreign) = captured_infer_result_fixture()
+  guard @canonical.object_field(from, "node_id")
+    is Some(@canonical.String(node)) &&
+    @canonical.object_field(from, "port") is Some(@canonical.String(port)) else {
+    abort("the actual Model producer must own the published port")
+  }
+  assert_eq((node, port), (producer.1, producer.2))
+  let (_, foreign) = captured_infer_result_fixture(model_result=true)
   let foreign_occurrence = foreign.occurrence
   for
     (selected, step, port) in [
@@ -350,7 +493,7 @@ test "captured INFER Result transformation refuses a foreign occurrence and wron
 
 ///|
 test "direct INFER component keeps an intermediate Result before the final Effect projection" {
-  let (_, original) = captured_infer_result_fixture()
+  let (owner, original) = captured_infer_result_fixture()
   let component = issue_prepared_client_composed_infer_plan_graph(
     original.occurrence,
     original.execution,
@@ -362,20 +505,7 @@ test "direct INFER component keeps an intermediate Result before the final Effec
     100,
   ).unwrap()
   assert_eq(component.graph.transformations.length(), 0)
-  let graph = parse_plan_identity_value(
-    component.graph.wire,
-    100000,
-    10000,
-    100,
-  ).unwrap()
-  guard @canonical.object_field(graph, "root_refs")
-    is Some(@canonical.Array(roots)) else {
-    fail("original component roots")
-  }
-  assert_eq(@canonical.array_values(roots).length(), 1)
-  let from = @canonical.object_field(@canonical.array_values(roots)[0], "ref").unwrap()
-  assert_true(
-    @canonical.object_field(from, "node_id")
-    is Some(@canonical.String("task_2_after_infer_4")),
-  )
+  assert_eq(model_result_plan_roots(component.graph.wire), [])
+  let compiled = compile_captured_infer_result(owner, component)
+  assert_captured_infer_result_roots(compiled, component)
 }

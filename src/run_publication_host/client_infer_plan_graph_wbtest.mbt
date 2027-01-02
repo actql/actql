@@ -31,18 +31,24 @@ fn client_infer_graph_test_execution(
 ///|
 test "Infer graph binds the exact prefix model contract and Result port" {
   let prepared = client_infer_prefix_test_program()
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let (task, stage, step) = client_infer_occurrence_coordinates(occurrence)
   assert_eq(
-    prepared_client_infer_model_task_cid(prepared, 2),
+    @strategy.graph_stage_operation_task(prepared.graph, stage, step),
+    Some(task),
+  )
+  assert_eq(
+    client_infer_occurrence_model_task_cid(occurrence),
     Some(
       "sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560",
     ),
   )
-  assert_eq(prepared_client_infer_model_task_cid(prepared, 1), None)
-  assert_eq(prepared_client_infer_model_task_cid(prepared, 3), None)
-  let execution = client_infer_graph_test_execution(prepared)
-  let issued = issue_prepared_client_infer_plan_graph(
+  let execution = client_infer_graph_test_execution(
     prepared,
-    2,
+    occurrence=Some(occurrence),
+  )
+  let issued = issue_prepared_client_composed_infer_plan_graph(
+    occurrence,
     execution,
     "sha256:" + "b".repeat(64),
     "sha256:" + "c".repeat(64),
@@ -58,8 +64,8 @@ test "Infer graph binds the exact prefix model contract and Result port" {
     @checked.infer_item_limit_matches(
       item_limit,
       @strategy.graph_program(prepared.graph),
-      0,
-      2,
+      stage,
+      step,
     ),
   )
   assert_true(
@@ -95,8 +101,8 @@ test "Infer graph binds the exact prefix model contract and Result port" {
     is Some(@canonical.String("acquisition_barrier")),
   )
   assert_true(
-    @canonical.object_field(nodes[1], "node_id")
-    is Some(@canonical.String("task_0_infer_2")),
+    @canonical.object_field(nodes[1], "node_id") is Some(@canonical.String(id)) &&
+    id == issued.output.node_id,
   )
   assert_true(
     @canonical.object_field(nodes[1], "profile_id")
@@ -122,15 +128,24 @@ test "Infer graph binds the exact prefix model contract and Result port" {
     )
   }
   assert_true(@canonical.object_field(barrier, "value") is None)
+  let from = @canonical.object_field(edges[0], "from").unwrap()
+  assert_true(
+    @canonical.object_field(from, "node_id") is Some(@canonical.String(id)) &&
+    id == issued.input.node_id,
+  )
+  assert_true(
+    @canonical.object_field(from, "port") is Some(@canonical.String(port)) &&
+    port == issued.input.output_port,
+  )
   let to = @canonical.object_field(edges[0], "to").unwrap()
   assert_true(
-    @canonical.object_field(to, "node_id")
-    is Some(@canonical.String("task_0_infer_2")),
+    @canonical.object_field(to, "node_id") is Some(@canonical.String(id)) &&
+    id == issued.output.node_id,
   )
   let root_ref = @canonical.object_field(roots[0], "ref").unwrap()
   assert_true(
-    @canonical.object_field(root_ref, "node_id")
-    is Some(@canonical.String("task_0_infer_2")),
+    @canonical.object_field(root_ref, "node_id") is Some(@canonical.String(id)) &&
+    id == issued.output.node_id,
   )
   assert_eq(issued.graph.transformations.length(), 0)
 }
@@ -145,10 +160,10 @@ test "Infer projected Result and strict mode retain separate compilation identit
     strict=true,
   )
   let graph = prepared => {
-    issue_prepared_client_infer_plan_graph(
-      prepared,
-      2,
-      client_infer_graph_test_execution(prepared),
+    let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+    issue_prepared_client_composed_infer_plan_graph(
+      occurrence,
+      client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
       "sha256:" + "b".repeat(64),
       "sha256:" + "c".repeat(64),
       run_materials_limits().sequence,
@@ -183,28 +198,42 @@ test "Infer projected Result and strict mode retain separate compilation identit
   assert_eq(edges.length(), 2)
   let from = @canonical.object_field(edges[1], "from").unwrap()
   assert_true(
-    @canonical.object_field(from, "node_id")
-    is Some(@canonical.String("task_0_infer_2")),
+    @canonical.object_field(from, "node_id") is Some(@canonical.String(id)) &&
+    id == projected.output.node_id,
   )
-  let root_ref = @canonical.object_field(roots[0], "ref").unwrap()
   assert_true(
-    @canonical.object_field(root_ref, "node_id")
-    is Some(@canonical.String("result_0")),
+    @canonical.object_field(from, "port") is Some(@canonical.String(port)) &&
+    port == projected.output.output_port,
   )
+  let transform = @canonical.object_field(edges[1], "to").unwrap()
+  let root_ref = @canonical.object_field(roots[0], "ref").unwrap()
+  guard @canonical.object_field(root_ref, "node_id")
+    is Some(@canonical.String(root_node)) &&
+    @canonical.object_field(transform, "node_id")
+    is Some(@canonical.String(transform_node)) else {
+    fail("Missing projected Result root or producer")
+  }
+  assert_eq(root_node, transform_node)
+  assert_eq(projected.graph.transformations[0].result, 0)
 }
 
 ///|
 test "Infer graph rejects foreign contract owners invalid dependencies and short budgets" {
   let prepared = client_infer_prefix_test_program()
-  let execution = client_infer_graph_test_execution(prepared)
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let execution = client_infer_graph_test_execution(
+    prepared,
+    occurrence=Some(occurrence),
+  )
   let limits = run_materials_limits().sequence
+  let dependency = "sha256:" + "b".repeat(64)
+  let egress = "sha256:" + "c".repeat(64)
   assert_true(
-    issue_prepared_client_infer_plan_graph(
-      prepared,
-      2,
+    issue_prepared_client_composed_infer_plan_graph(
+      occurrence,
       execution,
-      "sha256:" + "b".repeat(64),
-      "sha256:" + "c".repeat(64),
+      dependency,
+      egress,
       limits,
       100000,
       10000,
@@ -213,43 +242,37 @@ test "Infer graph rejects foreign contract owners invalid dependencies and short
     )
     is Err(ItemLimit(Preparation(@checked.UnitBuildFailure::BudgetExceeded))),
   )
-  let issue = (step, contract, dependency, sequence) => {
-    issue_prepared_client_infer_plan_graph(
-      prepared,
-      step,
-      contract,
-      dependency,
-      "sha256:" + "c".repeat(64),
-      sequence,
-      100000,
-      10000,
-      100,
+  let issue = (contract, dependency, sequence) => {
+    issue_prepared_client_composed_infer_plan_graph(
+      occurrence, contract, dependency, egress, sequence, 100000, 10000, 100,
     )
   }
   let foreign = client_infer_graph_test_execution(
     client_infer_prefix_test_program(),
   )
-  assert_true(
-    issue(2, foreign, "sha256:" + "b".repeat(64), limits)
-    is Err(ForeignExecution),
-  )
-  for dependency in ["", "sha256:" + "G".repeat(64), "sha256:" + "b".repeat(63)] {
-    assert_true(
-      issue(2, execution, dependency, limits) is Err(InvalidDependency),
+  assert_true(issue(foreign, dependency, limits) is Err(ForeignExecution))
+  for bad in ["", "sha256:" + "G".repeat(64), "sha256:" + "b".repeat(63)] {
+    assert_true(issue(execution, bad, limits) is Err(InvalidDependency))
+  }
+  let (_, stage, step) = client_infer_occurrence_coordinates(occurrence)
+  for wrong in [0, 1, step + 1] {
+    assert_false(
+      client_infer_occurrence_matches(
+        { ..occurrence, stage, step: wrong, },
+        prepared,
+      ),
     )
   }
-  for step in [0, 1, 3] {
-    assert_true(
-      issue(step, execution, "sha256:" + "b".repeat(64), limits)
-      is Err(UnsupportedProgram),
-    )
-  }
+  let model = @strategy.graph_task_interval(prepared.graph, occurrence.task).unwrap()
+  assert_eq((model.first, model.end), (step, step + 1))
+  // The selected input fragment forwards its checked slot using a sequence
+  // indexed through the end of this Model interval in the original owner.
+  let steps = model.end
+  let issued = issue(execution, dependency, limits).unwrap()
+  let exact = issue(execution, dependency, { ..limits, max_steps: steps, }).unwrap()
+  assert_eq(exact.graph.wire, issued.graph.wire)
   assert_true(
-    issue(2, execution, "sha256:" + "b".repeat(64), { ..limits, max_steps: 1, })
+    issue(execution, dependency, { ..limits, max_steps: steps - 1, })
     is Err(Input(Pipeline(Sequence(@lower.SequenceLimit)))),
-  )
-  assert_true(
-    issue(2, execution, "sha256:" + "b".repeat(64), { ..limits, max_steps: 2, })
-    is Ok(_),
   )
 }

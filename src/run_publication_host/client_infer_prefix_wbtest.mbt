@@ -82,68 +82,87 @@ fn client_infer_prefix_test_program(
 ///|
 test "Infer prefix compilation preserves the checked owner and pure limits" {
   let prepared = client_infer_prefix_test_program()
-  let owner = client_infer_prefix_owner(prepared, 0, 2).unwrap()
-  let infer_output = @lower.node_at(@lower.bound_preparation(owner), 2).unwrap()
-  guard @lower.payload(infer_output) is @lower.Infer(infer) else {
-    abort("checked Infer fixture")
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let (model_task, stage, step) = client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  let owner = occurrence.preparation
+  let nodes = @lower.bound_preparation(owner)
+  let infer_output = @lower.node_at(nodes, step).unwrap()
+  guard @lower.payload(infer_output) is @lower.Infer(infer) &&
+    @lower.node_infer_input_target(infer_output)
+    is Some(@pipeline.Step(input_step)) else {
+    fail("expected the checked INFER and its original relation")
   }
-  assert_eq(
-    @lower.node_infer_input_target(infer_output),
-    Some(@pipeline.Step(1)),
-  )
-  for index in [0, 1] {
-    assert_true(
-      @lower.node_infer_input_target(
-        @lower.node_at(@lower.bound_preparation(owner), index).unwrap(),
-      )
-      is None,
-    )
-  }
-  assert_eq(
-    @lower.infer_output_binding(owner, 2, infer, @pipeline.Step(1)),
-    Some(@lower.node_id(infer_output)),
-  )
-  assert_true(
-    @lower.infer_output_binding(owner, 1, infer, @pipeline.Step(1)) is None,
-  )
-  assert_true(
-    @lower.infer_output_binding(owner, 2, infer, @pipeline.Step(0)) is None,
-  )
-  let foreign_owner = client_infer_prefix_owner(
-    client_infer_prefix_test_program(),
-    0,
-    2,
+  let producer = @strategy.graph_stage_target_task(
+    prepared.graph,
+    stage,
+    @pipeline.Step(input_step),
   ).unwrap()
+  assert_true(producer != model_task)
   assert_true(
-    @lower.infer_output_binding(foreign_owner, 2, infer, @pipeline.Step(1))
-    is None,
+    physical_equal(
+      owner,
+      @strategy.graph_task_owner(prepared.graph, producer).unwrap(),
+    ),
   )
   assert_true(
     physical_equal(
       owner,
-      @strategy.graph_task_owner(prepared.graph, 0).unwrap(),
+      @strategy.graph_task_owner(prepared.graph, model_task).unwrap(),
     ),
   )
-  let limits = run_materials_limits().sequence
-  let sequence = @lower.prepare_sequence_prefix(owner, 1, limits).unwrap()
-  assert_true(physical_equal(@lower.sequence_owner(sequence), owner))
-  assert_eq(@lower.sequence_count(sequence), 2)
-  assert_true(
-    @lower.prepare_sequence(owner, limits)
-    is Err(@lower.KernelFailure(2, @lower.MissingKernelNode)),
+  assert_eq(
+    @lower.infer_output_binding(owner, step, infer, @pipeline.Step(input_step)),
+    Some(@lower.node_id(infer_output)),
   )
-  let fragment = issue_prepared_client_infer_prefix_fragment(
-    prepared,
-    0,
-    2,
-    { ..limits, max_steps: 2, },
-    100000,
-    10000,
-    100,
+  assert_true(
+    @lower.infer_output_binding(
+      owner,
+      input_step,
+      infer,
+      @pipeline.Step(input_step),
+    )
+    is None,
+  )
+  let foreign = prepared_client_composed_infer_occurrence(
+    client_infer_prefix_test_program(),
   ).unwrap()
-  assert_eq(fragment.node_id, "task_0_before_infer_2")
+  assert_true(
+    @lower.infer_output_binding(
+      foreign.preparation,
+      step,
+      infer,
+      @pipeline.Step(input_step),
+    )
+    is None,
+  )
+  assert_true(
+    @lower.infer_output_binding(
+      owner,
+      step,
+      infer,
+      @pipeline.Step(input_step - 1),
+    )
+    is None,
+  )
+  let limits = run_materials_limits().sequence
+  let interval = @strategy.graph_task_interval(prepared.graph, producer).unwrap()
+  let length = interval.end - interval.first
+  assert_true(length > 0)
+  let issue = (limit, bytes) => {
+    issue_prepared_client_task_fragment(
+      prepared,
+      producer,
+      { ..limits, max_steps: limit, },
+      bytes,
+      10000,
+      100,
+    )
+  }
+  let fragment = issue(length, 100000).unwrap()
   assert_eq(fragment.output_carrier, "relation")
-  let output = @lower.node_at(@lower.bound_preparation(owner), 1).unwrap()
+  let output = @lower.node_at(nodes, input_step).unwrap()
   assert_eq(fragment.output_port, @lower.node_id(output))
   let contract = client_task_carrier_contract(
     @lower.node_output_carrier(output),
@@ -153,45 +172,28 @@ test "Infer prefix compilation preserves the checked owner and pure limits" {
   ).unwrap()
   assert_eq(fragment.output_contract_cid, contract.1)
   assert_true(
-    issue_prepared_client_infer_prefix_fragment(
-      prepared,
-      0,
-      2,
-      { ..limits, max_steps: 1, },
-      100000,
-      10000,
-      100,
-    )
-    is Err(Pipeline(Sequence(@lower.SequenceLimit))),
+    issue(length - 1, 100000) is Err(Pipeline(Sequence(@lower.SequenceLimit))),
   )
-  assert_true(
-    issue_prepared_client_infer_prefix_fragment(
-      prepared, 0, 2, limits, 1, 10000, 100,
-    )
-    is Err(Pipeline(ClientTaskPipelineIssue::Encoding)),
-  )
-  assert_true(
-    issue_prepared_client_infer_prefix_fragment(
-      prepared, 0, 2, limits, 0, 10000, 100,
-    )
-    is Err(InvalidLimits),
-  )
-  assert_true(client_infer_prefix_owner(prepared, 1, 2) is None)
-  for step in [0, 1, 3] {
-    assert_true(client_infer_prefix_owner(prepared, 0, step) is None)
-  }
-  assert_true(
-    issue_prepared_client_task_fragment(prepared, 0, limits, 100000, 10000, 100)
-    is Err(
-      Pipeline(Sequence(@lower.KernelFailure(2, @lower.MissingKernelNode))),
-    ),
-  )
+  let bytes = @utf8.encode(fragment.wire).length()
+  assert_eq(issue(length, bytes).unwrap().wire, fragment.wire)
+  assert_true(issue(length, bytes - 1) is Err(Encoding))
+  assert_true(issue(length, 0) is Err(InvalidLimits))
   assert_true(
     issue_prepared_client_task_plan_graph(prepared, limits, 100000, 10000, 100)
-    is Err(
-      Fragment(
-        Pipeline(Sequence(@lower.KernelFailure(2, @lower.MissingKernelNode))),
-      ),
-    ),
+    is Err(Fragment(Pipeline(Encoding))),
+  )
+  let model = issue_installed_client_composed_infer_plan_graph(
+    occurrence,
+    client_infer_graph_test_execution(prepared, occurrence=Some(occurrence)),
+    limits,
+    100000,
+    10000,
+    100,
+  ).unwrap()
+  assert_true(
+    issue_prepared_client_composed_task_plan_graph(
+      prepared, model, limits, 100000, 10000, 100,
+    )
+    is Ok(_),
   )
 }

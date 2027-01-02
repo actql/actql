@@ -4,34 +4,74 @@ test "acquired Serialize prefix retains its checked Source port and common inter
     #|{"version":"actql/0.1","id":"acquired-content-prefix","stages":[{"id":"main","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id >= 0","as":"filtered"},{"assert_rows":{"unique_by":["id"]},"as":"unique"},{"serialize":{"format":"jsonl","fields":["id","amount"],"order_by":[{"id":"asc"}],"name":"out.jsonl"},"as":"attachment"}],"results":{"file":{"from":"attachment","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
   let owner = multi_source_prepared(document)
   assert_eq(prepared_client_captured_prefix_count(owner), 1)
-  assert_eq(prepared_client_serialization_occurrences(owner), [(0, 2)])
-  let prefix = issue_prepared_client_serialization_prefix_fragment(
-    owner,
+  guard prepared_client_serialization_occurrences(owner) is [(task, step)] else {
+    fail("Expected one checked Serialize task")
+  }
+  assert_eq(step, 2)
+  let predecessor = @strategy_view.checked_operand_provenance(
+    owner.graph,
+    task,
+    step,
     0,
-    2,
-    10000,
-    client_standard_values_sequence_limits(),
-    1000000,
-    100000,
-    100,
   ).unwrap()
-  let body = parse_plan_identity_value(prefix.wire, 1000000, 100000, 100).unwrap()
-  let pipeline = @canonical.object_field(body, "pipeline").unwrap()
-  let sources = @canonical.object_field(pipeline, "sources").unwrap()
+  let edge = @strategy.graph_data_at(
+    owner.graph,
+    predecessor.operand_edge(owner.graph, task).unwrap(),
+  ).unwrap()
+  assert_eq(@strategy.data_edge_target(edge), @pipeline.Step(1))
+  let producer = @strategy.data_edge_producer(edge)
   assert_eq(
-    @canonical.stringify_value(sources, 10000, 1000, 20),
-    "{\"remote\":{\"sort\":\"relation\"}}",
+    @strategy.graph_stage_operation_task(owner.graph, 0, 0),
+    Some(producer),
+  )
+  let sequence = client_standard_values_sequence_limits()
+  let input = issue_prepared_client_task_fragment(
+    owner, producer, sequence, 1000000, 100000, 100,
+  ).unwrap()
+  let prefix = issue_prepared_client_serialization_prefix_fragment(
+    owner, task, step, 10000, sequence, 1000000, 100000, 100,
+  ).unwrap()
+  let body = parse_plan_identity_value(input.wire, 1000000, 100000, 100).unwrap()
+  let pipeline = @canonical.object_field(body, "pipeline").unwrap()
+  let producer_owner = @strategy.graph_task_owner(owner.graph, producer).unwrap()
+  let ordered = @lower.bound_preparation(producer_owner)
+  let filter = @lower.node_at(ordered, 0).unwrap()
+  guard @lower.node_input_target(filter, 0) is Some(@pipeline.Input(input_index)) else {
+    fail("Expected checked Source operand of Filter")
+  }
+  let slot = @strategy_view.graph_task_operation_receiving_slot(
+    owner.graph, producer, producer_owner, 0, 0,
+  ).unwrap()
+  let origin = @strategy.graph_task_input_origin_at(owner.graph, producer, slot).unwrap()
+  assert_eq(origin, @execution.OperationOperand(0, 0))
+  let program = @strategy.graph_program(owner.graph)
+  let authored = @syntax.stages(@checked.checked_source_program(program))[0]
+  assert_eq(
+    @syntax.stage_input_declaration_name_at(authored, input_index),
+    Some("remote"),
+  )
+  let (port, _) = client_task_fragment_input(ordered, slot, origin).unwrap()
+  let sources = @canonical.object_field(pipeline, "sources").unwrap()
+  assert_eq(@canonical.object_fields(sources).unwrap().length(), 1)
+  let relation = @canonical.object_field(sources, port).unwrap()
+  assert_eq(
+    @canonical.stringify_value(relation, 10000, 1000, 20),
+    "{\"sort\":\"relation\"}",
   )
   let contracts = @canonical.object_field(body, "input_contracts").unwrap()
-  // Independently hashed bare Carrier schema, not the Catalog envelope CID:
-  // {additional_properties:false,fields:{amount:{nullable:true,type:number},
-  // id:{nullable:false,type:number}},nullable:false,type:object}.
-  assert_eq(
-    @canonical.stringify_value(contracts, 10000, 1000, 20),
-    "{\"remote\":\"sha256:9acb07a25a365ae4cc47286f663bea8727eea912cdc188cddb55ca136c38c163\"}",
+  assert_eq(@canonical.object_fields(contracts).unwrap().length(), 1)
+  // Independently hashed bare Carrier schema for the original remote input.
+  assert_true(
+    @canonical.object_field(contracts, port)
+    is Some(
+      @canonical.String(
+        "sha256:9acb07a25a365ae4cc47286f663bea8727eea912cdc188cddb55ca136c38c163",
+      ),
+    ),
   )
-  assert_true(prefix.wire.contains("REL.where"))
+  assert_true(input.wire.contains("REL.where"))
   assert_true(prefix.wire.contains("REL.orderByStable"))
+  assert_false(input.wire.contains("REL.values"))
   assert_false(prefix.wire.contains("REL.values"))
   assert_false(prefix.wire.contains("Content.serialize"))
   assert_eq(prefix.output_carrier, "relation")
@@ -41,8 +81,8 @@ test "acquired Serialize prefix retains its checked Source port and common inter
   assert_true(
     issue_prepared_client_serialization_plan_graph(
       owner,
-      0,
-      2,
+      task,
+      step,
       serialization_plan_test_policy(),
       10,
       1000,
