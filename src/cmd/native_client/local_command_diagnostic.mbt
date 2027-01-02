@@ -171,8 +171,10 @@ fn[T] local_stop_submitted_preparation(
           )
         @checked.Checked(_) => PreparationFailedRequest
       }
-    Request(QuerySyntax(Frontend(issue))) =>
-      local_frontend_diagnostic_kind(issue)
+    Request(
+      QuerySyntax(Frontend(issue))
+      | QueryLowering(Publication(Frontend(issue))),
+    ) => local_frontend_diagnostic_kind(issue)
     Request(Preparation(ProgramCheck(EffectCompilation(original)))) =>
       match
         local_native_preparation_diagnostic_kind(EffectComputation(original)) {
