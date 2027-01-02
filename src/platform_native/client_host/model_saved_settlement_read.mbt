@@ -677,8 +677,10 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
           Ok(None) => return Err(ForeignRun)
           Err(issue) => return Err(issue)
         }
+        // Replay checks the recorded Run and complete Scope in the
+        // settlement read below, without claiming a new Model Entry.
         guard !run.cancellation_requested() &&
-          self.matches_model_call_journal_run(run) else {
+          (replay || self.matches_model_call_journal_run(run)) else {
           return Err(ForeignRun)
         }
         for index in 0..<count {
