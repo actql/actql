@@ -4367,9 +4367,13 @@ const run = async () => {
   }
   console.log(JSON.stringify({...original, expired, renewed}));
 };
+const failures = [];
 try {
   await run();
-} finally {
+} catch (error) {
+  failures.push(error);
+}
+try {
   try {await client?.close();}
   finally {
     if (server) {
@@ -4380,9 +4384,14 @@ try {
       const closed = await host.close();
       if (geometryCase) assert.deepEqual(closed, {pending: false});
     }
-    Date.now = realNow;
   }
+} catch (error) {
+  failures.push(error);
+} finally {
+  Date.now = realNow;
 }
+if (failures.length === 1) throw failures[0];
+if (failures.length > 1) throw new AggregateError(failures, 'Terminal Content operation and cleanup failed');
 `;
 
 async function prepareTerminalContentFixture(mode: 'local' | 'remote', label: string,
