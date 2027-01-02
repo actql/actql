@@ -21,25 +21,11 @@ test "Cross Join chain retires actual child scratch while preserving every outpu
   )
   let limits = chain_lifetime_limits()
   let measure = chain_lifetime_measurement()
-  let mut retained = 0L
-  let mut peak = 0L
-  for index in 0..<count {
-    let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
-    let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
-    let child = chain_lifetime_child_capacity(selected, limits, measure)
-    retained += child.retained_bytes
-    peak = Int64::max(peak, child.execution_bytes)
-  }
+  let (peak, _) = chain_lifetime_audited_peak(sequence, limits, measure)
   let base = @execution.generated_sequence_capacity(sequence, limits, measure).unwrap()
   let quote = bounded_relation_chain_capacity(sequence, limits, measure, []).unwrap()
   assert_eq(quote.retained_bytes, base.retained_bytes)
-  assert_eq(
-    quote.execution_bytes,
-    Int64::max(
-      base.execution_bytes,
-      retained + peak + chain_lifetime_start_control_bytes(count),
-    ),
-  )
+  assert_eq(quote.execution_bytes, Int64::max(base.retained_bytes, peak))
   let (active, state) = chain_lifetime_start(sequence, read)
   let cleanups = Array::make(count, 0)
   let mut watched = -1

@@ -14,27 +14,14 @@ test "analytic chain reclaims scratch without invalidating ranked output" {
   let limits = chain_lifetime_limits()
   let measure = chain_lifetime_measurement()
   let count = @execution.generated_sequence_step_count(sequence)
-  let mut retained = 0L
-  let mut peak = 0L
-  let mut sum = 0L
-  for index in 0..<count {
-    let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
-    let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
-    let child = chain_lifetime_child_capacity(selected, limits, measure)
-    retained += child.retained_bytes
-    peak = Int64::max(peak, child.execution_bytes)
-    sum += child.execution_bytes
-  }
-  let base = @execution.generated_sequence_capacity(sequence, limits, measure).unwrap()
-  // The selection callback fields and its two capacity results coexist once
-  // with the chain's handles and read cursors, including analytic children.
-  let handles = chain_lifetime_start_control_bytes(count)
-  let capacity = bounded_relation_chain_capacity(sequence, limits, measure, []).unwrap()
-  assert_eq(
-    capacity.execution_bytes,
-    Int64::max(base.execution_bytes, retained + peak + handles),
+  let (peak, conservative) = chain_lifetime_audited_peak(
+    sequence, limits, measure,
   )
-  assert_true(capacity.execution_bytes < retained + sum + handles)
+  let base = @execution.generated_sequence_capacity(sequence, limits, measure).unwrap()
+  let capacity = bounded_relation_chain_capacity(sequence, limits, measure, []).unwrap()
+  assert_eq(capacity.retained_bytes, base.retained_bytes)
+  assert_eq(capacity.execution_bytes, Int64::max(base.retained_bytes, peak))
+  assert_true(capacity.execution_bytes < conservative)
   let (active, state) = chain_lifetime_start(sequence, read)
   let cleanups = Array::make(count, 0)
   let mut watched = -1
