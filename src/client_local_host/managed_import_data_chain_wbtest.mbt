@@ -10,6 +10,12 @@ priv enum ManagedImportDataCase {
 }
 
 ///|
+// Both JOIN inputs refer to the same completed Seed Result through distinct
+// declared inputs. Stage boundaries keep those imports in the checked graph.
+let managed_alias_import_program : String =
+  #|{"version":"actql/0.1","id":"managed-alias-import","stages":[{"id":"acquire","inputs":{"records":{"connector":"crm/main","resource":"r"}},"steps":[{"from":"records","select":["amount","id"],"as":"captured"}],"results":{"rows":{"from":"captured","fields":["amount","id"]}}},{"id":"seed","inputs":{"rows":{"result":{"stage":"acquire","result":"rows"}}},"steps":[{"from":"rows","select":["amount","id"],"as":"seed_rows"}],"results":{"rows":{"from":"seed_rows","fields":["amount","id"]}}},{"id":"paired","inputs":{"left_rows":{"result":{"stage":"seed","result":"rows"}},"right_rows":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"left_rows","join":{"with":"right_rows","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"amount":"left.id","id":"left.amount"},"max_output_rows":4},"as":"joined"},{"from":"joined","derive":{"order_key":"amount + 1"},"as":"keyed"},{"from":"keyed","sort":[{"order_key":"asc"}],"as":"ordered"},{"from":"ordered","select":["amount","id"],"as":"copied"}],"results":{"rows":{"from":"copied","fields":["amount","id"]}}}],"results":{"copied_rows":{"from":{"stage":"paired","result":"rows"}}}}
+
+///|
 fn managed_import_data_chain(
   mode : ManagedImportDataCase,
   source_wire~ : String = "[{\"id\":2,\"amount\":10},{\"id\":1,\"amount\":20}]",
@@ -51,7 +57,7 @@ fn managed_import_data_chain(
     @local.ManagedProvider,
   ] = _ => [],
   expect_budget_refusal~ : Bool = false,
-  input_control_task~ : Int32 = 1,
+  checked_alias_result~ : String? = None,
 ) -> Unit raise {
   let prepared = before_limit_standard_prepared(
     query,
@@ -238,6 +244,53 @@ fn managed_import_data_chain(
     host_preparation_execution.unwrap_or(prior_execution - original_prior),
   ).unwrap()
   let count = @strategy.graph_task_count(plan.graph)
+  let source_receivers : Array[@strategy.DataEdge] = []
+  let alias_receivers : Array[@strategy.DataEdge] = []
+  let alias_task = checked_alias_result.map(name => {
+    for index in 0..<@strategy.graph_result_count(plan.graph) {
+      if @strategy.graph_result_name(plan.graph, index) == Some(name) {
+        return @strategy.graph_result_task(plan.graph, index).unwrap()
+      }
+    }
+    abort("missing checked alias Result")
+  })
+  for index in 0..<@strategy.graph_data_count(plan.graph) {
+    let edge = @strategy.graph_data_at(plan.graph, index).unwrap()
+    if edge.producer < @strategy.graph_captured_prefix(plan.graph) {
+      source_receivers.push(edge)
+    }
+    if alias_task == Some(edge.consumer) {
+      alias_receivers.push(edge)
+    }
+  }
+  if alias_task is Some(_) {
+    assert_eq(alias_receivers.length(), 2)
+    assert_eq(alias_receivers[0].producer, alias_receivers[1].producer)
+    assert_eq(alias_receivers[0].target, alias_receivers[1].target)
+    assert_true(alias_receivers[0].input != alias_receivers[1].input)
+    assert_true(
+      @strategy.data_edge_input_origin(alias_receivers[0]) !=
+      @strategy.data_edge_input_origin(alias_receivers[1]),
+    )
+    for edge in alias_receivers {
+      assert_eq(
+        @strategy.graph_task_input_origin_at(
+          plan.graph,
+          edge.consumer,
+          edge.input,
+        ),
+        Some(@strategy.data_edge_input_origin(edge)),
+      )
+    }
+  }
+  let source_receiver = if mode == RefuseImport || mode == CancelImport {
+    guard source_receivers is [edge] else {
+      fail("expected one received edge from the original captured Source")
+    }
+    Some(edge)
+  } else {
+    None
+  }
   let tasks : Array[LocalValuesTaskExecution?] = Array::make(count, None)
   let output_live = Ref(true)
   let refused_import : Ref[@resources.CapacityReservation?] = Ref(None)
@@ -368,7 +421,7 @@ fn managed_import_data_chain(
       completed: None,
     }
     tasks[task] = Some(current)
-    if two_input_task is Some(original) && task == original {
+    if alias_task == Some(task) || two_input_task == Some(task) {
       assert_eq(operations.inputs.length(), 2)
       assert_false(
         @execution.managed_producer_read_same_binding(
@@ -377,8 +430,21 @@ fn managed_import_data_chain(
         ),
       )
     }
-    if task == input_control_task && mode != Complete {
+    if source_receiver is Some(edge) && task == edge.consumer {
+      assert_eq(producers.get(edge.input), Some(edge.producer))
+      assert_eq(
+        @strategy.graph_task_input_origin_at(plan.graph, task, edge.input),
+        Some(@strategy.data_edge_input_origin(edge)),
+      )
       assert_eq(operations.inputs.length(), 1)
+      assert_true(
+        @execution.managed_producer_read_matches_reference(
+          operations.inputs[0].input,
+          @execution.managed_completed_reference(
+            tasks[edge.producer].unwrap().completed.unwrap(),
+          ),
+        ),
+      )
       if mode == RefuseImport {
         // A malformed row must fail at funding BEFORE the parser can observe
         // it. The existing byte-only reservation consumes no attempt credit.
@@ -541,17 +607,38 @@ fn managed_import_data_chain(
 
 ///|
 test "managed input DATA funds all original alias JOIN parents at bounded startup" {
-  managed_import_data_chain(Complete)
+  managed_import_data_chain(
+    Complete,
+    query=managed_alias_import_program,
+    format=@frontend.Json,
+    expected_tasks=None,
+    checked_alias_result=Some("copied_rows"),
+    two_input_task=None,
+  )
 }
 
 ///|
 test "managed input growth refusal precedes decode and retains the original Source" {
-  managed_import_data_chain(RefuseImport)
+  managed_import_data_chain(
+    RefuseImport,
+    query=managed_alias_import_program,
+    format=@frontend.Json,
+    expected_tasks=None,
+    checked_alias_result=Some("copied_rows"),
+    two_input_task=None,
+  )
 }
 
 ///|
 test "cancelled managed input cannot grow or decode a later row" {
-  managed_import_data_chain(CancelImport)
+  managed_import_data_chain(
+    CancelImport,
+    query=managed_alias_import_program,
+    format=@frontend.Json,
+    expected_tasks=None,
+    checked_alias_result=Some("copied_rows"),
+    two_input_task=None,
+  )
 }
 
 ///|
@@ -655,7 +742,7 @@ test "captured Whole Source returns completed transport scratch before its CTE c
 
 ///|
 test "captured input current refusal keeps original holding and scratch until cleanup" {
-  managed_import_data_chain(RefuseCapture, source_current=ledger => {
+  managed_import_data_chain(RefuseCapture, expected_tasks=None, source_current=ledger => {
     @resources.ledger_usage(ledger).held_bytes == 0L
   })
 }
@@ -664,6 +751,7 @@ test "captured input current refusal keeps original holding and scratch until cl
 test "post-return current refusal cannot restore workspace or recapture the original input" {
   managed_import_data_chain(
     RefuseCapture,
+    expected_tasks=None,
     source_current=ledger => {
       let usage = @resources.ledger_usage(ledger)
       // This isolated Source owns the captured holding and its execution
@@ -785,7 +873,6 @@ fn managed_source_free_expanded_import(
 ) -> Unit raise {
   managed_import_data_chain(
     mode,
-    input_control_task=2,
     query="SELECT p.id, element, position FROM UNNEST(@parents) p CROSS JOIN UNNEST(p.items) element WITH OFFSET position CROSS JOIN records r MAX_OUTPUT_ROWS 10 ORDER BY p.id, position",
     parameter_declarations=Some(
       "{\"parents\":{\"type\":\"array\",\"max_items\":4,\"items\":{\"type\":\"object\",\"fields\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"items\":{\"type\":\"array\",\"nullable\":true,\"max_items\":3,\"items\":{\"type\":\"number\",\"nullable\":true}}}}}}",
@@ -828,7 +915,6 @@ test "cancelled expanded left import cannot grow or decode a later original row"
 fn managed_joined_object_import(mode : ManagedImportDataCase) -> Unit raise {
   managed_import_data_chain(
     mode,
-    input_control_task=7,
     query="WITH parents AS (FROM UNNEST(@parents) p |> SELECT id, items), expanded AS (FROM parents p |> JOIN records r ON p.id = r.id MAX_OUTPUT_ROWS 4 |> CROSS JOIN UNNEST(p.items) e WITH OFFSET position |> SELECT p.id, e.*, position |> ORDER BY p.id, position) FROM expanded |> RESULT answer",
     parameter_declarations=Some(
       "{\"parents\":{\"type\":\"array\",\"max_items\":4,\"items\":{\"type\":\"object\",\"fields\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"items\":{\"type\":\"array\",\"nullable\":true,\"max_items\":3,\"items\":{\"type\":\"object\",\"nullable\":true,\"fields\":{\"code\":{\"type\":\"number\",\"nullable\":false},\"label\":{\"type\":\"string\",\"nullable\":true}}}}}}}}",
@@ -889,7 +975,6 @@ test "coalesced USING target keeps original right and left values within the sam
 test "coalesced USING import refusal precedes decode and preserves the same Source" {
   managed_import_data_chain(
     RefuseImport,
-    input_control_task=1,
     query="FROM records AS l |> RIGHT JOIN records AS r USING (id) MAX_OUTPUT_ROWS 10 |> SET id = -id |> SELECT id AS `current`, l.id AS left_original, r.id AS right_original |> ORDER BY right_original",
     source_wire="[{\"id\":3,\"amount\":30},{\"id\":1,\"amount\":null},{\"id\":2,\"amount\":20},{\"id\":3,\"amount\":30}]",
     source_rows=4,
@@ -910,7 +995,6 @@ test "coalesced USING import refusal precedes decode and preserves the same Sour
 test "cancelled coalesced USING chain cannot import a later original row" {
   managed_import_data_chain(
     CancelImport,
-    input_control_task=1,
     query="FROM records AS l |> RIGHT JOIN records AS r USING (id) MAX_OUTPUT_ROWS 10 |> SET id = -id |> SELECT id AS `current`, l.id AS left_original, r.id AS right_original |> ORDER BY right_original",
     source_wire="[{\"id\":3,\"amount\":30},{\"id\":1,\"amount\":null},{\"id\":2,\"amount\":20},{\"id\":3,\"amount\":30}]",
     source_rows=4,
@@ -947,7 +1031,6 @@ test "empty original Source global aggregate retains its singleton through order
 test "empty Source count import refusal precedes decode and preserves original parents" {
   managed_import_data_chain(
     RefuseImport,
-    input_control_task=1,
     query="SELECT 1 AS marker FROM records ORDER BY COUNT(*) + 1",
     source_wire="[]",
     source_rows=0,
@@ -964,7 +1047,6 @@ test "empty Source count import refusal precedes decode and preserves original p
 test "cancelled empty Source count cannot decode a new row or publish its singleton" {
   managed_import_data_chain(
     CancelImport,
-    input_control_task=1,
     query="SELECT 1 AS marker FROM records ORDER BY COUNT(*) + 1",
     source_wire="[]",
     source_rows=0,

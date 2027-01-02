@@ -69,7 +69,6 @@ test "Result before LIMIT retains both original outputs through the actual task 
     prepared,
   )
   let graph = @publication_host.prepared_client_graph(prepared)
-  assert_eq(@strategy.graph_task_count(graph), 4)
   assert_eq(@strategy.graph_captured_prefix(graph), 1)
   assert_eq(
     @publication_host.prepared_client_captured_prefix_count(prepared),
@@ -107,6 +106,33 @@ test "Result before LIMIT retains both original outputs through the actual task 
     retained_output=false,
     provider_factory=_ => [],
   ).unwrap()
+  let result_tasks : Map[String, Int32] = Map([])
+  for index in 0..<@strategy.graph_result_count(plan.graph) {
+    result_tasks[@strategy.graph_result_name(plan.graph, index).unwrap()] = @strategy.graph_result_task(
+      plan.graph,
+      index,
+    ).unwrap()
+  }
+  assert_eq(result_tasks.length(), 2)
+  let original_task = result_tasks.get("original").unwrap()
+  let limited_task = result_tasks.get("answer").unwrap()
+  let mut inputs = 0
+  for index in 0..<@strategy.graph_data_count(plan.graph) {
+    let edge = @strategy.graph_data_at(plan.graph, index).unwrap()
+    if edge.producer == original_task && edge.consumer == limited_task {
+      assert_true(@graph.graph_data_producer_target_matches(plan.graph, edge))
+      assert_eq(
+        @strategy.graph_task_input_origin_at(
+          plan.graph,
+          limited_task,
+          edge.input,
+        ),
+        Some(@strategy.data_edge_input_origin(edge)),
+      )
+      inputs += 1
+    }
+  }
+  assert_eq(inputs, 1)
   let limits = {
     ..plan.limits,
     retained_bytes: client_local_retained_byte_ceiling(),

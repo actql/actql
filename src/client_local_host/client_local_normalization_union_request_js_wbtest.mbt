@@ -160,31 +160,38 @@ test "ordinary direct forty UNION branches retain original normalization through
     Pure,
   )
   let original = parent.compiled_program.unwrap()
+  assert_eq(@publication_host.prepared_client_values_max_rows(original), 40)
+  let normalization = prepare_request_program_normalization(parent, input)
+  let selected = parent.program_normalization.unwrap()
+  assert_true(physical_equal(selected.original, original))
   assert_true(
-    @publication_host.issue_prepared_client_local_normalization(original)
-    is Err(CommonInventory(BudgetExceeded)),
+    physical_equal(
+      prepare_request_program_normalization(parent, input),
+      normalization,
+    ),
   )
-  let result = Ok(prepare_request_program_normalization(parent, input)) catch {
-    issue => Err(issue)
-  }
-  let cause = match result {
-    Ok(_) => "issued"
-    Err(Normalization(CommonInventory(BudgetExceeded))) =>
-      "common-inventory-budget"
-    Err(issue) => {
-      let original : Error = issue
-      fail(@debug.to_string(original))
-    }
-  }
   let (charged, spent, complete) = request_program_normalization_work(
     parent, input,
   ).unwrap()
   assert_true(complete)
-  assert_true(charged > 16809L)
+  let audit = selected.audit.unwrap()
+  let work = @publication_host.client_local_normalization_preparation_work(
+    audit,
+  )
+  assert_true(work > 0)
+  assert_eq(charged, work.to_int64())
   assert_eq(charged, spent)
+  let (short, _) = @publication_host.observe_prepare_client_local_normalization(
+    original,
+    { ..selected.limits, max_work: work - 1, },
+  )
+  assert_true(short is Err(CommonInventory(BudgetExceeded)))
+  assert_eq(
+    request_program_normalization_work(parent, input),
+    Some((charged, spent, complete)),
+  )
   abort_request_preparation_after_cleanup(parent).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
-  assert_eq(cause, "issued")
 }
 
 ///|

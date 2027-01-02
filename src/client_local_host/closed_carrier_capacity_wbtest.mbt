@@ -35,10 +35,10 @@ test "closed Carrier facts configure every original task without replacing provi
     assets.ordered,
   ).unwrap()
   for
-    (family, text, tasks, bound) in [
-      ("graph", closed_graph_demand_program, 8, 6),
-      ("events", closed_events_demand_program, 9, 3),
-      ("vectors", closed_vectors_demand_program, 9, 3),
+    (family, text, bound) in [
+      ("graph", closed_graph_demand_program, 6),
+      ("events", closed_events_demand_program, 3),
+      ("vectors", closed_vectors_demand_program, 3),
     ] {
     let prepared = @publication_host.prepare_effect_free_client_program(
       text,
@@ -55,7 +55,29 @@ test "closed Carrier facts configure every original task without replacing provi
       Some(assets.fragment),
       assets.ordered,
     ).unwrap()
-    assert_eq(@strategy.graph_task_count(graph), tasks)
+    let tasks = @strategy.graph_task_count(graph)
+    let results : Map[String, Int32] = Map([])
+    for index in 0..<@strategy.graph_result_count(graph) {
+      results[@strategy.graph_result_name(graph, index).unwrap()] = @strategy.graph_result_task(
+        graph, index,
+      ).unwrap()
+    }
+    assert_eq(results.length(), 3)
+    let published = results.get("published").unwrap()
+    let receivers : Set[Int32] = Set([])
+    for index in 0..<@strategy.graph_data_count(graph) {
+      let edge = @strategy.graph_data_at(graph, index).unwrap()
+      if edge.producer == published {
+        assert_true(@graph.graph_data_producer_target_matches(graph, edge))
+        receivers.insert(edge.consumer)
+      }
+    }
+    let first = results.get("consumed_a").unwrap()
+    let second = results.get("consumed_b").unwrap()
+    assert_true(first != second)
+    assert_eq(receivers.length(), 2)
+    assert_true(receivers.contains(first))
+    assert_true(receivers.contains(second))
     let plan = client_local_capacity_plan(
       sequences,
       100,

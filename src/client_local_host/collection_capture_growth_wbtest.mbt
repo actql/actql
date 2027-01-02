@@ -405,21 +405,23 @@ test "ordinary FILTER entry demand uses checked scalar structures and finite ove
       if @execution.generated_sequence_step_at(sequence, index)
         is Some(@lower.RowStep(kernel)) &&
         @lower.kernel_body(kernel) is @lower.Filter(predicate) {
+        let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
+        let filter = @execution.select_generated_sequence_step(sequence, step).unwrap()
         let i = @schema.field_count(@lower.kernel_input_schema(kernel))
         let o = @schema.field_count(@lower.kernel_output_schema(kernel))
         let expression = client_local_filter_expression_slots(predicate, 100)
         assert_true(expression > 0)
         assert_eq(
-          client_local_request_operation_entries([sequence], 10001, 10000, 100),
+          client_local_request_operation_entries([filter], 10001, 10000, 100),
           10001 + 3 * i + 4 * o + expression + 8,
         )
         assert_eq(
-          client_local_request_operation_entries([sequence], 10001, 10000, 0),
+          client_local_request_operation_entries([filter], 10001, 10000, 0),
           10000,
         )
         assert_eq(
           client_local_request_operation_entries(
-            [sequence],
+            [filter],
             2147483647,
             10000,
             100,

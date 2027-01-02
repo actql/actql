@@ -24,6 +24,11 @@ test "managed import grow current cannot reenter either original input copy" {
   let nested : Array[Result[Unit, @local_driver.LocalDispatchIssue]] = []
   managed_import_data_chain(
     Complete,
+    query=managed_alias_import_program,
+    format=@frontend.Json,
+    expected_tasks=None,
+    checked_alias_result=Some("copied_rows"),
+    two_input_task=None,
     ledger_factory=(prepared, limits) => {
       let quote = FixedArray::from_array([
         limits.planning_work.to_int64(),
@@ -57,8 +62,8 @@ test "managed import grow current cannot reenter either original input copy" {
       ledger.val = Some(value)
       value
     },
-    before_append=(task, input, row, wire, operations) => {
-      if task == 2 && input == 0 && row == 0 {
+    before_append=(_, input, row, wire, operations) => {
+      if operations.inputs.length() == 2 && input == 0 && row == 0 {
         let owner = ledger.val.unwrap()
         let before = @resources.ledger_usage(owner)
         pending.val = Some(() => {

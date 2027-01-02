@@ -292,35 +292,11 @@ test "scalar wire capacity byte proof bounds empty rows and checked arithmetic" 
 ///|
 test "capacity plan derives task inventory from charged graph work beyond thirty two" {
   let assets = @publication_host.client_local_product_assets()
-  let evidence = "sha256:4ca19033465f664fef34cbfa33dabbb397d0293ffd6f9bf554f1f2635a99d9d6"
-  let environment = @publication_host.admit_client_check_environment(
-    assets.environment,
-    evidence,
-    { text_time: true, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-  ).unwrap()
-  for terms in [6, 7, 8, 9, 10] {
-    let parts = []
-    for index in 1..<(terms + 1) {
-      parts.push("SELECT " + index.to_string() + " AS x")
-    }
-    let query = "SELECT x FROM (" + parts.join(" UNION ALL ") + ") ORDER BY x"
-    let lowered = @frontend.lower(
-      query,
-      @frontend.Sql,
-      Some(@frontend.bind_query_context([], evidence).unwrap()),
-      public_primary=true,
-    ).unwrap()
-    let limits = @publication_host.client_standard_program_preparation_limits()
-    let ordinary = @publication_host.prepare_effect_free_client_program(
-      lowered.document,
-      lowered.format,
-      environment,
-      None,
-      limits,
+  for terms in [6, 7, 8, 9, 17] {
+    let prepared = single_installed_task_inventory_prepared(
+      managed_union_stages(terms),
+      terms * 2 - 1,
     )
-    assert_true(ordinary is Ok(_))
-    let prepared = ordinary.unwrap()
     let admitted_rows = @publication_host.prepared_client_values_max_rows(
       prepared,
     )
@@ -369,11 +345,19 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
     )
     assert_true(client_local_capacity_plan_matches(plan, sequences, terms))
     assert_false(client_local_capacity_plan_matches(plan, sequences, terms - 1))
-    assert_true(inventory._observed_owner_count < tasks)
+    let owners : Array[@lower.BoundPrepared] = []
+    for sequence in sequences {
+      let owner = @execution.generated_sequence_owner(sequence)
+      if !owners.any(original => physical_equal(owner, original)) {
+        owners.push(owner)
+      }
+    }
+    assert_eq(inventory._observed_owner_count, owners.length())
     assert_true(inventory._observed_work_used > 0)
     assert_true(
       client_local_schema_proof_inventory(
         sequences,
+        graph=Some(@publication_host.prepared_client_graph(prepared)),
         max_work=inventory._observed_work_used,
       )
       is Some(_),
@@ -381,6 +365,7 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
     assert_true(
       client_local_schema_proof_inventory(
         sequences,
+        graph=Some(@publication_host.prepared_client_graph(prepared)),
         max_work=inventory._observed_work_used - 1,
       )
       is None,
@@ -404,7 +389,9 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
         NoEffectContent,
       ).to_option()
       is Some(_)
-    assert_eq(tasks, 4 * terms + 1)
+    if terms == 17 {
+      assert_true(tasks > 32)
+    }
     assert_true(admitted)
     println("TASK_BOUNDARY terms=\{terms} tasks=\{tasks} admitted=\{admitted}")
   }

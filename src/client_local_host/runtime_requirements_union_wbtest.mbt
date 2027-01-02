@@ -46,6 +46,31 @@ fn runtime_requirements_union_prepared(
 }
 
 ///|
+// Unit boundaries retain every original branch and Append input as a
+// checked port. A SQL UNION within one Unit may execute as a single Task.
+fn managed_union_stages(branches : Int32) -> String {
+  let stages : Array[String] = []
+  let mut previous = ""
+  for index in 0..<branches {
+    let leaf = "leaf_\{index}"
+    stages.push(
+      "{\"id\":\"\{leaf}\",\"inputs\":{},\"steps\":[{\"as\":\"row\",\"values\":{\"schema\":{\"x\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"x\":\{index}}]}}],\"results\":{\"rows\":{\"from\":\"row\",\"fields\":[\"x\"]}}}",
+    )
+    if index == 0 {
+      previous = leaf
+      continue
+    }
+    let stage = "union_\{index}"
+    stages.push(
+      "{\"id\":\"\{stage}\",\"inputs\":{\"l\":{\"result\":{\"stage\":\"\{previous}\",\"result\":\"rows\"}},\"r\":{\"result\":{\"stage\":\"\{leaf}\",\"result\":\"rows\"}}},\"steps\":[{\"from\":\"l\",\"append\":{\"with\":\"r\"},\"as\":\"joined\"}],\"results\":{\"rows\":{\"from\":\"joined\",\"fields\":[\"x\"]}}}",
+    )
+    previous = stage
+  }
+  let units = stages.join(",")
+  "{\"version\":\"actql/0.1\",\"id\":\"managed-union\",\"stages\":[\{units}],\"results\":{\"answer\":{\"from\":{\"stage\":\"\{previous}\",\"result\":\"rows\"}}}}"
+}
+
+///|
 test "managed runtime UNION requirements follow checked demand beyond fixed slots" {
   let assets = @publication_host.client_local_product_assets()
   let contracts = prepare_installed_sequence_contracts(
@@ -77,7 +102,8 @@ test "managed runtime UNION requirements follow checked demand beyond fixed slot
       assets.ordered,
     ).unwrap()
     let needed = original.maximum_limits()
-    assert_eq(needed.attempts, 4 * branches + 1)
+    let graph = @publication_host.prepared_client_graph(prepared)
+    assert_eq(needed.attempts, @strategy.graph_task_count(graph))
     assert_eq(needed.holdings, needed.attempts)
     assert_true(needed.attempts <= policy.attempts)
     assert_true(needed.transfer_bytes <= policy.transfer_bytes)
@@ -115,6 +141,28 @@ test "managed runtime UNION requirements follow checked demand beyond fixed slot
       @resources.reserve_attempt(small, 0L, 0L, 0L) is Err(AttemptLimit),
     )
   }
+  // Use real inter-Unit imports to reach past the old Task-slot boundary.
+  let branches = 17
+  let split = single_installed_task_inventory_prepared(
+    managed_union_stages(branches),
+    branches * 2 - 1,
+  )
+  let graph = @publication_host.prepared_client_graph(split)
+  let tasks = @strategy.graph_task_count(graph)
+  assert_true(tasks > 32)
+  assert_true(@strategy.graph_data_count(graph) >= 32)
+  let original = prepare_source_free_runtime_requirements_result(
+    split,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let needed = original.maximum_limits()
+  assert_eq(needed.attempts, tasks)
+  assert_eq(needed.holdings, tasks)
+  assert_true(needed.attempts <= policy.attempts)
+  assert_true(needed.holdings <= policy.holdings)
 }
 
 ///|

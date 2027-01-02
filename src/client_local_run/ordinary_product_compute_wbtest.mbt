@@ -134,12 +134,10 @@ test "ordinary Python insufficient original root refuses without a replacement o
 
 ///|
 test "packaged Local task activation retains the completed producer through a quantum-one join" {
+  let program =
+    #|{"version":"actql/0.1","id":"ordinary-packaged-join","stages":[{"id":"seed","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":1}]},"as":"data"}],"results":{"rows":{"from":"data","fields":["n"]}}},{"id":"joined","inputs":{"l":{"result":{"stage":"seed","result":"rows"}},"r":{"result":{"stage":"seed","result":"rows"}}},"steps":[{"from":"l","join":{"with":"r","kind":"inner","on":[{"left":"n","right":"n"}],"max_output_rows":1,"select":{"lhs":"left.n","rhs":"right.n"}},"as":"pair"},{"from":"pair","derive":{"n":"lhs + rhs"},"as":"summed"},{"from":"summed","select":["n"],"as":"out"}],"results":{"rows":{"from":"out","fields":["n"]}}}],"results":{"answer":{"from":{"stage":"joined","result":"rows"}}}}
   let original = plan(
-    prepared(
-      @input.Aql(
-        "WITH seed AS (SELECT 1 AS n) FROM seed AS l |> JOIN seed AS r ON l.n = r.n MAX_OUTPUT_ROWS 1 |> SELECT l.n + r.n AS n |> RESULT answer",
-      ),
-    ),
+    prepared(@input.Program(program)),
     "ordinary-packaged-join",
   )
   let assets = @host.client_local_product_assets()
@@ -168,7 +166,32 @@ test "packaged Local task activation retains the completed producer through a qu
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  exercise_packaged_compute(host, original, ["{\"n\":2}"], 10)
+  let graph = @strategy.captured_dag_graph(fixture_dag(host))
+  let result_task = @strategy.graph_result_task(graph, 0).unwrap()
+  let mut inputs = 0
+  let mut producer = None
+  let slots : Set[Int32] = Set([])
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if edge.consumer == result_task {
+      assert_eq(producer.unwrap_or(edge.producer), edge.producer)
+      assert_eq(
+        @strategy.graph_task_input_origin_at(graph, result_task, edge.input),
+        Some(@strategy.data_edge_input_origin(edge)),
+      )
+      producer = Some(edge.producer)
+      slots.insert(edge.input)
+      inputs += 1
+    }
+  }
+  assert_eq(inputs, 2)
+  assert_eq(slots.length(), 2)
+  exercise_packaged_compute(
+    host,
+    original,
+    ["{\"n\":2}"],
+    @strategy.graph_task_count(graph),
+  )
   for capacity in [setup, transfers, wasm] {
     @resources.close_shared_capacity(capacity).unwrap()
     @resources.settle_shared_capacity(capacity).unwrap()
