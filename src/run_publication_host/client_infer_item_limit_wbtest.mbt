@@ -1,18 +1,39 @@
 ///|
 test "Infer item capacity retains actual Program proofs and Contract ceilings" {
   let prepared = client_infer_prefix_test_program()
-  let item_limit = prepare_client_infer_item_limit(
-    prepared, 2, 1000000, 1000000, 100000, 100,
-  ).unwrap()
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
   let checked = @strategy.graph_program(prepared.graph)
-  assert_true(@checked.infer_item_limit_matches(item_limit, checked, 0, 2))
-  assert_false(@checked.infer_item_limit_matches(item_limit, checked, 0, 1))
+  let item_limit = @checked.prepare_infer_item_limit(
+    checked,
+    occurrence.stage,
+    occurrence.step,
+    1000000,
+    1000000,
+    100000,
+    100,
+  )
+  assert_true(
+    @checked.infer_item_limit_matches(
+      item_limit,
+      checked,
+      occurrence.stage,
+      occurrence.step,
+    ),
+  )
+  assert_false(
+    @checked.infer_item_limit_matches(
+      item_limit,
+      checked,
+      occurrence.stage,
+      occurrence.step - 1,
+    ),
+  )
   assert_false(
     @checked.infer_item_limit_matches(
       item_limit,
       @strategy.graph_program(client_infer_prefix_test_program().graph),
-      0,
-      2,
+      occurrence.stage,
+      occurrence.step,
     ),
   )
   // The normal Values/assert_rows prefix proves one input row. This is an
@@ -49,9 +70,17 @@ test "Infer item capacity retains authored guard and rejects foreign steps" {
     host_items=2,
     item_guard="\"max_items\":1,",
   )
-  let limit = prepare_client_infer_item_limit(
-    prepared, 2, 1000000, 1000000, 100000, 100,
-  ).unwrap()
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let checked = @strategy.graph_program(prepared.graph)
+  let limit = @checked.prepare_infer_item_limit(
+    checked,
+    occurrence.stage,
+    occurrence.step,
+    1000000,
+    1000000,
+    100000,
+    100,
+  )
   assert_eq(@checked.infer_item_limit_maximum(limit), 1L)
   let mut guard_found = false
   for index in 0..<@checked.infer_item_limit_witness_count(limit) {
@@ -62,18 +91,36 @@ test "Infer item capacity retains authored guard and rejects foreign steps" {
     }
   }
   assert_true(guard_found)
-  for step in [-1, 0, 1, 3] {
-    assert_true(
-      prepare_client_infer_item_limit(
-        prepared, step, 1000000, 1000000, 100000, 100,
-      )
-      is Err(UnsupportedProgram),
-    )
+  for step in [-1, 0, occurrence.step - 1, occurrence.step + 1] {
+    let rejected = Ok(
+      @checked.prepare_infer_item_limit(
+        checked,
+        occurrence.stage,
+        step,
+        1000000,
+        1000000,
+        100000,
+        100,
+      ),
+    ) catch {
+      issue => Err(issue)
+    }
+    assert_true(rejected is Err(@checked.UnitBuildFailure::ForeignOwner))
   }
-  assert_true(
-    prepare_client_infer_item_limit(prepared, 2, 0, 1000000, 100000, 100)
-    is Err(Preparation(@checked.UnitBuildFailure::BudgetExceeded)),
-  )
+  let short_work = Ok(
+    @checked.prepare_infer_item_limit(
+      checked,
+      occurrence.stage,
+      occurrence.step,
+      0,
+      1000000,
+      100000,
+      100,
+    ),
+  ) catch {
+    issue => Err(issue)
+  }
+  assert_true(short_work is Err(@checked.UnitBuildFailure::BudgetExceeded))
 }
 
 ///|
@@ -86,9 +133,16 @@ test "Infer item capacity derives each minimum without runtime count feedback" {
       (client_infer_prefix_test_program(input_rows=three, host_items=1), 1L),
       (client_infer_prefix_test_program(input_rows="[]"), 0L),
     ] {
-    let limit = prepare_client_infer_item_limit(
-      prepared, 2, 1000000, 1000000, 100000, 100,
-    ).unwrap()
+    let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+    let limit = @checked.prepare_infer_item_limit(
+      @strategy.graph_program(prepared.graph),
+      occurrence.stage,
+      occurrence.step,
+      1000000,
+      1000000,
+      100000,
+      100,
+    )
     assert_eq(@checked.infer_item_limit_maximum(limit), expected)
   }
   let supplied = @decode.admit(
@@ -110,9 +164,16 @@ test "Infer item capacity derives each minimum without runtime count feedback" {
     parameters="\"params\":{\"limit\":{\"type\":\"number\",\"nullable\":false}},",
     supplied=Some(supplied),
   )
-  let limit = prepare_client_infer_item_limit(
-    prepared, 2, 1000000, 1000000, 100000, 100,
-  ).unwrap()
+  let occurrence = prepared_client_composed_infer_occurrence(prepared).unwrap()
+  let limit = @checked.prepare_infer_item_limit(
+    @strategy.graph_program(prepared.graph),
+    occurrence.stage,
+    occurrence.step,
+    1000000,
+    1000000,
+    100000,
+    100,
+  )
   assert_eq(@checked.infer_item_limit_maximum(limit), 1L)
   let mut guard_found = false
   for index in 0..<@checked.infer_item_limit_witness_count(limit) {

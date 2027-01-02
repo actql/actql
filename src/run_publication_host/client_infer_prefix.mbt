@@ -190,36 +190,6 @@ pub(all) enum ClientInferItemLimitIssue {
 }
 
 ///|
-/// Prepare capacity evidence from the same checked Program as the Relation
-/// prefix. This runs during compilation, not inside bounded execution start.
-/// It does not replace the barrier's physical envelope or egress admission.
-pub fn prepare_client_infer_item_limit(
-  value : PreparedClientProgram,
-  step : Int32,
-  max_work : Int32,
-  max_bytes : Int32,
-  max_nodes : Int32,
-  max_depth : Int32,
-) -> Result[@checked.InferItemLimit, ClientInferItemLimitIssue] {
-  if client_infer_metadata_owner(value, 0, step) is None {
-    return Err(UnsupportedProgram)
-  }
-  Ok(
-    @checked.prepare_infer_item_limit(
-      @strategy.graph_program(value.graph),
-      0,
-      step,
-      max_work,
-      max_bytes,
-      max_nodes,
-      max_depth,
-    ),
-  ) catch {
-    issue => Err(Preparation(issue))
-  }
-}
-
-///|
 fn read_client_infer_host_ceiling(
   value : PreparedClientProgram,
   field : String,

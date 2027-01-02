@@ -3299,8 +3299,6 @@ pub fn prepare_client_infer_effect_result_reader(ClientInferOccurrence, Int32, C
 
 pub fn prepare_client_infer_fixed_result_artifact_input(ClientInferOccurrence, ClientInferPlanGraph, Int32, @execution_relation.CompletedOutput, @execution_relation.GeneratedSequence, Array[(Int32, Int32, @execution_relation.FixedRelationRead)], @execution_relation.CompletedSegmentInputs, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
 
-pub fn prepare_client_infer_item_limit(PreparedClientProgram, Int32, Int32, Int32, Int32, Int32) -> Result[@program_check.InferItemLimit, ClientInferItemLimitIssue]
-
 pub fn prepare_client_infer_occurrence_egress(ClientInferOccurrence, @check_environment.ModelExecutionContract, () -> ClientInferEgressObservation?) -> Result[ClientInferEgressSelection, ClientInferEgressIssue]
 
 pub fn prepare_client_infer_retained_effect_result_artifact_input(ClientInferOccurrence, ClientInferPlanGraph, @execution_relation.CompletedOutput, Int32, ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalManifest) -> Result[ClientInferResultArtifactInput, ClientInferCallScopeIssue]
