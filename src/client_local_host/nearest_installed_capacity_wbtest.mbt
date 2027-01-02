@@ -38,16 +38,21 @@ test "original installed nearest Host capacity is derived from its checked tasks
     Some(source_query_original_fragment),
     None,
   ).unwrap()
-  let count = @strategy.graph_task_count(
-    @publication_host.prepared_client_graph(prepared),
-  )
-  assert_eq(count, 15)
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let count = @strategy.graph_task_count(graph)
+  assert_eq(sequences.length(), count)
   let (_, execution, measurement) = client_local_execution_limits(
     max_rows=@publication_host.prepared_client_values_max_rows(prepared),
   )
   let compute = []
   let mut total = 0L
   for task in 2..<count {
+    assert_true(
+      physical_equal(
+        @strategy.graph_task_owner(graph, task).unwrap(),
+        @execution.generated_sequence_owner(sequences[task]),
+      ),
+    )
     compute.push(sequences[task])
     let capacity = @execution.generated_sequence_capacity(
       sequences[task],
@@ -97,7 +102,7 @@ test "original installed nearest captures retain their exact graph and Host owne
 
 ///|
 test "original nearest one-short transfer allowance remains a typed refusal" {
-  nearest_failed_capture_fixture(historical_budget=true)
+  nearest_failed_capture_fixture(one_short=true)
 }
 
 ///|
@@ -107,7 +112,7 @@ test "the original DAG selects each pending acquisition before its consumers" {
 
 ///|
 fn nearest_failed_capture_fixture(
-  historical_budget~ : Bool = false,
+  one_short~ : Bool = false,
   pending_acquisitions~ : Bool = false,
 ) -> Unit raise {
   let source_contracts = prepare_installed_sequence_contracts(
@@ -169,32 +174,49 @@ fn nearest_failed_capture_fixture(
       )
     }),
   ).unwrap()
-  assert_eq(@strategy.graph_task_count(graph), 15)
+  assert_true(
+    @graph.graph_has_original_task_bindings(
+      graph,
+      @publication_host.prepared_client_graph(prepared),
+    ),
+  )
   assert_eq(@strategy.graph_captured_prefix(graph), 2)
-  let ledger = if historical_budget {
-    // Sixteen receiving ports minus two direct Carrier views and one already
-    // captured cell-access input leave thirteen row-wire imports. A one-byte
-    // short allowance must still refuse; all other dimensions match success.
+  let bodies = [
+    "[{\"request_id\":\"q1\",\"embedding\":[1,0],\"note\":null}]", "[{\"item_id\":\"b\",\"embedding\":[0,1],\"label\":\"second\"},{\"item_id\":\"a\",\"embedding\":[1,0],\"label\":\"first\"}]",
+  ]
+  let source_bytes = bodies.fold(init=0L, (total, body) => {
+    total + @utf8.encode(body).length().to_int64()
+  })
+  let nearest_task = @strategy.graph_stage_operation_task(graph, 2, 4).unwrap()
+  let nearest = @strategy.graph_task_interval(graph, nearest_task).unwrap()
+  assert_true(nearest.execution is CarrierTask)
+  let carrier_inputs = @strategy.graph_task_input_count(graph, nearest_task).unwrap()
+  assert_eq(carrier_inputs, 2)
+  let count = @strategy.graph_task_count(graph)
+  let mut port_count = 0
+  for task in @strategy.graph_captured_prefix(graph)..<count {
+    port_count += @strategy.graph_task_input_count(graph, task).unwrap()
+  }
+  // The two Vector handoffs stay on their original readers. Every other
+  // receiving port uses the existing row-wire envelope.
+  let expected_transfer = (port_count - carrier_inputs).to_int64() * 1000000L
+  let original_transfer = Int64::max(count.to_int64(), port_count.to_int64()) *
+    1000000L +
+    2L * 4096L
+  assert_eq(
+    @resources.ledger_admission_limits(ledger).transfer_bytes,
+    original_transfer,
+  )
+  let ledger = if one_short {
+    // Compare just below the first feasible offer, including wire bytes
+    // already charged to the same Ledger by the two Source acquisitions.
     @resources.create_ledger({
       ..@resources.ledger_admission_limits(ledger),
-      transfer_bytes: 13L * 1000000L - 1L,
+      transfer_bytes: source_bytes + expected_transfer - 1L,
     }).unwrap()
   } else {
     ledger
   }
-  // Sixteen declared receiving ports, each with the existing one-million-byte
-  // wire envelope, plus the two original 4096-byte acquisition allowances.
-  assert_eq(
-    @resources.ledger_admission_limits(ledger).transfer_bytes,
-    if historical_budget {
-      13L * 1000000L - 1L
-    } else {
-      16008192L
-    },
-  )
-  let bodies = [
-    "[{\"request_id\":\"q1\",\"embedding\":[1,0],\"note\":null}]", "[{\"item_id\":\"b\",\"embedding\":[0,1],\"label\":\"second\"},{\"item_id\":\"a\",\"embedding\":[1,0],\"label\":\"first\"}]",
-  ]
   let runs = []
   let sources = []
   for task in 0..<2 {
@@ -351,8 +373,12 @@ fn nearest_failed_capture_fixture(
     Err(UnsupportedGraph) => fail("original installed nearest UnsupportedGraph")
     Err(_) => fail("original installed nearest other graph opening refusal")
   }
-  assert_eq(@strategy.graph_task_count(graph), 15)
-  nearest_failed_offer_boundary(dag, prepared, historical_budget)
+  assert_true(physical_equal(@strategy.captured_dag_graph(dag), graph))
+  let usage = @resources.ledger_usage(ledger)
+  assert_eq(usage.transferred_bytes, source_bytes)
+  assert_eq(usage.uncertain_transfer_bytes, 0L)
+  assert_eq(usage.reserved_transfer_bytes, 0L)
+  nearest_failed_offer_boundary(dag, prepared, expected_transfer, one_short)
   @strategy.stop_captured_dag(dag)
   @strategy.refresh_captured_retention(dag)
   for run in runs {
@@ -364,7 +390,8 @@ fn nearest_failed_capture_fixture(
 fn nearest_failed_offer_boundary(
   run : @strategy.CapturedDAG,
   prepared : @publication_host.PreparedClientProgram,
-  historical_budget : Bool,
+  expected_transfer : Int64,
+  one_short : Bool,
 ) -> Unit raise {
   let source_contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
@@ -416,37 +443,22 @@ fn nearest_failed_offer_boundary(
     max_value_bytes: 10000,
     common_fragment: None,
   }
-  let configuration : @local_driver.LocalComputeConfiguration = {
-    sequences: compute,
-    managed_providers: [provider],
-    managed_capacity: capacity,
+  let imports = client_local_import_limits(capacity, values)
+  assert_eq(imports.wire.max_bytes, 1000000)
+  let (registry, dispatch) = prepare_local_compute_dispatch(
+    @strategy.captured_dag_graph(run),
+    compute,
     execution,
     measurement,
-    max_work: 100,
-  }
-  let bundle : @connector.CapabilityBundle[
-    Unit,
-    @local_driver.LocalComputeConfiguration,
-    Unit,
-  ] = {
-    name: "local",
-    acquisition: None,
-    fixed_compute: Some((_, _) => configuration),
-    effect: None,
-  }
-  let bundles = @connector.install_bundles([bundle], 1, 100).unwrap()
-  let registry = @connector.installed_bundle_registry(bundles)
-  let registration = @connector.capability_registration_at(registry, 0).unwrap()
-  let installed = @local_driver.configure_local_compute(
-    @host_driver.open_dispatch_driver(run),
-    registry,
-    registration,
-    configuration,
+    capacity,
+    100,
+    managed_providers=[provider],
+    inputs=Some((imports, Some(0L))),
   ).unwrap()
-  @local_driver.configure_local_retained_inputs(
-    installed,
-    client_local_import_limits(capacity, values),
-    Some(0L),
+  let installed = @local_driver.bind_local_dispatch_plan(
+    @host_driver.open_dispatch_driver(run),
+    dispatch,
+    offer=ManagedOffer,
   ).unwrap()
   let slots = @local_driver.local_dispatch_work_slots()
   let schedule = @cost.prepare_rate_schedule(
@@ -513,16 +525,14 @@ fn nearest_failed_offer_boundary(
     if report.rejection is Some(@resources.ExecutionLimit) {
       fail("original nearest strategy ExecutionLimit")
     }
-    // The two nearest Carrier views and the first ready captured cell-access
-    // input retain their originals without opening row-wire importers.
-    assert_eq(report.transfer_bytes, (16L - 2L - 1L) * 1000000L)
-    if historical_budget {
+    assert_eq(report.transfer_bytes, expected_transfer)
+    if one_short {
       assert_true(report.rejection is Some(@resources.TransferLimit))
     } else {
       assert_true(report.rejection is None)
     }
   }
-  if historical_budget {
+  if one_short {
     assert_true(decision is Ok(@strategy.NoFeasible))
   } else {
     assert_true(decision is Ok(@strategy.Selected(_)))
