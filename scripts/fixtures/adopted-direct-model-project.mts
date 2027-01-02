@@ -64,7 +64,7 @@ const principal = 'numeric-operator', connection = 'cli';
 
 type ProjectModelProgram = {file: string; format: 'sql' | 'json' | 'aql'; source: string;
   fixture?: {modelItems: number; resultPayloadBytes?: number; modelDataPolicy?: unknown; secondTable?: boolean;
-    dependentModel?: ModelDependencyPositions; storeReview?: 'initial-local' | 'external-signature';
+    dependentModel?: ModelDependencyPositions | 'explain'; storeReview?: 'initial-local' | 'external-signature';
     additionalResultNames?: readonly string[];
     resultName?: string;
     csvInputs?: {events: string; labels: string; extras?: string};
@@ -152,15 +152,17 @@ async function prepareDirectModelProject(project: string, peer: string, expected
     runtimeSha256: localRuntime.sha256,
     selection: {prefix: 'model', taskId, model, token: adoptedDirectModelCredential, provider, apiMode},
     itemCount: fixture?.modelItems ?? 1, projectRegistry: false, originalTask: {prompt, task}});
-  if (fixture?.dependentModel) {
+  const writeDependentModelPolicy = async (positions: ModelDependencyPositions) => {
     const {task, installation, binding} = configured;
     const identity = {
       task: task.contract_cid, profile: installation.response_profile_cid, binding, outputSchema: task.output_schema_cid,
     };
-    const upstream = nativeDependentModelOutputPolicy(identity, identity, fixture.dependentModel);
+    const upstream = nativeDependentModelOutputPolicy(identity, identity, positions);
     const policyPath = join(directory, installation.run_policy_file);
     await write(policyPath, {...await json(policyPath), upstream_model_outputs: upstream});
-  }
+  };
+  const dependentModel = fixture?.dependentModel;
+  if (dependentModel && dependentModel !== 'explain') await writeDependentModelPolicy(dependentModel);
 
   const metadataPeers = caseId === 'direct-project-https' ? [directModelMetadataPeer] : [];
   const authorization = await writeAdoptedModelAuthorization(directory, principal, connection, metadataPeers);
@@ -406,7 +408,10 @@ async function prepareDirectModelProject(project: string, peer: string, expected
 
   if (modelProgram) {
     await writeFile(join(project, modelProgram.file), modelProgram.source, {mode: 0o600, flag: 'wx'});
-    if (declareResources && fixture?.modelDataPolicy === undefined && selection !== '--mismatched-model-policy') {
+    const explainSourcePolicy = declareResources && fixture?.modelDataPolicy === undefined &&
+      selection !== '--mismatched-model-policy';
+    if (dependentModel === 'explain') assert(explainSourcePolicy);
+    if (explainSourcePolicy) {
       // Explain against the same Source inputs in a disposable Journal and Store.
       const probe = join(project, 'policy-observation');
       await mkdir(probe, {mode: 0o700});
@@ -436,6 +441,20 @@ async function prepareDirectModelProject(project: string, peer: string, expected
         await writeFile(storePath, originalStore);
       }
       assert.equal(plan.plan.provider_io, 0);
+      if (dependentModel === 'explain') {
+        const steps: readonly {operator: string | null; key: {stage_ordinal: number;
+          occurrence: {kind: 'operation'; operation_ordinal: number} | {kind: string}}}[] =
+          plan.plan.logical_map.steps;
+        const positions = steps.filter(step => step.operator === 'infer').map(({key}) => {
+          const occurrence = key.occurrence;
+          assert(occurrence.kind === 'operation' && 'operation_ordinal' in occurrence);
+          return {stage: key.stage_ordinal, step: occurrence.operation_ordinal};
+        }).sort((left, right) => left.stage - right.stage || left.step - right.step);
+        assert.equal(positions.length, 2);
+        const [producer, receiver] = positions;
+        assert(producer.stage < receiver.stage);
+        await writeDependentModelPolicy({producer, receiver});
+      }
       const views: SourceView[] = plan.context.items.filter((item: {kind: string}) => item.kind === 'source')
         .map((item: {source_view: SourceView}) => item.source_view);
       const admitted = views.map(view => {

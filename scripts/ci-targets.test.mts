@@ -1502,17 +1502,25 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
     }));
   assert.equal(job.strategy['fail-fast'], false);
   assert.equal(job['timeout-minutes'], 30);
-  assert.deepEqual(select(), ['interop', 'source-runs', 'connectors', 'acceptance', 'acceptance-model-imports',
-    'acceptance-engine-results']);
+  const ordinaryScopes = select();
+  assert.equal(new Set(ordinaryScopes).size, ordinaryScopes.length);
+  const interop = 'interop', runScope = 'source-runs', connectors = 'connectors', acceptance = 'acceptance';
+  const modelImports = 'acceptance-model-imports';
+  const engineResults = 'acceptance-engine-results', engineRecovery = 'acceptance-engine-recovery';
   const diagnostic = 'phase2-source-run';
   assert.deepEqual(select(diagnostic), ['all']);
-  const [interop, runScope, connectors, acceptance, modelImports, engineResults] = select();
+  const engineSteps = cases.filter(step => step.name ===
+    'Exercise retained Results, shared Lookup and CSV operators from the installed CLI and SDK' ||
+    step.name === 'Retain installed Results and CSV operator receipts');
+  const [engineCases, engineReceipts] = engineSteps;
+  assert(engineCases && engineReceipts);
   const interopCases = cases.slice(0, boundary);
   const projectFileStore = cases.filter(step => step.run?.trimEnd().endsWith(' --project-file-store'));
   const listing = cases.filter(step => step.run?.trimEnd().endsWith(' listing-publication-capacity'));
+  const terminalSerialization = cases.filter(step => step.run?.trimEnd().endsWith(' --terminal-serialization-capacity'));
   const lease = cases.filter(step => step.run?.trimEnd().endsWith(' --joined-https-model-lease'));
   const reports = cases.filter(step => step.with?.name === 'phase2-source-listing-and-lease-${{ github.sha }}');
-  assert.deepEqual([projectFileStore.length, listing.length, lease.length, reports.length], [1, 1, 1, 1]);
+  assert.deepEqual([projectFileStore, listing, terminalSerialization, lease, reports].every(group => group.length === 1), true);
   const int64Approval = cases.filter(step => step.run?.trimEnd().endsWith(' --project-model-approval-csv-int64'));
   const readOnlyEffect = cases.filter(step => step.run?.trimEnd().endsWith(' --read-only-effect'));
   const geometry = cases.filter(step => step.run?.trimEnd().endsWith(' --saved-result-read-geometry'));
@@ -1531,13 +1539,12 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   assert.equal(largeModelReports[0]!.with.path,
     '${{ runner.temp }}/large-project-model-approval/*/actql-installed-source-interop-*/report.json');
   const addedInterop = [...largeApproval, ...int64Approval, ...readOnlyEffect,
-    ...geometry, ...listing, ...lease, ...reports, ...unusedModel, ...pureMock];
+    ...terminalSerialization, ...geometry, ...listing, ...lease, ...reports, ...unusedModel, ...pureMock];
   assert.deepEqual(interopCases.filter(step => addedInterop.includes(step)), addedInterop);
-  assert.deepEqual(reports[0]!.with.path.trim().split('\n'), [...projectFileStore, ...listing, ...lease].map(step =>
+  assert.deepEqual(reports[0]!.with.path.trim().split('\n'), [...projectFileStore, ...listing, ...lease, ...terminalSerialization].map(step =>
     `${step.env.TMPDIR}/actql-installed-source-interop-*/report.json`));
   const originalInterop = interopCases.filter(step => !addedInterop.includes(step));
-  const additional = cases.slice(additionalBoundary, -2);
-  assert.deepEqual([originalInterop.length, additionalBoundary - boundary, additional.length], [11, 20, 7]);
+  const additional = cases.slice(additionalBoundary).filter(step => !engineSteps.includes(step));
   assert.deepEqual(selected(cases, connectors!), cases.slice(boundary, additionalBoundary));
   assert.deepEqual(selected(cases, acceptance!), additional);
   assert.deepEqual(selected(cases, acceptance!, diagnostic), []);
@@ -1549,8 +1556,10 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   const sourceRuns = originalInterop.find(step => step.name === 'Exercise installed Source Runs through the CLI, SDK, and HTTPS')!;
   assert.equal(sourceRuns.env.SOURCE_RUN_SCOPE, '${{ matrix.scope }}');
   assert(!sourceRuns['continue-on-error']);
-  assert.deepEqual(selected(cases, interop!), interopCases.filter(step => step !== sourceRuns));
-  assert.deepEqual(selected(cases, runScope!), [sourceRuns]);
+  const sourceRunsReceipt = originalInterop.find(step => step.name === 'Retain installed Source Run receipts')!;
+  assert(sourceRunsReceipt);
+  assert.deepEqual(selected(cases, interop!), interopCases.filter(step => step !== sourceRuns && step !== sourceRunsReceipt));
+  assert.deepEqual(selected(cases, runScope!), [sourceRuns, sourceRunsReceipt]);
   assert.deepEqual(selected([sourceRuns], 'all', diagnostic), [sourceRuns]);
   assert(evaluate(sourceRuns.if!, {...previousFailure, matrix: {scope: runScope}}));
   for (const [scope, options] of [[runScope!, ['--interop-with-installed-run-shapes']], ['all', []]] as const) {
@@ -1608,59 +1617,90 @@ test('Source acceptance shards partition all ordinary cases and preserve one dia
   for (const step of acceptanceCommands.slice(1, 1 + lookupSelections.length)) {
     assert.equal(step.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
   }
-  const [engineCases, engineReceipts] = selected(cases, engineResults!);
-  assert.deepEqual(selected(cases, engineResults!), cases.slice(-2));
-  assert.equal(engineCases?.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
-  assert(!engineCases?.['continue-on-error']);
-  assert.match(engineReceipts!.with.path, /installed-engine-results\/store-defaults\.json/u);
-  assert.match(engineReceipts!.with.path, /installed-engine-results\/\*\/actql-installed-source-interop-\*\/report\.json/u);
+  for (const scope of [engineResults, engineRecovery]) {
+    assert.deepEqual(selected(cases, scope), engineSteps);
+  }
+  for (const scope of ordinaryScopes) assert(selected(cases, scope).length > 0);
+  for (const step of cases) {
+    const owners = ordinaryScopes.filter(scope => selected([step], scope).length > 0).sort();
+    if (shapeMatrix === step || shapeReport === step) {
+      assert.deepEqual(owners, [acceptance, modelImports].sort());
+    } else if (engineSteps.includes(step)) {
+      assert.deepEqual(owners, [engineResults, engineRecovery].sort());
+    } else {
+      assert.equal(owners.length, 1, step.name);
+    }
+  }
+  assert.equal(engineCases.env.ACTQL_TEST_PRESERVE_SCRATCH, '1');
+  assert.equal(engineCases.env.ACTQL_ENGINE_RESULTS_SCOPE, '${{ matrix.scope }}');
+  assert(!engineCases['continue-on-error']);
+  assert.match(engineReceipts.with.path, /installed-engine-results\/store-defaults\.json/u);
+  assert.match(engineReceipts.with.path, /installed-engine-results\/\*\/actql-installed-source-interop-\*\/report\.json/u);
+  assert.match(engineReceipts.with.name, /acceptance-engine-recovery.*-recovery/u);
   const engineShell = workflowCommands(t, ['node', 'git', 'jq']);
   const engineConsumer = join(engineShell.root, 'phase2-source-consumer');
   const enginePlatform = join(engineConsumer, 'node_modules/@actql/cli-linux-x64-gnu');
   const engineDuckdb = join(engineConsumer, 'node_modules/@duckdb/node-bindings-linux-x64/libduckdb.so');
   const engineScratch = join(engineShell.root, 'installed-engine-results');
   const interopArgv = ['scripts/test-installed-local-source-interop.mjs', engineConsumer, enginePlatform, revision, engineDuckdb];
-  const engineArgv = [
-    ...['cli', 'local'].flatMap(transport => ['100', '1000'].map(rows => [
-      ...interopArgv, '--engine-internal-result', transport, rows, 'same-unit',
-    ])),
-    ['scripts/test-installed-run-shapes.mjs', engineConsumer, enginePlatform, revision, '--engine-csv-providers'],
+  const shapesArgv = ['scripts/test-installed-run-shapes.mjs', engineConsumer, enginePlatform, revision];
+  const resultSelectors = [
+    [...interopArgv, '--engine-internal-result', 'cli', '100', 'same-unit'],
+    [...interopArgv, '--engine-internal-result', 'local', '100', 'same-unit'],
+    [...interopArgv, '--engine-internal-result', 'cli', '1000', 'same-unit'],
+    [...shapesArgv, '--engine-csv-providers'],
     [...interopArgv, '--project-csv-sets'],
-    ...['approval', 'imports', 'settlement-cuts'].map(shape => [...interopArgv, '--project-shared-lookup-model-' + shape]),
     ...[
       '--empty-result-consumers',
-      '--project-shared-lookup-two-direct-inputs',
-      '--model-send-cancellation',
       '--model-http-check-parity',
       '--serialized-csv-model-refusal',
       '--static-source-explanation',
-      '--project-file-model-approval',
       '--effect-mapping-refusal',
-      '--engine-later-source',
-      '--project-model-source-retirement',
       '--project-listing-source-receipts',
       '--project-lookup-occurrence-authority',
       '--confirmed-submission-refusal-parity',
+      '--engine-later-source',
       '--project-multiple-lookup-result-refusal',
     ].map(selection => [...interopArgv, selection]),
-    ['scripts/test-installed-run-shapes.mjs', engineConsumer, enginePlatform, revision, '--checkpointless-effect-recovery'],
   ];
-  const engineRun = engineShell.run(engineCases!.run!, {
-    keys: ['ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS'], stdout: {git: revision, jq: '{}'},
-    refuse: ['node', ...engineArgv[0]!].join(' '),
-  });
-  assert.equal(engineRun.status, 1, engineRun.stderr);
-  assert.deepEqual(engineRun.calls.slice(0, 2).map(({command, argv}) => [command, ...argv]), [
-    ['git', 'rev-parse', 'HEAD'],
-    ['node', join(engineConsumer, 'node_modules/actql/bin/actql.mjs'),
-      'init', '--template', 'deal-review-mock', join(engineScratch, 'default-project')],
-  ]);
-  assert.equal(engineRun.calls[2]?.command, 'jq');
-  assert.equal(engineRun.calls[2]?.argv.at(-1), join(engineScratch, 'default-project/.actql/source/run.json'));
-  assert.deepEqual(engineRun.calls.slice(3).map(({command, argv, env}) =>
-    [command, argv, env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS]), engineArgv.map(argv =>
-    ['node', argv, join(engineScratch, 'store-defaults.json')]));
-  assert.deepEqual(selected(addedInterop, 'all', diagnostic), [...largeApproval, ...listing, ...lease, ...reports]);
+  const recoverySelectors = [
+    [...interopArgv, '--engine-internal-result', 'local', '1000', 'same-unit'],
+    ...['approval', 'imports', 'settlement-cuts'].map(shape => [...interopArgv, '--project-shared-lookup-model-' + shape]),
+    ...['--project-shared-lookup-two-direct-inputs', '--model-send-cancellation',
+      '--project-file-model-approval', '--project-model-source-retirement'].map(selection => [...interopArgv, selection]),
+    [...shapesArgv, '--checkpointless-effect-recovery'],
+    [...shapesArgv, '--model-settlement-recovery'],
+  ];
+  const allInvocations: string[] = [];
+  for (const [scope, selectors] of [[engineResults, resultSelectors], [engineRecovery, recoverySelectors]] as const) {
+    const engineRun = engineShell.run(engineCases.run!, {
+      env: {ACTQL_ENGINE_RESULTS_SCOPE: scope},
+      keys: ['ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS'], stdout: {git: revision, jq: '{}'},
+      refuse: ['node', ...selectors[0]!].join(' '),
+    });
+    assert.equal(engineRun.status, 1, engineRun.stderr);
+    assert.deepEqual(engineRun.calls.slice(0, 2).map(({command, argv}) => [command, ...argv]), [
+      ['git', 'rev-parse', 'HEAD'],
+      ['node', join(engineConsumer, 'node_modules/actql/bin/actql.mjs'),
+        'init', '--template', 'deal-review-mock', join(engineScratch, 'default-project')],
+    ]);
+    assert.equal(engineRun.calls[2]?.command, 'jq');
+    assert.equal(engineRun.calls[2]?.argv.at(-1), join(engineScratch, 'default-project/.actql/source/run.json'));
+    const calls = engineRun.calls.slice(3);
+    assert.deepEqual(calls.map(({command, argv, env}) => [command, argv, env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS])
+      .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))),
+    selectors.map(argv => ['node', argv, join(engineScratch, 'store-defaults.json')])
+      .sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))));
+    allInvocations.push(...calls.map(({argv}) => JSON.stringify(argv)));
+    const readback = readFileSync(join(engineScratch, 'selection-status.tsv'), 'utf8').trim().split('\n');
+    assert.equal(readback.shift(), 'selector\texit\telapsed_seconds');
+    assert.equal(readback.length, selectors.length);
+    const statuses = readback.map(line => line.split('\t')[1]);
+    assert.equal(statuses[0], '7');
+    assert(statuses.slice(1).every(status => status === '0'));
+  }
+  assert.equal(new Set(allInvocations).size, allInvocations.length);
+  assert.deepEqual(selected(addedInterop, 'all', diagnostic), [...largeApproval, ...terminalSerialization, ...listing, ...lease, ...reports]);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'failure'), []);
   assert.deepEqual(selected(addedInterop, 'all', diagnostic, 'success', true), []);
   const warehouse = cases.filter(step => /^Exercise (ordered|original) (BigQuery|Snowflake)/u.test(step.name!));

@@ -2334,7 +2334,7 @@ test('full Native Core requires both ordinary and selected profiles and propagat
     const ordinaryIndex = calls.findIndex(call => call.installedProcess?.endsWith('/installed-process') &&
       call.profile === 'ordinary');
     const [ordinary, ...selectedCases] = calls.slice(ordinaryIndex);
-    assert.equal(selectedCases.length, fail ? 1 : 7);
+    assert.equal(selectedCases.length, 7);
     const selected = selectedCases[0];
     assert.equal(ordinary.profile, 'ordinary');
     assert.equal(ordinary.installedProcess!.endsWith('/installed-process'), true);
@@ -2350,10 +2350,10 @@ test('full Native Core requires both ordinary and selected profiles and propagat
     ]);
     assert.deepEqual(selectedCases.flatMap(value => value.args.filter(arg => arg.startsWith('src/'))),
       ['src/cmd/native_client/local_command_business_wbtest.mbt',
-        ...(!fail ? ['src/cmd/native_client/local_command_business_cleanup_wbtest.mbt',
-          ...Array(3).fill('src/platform_native/host_bootstrap/root_control_physical_scoped_wbtest.mbt'),
-          'src/platform_native/installed_arena_control/original_read_consumer_scoped_wbtest.mbt',
-          'src/platform_native/installed_arena_control/retained_execution_physical_scoped_wbtest.mbt'] : [])]);
+        'src/cmd/native_client/local_command_business_cleanup_wbtest.mbt',
+        ...Array(3).fill('src/platform_native/host_bootstrap/root_control_physical_scoped_wbtest.mbt'),
+        'src/platform_native/installed_arena_control/original_read_consumer_scoped_wbtest.mbt',
+        'src/platform_native/installed_arena_control/retained_execution_physical_scoped_wbtest.mbt']);
     assert.equal(new Set(selectedCases.map(value => value.installedProcess)).size, selectedCases.length,
       'every physical case owns a fresh original backing namespace');
     for (const value of selectedCases) {
@@ -2361,14 +2361,13 @@ test('full Native Core requires both ordinary and selected profiles and propagat
         'src/platform_native/host_bootstrap/root_control_physical_scoped_wbtest.mbt')).indexOf(value);
       assert.equal(value.args[value.args.indexOf('--index') + 1], String(Math.max(0, rootControlIndex)));
     }
-    if (!fail) {
-      assert.deepEqual(selectedCases.map(value => value.profile),
-        ['runtime-values', 'runtime-values', ...Array(5).fill('scoped-review-values')]);
-      const targets = selectedCases.map(value => value.args[value.args.indexOf('--target-dir') + 1]);
-      assert.equal(targets[0], targets[1], 'reuse the same compiled software within a profile');
-      assert.notEqual(targets[0], targets[2], 'distinct allocator profiles require distinct targets');
-      assert.equal(targets[2], targets[3], 'file capture retains the Read-owned allocation profile');
-    }
+    assert.deepEqual(selectedCases.map(value => value.profile),
+      ['runtime-values', 'runtime-values', ...Array(5).fill('scoped-review-values')]);
+    const targets = selectedCases.map(value => value.args[value.args.indexOf('--target-dir') + 1]);
+    assert.equal(targets[0], targets[1], 'reuse the same compiled software within a profile');
+    assert.notEqual(targets[0], targets[2], 'distinct allocator profiles require distinct targets');
+    assert.equal(targets[2], targets[3], 'file capture retains the Read-owned allocation profile');
+
     assert.match(ordinary.path!, /\/test-c-compiler:/u);
     assert.equal(selected.path, f.env.PATH, 'selected preparation starts from the original PATH');
     assert.deepEqual(selected.args.slice(0, 3), ['test', '--target', 'native']);
@@ -2423,7 +2422,7 @@ test('Native first-member capture uses the original scoped Request provider and 
       'the original ordinary provider-absence case remains required');
     const captures = calls.filter(call => call.args.includes(captureFile));
     assert.deepEqual(captures.map(call => call.args[call.args.indexOf('--index') + 1]),
-      zero ? ['0', '1'] : expectedCases.map(({index}) => String(index)));
+      expectedCases.map(({index}) => String(index)));
     assert.equal(new Set(captures.map(call => call.installedProcess)).size, captures.length,
       'each original case receives fresh physical backing');
     for (const call of captures) {
@@ -2437,18 +2436,17 @@ test('Native first-member capture uses the original scoped Request provider and 
     }
     if (zero) assert.match(result.stderr + result.stdout,
       /no successfully executed test cases|expected tests=1/u);
-    else {
-      const capacity = calls.filter(call => call.args.includes(fileCapacity));
-      assert.deepEqual(capacity.map(call => ({
-        index: call.args[call.args.indexOf('--index') + 1], profile: call.profile,
-      })), expectedCapacityCases.map(({index}) => ({index: String(index), profile: 'runtime-values'})));
-      const otherScopedFixtureCases = 7;
-      const scopedCaseCount: number = otherScopedFixtureCases + expectedCases.length + expectedCapacityCases.length;
-      assert.equal(calls.filter(call => call.profile !== 'ordinary').length, scopedCaseCount);
-      assert(result.stdout.includes(JSON.stringify({
-        ordinary: 4, http: 0, source: 0, scoped: scopedCaseCount, physical: scopedCaseCount - 1, repeatedGeometry: 1,
-      })));
-    }
+    const capacity = calls.filter(call => call.args.includes(fileCapacity));
+    assert.deepEqual(capacity.map(call => ({
+      index: call.args[call.args.indexOf('--index') + 1], profile: call.profile,
+    })), expectedCapacityCases.map(({index}) => ({index: String(index), profile: 'runtime-values'})));
+    const otherScopedFixtureCases = 7;
+    const scopedCaseCount: number = otherScopedFixtureCases + expectedCases.length + expectedCapacityCases.length;
+    assert.equal(calls.filter(call => call.profile !== 'ordinary').length, scopedCaseCount);
+    assert(result.stdout.includes(JSON.stringify({
+      ordinary: 4, http: 0, source: 0, scoped: scopedCaseCount, physical: scopedCaseCount - 1, repeatedGeometry: 1,
+    })));
+
     f.verifyExternal();
   }
 });
@@ -2600,7 +2598,7 @@ test('Native Core routes Content, target lineage and original file receipts with
     }
     assert(content.every(call => call.profile === 'runtime-values'));
     const targets = selected.filter(call => call.args.includes(targetFile));
-    assert.deepEqual(targets.map(call => call.args[call.args.indexOf('--index') + 1]), zero ? ['0'] : ['0', '1', '2', '3', '4']);
+    assert.deepEqual(targets.map(call => call.args[call.args.indexOf('--index') + 1]), ['0', '1', '2', '3', '4']);
     assert.equal(new Set(targets.map(call => call.targetRoot)).size, targets.length);
     for (const call of targets) {
       assert.equal(call.profile, 'scoped-review-values');
@@ -2610,7 +2608,7 @@ test('Native Core routes Content, target lineage and original file receipts with
       assert.equal(existsSync(call.targetRoot!), failed, 'failed execution retains its exact original fixture');
     }
     const lineage = selected.filter(call => call.args.includes(lineageFile));
-    assert.deepEqual(lineage.map(call => call.args[call.args.indexOf('--index') + 1]), zero ? [] : ['0', '1', '2']);
+    assert.deepEqual(lineage.map(call => call.args[call.args.indexOf('--index') + 1]), ['0', '1', '2']);
     assert.equal(new Set([...targets, ...lineage].map(call => call.targetRoot)).size, targets.length + lineage.length);
     for (const call of lineage) {
       assert.equal(call.profile, 'scoped-review-values');
@@ -2619,7 +2617,7 @@ test('Native Core routes Content, target lineage and original file receipts with
     }
     for (const call of selected.filter(call => !targets.includes(call) && !lineage.includes(call))) assert.equal(call.targetRoot, undefined);
     const responses = selected.filter(call => call.args.includes(responseFile));
-    assert.deepEqual(responses.map(call => call.args[call.args.indexOf('--index') + 1]), zero ? [] : fileZero ? ['0', '1'] : ['0', '1', '2', '3', '4']);
+    assert.deepEqual(responses.map(call => call.args[call.args.indexOf('--index') + 1]), ['0', '1', '2', '3', '4']);
     assert.equal(new Set(responses.slice(1).map(call => call.fileReceiptRoot)).size, Math.max(0, responses.length - 1));
     for (const [index, call] of responses.entries()) {
       assert.equal(call.profile, 'scoped-review-values');
@@ -2633,11 +2631,10 @@ test('Native Core routes Content, target lineage and original file receipts with
       assert.equal(call.fileReceiptCheckpoint, undefined);
     }
     for (const call of selected.filter(call => !content.includes(call))) assert.equal(call.effectPlanOnly, undefined);
-    if (!failed) {
-      assert.equal(selected.length, 39,
-        'Content, target I/O, lineage, file responses and original supporting cases all run');
-      assert.match(result.stdout, /"scoped":39,"physical":38,"repeatedGeometry":1/u);
-    } else assert.match(result.stderr + result.stdout, /no successfully executed test cases|expected tests=1/u);
+    assert.equal(selected.length, 39,
+      'Content, target I/O, lineage, file responses and original supporting cases all run');
+    assert.match(result.stdout, /"scoped":39,"physical":38,"repeatedGeometry":1/u);
+    if (failed) assert.match(result.stderr + result.stdout, /no successfully executed test cases|expected tests=1/u);
     f.verifyExternal();
   }
 });

@@ -199,6 +199,11 @@ const nativeSavedResultTimingTestNames = new Set([
   'Native saved Result failed chunk returns its flag before the next Store read',
 ]);
 
+function nativeCoreScopedImportQuoteCase(source: string, name: string | undefined) {
+  return source === nativeProjectMockRequestTestFile &&
+    name === 'Native original two-row staged import construction fits its unchanged facility';
+}
+
 function nativeCoreScopedNamedTimingCase(source: string, name: string | undefined) {
   return source === nativeMockPhysicalTestFile && name === nativeMockAccountReadTestName ||
     source === nativeJournalMetadataOriginalReadTestFile &&
@@ -266,8 +271,7 @@ export function nativeCoreScopedChildEnvironment(test: ScopedCase, {
     ACTQL_TEST_NATIVE_SAVED_POLICY_PHASE: savedPolicyPhase,
     ...(test.source === nativeClientFileResponseTestFile ? fileReceiptCheckpoint : {}),
     ...nativeCoreScopedTestEnvironment(test),
-    ACTQL_TEST_NATIVE_IMPORT_QUOTE: test.source === nativeProjectMockRequestTestFile &&
-      test.name === 'Native original two-row staged import construction fits its unchanged facility' ? '1' : undefined,
+    ACTQL_TEST_NATIVE_IMPORT_QUOTE: nativeCoreScopedImportQuoteCase(test.source, test.name) ? '1' : undefined,
   };
 }
 
@@ -499,7 +503,7 @@ function partitionProfiles(args: readonly string[], records: readonly CompilerRe
     const {index, name} = record.entry[2];
     assert(Number.isSafeInteger(index) && index >= 0, 'Original compiler case index required');
     const usesCaseName = typeof name === 'string' && (record.source === nativeCanonicalSavedPolicyTestFile ||
-      nativeCoreScopedNamedTimingCase(record.source, name));
+      nativeCoreScopedNamedTimingCase(record.source, name) || nativeCoreScopedImportQuoteCase(record.source, name));
     return {source: record.source, index, ...(usesCaseName ? {name} : {})};
   });
   assert.equal(new Set(tests.map(({source, index}) => JSON.stringify([source, index]))).size, tests.length,

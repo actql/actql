@@ -8,7 +8,7 @@ import test, {type TestContext} from 'node:test';
 import {nativeCoreTestSelection, portableMoonTestCount, nativeCoreHttpArguments, nativeCoreHttpTestFiles,
   nativeCoreOrdinaryPartitions, nativeCorePartitionProfiles, nativeScopedTestFiles, nativeCoreScopedAllocationProfile,
   nativeCoreScopedTestEnvironment, nativeCoreScopedBackingPages, nativeCoreCheckpointRequired,
-  nativeCoreScopedSavedPolicyPhases} from './native-core-test-selection.mjs';
+  nativeCoreScopedSavedPolicyPhases, nativeCoreScopedChildEnvironment} from './native-core-test-selection.mjs';
 import {assertTestExecution} from './test-execution.mjs';
 import {nativeCoreCiPartitions, nativeCoreHostedPartitions} from './ci-core-partitions.mjs';
 
@@ -53,6 +53,34 @@ test('canonical saved policy runs both processes only for tests that reopen the 
     assert.deepEqual(nativeCoreScopedSavedPolicyPhases({source: sibling, index}), ['admit', 'retained']);
   }
   assert.deepEqual(nativeCoreScopedSavedPolicyPhases({source: sibling, index: 1}), [undefined]);
+});
+
+test('scoped discovery passes the import quote opt-in only to the original Request case', t => {
+  const source = 'src/cmd/native_client/local_project_mock_request_physical_scoped_wbtest.mbt';
+  const name = 'Native original two-row staged import construction fits its unchanged facility';
+  const sibling = 'Native numeric File Source keeps its actual Pure Request and acquisition route';
+  const root = fixture(t);
+  mkdirSync(join(root, dirname(source)), {recursive: true});
+  writeFileSync(join(root, source), 'test {}\n');
+  const command = ['moon', 'generate-test-driver', '--output-driver', '_build/driver.mbt',
+    '--output-metadata', '_build/info.json', source, '--target', 'native',
+    '--pkg-name', 'fixture/native_client', '--driver-kind', 'whitebox'].join(' ');
+  const execute: CompilerExecution = (_tool, args) => {
+    if (args[0] === 'test') return command;
+    assert.equal(args[0], 'generate-test-driver');
+    const output = resolve(root, args[args.indexOf('--output-metadata') + 1]);
+    mkdirSync(dirname(output), {recursive: true});
+    const records = [sibling, name].map((title, index) =>
+      ({name: title, index: 20 + index, attrs: [], line_number: index + 1}));
+    writeFileSync(output, JSON.stringify({tests: {[basename(source)]: records}}));
+    return '';
+  };
+  const selected = nativeCoreTestSelection(root, ['--release'], {execute, partitionProfiles: true});
+  const {tests} = selected.profiles.scoped;
+  assert.deepEqual(tests, [{source, index: 20}, {source, index: 21, name}]);
+  const scoped = {fixtureEnvironment: {}, profileEnvironment: {}, physical: {}, content: {}, fileReceiptCheckpoint: {}};
+  assert.deepEqual(tests.map(item => nativeCoreScopedChildEnvironment(item, scoped).ACTQL_TEST_NATIVE_IMPORT_QUOTE),
+    [undefined, '1']);
 });
 
 test('Journal metadata original Read selects its scoped allocator without changing sibling profiles', () => {

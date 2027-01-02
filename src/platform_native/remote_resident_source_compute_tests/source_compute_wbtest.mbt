@@ -371,9 +371,9 @@ test "resident executes two proper multi-operation Result intervals with Local f
   for task in 1..<3 {
     let completion = resident_compute_execute(owner, task~)
     assert_eq(completion.task, task)
-    assert_true(
-      completion.usage is Some({ measurement_scope: ProviderWork, .. }),
-    )
+    // This configuration has no retained profile, so Local fallback has no
+    // ProviderWork measurement to publish. The results and cleanup still apply.
+    assert_true(completion.usage is None)
   }
   for
     (result, expected) in [(0, "[{\"id\":2},{\"id\":3}]"), (1, "[{\"id\":2}]")] {

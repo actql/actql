@@ -109,7 +109,17 @@ fn retained_holder_effect_transfer_capture(
   } = dependency
   assert_eq(
     @host.client_effect_local_artifact_invocation_cid(sender),
-    @publication.publication_contract_identity(original_run_invocation),
+    @host.client_effect_local_invocation_cid(
+      @host.client_effect_acquired_invocation(source),
+    ),
+  )
+  assert_eq(
+    @host.client_effect_local_artifact_run_definition_cid(sender),
+    Some(
+      @publication.publication_contract_identity(
+        sender_materials.run_definition,
+      ),
+    ),
   )
   assert_eq(
     producer.request_for_capture(producer_journal),

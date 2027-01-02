@@ -1862,9 +1862,44 @@ fn native_pure_file_request_payload(
           )
           let graph = @run_host.prepared_client_graph(prepared)
           if boundary {
-            assert_eq(@strategy.graph_task_count(graph), 33)
+            // The authored chain has one whole Task for each Unit. The
+            // intermediate aliases in main stay inside its single interval.
+            guard @json.parse(document) is Object(program) &&
+              program.get("stages") is Some(Array(stages)) &&
+              stages.last() is Some(Object(terminal)) &&
+              terminal.get("id") == Some(Json::string("compute27")) else {
+              fail("the authored File chain must end at compute27")
+            }
+            assert_eq(@strategy.graph_task_count(graph), stages.length())
             assert_eq(@strategy.graph_captured_prefix(graph), 1)
-            assert_eq(@strategy.graph_result_task(graph, 0), Some(32))
+            let tasks_by_unit : Map[Int32, Int32] = Map([])
+            for task in 0..<@strategy.graph_task_count(graph) {
+              assert_true(@strategy.graph_task_covers_unit(graph, task))
+              let unit = @strategy.graph_task_unit_index(graph, task).unwrap()
+              assert_true(unit >= 0 && unit < stages.length())
+              assert_false(tasks_by_unit.contains(unit))
+              tasks_by_unit[unit] = task
+            }
+            assert_eq(@strategy.graph_data_count(graph), stages.length() - 1)
+            let imports : Map[Int32, Int32] = Map([])
+            for index in 0..<@strategy.graph_data_count(graph) {
+              let edge = @strategy.graph_data_at(graph, index).unwrap()
+              let consumer = @strategy.data_edge_consumer(edge)
+              assert_false(imports.contains(consumer))
+              imports[consumer] = @strategy.data_edge_producer(edge)
+            }
+            for unit in 1..<stages.length() {
+              assert_eq(
+                imports.get(tasks_by_unit[unit]),
+                Some(tasks_by_unit[unit - 1]),
+              )
+            }
+            assert_eq(@strategy.graph_result_count(graph), 1)
+            assert_eq(@strategy.graph_result_name(graph, 0), Some("answer"))
+            assert_eq(
+              @strategy.graph_result_task(graph, 0),
+              tasks_by_unit.get(stages.length() - 1),
+            )
           }
           let route = match
             @run_host.client_direct_acquisition_binding_at(direct, 0) {
@@ -2019,6 +2054,27 @@ fn native_pure_file_request_payload(
           // and one for the selected Keyed plan in its managed Source, even
           // when this Whole case has no Keyed plan. No payload is copied.
           let retained_work_slots = 2L * 8L
+          // The authored File feeds one compute Unit through one Result.
+          // Both Tasks retain their committed completion. The consumer also
+          // owns one Result Reader for that edge until the control retires.
+          assert_eq(tasks, 2L)
+          assert_eq(ports, 1L)
+          let edge = @strategy.graph_data_at(physical_graph, 0).unwrap()
+          assert_true(
+            @strategy.graph_task_unit_index(
+              physical_graph,
+              @strategy.data_edge_producer(edge),
+            ) !=
+            @strategy.graph_task_unit_index(
+              physical_graph,
+              @strategy.data_edge_consumer(edge),
+            ),
+          )
+          let completion_history = tasks * (5L * 16L + 7L * 8L + 4L * 8L)
+          let result_read_history = 4L * 16L + 11L * 8L + 2L * 8L
+          // The File Work's Source record now holds three references where
+          // the previous variant held one: the count, capture and close ports.
+          let source_work_overlap = (3L - 1L) * 8L
           let expected_quote = 203150L +
             single_source_tag +
             publication_failure_borrow +
@@ -2027,7 +2083,10 @@ fn native_pure_file_request_payload(
             retained_work_slots +
             (8L * 16L + 11L * 8L + 10L * 8L) +
             task_loop +
-            host_drive
+            host_drive +
+            completion_history +
+            result_read_history +
+            source_work_overlap
           assert_eq(
             @execution.execution_capacity_retained_bytes(quoted),
             expected_quote,
@@ -2333,12 +2392,12 @@ async test "Native Whole Plan retains constructor capacity on its SAME preparati
 }
 
 ///|
-async test "Native thirty three task File Plan keeps its same finite Request and physical Ledger" {
+async test "Native chained File Plan keeps its same finite Request and physical Ledger" {
   native_project_mock_model_backed_read(false, pure_file_boundary=true)
 }
 
 ///|
-async test "Native thirty three task File Plan refuses unfunded growth without changing its original cleanup" {
+async test "Native chained File Plan refuses unfunded growth without changing its original cleanup" {
   native_project_mock_model_backed_read(
     false,
     pure_file_boundary=true,

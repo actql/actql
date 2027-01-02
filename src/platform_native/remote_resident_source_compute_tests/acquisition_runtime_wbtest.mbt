@@ -46,9 +46,15 @@ fn acquisition_runtime_case(
   }
   let prepared = resident_compute_prepared(document~)
   let configuration = resident_compute_configuration(library, path)
+  // Independent Runs here deliberately reuse the dispatch identity. Keep any
+  // failed fixture output with its own case, outside the next case’s Store.
+  let output_directory = name + ".outputs"
+  let root = @filesystem.open_root(root_path).unwrap()
+  root.create_directory(output_directory).unwrap() |> ignore
+  root.close().unwrap()
   let source = {
     ..configuration.source,
-    retained_output_root: Some(root_path),
+    retained_output_root: Some(root_path + "/" + output_directory),
     ledger: {
       ..configuration.source.ledger,
       retained_bytes: 536870912L,

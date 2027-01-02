@@ -9402,6 +9402,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
             }}),
             ...(settlementCut !== undefined ? {additionalResultNames: ['first']} : {}),
             ...(acceptance ? {engineCsvRows: acceptance.rows} : {}),
+            ...(acceptance?.successorAfterSettlement ? {dependentModel: 'explain'} : {}),
             ...(cutInitialSettlement ? {settledEffectRecovery: true} : {}),
             ...(acceptance?.modelCancellation === undefined ? {} : {modelCancellation: acceptance.modelCancellation}),
             ...((acceptance?.internalResult || sharedLookup) && engineStoreDefaultsFile

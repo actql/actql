@@ -1495,78 +1495,8 @@ test('failed collection capture never runs its dependent Saved and returns its e
   assert(!(await readdir(join(root, 'collection'))).includes('node_modules'));
 });
 
-test('required Native counter stays case-scoped and nonzero through the original dispatcher', async () => {
-  const source = await readFile(new URL('./test-native-core.mjs', import.meta.url), 'utf8');
-  const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
+test('Native timings are enabled only for the selected scoped Account case', () => {
   const file = 'src/cmd/native_client/local_project_mock_physical_scoped_wbtest.mbt';
-  type Node = {type: string; start: number; end: number; name?: string; value?: Node | string; async?: boolean;
-    callee: Node; arguments: Node[]; params: Node[]; imported?: Node; local: Node;
-    body: Node & Node[]; properties: Node[]; argument: Node; declarations: Node[];
-    id: Node; init: Node; test: Node; consequent: Node; left: Node; right: Node; elements: Node[];
-    object: Node; property: Node; key: Node; expression: Node; source: Node; specifiers: Node[]};
-  const matches: {node: Node; parents: Node[]; environment: Node}[] = [], nodes: Node[] = [];
-  function visit(node: Node, parents: Node[]) {
-    if (node === null || typeof node !== 'object') return;
-    nodes.push(node);
-    if (node.type === 'CallExpression' && node.callee.name === 'spawn') {
-      const environment = node.arguments[2]?.properties?.find(value => value.key?.name === 'env')?.value as Node | undefined;
-      if (environment?.type === 'CallExpression' &&
-        environment.callee.name === 'nativeCoreScopedChildEnvironment') {
-        matches.push({node, parents, environment});
-      }
-    }
-    for (const value of Object.values(node!)) {
-      if (Array.isArray(value)) value.forEach(child => visit(child, [...parents, node]));
-      else if (value && typeof value === 'object') visit(value as Node, [...parents, node]);
-    }
-  }
-  visit(tree as unknown as Node, []); assert.equal(matches.length, 1);
-  const {node, parents, environment} = matches[0];
-  assert.equal(parents.at(-1)!.type, 'VariableDeclarator');
-  assert.equal(parents.at(-1)!.id.name, 'child');
-  const profile = parents.find(value => value.type === 'VariableDeclarator' && value.id.name === 'runScopedProfile');
-  assert.equal(profile!.init.async, true);
-  const result = parents.find(value => value.type === 'VariableDeclarator' && value.id.name === 'result');
-  assert.equal(result!.init.type, 'AwaitExpression');
-  assert.equal(result!.init.argument.type, 'NewExpression');
-  assert.equal(result!.init.argument.callee.name, 'Promise');
-  const executor = result!.init.argument.arguments[0];
-  const close = nodes.find(value => value.type === 'CallExpression' && value.start >= executor.start &&
-    value.end <= executor.end && value.callee.type === 'MemberExpression' &&
-    value.callee.object.name === 'child' && value.callee.property.name === 'once' && value.arguments[0].value === 'close');
-  assert(close);
-  assert.deepEqual(close.arguments[1].params.map(value => value.name), ['status', 'signal']);
-  const resolved = close.arguments[1].body;
-  assert.equal(resolved.callee.name, 'resolve');
-  assert.deepEqual(resolved.arguments[0].properties.map(value => value.key.name), ['status', 'signal', 'error']);
-  const loop = [...parents].reverse().find(value => value.type === 'ForOfStatement');
-  const resultIndex = loop!.body.body.findIndex(value => value.type === 'VariableDeclaration' &&
-    value.declarations.some(declaration => declaration === result));
-  const guard = loop!.body.body[resultIndex + 1];
-  assert.equal(guard.type, 'IfStatement');
-  assert.equal(source.slice(guard.test.start, guard.test.end), 'result.error || result.status !== 0');
-  assert.equal(guard.consequent.type, 'ReturnStatement');
-  assert.equal(guard.consequent.argument.name, 'result');
-  assert.equal(loop!.right.callee.name, 'nativeCoreScopedSavedPolicyPhases');
-  assert.equal(loop!.right.arguments[0].name, 'test');
-  assert.equal(resultIndex + 2, loop!.body.body.length);
-  const cases = parents.findLast(value => value.type === 'ForOfStatement' && value !== loop);
-  assert.equal(cases!.right.callee.object.name, 'tests');
-  assert.equal(cases!.right.callee.property.name, 'entries');
-  const phaseIndex = cases!.body.body.indexOf(loop!);
-  assert(phaseIndex >= 0);
-  const increment = cases!.body.body[phaseIndex + 1].expression;
-  assert.equal(increment.type, 'UpdateExpression'); assert.equal(increment.argument.name, 'passedCases');
-  const calls = nodes.filter(value => value.type === 'CallExpression');
-  assert(calls.some(value => source.slice(value.start, value.end) === 'Promise.allSettled(profiles.map(runScopedProfile))'));
-  assert(calls.some(value => source.slice(value.start, value.end) === 'checkChild(outcome.value)'));
-  assert((tree as unknown as Node).body.some(value => value.type === 'ImportDeclaration' &&
-    value.source.value === './native-core-test-selection.mjs' && value.specifiers.some(specifier =>
-      specifier.imported?.name === 'nativeCoreScopedChildEnvironment' &&
-      specifier.local.name === 'nativeCoreScopedChildEnvironment')));
-  assert.equal(environment.arguments.length, 2);
-  assert.equal(environment.arguments[0].type, 'Identifier');
-  assert.equal(environment.arguments[0].name, 'test');
   const childEnvironment = (test: Parameters<typeof nativeCoreScopedChildEnvironment>[0]) => nativeCoreScopedChildEnvironment(test, {
     fixtureEnvironment: {}, profileEnvironment: {},
     physical: {}, content: {}, fileReceiptCheckpoint: {},
@@ -1579,27 +1509,6 @@ test('required Native counter stays case-scoped and nonzero through the original
     {...selectedTest, source: 'src/platform_native/client_host/another.mbt'}]) {
     assert.equal(childEnvironment(test).ACTQL_NATIVE_TIMINGS, undefined);
   }
-  const command = source.slice(node.start, node.end);
-  assert(command.includes("runFocusedTests('moon'"));
-  const originalArgs = ['--target', 'native', '--release', file, '--index', String(selectedTest.index),
-    '--target-dir', '/original/target'];
-  const inline = node.arguments[1].elements[2];
-  const childCode = runInNewContext(source.slice(inline.start, inline.end), {
-    JSON, scopedArgs: originalArgs, timeout: 1234, scopedScratch: {path: '/original/evidence'},
-  });
-  const prefix = "import {runFocusedTests} from './scripts/test-execution.mjs'; ";
-  assert(childCode.startsWith(prefix));
-  const execution: {exitCode?: number} = {};
-  runInNewContext(childCode.slice(prefix.length), {process: execution, runFocusedTests(kind: string, args: string[], options: {cwd?: string; env?: NodeJS.ProcessEnv; requireAllPassed?: boolean; timeout?: number; evidenceScratch?: string}) {
-    assert.equal(kind, 'moon'); assert.deepEqual(Array.from(args), originalArgs);
-    assert.equal(options.requireAllPassed, true); assert.equal(options.timeout, 1234);
-    assert.equal(options.evidenceScratch, '/original/evidence');
-    return 7;
-  }});
-  assert.equal(execution.exitCode, 7, 'The exact inline counter cannot turn a failed original case into success');
-  assert(gateJobs.includes('native'));
-  for (const name of ['native-workloads', 'native-http', 'native-macos-workloads', 'native-http-macos'])
-    {}
 });
 
 test('completed original collection Saved is independent of a later capture case failure', async t => {

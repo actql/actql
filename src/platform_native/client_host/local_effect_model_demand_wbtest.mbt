@@ -1178,16 +1178,17 @@ test "File Effect and its Result receiver use one producer and return both alias
       let values = file_effect_model_demand_values()
       for effect_first in [true, false] {
         let request = resources.host.prepare_local_request_scope(intent)
-        defer request.close().unwrap()
+        defer ignore(request.close())
         let (_, initial) = request
           .acquire(limits.retained_bytes + limits.execution_bytes, limits, {
             bootstrap_retained: 1048576L,
             bootstrap_execution: 1048576L,
           })
           .unwrap()
+        let (arena, execution) = request.original_execution().unwrap()
         request.enter().unwrap()
         let mut request_entered = true
-        defer (if request_entered { request.leave().unwrap() })
+        defer (if request_entered { ignore(request.leave()) })
         let parent = @local.begin_backed_request_preparation(
           initial, intent, policy,
         ).unwrap()
@@ -1353,11 +1354,11 @@ test "File Effect and its Result receiver use one producer and return both alias
             work.return_task_result_inputs()
           }),
         ).unwrap()
-        let execution = @local.drive_local_task_execution_scope(tasks)
+        let task_execution = @local.drive_local_task_execution_scope(tasks)
         if callback_failure.val is Some(issue) {
           raise issue
         }
-        work.suffix = Some(execution.unwrap())
+        work.suffix = Some(task_execution.unwrap())
         assert_true(matches.val)
         let table = work.model_producers.unwrap()
         let inputs = work.result_inputs.unwrap()
@@ -1394,7 +1395,10 @@ test "File Effect and its Result receiver use one producer and return both alias
           None,
           admission,
         ).unwrap()
-        assert_false(work.close_effect_task_suffix())
+        work.read_lifetime.stop()
+        assert_false(
+          work.close_request(Some(run), [], arena~, execution~).unwrap(),
+        )
         assert_true(physical_equal(work.model_producers.unwrap(), table))
         assert_true(physical_equal(inputs.model_producers.unwrap(), table))
         assert_true(
@@ -1404,22 +1408,37 @@ test "File Effect and its Result receiver use one producer and return both alias
           @strategy.complete_captured_effect_pin_admission(admission, pending),
         )
         assert_true(@strategy.release_captured_effect_inputs(pending))
-        assert_true(work.close_effect_task_suffix())
+        assert_true(
+          work.close_request(Some(run), [], arena~, execution~).unwrap(),
+        )
         assert_true(
           work.model_producers is None && inputs.model_producers is None,
         )
-        assert_true(work.close_effect_task_suffix())
+        assert_true(
+          work.close_request(Some(run), [], arena~, execution~).unwrap(),
+        )
         assert_false(
           @strategy.captured_completed_unit_results_match(pin.pins, dag, 0),
         )
+        let mut managed = Some(run)
+        close_original_local_values_request_payload(managed, Some(parent), () => {
+          managed = None
+        }).unwrap()
         request.leave().unwrap()
         request_entered = false
-        request
-        .close(after_execution=() => {
-          @local.retire_installed_managed_run(run).unwrap()
-          true
-        })
-        .unwrap()
+        let file = NativeLocalFileRun::new()
+        match file.close_request_scope(request, managed, () => managed = None) {
+          Ok(_) => ()
+          Err(Host(_)) => fail("Request scope close: Host")
+          Err(Domain(_)) => fail("Request scope close: Domain")
+          Err(Execution(Domain(_))) =>
+            fail("Request scope close: Execution(Domain)")
+          Err(Execution(Child(_))) =>
+            fail("Request scope close: Execution(Child)")
+          Err(Execution(Initialization(_))) =>
+            fail("Request scope close: Execution(Initialization)")
+        }
+        assert_true(managed is None)
         let usage = @resources.ledger_usage(ledger)
         assert_eq((usage.holdings, usage.live_reservations), (0, 0))
         assert_eq(

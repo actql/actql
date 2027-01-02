@@ -949,11 +949,17 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(recovered.physicalStarts, 0);
       assert.equal(recovered.state.run_id, cut.runId);
       assert.notEqual(report.pids['settlement-cut'], report.pids['matrix-reconcile']);
-      const completed = recovered.state.status === 'succeeded'
-        ? recovered.state : (await sdk('wait-terminal', 'matrix-wait')).state;
-      assert.equal(completed.status, 'succeeded');
-      assert(completed.checkpoint == null);
-      await checkModelRecoveryResult(ref, cut, recovered.state);
+      assert.deepEqual([recovered.state.status, recovered.state.result_available, report.requests],
+        ['needs_reconciliation', false, 2]);
+
+      const resumed = await sdk('resubmit-after-settlement', 'matrix-resubmit');
+      assert.deepEqual(resumed.ref, ref);
+      assert.equal(resumed.state.run_id, cut.runId);
+      assert.notEqual(report.pids['settlement-cut'], report.pids['matrix-resubmit']);
+      assert.notEqual(report.pids['matrix-reconcile'], report.pids['matrix-resubmit']);
+      assert.equal(resumed.state.status, 'succeeded');
+      assert(resumed.state.checkpoint == null);
+      await checkModelRecoveryResult(ref, cut, resumed.state);
     } finally {
       lifetime.abort();
       allowResponse();
