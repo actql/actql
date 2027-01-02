@@ -553,10 +553,12 @@ function installedFileJoinProgram(files: ReturnType<typeof nativeJoinedFileInput
 }
 
 async function fixture(name: string, {repeatedSourceAttempts, observedRows, fileSource, cancellation = false,
-  https = false, residentQueryAlias = false, preferBroadForSecond = false, preferNativeCompute = false}: {
+  https = false, residentQueryAlias = false, preferBroadForSecond = false, preferNativeCompute = false,
+  submissionTtlMs = 60_000}: {
   repeatedSourceAttempts?: number; observedRows?: number;
   fileSource?: 'joined' | 'joined-with-input-results'; cancellation?: boolean;
   https?: boolean; residentQueryAlias?: boolean; preferBroadForSecond?: boolean; preferNativeCompute?: boolean;
+  submissionTtlMs?: number;
 } = {}) {
   const root = join(scratch.path, name);
   const sourceDirectory = join(root, 'source');
@@ -652,7 +654,7 @@ async function fixture(name: string, {repeatedSourceAttempts, observedRows, file
       check_environment: {file: 'environment.json', evidence_bundle_cid: runtime.environmentCid},
       local: {account_id: 'operator', principal: 'operator', connection: 'cli', state_parent: root,
         state_name: stateName, managed_root: root, sqlite_library: runtime.sqlite, signature_library: runtime.crypto,
-        submission_ttl_ms: 60000, journal_record_limit: 8, journal_snapshot_bytes: 8388608,
+        submission_ttl_ms: submissionTtlMs, journal_record_limit: 8, journal_snapshot_bytes: 8388608,
         installation_files: [...runtime.files, 'source-installation.json', 'run-installation.json',
           'read-installation.json'].sort(), run_policy_profile_file: 'profile.json',
         source_file: 'source-installation.json', run_file: 'run-installation.json', read_file: 'read-installation.json'},
@@ -4151,7 +4153,7 @@ async function checkCancelledSaveReplay() {
     binary: join(platformPackage, 'bin/actql-native-client'), environment,
     prepare: async producer => {
       const {root, sourceDirectory, journal, payloadDirectory, program} =
-        await fixture('cancelled-save-from-' + producer, {cancellation: true});
+        await fixture('cancelled-save-from-' + producer, {cancellation: true, submissionTtlMs: 86_400_000});
       const options = ['--mode', 'local', '--config-root', sourceDirectory, '--config-file', 'config.json'];
       child([cli, ...options, 'adopt', '--json'], root, environment, 'adopt-cancelled-save');
       return {root, sourceDirectory, journal, payloadDirectory, options, input: basename(program)};
