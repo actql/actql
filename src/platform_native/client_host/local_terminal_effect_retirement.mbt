@@ -85,6 +85,7 @@ fn NativeLocalJournalCapture::retire_selected_terminal_effect_in_original_read(
   namespace_id : String,
   selected : NativeLocalCheckpointSelection,
   stopped_refusal~ : NativeClientSavedRunState? = None,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self.retire_exact_terminal_effect_in_original_read(
     store,
@@ -93,6 +94,7 @@ fn NativeLocalJournalCapture::retire_selected_terminal_effect_in_original_read(
     selected.checkpoint_id,
     selected.checkpoint_cid,
     stopped_refusal~,
+    optional_limit~,
   )
 }
 
@@ -105,13 +107,16 @@ fn NativeLocalJournalCapture::retire_exact_terminal_effect_in_original_read(
   checkpoint_id : String,
   checkpoint_cid : String,
   stopped_refusal~ : NativeClientSavedRunState? = None,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   self
-  .retain_effect_journal_route_controls()
+  .retain_effect_journal_route_controls(optional_limit~)
   .bind(_ => {
-    self.with_borrowed_journal_in_original_read(
+    self.with_borrowed_journal_queries(
       () => Err(OriginalResourceScopePending),
-      (host, _, operations, borrowed) => {
+      (host, _, queries, borrowed) => {
+        queries.optional_placement = optional_limit
+        let operations = queries.operation_access()
         let scope = @host.client_request_authority_scope_cid(request)
         let index = @host.client_checkpoint_locator_key(scope, checkpoint_id)
         let row = match
@@ -152,6 +157,7 @@ fn NativeLocalJournalCapture::retire_exact_terminal_effect_in_original_read(
             operations,
             borrowed.rows,
             stopped_refusal~,
+            optional_limit~,
           )
         })
         .map_err(issue => Journal(issue))
@@ -591,6 +597,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
   operations : NativeClientJournalOperationAccess,
   write : @sqlite.NativeStoreWrite,
   stopped_refusal~ : NativeClientSavedRunState? = None,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   let (run, retain_review, reclaim_private_payloads) = match
     self.select_terminal_effect_retirement(
@@ -636,6 +643,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
         original,
         () => Ok(key),
         current,
+        optional_limit~,
       )
     })
   }
@@ -653,9 +661,11 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
           capture.crypto,
           key,
           layout => {
-            capture.prepare_private_store_layouts_construction(1, _ => {
-              Some(layout)
-            })
+            capture.prepare_private_store_layouts_construction(
+              1,
+              _ => Some(layout),
+              optional_limit~,
+            )
             is Ok(_)
           },
           bytes => {
@@ -664,6 +674,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
               _ => None,
               initial_workspace=bytes,
               initial_block=bytes,
+              optional_limit~,
             )
             is Ok(_)
           },
@@ -681,7 +692,11 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
       capture.crypto,
       layout => {
         capture
-        .prepare_private_store_layouts_construction(1, _ => Some(layout))
+        .prepare_private_store_layouts_construction(
+          1,
+          _ => Some(layout),
+          optional_limit~,
+        )
         .map(bytes => (key, bytes))
       },
       operations.publication_read,
@@ -725,6 +740,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
           additional_retained=retained,
           initial_workspace=scan,
           initial_block=scan_block,
+          optional_limit~,
         )
         .map(bytes => {
           capture_retained = bytes
@@ -759,6 +775,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
       additional_retained=captured_retained,
       initial_workspace=construction.execution_bytes,
       initial_block=block,
+      optional_limit~,
     )
     is Ok(_) &&
     @publication.admit_publication_contract(
@@ -802,6 +819,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
             1,
             _ => Some(layout),
             additional_retained=captured_retained,
+            optional_limit~,
           )
           is Ok(_)
         },
@@ -813,6 +831,7 @@ fn NativeLocalHostConnection::retire_terminal_effect_review(
             additional_retained=captured_retained,
             initial_workspace=bytes,
             initial_block=bytes,
+            optional_limit~,
           )
           is Ok(_)
         },

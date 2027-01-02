@@ -576,9 +576,10 @@ fn retire_proven_run_sources(
   original : NativeClientRunRecord,
   read_key : () -> Result[Bytes, NativeClientRunJournalIssue],
   current : () -> Bool,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   guard current() else { return Err(AuthorizationDenied) }
-  let (fund, fund_task_read) = capture.model_review_funding()
+  let (fund, fund_task_read) = capture.model_review_funding(optional_limit~)
   let fund_inventory = (bytes, nodes, depth) => {
     fund(bytes, nodes, depth) is Ok(_)
   }

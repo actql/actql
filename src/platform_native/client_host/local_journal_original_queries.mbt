@@ -11,6 +11,7 @@ priv struct NativeLocalJournalReadQueries {
   publication_read : @publication_store.NativePublicationReadEntry
   mut stamped_write : @host.ClientJournalStampedWrite?
   mut failure : NativeLocalAdoptionIssue?
+  mut optional_placement : Bool
   invalidate_snapshot : (String?) -> Unit
 }
 
@@ -481,6 +482,7 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
       publication_read: @publication_store.standalone_publication_read_entry(),
       stamped_write: None,
       failure: None,
+      optional_placement: false,
       invalidate_snapshot: _ => (),
     }
     let result = audit(queries)
@@ -690,6 +692,7 @@ fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
       publication_read: @publication_store.standalone_publication_read_entry(),
       stamped_write: None,
       failure: None,
+      optional_placement: false,
       invalidate_snapshot: _ => (),
     }
     let result = initialize(queries, queries.bootstrap_access())

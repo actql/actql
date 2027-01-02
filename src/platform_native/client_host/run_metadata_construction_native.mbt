@@ -87,12 +87,12 @@ fn NativeLocalJournalReadQueries::reserve_metadata_construction(
     return Err(CapacityExceeded)
   }
   match
-    self.original.host.prepare_domain_original_read_construction(
+    self.original.host.prepare_domain_original_read_construction_outcome(
       self.original.read,
       total_retained,
       total_execution,
       raw,
-      optional_limit~,
+      optional_limit=optional_limit || self.optional_placement,
     ) {
     Err(
       Domain(
@@ -110,12 +110,14 @@ fn NativeLocalJournalReadQueries::reserve_metadata_construction(
           | @resources.ExecutionLimit,
         ),
       ),
-    ) if optional_limit => Ok(false)
+    ) if optional_limit && !self.optional_placement => Ok(false)
     Err(issue) => {
       self.failure = Some(OriginalResources(@arena.Read(issue)))
       Err(CapacityExceeded)
     }
-    Ok(_) => {
+    Ok(Some(_)) if optional_limit => Ok(false)
+    Ok(Some(_)) => Err(CapacityExceeded)
+    Ok(None) => {
       if retain_output {
         self.original.retain_metadata_total(total_retained)
       }

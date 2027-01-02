@@ -141,13 +141,15 @@ fn NativeLocalJournalReadQueries::prepare_submitted_working(
     return Err(CustodyLost)
   }
   match
-    self.original.host.prepare_domain_original_read_construction(
+    self.original.host.prepare_domain_original_read_construction_outcome(
       self.original.read,
       retained,
       execution,
       working.2,
+      optional_limit=self.optional_placement,
     ) {
-    Ok(_) => Ok(())
+    Ok(None) => Ok(())
+    Ok(Some(_)) => Err(CustodyLost)
     Err(issue) => {
       self.failure = Some(OriginalResources(@arena.Read(issue)))
       Err(CustodyLost)

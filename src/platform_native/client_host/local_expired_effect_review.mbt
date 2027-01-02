@@ -72,7 +72,10 @@ pub fn NativeLocalJournalCapture::recover_expired_effect_review_in_original_read
       // A refused return stays eligible for bounded recovery. The confirmed
       // expiry remains the outcome of the selected Review operation.
       let _ = self.retire_selected_terminal_effect_in_original_read(
-        store, namespace_id, selected,
+        store,
+        namespace_id,
+        selected,
+        optional_limit=true,
       )
     }
   })

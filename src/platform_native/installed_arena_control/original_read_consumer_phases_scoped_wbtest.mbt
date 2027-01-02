@@ -192,7 +192,7 @@ test "optional capacity cannot resume a Read when physical placement is unconfir
   // but neither current authority nor a new placement can be assumed.
   host.leave_domain_read(fixture.domain).unwrap()
   assert_true(
-    host.prepare_domain_original_read_construction(
+    host.prepare_domain_original_read_construction_outcome(
       fixture.read,
       0L,
       0L,

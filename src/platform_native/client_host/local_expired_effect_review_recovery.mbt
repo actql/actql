@@ -458,6 +458,11 @@ fn NativeLocalHostConnection::recover_expired_review_page(
             if current is Some(check) && (!expired || !check()) {
               return Ok(())
             }
+            let previous = queries.optional_placement
+            queries.optional_placement = true
+            defer {
+              queries.optional_placement = previous
+            }
             self.retire_terminal_effect_review(
               capture,
               store,
@@ -468,6 +473,7 @@ fn NativeLocalHostConnection::recover_expired_review_page(
               row.body,
               operations,
               write,
+              optional_limit=true,
             )
           })
       }

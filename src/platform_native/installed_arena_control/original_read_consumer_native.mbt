@@ -315,6 +315,27 @@ pub fn InstalledArenaHost::prepare_domain_original_read_construction(
   contiguous_bytes : Int64,
   optional_limit~ : Bool = false,
 ) -> Result[Unit, InstalledArenaOriginalReadIssue] {
+  self
+  .prepare_domain_original_read_construction_outcome(
+    read,
+    retained_bytes,
+    execution_bytes,
+    contiguous_bytes,
+    optional_limit~,
+  )
+  .bind(require_original_read_construction)
+}
+
+///|
+/// Only a refusal before placement can return a recoverable limit.
+pub fn InstalledArenaHost::prepare_domain_original_read_construction_outcome(
+  self : Self,
+  read : InstalledArenaOriginalRead,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+  contiguous_bytes : Int64,
+  optional_limit~ : Bool,
+) -> Result[@resources.LedgerIssue?, InstalledArenaOriginalReadIssue] {
   guard physical_equal(read.domain.host, self) &&
     read.consumer is Some(view) &&
     read.domain.domain is Some(_) &&
@@ -368,13 +389,15 @@ pub fn InstalledArenaHost::prepare_domain_original_read_retained_construction(
     execution_bytes <= 9223372036854775807L - view.execution_bytes else {
     return Err(Read(@resources.Resource(@resources.InvalidCharge)))
   }
-  self.prepare_original_read_absolute_construction(
+  self
+  .prepare_original_read_absolute_construction(
     read,
     view.retained_bytes + retained_bytes,
     view.execution_bytes + execution_bytes,
     contiguous_bytes,
     optional_limit~,
   )
+  .bind(require_original_read_construction)
 }
 
 ///|
@@ -411,6 +434,7 @@ pub fn InstalledArenaHost::prepare_domain_original_read_reusable_construction(
     view.execution_bytes + added,
     contiguous_bytes,
   )
+  .bind(require_original_read_construction)
   .map(_ => {
     view.reusable_bytes = peak
     view.reusable_read_proof += retained_proof
@@ -427,7 +451,7 @@ fn InstalledArenaHost::prepare_original_read_absolute_construction(
   execution : Int64,
   contiguous_bytes : Int64,
   optional_limit~ : Bool = false,
-) -> Result[Unit, InstalledArenaOriginalReadIssue] {
+) -> Result[@resources.LedgerIssue?, InstalledArenaOriginalReadIssue] {
   guard physical_equal(read.domain.host, self) &&
     read.consumer is Some(view) &&
     read.domain.domain is Some(_) else {
@@ -476,9 +500,10 @@ fn InstalledArenaHost::prepare_original_read_absolute_construction(
     Err(BeforeReadPlacement(limit)) => {
       // Only an optional constructor can decline without abandoning its
       // caller's work. A partially constructed original stays cleanup-only.
-      if !optional_limit {
-        view.scope = ConsumerScopeCleanupOnly
+      if optional_limit {
+        return Ok(Some(limit))
       }
+      view.scope = ConsumerScopeCleanupOnly
       return Err(Domain(Accounting(@resources.Resource(limit))))
     }
     Err(ReadWorkingFailure(issue)) => {
@@ -487,5 +512,17 @@ fn InstalledArenaHost::prepare_original_read_absolute_construction(
     }
     Ok(_) => ()
   }
-  self.grow_domain_original_read_consumer_capacity(view, retained, execution)
+  self
+  .grow_domain_original_read_consumer_capacity(view, retained, execution)
+  .map(_ => None)
+}
+
+///|
+fn require_original_read_construction(
+  declined : @resources.LedgerIssue?,
+) -> Result[Unit, InstalledArenaOriginalReadIssue] {
+  match declined {
+    Some(limit) => Err(Domain(Accounting(@resources.Resource(limit))))
+    None => Ok(())
+  }
 }

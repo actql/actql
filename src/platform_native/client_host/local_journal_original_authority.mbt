@@ -7,17 +7,22 @@
 fn NativeLocalJournalCapture::retain_effect_journal_route_controls(
   self : NativeLocalJournalCapture,
   additional_controls~ : Int64 = 0L,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.closing && self.original_resources is Some(resources) else {
     return Err(OriginalResourceScopePending)
   }
-  resources.retain_effect_journal_route_controls(additional_controls~)
+  resources.retain_effect_journal_route_controls(
+    additional_controls~,
+    optional_limit~,
+  )
 }
 
 ///|
 fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
   self : Self,
   additional_controls~ : Int64 = 0L,
+  optional_limit~ : Bool = false,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   guard !self.interrupted &&
     self.active_phase is Some(@arena.HostRead) &&
@@ -49,6 +54,7 @@ fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
       total,
       total,
       controls,
+      optional_limit~,
     ) {
     Ok(_) => self.retain_metadata_total(total)
     Err(issue) => return Err(OriginalResources(@arena.Read(issue)))
@@ -248,6 +254,7 @@ fn[T] NativeLocalJournalCapture::with_original_journal_entries(
     publication_read: loan.read_entry(host.database),
     stamped_write: None,
     failure: None,
+    optional_placement: false,
     invalidate_snapshot: table => {
       match @host.client_journal_snapshot_invalidation(table) {
         @host.ReadFence => {
@@ -990,14 +997,15 @@ fn NativeLocalJournalOriginalResources::retain_initial_signing_journal_controls(
 // Charge fixed newly retained routing controls, not a larger allowance:
 // two Read accessor bundles (34 headers/86 references), the operation
 // bundle (14/38), queries plus invalidator and selected Crypto (2/7), and callback/options/
-// Results/temporary handoffs (15/33 plus sixteen scalar words). Each
+// Results/temporary handoffs (15/33 plus sixteen scalar words). The
+// scoped optional-placement policy adds one scalar to the queries. Each
 // accessor closure includes its code and original receiver reference.
 // Keep this prefix in SAME Read metadata so the subsequent row codec
 // pays its simultaneous overlap; a temporary peak would omit that sum.
 let effect_journal_route_control_cost : Int64 = @execution.preparation_representation_cost({
     record_headers: 65L,
     reference_slots: 164L,
-    scalar_words: 16L,
+    scalar_words: 17L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   },

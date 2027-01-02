@@ -81,14 +81,14 @@ test "same original Native Read checks its fixed room before resize and construc
   let pending = consumer.working_snapshot_pending
   // Neither limit crossed the physical entry or published a working snapshot.
   assert_true(
-    host.prepare_domain_original_read_construction(
+    host.prepare_domain_original_read_construction_outcome(
       read,
       8L * mib,
       0L,
       1L,
       optional_limit=true,
     )
-    is Err(Domain(Accounting(@resources.Resource(@resources.RetentionLimit)))),
+    is Ok(Some(@resources.RetentionLimit)),
   )
   assert_true(
     host.prepare_domain_original_read_construction(

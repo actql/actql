@@ -439,6 +439,7 @@ pub fn NativeLocalSavedEffectAnswer::retain_effect_stop_before_store_return(
           namespace_id,
           selected,
           stopped_refusal~,
+          optional_limit=stopped_refusal is None,
         )
         if stopped_refusal is Some(_) && retired is Err(issue) {
           return Err(issue)

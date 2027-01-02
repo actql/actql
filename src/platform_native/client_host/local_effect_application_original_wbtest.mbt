@@ -557,10 +557,10 @@ test "saved UPSERT preflight binds absence and version to the signed execution r
 
 ///|
 test "Effect resume journal adds only the original Read callback to route controls" {
-  assert_eq(effect_journal_route_control_cost, 2480L)
+  assert_eq(effect_journal_route_control_cost, 2488L)
   assert_eq(
     effect_journal_route_control_cost + effect_resume_route_callback_cost,
-    2520L,
+    2528L,
   )
 }
 

@@ -1359,13 +1359,19 @@ pub fn NativeLocalJournalCapture::resolve_archived_signed_model_checkpoint(
 ///|
 fn NativeLocalJournalCapture::model_review_funding(
   self : Self,
+  optional_limit~ : Bool = false,
 ) -> (
   (Int32, Int32, Int32) -> Result[Unit, NativeClientRunJournalIssue],
   (Int64) -> Result[Unit, NativeClientRunJournalIssue],
 ) {
   let fund = (bytes, nodes, depth) => {
     self
-    .prepare_model_entry_construction(Some(bytes), nodes~, depth~)
+    .prepare_model_entry_construction(
+      Some(bytes),
+      nodes~,
+      depth~,
+      optional_limit~,
+    )
     .map_err(_ => NativeClientRunJournalIssue::CapacityExceeded)
   }
   let fund_task_read = fn(
