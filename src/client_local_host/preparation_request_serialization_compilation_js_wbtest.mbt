@@ -59,12 +59,16 @@ fn request_serialization_plan_fixture(
     Some(source_query_original_fragment),
     None,
   ).unwrap()
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    fail("expected one checked Serialization occurrence")
+  }
   let component = if captured_document {
     prepare_request_serialization_graph(
       parent,
       input,
-      0,
-      1,
+      task,
+      step,
       policy_cid,
       policy_wire,
       max_rows,
@@ -80,8 +84,8 @@ fn request_serialization_plan_fixture(
     ).unwrap()
     @publication_host.issue_prepared_client_serialization_plan_graph(
       prepared,
-      0,
-      1,
+      task,
+      step,
       policy,
       max_rows,
       max_bytes,

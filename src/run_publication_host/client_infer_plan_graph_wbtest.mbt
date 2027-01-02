@@ -3,11 +3,12 @@ fn client_infer_graph_test_execution(
   prepared : PreparedClientProgram,
   occurrence~ : ClientInferOccurrence? = None,
 ) -> @environment.ModelExecutionContract {
-  let step = occurrence.map(value => value.step).unwrap_or(2)
-  let owner = match occurrence {
-    None => client_infer_prefix_owner(prepared, 0, 2).unwrap()
-    Some(value) => value.preparation
+  let checked = match occurrence {
+    Some(checked) => checked
+    None => prepared_client_composed_infer_occurrence(prepared).unwrap()
   }
+  let step = checked.step
+  let owner = checked.preparation
   guard @lower.payload(
       @lower.node_at(@lower.bound_preparation(owner), step).unwrap(),
     )

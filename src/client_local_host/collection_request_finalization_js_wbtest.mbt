@@ -2345,12 +2345,20 @@ fn collection_request_publication_case(
     assert_eq(plan.capacity_plan.exports.values.max_work, selected)
   }
   if !simple {
+    let graph = @publication_host.prepared_client_graph(prepared)
+    assert_eq(@strategy.graph_result_count(graph), 1)
+    let task = @strategy.graph_result_task(graph, 0).unwrap()
+    let result = @strategy.graph_result_occurrence(graph, 0).unwrap()
+    let port = @execution.managed_result_occurrence_port(result)
+    guard @results.port_target(port) is @pipeline.Step(step) else {
+      fail("collection Result must use its checked producer step")
+    }
     let actual_requirements = @execution.generated_sequence_requirements(
-      plan.sequences[43],
+      plan.sequences[task],
       10000,
     ).unwrap()
     let actual_fragment = @lower.sequence_requirements_fragment_for_step(
-      actual_requirements, 43,
+      actual_requirements, step,
     ).unwrap()
     assert_eq(
       actual_fragment.logical.max_work,

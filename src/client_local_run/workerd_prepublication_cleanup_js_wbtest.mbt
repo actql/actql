@@ -64,8 +64,27 @@ async test "prepublication output keeps its original Run and hold until return i
         is Ok(ReserveDispatch),
       )
     }
+    let source_progress = if physical_start_claimed {
+      Some(
+        record
+        .initial_source_progress(
+          None,
+          @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+          @host.CLIENT_RUN_JOURNAL_BODY_BYTES,
+          (_, _, _) => true,
+        )
+        .unwrap(),
+      )
+    } else {
+      None
+    }
     let body = @host.client_run_journal_row_body(
-      { ..record, dispatch_reserved: true, physical_start_claimed, },
+      {
+        ..record,
+        dispatch_reserved: true,
+        physical_start_claimed,
+        source_progress,
+      },
       local_run_policy_originals=policy,
       run_observation_originals=observation,
     ).unwrap()

@@ -6,14 +6,18 @@ fn original_serialization_test_run(
   ClientCompiledRun,
   @publication.PublicationContract,
   ClientInferPlanGraph,
+  (Int32, Int32),
 ) raise {
   let document =
     #|{"version":"actql/0.1","id":"original-content-prefix","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":2},{"id":1}]},"as":"seed"},{"serialize":{"format":"jsonl","fields":["id"],"name":"out.jsonl","preserve_order":true,"bounds":{"max_rows":2,"max_bytes":128}},"as":"attachment"},{"assert_rows":{"unique_by":["name"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"name","input":{"text":{"field":"name"}}},"as":"classified"}],"results":{"rows":{"from":"classified","fields":["name","outcome","value"]}}}],"results":{"rows":{"from":{"stage":"main","result":"rows"}}}}
   let owner = client_composed_infer_test_program(authored=Some(document))
+  guard prepared_client_serialization_occurrences(owner) is [(task, step)] else {
+    fail("expected one checked Serialization occurrence")
+  }
   let content = issue_prepared_client_serialization_plan_component(
     owner,
-    0,
-    1,
+    task,
+    step,
     serialization_plan_test_policy(),
     2,
     128,
@@ -55,7 +59,7 @@ fn original_serialization_test_run(
   let definition = issue_client_compiled_run_definition(
     compiled, "content-scope", run_id, "2026-10-13T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
   ).unwrap()
-  (owner, compiled, definition, plan)
+  (owner, compiled, definition, plan, (task, step))
 }
 
 ///|
@@ -82,8 +86,8 @@ fn original_serialization_test_scope(
 
 ///|
 test "original Content prefix borrow binds nominal Program Run Model and compiler coordinates" {
-  let (owner, compiled, definition, plan) = original_serialization_test_run()
-  let (foreign_owner, foreign, foreign_definition, foreign_plan) = original_serialization_test_run(
+  let (owner, compiled, definition, plan, (task, step)) = original_serialization_test_run()
+  let (foreign_owner, foreign, foreign_definition, foreign_plan, _) = original_serialization_test_run(
     run_id="foreign-prefix",
   )
   let (scope, ledger) = original_serialization_test_scope(
@@ -93,40 +97,47 @@ test "original Content prefix borrow binds nominal Program Run Model and compile
   assert_true(
     physical_equal(
       borrow_client_original_serialization_ledger(
-        scope, compiled, definition, plan, owner, 0, 1,
+        scope, compiled, definition, plan, owner, task, step,
       ).unwrap(),
       ledger,
     ),
   )
-  for (task, step) in [(1, 1), (0, 0), (0, 2), (-1, 1), (0, -1)] {
+  for
+    (wrong_task, wrong_step) in [
+      (task + 1, step),
+      (task, step - 1),
+      (task, step + 1),
+      (-1, step),
+      (task, -1),
+    ] {
     assert_true(
       borrow_client_original_serialization_ledger(
-        scope, compiled, definition, plan, owner, task, step,
+        scope, compiled, definition, plan, owner, wrong_task, wrong_step,
       )
       is Err(ForeignRun),
     )
   }
   assert_true(
     borrow_client_original_serialization_ledger(
-      scope, compiled, definition, plan, foreign_owner, 0, 1,
+      scope, compiled, definition, plan, foreign_owner, task, step,
     )
     is Err(ForeignRun),
   )
   assert_true(
     borrow_client_original_serialization_ledger(
-      scope, foreign, foreign_definition, foreign_plan, foreign_owner, 0, 1,
+      scope, foreign, foreign_definition, foreign_plan, foreign_owner, task, step,
     )
     is Err(ForeignRun),
   )
   assert_true(
     borrow_client_original_serialization_ledger(
-      scope, compiled, foreign_definition, plan, owner, 0, 1,
+      scope, compiled, foreign_definition, plan, owner, task, step,
     )
     is Err(ForeignRun),
   )
   assert_true(
     borrow_client_original_serialization_ledger(
-      scope, compiled, definition, foreign_plan, owner, 0, 1,
+      scope, compiled, definition, foreign_plan, owner, task, step,
     )
     is Err(ForeignRun),
   )
@@ -138,7 +149,7 @@ test "original Content prefix borrow binds nominal Program Run Model and compile
 
 ///|
 test "original Content prefix refuses descriptor issuance and closed scope before construction" {
-  let (owner, compiled, definition, plan) = original_serialization_test_run()
+  let (owner, compiled, definition, plan, (task, step)) = original_serialization_test_run()
   let (scope, ledger) = original_serialization_test_scope(
     compiled, definition, plan,
   )
@@ -146,7 +157,7 @@ test "original Content prefix refuses descriptor issuance and closed scope befor
   let before = @resources.ledger_usage(ledger)
   assert_true(
     borrow_client_original_serialization_ledger(
-      scope, compiled, definition, plan, owner, 0, 1,
+      scope, compiled, definition, plan, owner, task, step,
     )
     is Err(Resource(@resources.ChangedOriginalState)),
   )
@@ -157,7 +168,7 @@ test "original Content prefix refuses descriptor issuance and closed scope befor
   )
   assert_true(
     borrow_client_original_serialization_ledger(
-      scope, compiled, definition, plan, owner, 0, 1,
+      scope, compiled, definition, plan, owner, task, step,
     )
     is Err(Resource(@resources.ChangedOriginalState)),
   )
@@ -165,18 +176,18 @@ test "original Content prefix refuses descriptor issuance and closed scope befor
 
 ///|
 test "original Content prefix reentry cannot bypass failed pending child cleanup or issued identity" {
-  let (owner, compiled, definition, plan) = original_serialization_test_run()
+  let (owner, compiled, definition, plan, (task, step)) = original_serialization_test_run()
   let (scope, ledger) = original_serialization_test_scope(
     compiled, definition, plan,
   )
   let same = borrow_client_original_serialization_ledger(
-    scope, compiled, definition, plan, owner, 0, 1,
+    scope, compiled, definition, plan, owner, task, step,
   ).unwrap()
   let child = @resources.reserve_attempt(same, 0L, 7L, 5L).unwrap()
   let before = @resources.ledger_usage(ledger)
   assert_true(
     borrow_client_original_serialization_ledger(
-      scope, compiled, definition, plan, owner, 0, 1,
+      scope, compiled, definition, plan, owner, task, step,
     )
     is Err(Resource(@resources.ChangedOriginalState)),
   )
@@ -192,7 +203,7 @@ test "original Content prefix reentry cannot bypass failed pending child cleanup
   assert_eq(@resources.ledger_usage(ledger).reserved_attempts, 0)
   assert_true(
     borrow_client_original_serialization_ledger(
-      scope, compiled, definition, plan, owner, 0, 1,
+      scope, compiled, definition, plan, owner, task, step,
     )
     is Err(Resource(@resources.ChangedOriginalState)),
   )
@@ -203,12 +214,12 @@ test "original Content prefix reentry cannot bypass failed pending child cleanup
 
 ///|
 test "original Content prefix reserve failure leaves the same pristine scope retryable" {
-  let (owner, compiled, definition, plan) = original_serialization_test_run()
+  let (owner, compiled, definition, plan, (task, step)) = original_serialization_test_run()
   let (scope, ledger) = original_serialization_test_scope(
     compiled, definition, plan,
   )
   let same = borrow_client_original_serialization_ledger(
-    scope, compiled, definition, plan, owner, 0, 1,
+    scope, compiled, definition, plan, owner, task, step,
   ).unwrap()
   let before = @resources.ledger_usage(ledger)
   assert_true(
@@ -219,7 +230,7 @@ test "original Content prefix reserve failure leaves the same pristine scope ret
   assert_true(
     physical_equal(
       borrow_client_original_serialization_ledger(
-        scope, compiled, definition, plan, owner, 0, 1,
+        scope, compiled, definition, plan, owner, task, step,
       ).unwrap(),
       ledger,
     ),

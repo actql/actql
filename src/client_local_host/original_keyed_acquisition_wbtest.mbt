@@ -280,7 +280,6 @@ fn original_keyed_run_fixture(
     source=true,
     environment_override=Some(environment),
     document_override=Some(document),
-    serialization_coordinate=Some((0, if relation_versions { 7 } else { 4 })),
     serialization_bounds=(3, serialization_max_bytes),
     model_task_override=if typed_content_input {
       Some(original_typed_content_task())

@@ -6,7 +6,6 @@ fn original_prefix_execution_fixture(
   source~ : Bool = false,
   environment_override~ : String? = None,
   document_override~ : String? = None,
-  serialization_coordinate~ : (Int32, Int32)? = None,
   serialization_bounds~ : (Int32, Int32) = (2, 128),
   model_task_override~ : String? = None,
   model_execution_override~ : (String, String)? = None,
@@ -84,34 +83,11 @@ fn original_prefix_execution_fixture(
     "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563", "{\"classification\":\"unknown\",\"source_data_policy_cids\":[],\"source_response_policy_cids\":[],\"unknown_provenance\":true,\"version\":\"actql-effective-data-policy/0.1\"}",
     10000, 1000, 20,
   ).unwrap()
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    abort("expected one checked Serialization occurrence")
+  }
   let content = if source {
-    let (task, step) = serialization_coordinate.unwrap_or((1, 1))
-    if serialization_coordinate is Some(_) {
-      let occurrences = @publication_host.prepared_client_serialization_occurrences(
-        prepared,
-      )
-      for (actual_task, actual_step) in occurrences {
-        println(
-          "keyed fixture serialization task=" +
-          actual_task.to_string() +
-          ", step=" +
-          actual_step.to_string(),
-        )
-      }
-      if @publication_host.select_client_single_keyed_acquisition(prepared)
-        is Ok(Some(keyed)) &&
-        @publication_host.client_keyed_acquisition_coordinates(keyed)
-        is Some((stage, keyed_task, join)) {
-        println(
-          "keyed fixture acquisition stage=" +
-          stage.to_string() +
-          ", task=" +
-          keyed_task.to_string() +
-          ", join=" +
-          join.to_string(),
-        )
-      }
-    }
     @publication_host.issue_prepared_client_acquired_serialization_plan_component(
       prepared,
       task,
@@ -126,25 +102,12 @@ fn original_prefix_execution_fixture(
     ).unwrap()
   } else {
     @publication_host.issue_prepared_client_serialization_plan_component(
-      prepared, 0, 1, policy, 2, 128, 10000, sequence, 1000000, 100000, 100,
+      prepared, task, step, policy, 2, 128, 10000, sequence, 1000000, 100000, 100,
     ).unwrap()
   }
   let occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     prepared,
   ).unwrap()
-  if serialization_coordinate is Some(_) {
-    let (stage, task, step) = @publication_host.client_infer_occurrence_coordinates(
-      occurrence,
-    )
-    println(
-      "keyed fixture Infer stage=" +
-      stage.to_string() +
-      ", task=" +
-      task.to_string() +
-      ", step=" +
-      step.to_string(),
-    )
-  }
   let execution_wire =
     #|{"backoff_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","default_publication":"outcomes","max_attempts_per_slot":2,"max_total_attempts":4,"max_total_cost_units":0,"max_total_duration_ms":1000,"max_total_token_reservation":128,"max_total_wire_bytes":2048,"media_input_contracts":{},"model_task_contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","retry_classification_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","self_cid":"sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da","version":"actql-model-execution-contract/0.1"}
   let (execution_wire, execution_cid) = model_execution_override.unwrap_or(
