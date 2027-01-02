@@ -72,6 +72,19 @@ function runRows(db: DatabaseSync) {
   return db.prepare("SELECT namespace, record_key, revision, body FROM actql_records WHERE namespace IN ('client_runs', 'client_submitted_intents', 'public_index') ORDER BY namespace, record_key").all();
 }
 
+function reconcileJournalSnapshot(db: DatabaseSync) {
+  db.exec('BEGIN');
+  try {
+    return {
+      records: db.prepare('SELECT * FROM actql_records ORDER BY namespace, record_key').all(),
+      claims: db.prepare('SELECT * FROM actql_claims ORDER BY namespace, claim_key').all(),
+      capacity: db.prepare('SELECT * FROM actql_capacity ORDER BY namespace, reservation_key').all(),
+      capacityUsage: db.prepare('SELECT * FROM actql_capacity_usage ORDER BY namespace').all(),
+      storeUsage: db.prepare('SELECT * FROM actql_store_usage ORDER BY singleton').all(),
+    };
+  } finally {db.exec('ROLLBACK');}
+}
+
 function assertLiveReconciliation(before: RunState, after: RunState) {
   assert.equal(before.status, 'running');
   assert.equal(after.status, before.status);
@@ -565,7 +578,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {syncBuiltinESMExports} from 'node:module';
 import {join} from 'node:path';
-const [project, sourceDirectory, payloadDirectory, input, submission, mode, originalRef] = process.argv.slice(1);
+import {DatabaseSync} from 'node:sqlite';
+const [project, sourceDirectory, payloadDirectory, input, submission, mode, originalRef, journalPath] = process.argv.slice(1);
 if (mode === 'produce') {
   const payloadRoot = fs.realpathSync(payloadDirectory) + '/';
   const {openSync, writeSync} = fs;
@@ -603,9 +617,16 @@ try {
     const execution = await client.attach(ref);
     assert.deepEqual(execution.ref, ref);
     const before = await execution.status();
-    const after = await execution.reconcile();
-    assert.deepEqual(starts, []);
-    console.log(JSON.stringify({before, after}));
+    // Opening and attaching may advance the durable clock before this comparison.
+    const journal = new DatabaseSync(journalPath, {readOnly: true});
+    const snapshot = ${reconcileJournalSnapshot.toString()};
+    try {
+      const rows = snapshot(journal);
+      const after = await execution.reconcile();
+      assert.deepEqual(snapshot(journal), rows, 'SDK reconcile changed the committed Journal or capacity');
+      assert.deepEqual(starts, []);
+      console.log(JSON.stringify({before, after}));
+    } finally {journal.close();}
   } else {
     const submissionPath = join(sourceDirectory, submission);
     const submissionRef = mode === 'produce' ? client.newSubmission() :
@@ -680,7 +701,7 @@ export async function runInstalledSaveCancellationReplay({root, consumer, binary
         const status = json(await command(['status', '--submission-ref-file', submission, '--json']));
         assert.equal(status.controlRevision, original.controlRevision);
         assert.equal(String(status.state.control?.revision), status.controlRevision);
-        const observed = sdkObserve([...sdkArgs('observe-live'), JSON.stringify(original.ref)]);
+        const observed = sdkObserve([...sdkArgs('observe-live'), JSON.stringify(original.ref), journal]);
         assert.notEqual(observed.pid, owner.child.pid);
         assertLiveReconciliation(status.state, observed.value.before);
         assertLiveReconciliation(observed.value.before, observed.value.after);
@@ -1156,7 +1177,9 @@ export async function runNativeSaveCancellationScenario({root, binary, environme
     refusal(await command(runArgs));
     refusal(await command([...runArgs, '--submission-ref-file', submission, '--operation-attempt-id', 'racing-original']));
     if (waiting) refusal(await command(['approve', waiting.next_action.checkpoint_id, '--wait', '--json']));
+    const committed = reconcileJournalSnapshot(db);
     const live = json(await command(['--mode', 'local', 'reconcile', '--ref-file', reference, '--json']));
+    assert.deepEqual(reconcileJournalSnapshot(db), committed, 'CLI reconcile changed the committed Journal or capacity');
     assert.equal(String(before.state.control?.revision), before.controlRevision);
     assertLiveReconciliation(before.state, live);
     assert.deepEqual(await status(), before);
