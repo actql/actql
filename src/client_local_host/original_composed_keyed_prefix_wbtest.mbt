@@ -523,8 +523,8 @@ async fn original_composed_keyed_consumer(
       )
       is Err(@publication_host.Graph(@strategy.GraphIssue::TaskLimit)),
     )
-    // A later public output cannot stand in for an earlier private Effect Step
-    // on an unsplit captured root. Keep its exact target until real splitting.
+    // A later public output consumes the private Effect Step through its
+    // own checked edge. The Effect keeps its original producer and target.
     guard @json.parse(document) is Object(fields) &&
       fields["stages"] is Array(stages) &&
       stages[0] is Object(unit) &&
@@ -532,6 +532,15 @@ async fn original_composed_keyed_consumer(
       unit["results"] is Object(results) else {
       fail("private Whole source fixture")
     }
+    let public_step = steps.length()
+    let mut selected_step = None
+    for index, candidate in steps {
+      if candidate is Object(step) && step.get("as") is Some(String("selected")) {
+        selected_step = Some(index)
+        break
+      }
+    }
+    let private_step = selected_step.unwrap()
     steps.push(
       @json.parse(
         "{\"from\":\"selected\",\"select\":[\"id\"],\"as\":\"public_output\"}",
@@ -543,21 +552,44 @@ async fn original_composed_keyed_consumer(
     fields["results"] = @json.parse(
       "{\"rows\":{\"from\":{\"stage\":\"classify\",\"result\":\"public_rows\"}}}",
     )
+    let split = @publication_host.prepare_client_effect_computation(
+      Unsubmitted,
+      Json::object(fields).stringify(),
+      Json,
+      environment,
+      None,
+      [],
+      limits,
+    ).unwrap()
+    let effects = @publication_host.prepared_client_effect_computation_graph(
+      split,
+    )
+    let graph = @graph.checked_effect_computation_graph(effects)
+    guard graph.effect_members().get(0)
+      is Some({ input: ResultPort(input), .. }) else {
+      fail("the private Effect keeps its checked Result port")
+    }
+    let private_task = @graph.checked_effect_source_task(input)
+    let public_task = @graph.graph_result_task(graph, 0).unwrap()
+    assert_eq(@graph.graph_result_name(graph, 0), Some("rows"))
+    assert_not_eq(private_task, public_task)
+    assert_eq(
+      @graph.graph_task_target(graph, private_task),
+      Some(@pipeline.Step(private_step)),
+    )
+    assert_eq(
+      @graph.graph_task_target(graph, public_task),
+      Some(@pipeline.Step(public_step)),
+    )
     assert_true(
-      @publication_host.prepare_client_effect_computation(
-        Unsubmitted,
-        Json::object(fields).stringify(),
-        Json,
-        environment,
-        None,
-        [],
-        limits,
-      )
-      is Err(
-        @publication_host.Graph(
-          @strategy.GraphIssue::UnsupportedEffectSource(0),
-        ),
-      ),
+      graph
+      .data_iter()
+      .any(edge => {
+        edge.producer == private_task &&
+        edge.consumer == public_task &&
+        edge.target == @pipeline.Step(private_step) &&
+        edge.operation_input == Some((public_step, 0))
+      }),
     )
   }
   if joined_input_direct && !joined_input_consume {
@@ -755,10 +787,23 @@ async fn original_composed_keyed_consumer(
       installed,
       model.graph,
     ).unwrap()
-    let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
+    let (task, stage, step) = @publication_host.client_infer_occurrence_coordinates(
       model._occurrence,
     )
-    assert_true(@execution.generated_sequence_step_count(sequence) > step)
+    let interval = @graph.graph_task_interval(
+      installed.configuration.graph,
+      task,
+    ).unwrap()
+    assert_eq(interval.unit, stage)
+    assert_true(interval.first <= step && step < interval.end)
+    let count = @execution.generated_sequence_step_count(sequence)
+    assert_eq(count, interval.end - interval.first)
+    for index in 0..<count {
+      assert_eq(
+        @execution.generated_sequence_step_index_at(sequence, index),
+        Some(interval.first + index),
+      )
+    }
     assert_true(
       physical_equal(
         sequence,
@@ -4098,15 +4143,6 @@ async fn original_composed_keyed_consumer(
       lookup_slot.input,
     ),
   )
-  let foreign_read = @row_source_host.keyed_row_capture_read(captured).unwrap()
-  assert_eq(@execution.supplied_relation_read_row_count(foreign_read), 1)
-  assert_false(
-    @execution.supplied_relation_read_same_binding(foreign_read, right),
-  )
-  assert_true(
-    @strategy.complete_captured_supplied_input(dag, lookup_index, foreign_read)
-    is Err(@strategy.ForeignCapture),
-  )
   assert_true(
     @strategy.complete_captured_supplied_input(
       dag,
@@ -4146,30 +4182,42 @@ async fn original_composed_keyed_consumer(
     }
     assert_eq(@resources.ledger_usage(ledger), before_delivery)
   }
-  match managed {
-    Some((owner, _)) => {
-      let other = open_bound().unwrap()
-      assert_false(
-        @publication_host.client_composed_keyed_lookup_matches_host(
-          lookup, other,
-        ),
+  // Use a different live DAG with the same plan and Ledger; merely changing
+  // a Reader binding derived from our own captured response is not foreign.
+  let other = open_bound().unwrap()
+  let other_dag = @strategy.captured_effect_run_dag(other)
+  assert_false(physical_equal(dag, other_dag))
+  assert_true(physical_equal(@strategy.captured_dag_ledger(other_dag), ledger))
+  assert_true(
+    @publication_host.complete_client_keyed_lookup_dag_input(
+      lookup, other_dag, lookup_index,
+    )
+    is Err(@publication_host.ForeignLeft),
+  )
+  assert_false(
+    @strategy.captured_task_has_prepared_supplied_input(
+      other_dag,
+      lookup_task,
+      lookup_slot.input,
+    ),
+  )
+  if managed is Some((owner, _)) {
+    assert_false(
+      @publication_host.client_composed_keyed_lookup_matches_host(lookup, other),
+    )
+    assert_true(
+      bind_installed_effect_managed_keyed_host(
+        owner,
+        other,
+        lookup,
+        model.graph,
       )
-      assert_true(
-        bind_installed_effect_managed_keyed_host(
-          owner,
-          other,
-          lookup,
-          model.graph,
-        )
-        is Err(ForeignOriginal),
-      )
-      let other_dag = @strategy.captured_effect_run_dag(other)
-      @strategy.stop_captured_dag(other_dag)
-      assert_true(@strategy.retire_captured_task_outputs(other_dag))
-      assert_eq(@resources.ledger_usage(ledger), before_delivery)
-    }
-    None => ()
+      is Err(ForeignOriginal),
+    )
   }
+  @strategy.stop_captured_dag(other_dag)
+  assert_true(@strategy.retire_captured_task_outputs(other_dag))
+  assert_eq(@resources.ledger_usage(ledger), before_delivery)
   held_lookup.val = Some(lookup)
   assert_true(receive_lookup() is Ok(InputsSupplied))
   held_lookup.val = None
