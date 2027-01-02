@@ -1259,12 +1259,14 @@ pub fn prepare_installed_effect_computed_unit_artifacts(
       }
     }
     PublishedResult(selected) => {
-      guard selected.matches(plan.graph) &&
+      let computation = @publication_host.prepared_client_effect_computation_graph(
+        plan.prepared,
+      )
+      guard selected.matches(
+          @strategy.checked_effect_computation_graph(computation),
+        ) &&
         @strategy.captured_effect_local_unit_inputs_match_computation(
-          inputs,
-          @publication_host.prepared_client_effect_computation_graph(
-            plan.prepared,
-          ),
+          inputs, computation,
         ) else {
         return Err(Run(ForeignOriginal))
       }
