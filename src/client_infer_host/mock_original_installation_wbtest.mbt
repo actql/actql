@@ -382,26 +382,31 @@ fn original_mock_fixture(
     20,
   ).unwrap()
   let bound = bind_model_scope(active, prepared, scope, provider, boundary).unwrap()
-  let admission = @publication_host.issue_client_infer_dispatch_admission(
-    compiled,
-    definition,
-    current.val,
-    "fixture-principal",
-    now.val,
-    model_scope=Some(bound),
-    observe_clock=() => now.val,
-    observe_current=() => Ok((current.val, now.val)),
-  ).unwrap()
-  assert_eq(calls.val, 0)
-  if entry_unknown {
-    bind_model_entry_persistence(active, prepared, admission, entry => {
-      @model.model_call_entry_persistence(entry, prepared, () => @model.Unknown)
-    }).unwrap()
-  } else {
-    bind_model_dispatch(active, prepared, admission, entry => {
-      @model.acknowledge_model_call_entry(entry, prepared).unwrap() |> ignore
-      true
-    }).unwrap()
+  // Restore verifies the saved calls before any live Entry is bound.
+  if saved_inventory is None {
+    let admission = @publication_host.issue_client_infer_dispatch_admission(
+      compiled,
+      definition,
+      current.val,
+      "fixture-principal",
+      now.val,
+      model_scope=Some(bound),
+      observe_clock=() => now.val,
+      observe_current=() => Ok((current.val, now.val)),
+    ).unwrap()
+    assert_eq(calls.val, 0)
+    if entry_unknown {
+      bind_model_entry_persistence(active, prepared, admission, entry => {
+        @model.model_call_entry_persistence(entry, prepared, () => {
+          @model.Unknown
+        })
+      }).unwrap()
+    } else {
+      bind_model_dispatch(active, prepared, admission, entry => {
+        @model.acknowledge_model_call_entry(entry, prepared).unwrap() |> ignore
+        true
+      }).unwrap()
+    }
   }
   (active, installation, profile, read, ledger, current, now)
 }
