@@ -104,7 +104,7 @@ test "checked completion uses interval boundary ports without marking a whole se
   for
     (program, initial, end, input_count) in [
       (
-        "[{\"values\":{\"schema\":{\"value\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"value\":1}]}}]",
+        "[{\"values\":{\"schema\":{\"value\":{\"type\":\"number\",\"nullable\":false}},\"rows\":[{\"value\":1}]},\"as\":\"seed\"}]",
         None,
         1,
         0,

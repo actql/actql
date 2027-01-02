@@ -15,12 +15,13 @@ test "Whole Model source holdings restore each occurrence and its encrypted byte
   let foreign = native_commit_fixture(
       store, authority, "foreign-waiting-source",
     ).run_definition
+  let before_sources = store.capacity_usage().unwrap()
   let mutations = store
     .with_write(write => {
       store.database.begin_immediate().unwrap()
       let mutations = []
       for index, capture in captures {
-        let (target, _, _) = store
+        let (target, reservation, _) = store
           .captured_model_source_target(definition, index)
           .unwrap()
         store
@@ -28,20 +29,32 @@ test "Whole Model source holdings restore each occurrence and its encrypted byte
           write, definition, index, capture, crypto, key,
         )
         .unwrap()
-        mutations.push(
-          write
-          .read_access()
+        let rows = write.read_access()
+        let stored = rows
           .read_with_body_limit(target.namespace_name, target.key, 65536L)
-          .unwrap(),
-        )
+          .unwrap()
+        let usage = rows
+          .read_capacity("publication_payload", reservation)
+          .unwrap()
+        mutations.push((stored, usage))
       }
       store.database.commit().unwrap()
       Ok(mutations)
     })
     .unwrap()
+  for index, (stored, usage) in mutations {
+    assert_eq(usage.reserved_bytes, stored.body.length().to_int64())
+    assert_eq(usage.reserved_bytes, captures[index].extent.to_int64())
+    assert_eq(usage.reserved_objects, 1L)
+  }
+  let committed_usage = store.capacity_usage().unwrap()
   assert_eq(
-    store.capacity_usage().unwrap().reserved_bytes,
+    committed_usage.reserved_bytes - before_sources.reserved_bytes,
     captures[0].extent.to_int64() + captures[1].extent.to_int64(),
+  )
+  assert_eq(
+    committed_usage.reserved_objects - before_sources.reserved_objects,
+    captures.length().to_int64(),
   )
   let (pending_target, pending_reservation, pending_aad) = store
     .captured_model_source_target(foreign, 0)
@@ -49,7 +62,6 @@ test "Whole Model source holdings restore each occurrence and its encrypted byte
   let pending = prepare_native_model_waiting_source_capture(
     b"uncommitted Source for another Run",
   ).unwrap()
-  let committed_usage = store.capacity_usage().unwrap()
   let (staged_wire, observed_wire, observed_original) = store
     .with_write(write => {
       store.database.begin_immediate().unwrap()
@@ -120,7 +132,7 @@ test "Whole Model source holdings restore each occurrence and its encrypted byte
       })
     }
     let (row, original) = read(aad).unwrap()
-    assert_eq(row.body, mutations[index].body)
+    assert_eq(row.body, mutations[index].0.body)
     assert_true(row.body != capture.body)
     assert_eq(original, capture.body)
     let (_, _, sibling_aad) = reopened
