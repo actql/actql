@@ -863,13 +863,14 @@ fn client_composed_keyed_lookup_has_source_producer(
     client_keyed_source_at(original, original.sources, slot) is Some(actual) &&
     physical_equal(source, actual) &&
     original_plan.direct_sources() is Some(direct) &&
-    client_direct_acquisition_occurrence_at(direct, slot) is Some((_, _, task)) else {
+    direct.checks.get(slot) is Some(check) else {
     return false
   }
-  @strategy.captured_task_completed(
-    @strategy.captured_effect_run_dag(host),
-    task,
-  )
+  let run = @strategy.captured_effect_run_dag(host)
+  @strategy.captured_dag_graph(run).direct_source_decision(slot) is Ok(decision) &&
+  physical_equal(decision.original, check) &&
+  decision.direct_opening_task() is Some(task) &&
+  @strategy.captured_task_completed(run, task)
 }
 
 ///|
