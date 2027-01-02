@@ -13,6 +13,93 @@ fn chain_lifetime_child_capacity(
 }
 
 ///|
+// The current child holds its complete execution envelope alongside outputs
+// already accepted by earlier children. No later output has been allocated.
+fn chain_lifetime_audited_peak(
+  sequence : @execution.GeneratedSequence,
+  limits : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+) -> (Int64, Int64) {
+  let count = @execution.generated_sequence_step_count(sequence)
+  let mut accepted = 0L
+  let mut scratch_sum = 0L
+  let mut peak = 0L
+  for index in 0..<count {
+    let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
+    let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
+    let child = bounded_relation_step_provider(selected, limits, measurement, family=[])
+      .unwrap()
+      .unwrap()
+    let quote = managed_provider_relation_quote(
+      child.provider,
+      selected,
+      limits,
+      measurement,
+      observed_output=false,
+    ).unwrap()
+    peak = Int64::max(peak, accepted + quote.execution_bytes)
+    scratch_sum += quote.execution_bytes
+    accepted += quote.retained_bytes
+  }
+  let controls = chain_lifetime_start_control_bytes(count)
+  (Int64::max(accepted, peak) + controls, accepted + scratch_sum + controls)
+}
+
+///|
+// A provider supplying only its complete capacity gives no bounded lifetime
+// receipt. Keep the real Set execution and remove only that receipt.
+fn chain_lifetime_without_set_quote(
+  sequence : @execution.GeneratedSequence,
+  limits : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+  position : Int32,
+) -> Array[LocalRelationStepProvider] raise {
+  let children = prepare_relation_children(sequence, limits, measurement, [])
+    .unwrap()
+    .unwrap()
+  assert_true(
+    @execution.generated_sequence_step_at(sequence, position)
+    is Some(@lower.SetStep(_)),
+  )
+  let child = children[position]
+  let provider = child.provider
+  children[position] = {
+    ..child,
+    provider: {
+      ..provider,
+      capacity: FixedCapacity(selected => {
+        managed_provider_capacity(provider, selected)
+      }),
+    },
+  }
+  children
+}
+
+///|
+fn chain_lifetime_selected_child_capacity(
+  sequence : @execution.GeneratedSequence,
+  children : Array[LocalRelationStepProvider],
+  limits : @execution.SequenceExecutionLimits,
+  measurement : @execution.FixedInputGuardMeasureLimits,
+  position : Int32,
+) -> @execution.ExecutionCapacity {
+  let step = @execution.generated_sequence_step_index_at(sequence, position).unwrap()
+  let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
+  let provider = children[position].provider
+  match
+    managed_provider_relation_quote(
+      provider,
+      selected,
+      limits,
+      measurement,
+      observed_output=false,
+    ) {
+    Some(capacity) => capacity
+    None => managed_provider_capacity(provider, selected).unwrap()
+  }
+}
+
+///|
 // Each multi-child chain keeps its own handles and two read cursors.
 // The provider selection workspace contributes one shared startup peak.
 fn chain_lifetime_start_control_bytes(count : Int32) -> Int64 {
@@ -381,22 +468,9 @@ test "bounded chains execute and charge an unconsumed checked branch" {
   let capacity = managed_provider_capacity(provider, sequence).unwrap()
   let count = @execution.generated_sequence_step_count(sequence)
   assert_eq(count, 3)
-  let mut retained = 0L
-  let mut peak = 0L
-  for step in 0..<count {
-    let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
-    let child = chain_lifetime_child_capacity(selected, limits, measure)
-    retained += child.retained_bytes
-    peak = Int64::max(peak, child.execution_bytes)
-  }
+  let (peak, _) = chain_lifetime_audited_peak(sequence, limits, measure)
   let base = @execution.generated_sequence_capacity(sequence, limits, measure).unwrap()
-  assert_eq(
-    capacity.execution_bytes,
-    Int64::max(
-      base.retained_bytes,
-      retained + peak + chain_lifetime_start_control_bytes(count),
-    ),
-  )
+  assert_eq(capacity.execution_bytes, Int64::max(base.retained_bytes, peak))
   let (active, state) = chain_lifetime_start(sequence, read)
   let cleanups = Array::make(count, 0)
   let mut watched = -1
@@ -490,18 +564,9 @@ test "built-in chains reclaim each intermediate execution and preserve exact out
     if expected_rows == 12 {
       let limits = chain_lifetime_limits()
       let measurement = chain_lifetime_measurement()
-      let count = @execution.generated_sequence_step_count(sequence)
-      let mut retained = 0L
-      let mut peak = 0L
-      let mut conservative = 0L
-      for index in 0..<count {
-        let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
-        let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
-        let child = chain_lifetime_child_capacity(selected, limits, measurement)
-        retained += child.retained_bytes
-        peak = Int64::max(peak, child.execution_bytes)
-        conservative += child.execution_bytes
-      }
+      let (peak, conservative) = chain_lifetime_audited_peak(
+        sequence, limits, measurement,
+      )
       let base = @execution.generated_sequence_capacity(
         sequence, limits, measurement,
       ).unwrap()
@@ -511,12 +576,8 @@ test "built-in chains reclaim each intermediate execution and preserve exact out
         measurement,
         [],
       ).unwrap()
-      let handles = chain_lifetime_start_control_bytes(count)
-      assert_eq(
-        capacity.execution_bytes,
-        Int64::max(base.retained_bytes, retained + peak + handles),
-      )
-      assert_true(capacity.execution_bytes < retained + conservative + handles)
+      assert_eq(capacity.execution_bytes, Int64::max(base.retained_bytes, peak))
+      assert_true(capacity.execution_bytes < conservative)
     }
     let (active, state) = chain_lifetime_start(sequence, read)
     let count = @execution.generated_sequence_step_count(sequence)
@@ -765,41 +826,48 @@ test "audited prefix releases scratch before conservative child custody" {
   let (sequence, read, source) = chain_lifetime_fixture(
     "[{\"from\":\"source\",\"select\":[\"id\"],\"as\":\"first\"},{\"from\":\"first\",\"intersect\":{\"with\":\"first\",\"duplicates\":\"all\"},\"as\":\"out\"}]",
   )
-  assert_false(relation_chain_reclaims_completed_scratch(sequence))
+  assert_true(relation_chain_reclaims_completed_scratch(sequence))
   let limits = chain_lifetime_limits()
   let measure = chain_lifetime_measurement()
-  let capacity = bounded_relation_chain_capacity(sequence, limits, measure, []).unwrap()
-  let count = @execution.generated_sequence_step_count(sequence)
+  let children = chain_lifetime_without_set_quote(sequence, limits, measure, 1)
   assert_eq(
-    relation_chain_reclaimed_prefix(
-      sequence,
-      chain_lifetime_limits(),
-      chain_lifetime_measurement(),
-      [],
+    selected_relation_chain_reclaimed_prefix(
+      sequence, limits, measure, children,
     ),
     1,
   )
-  // The first SELECT is reclaimed before the unaudited Set starts. Both
-  // accepted outputs remain retained; only one execution scratch is live.
-  let mut overlap = chain_lifetime_start_control_bytes(count)
-  let mut peak = 0L
-  for index in 0..<count {
-    let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
-    let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
-    let child = chain_lifetime_child_capacity(selected, limits, measure)
-    overlap += child.retained_bytes
-    peak = Int64::max(peak, child.execution_bytes)
-  }
+  let capacity = selected_relation_chain_capacity(
+    sequence, limits, measure, children,
+  ).unwrap()
+  let first = chain_lifetime_selected_child_capacity(
+    sequence, children, limits, measure, 0,
+  )
+  let last = chain_lifetime_selected_child_capacity(
+    sequence, children, limits, measure, 1,
+  )
   let original = @execution.generated_sequence_capacity(
     sequence, limits, measure,
   ).unwrap()
-  assert_false(@execution.bounded_literal_string_group_chain(sequence))
-  // The unaudited suffix also keeps the original whole generic floor.
+  // The fixed-capacity Set keeps the generic floor and its complete suffix
+  // reservation. The SELECT scratch was returned before the Set started.
+  let suffix = first.retained_bytes + last.retained_bytes + last.execution_bytes
+  let overlap = Int64::max(first.execution_bytes, suffix)
   assert_eq(
     capacity.execution_bytes,
-    Int64::max(original.execution_bytes, overlap + peak),
+    Int64::max(
+      original.execution_bytes,
+      overlap + chain_lifetime_start_control_bytes(2),
+    ),
   )
-  let (active, state) = chain_lifetime_start(sequence, read)
+  let (active, state) = selected_relation_chain_execution_state(
+    sequence,
+    [managed_provider_relation_input(read)],
+    limits,
+    measure,
+    10000,
+    None,
+    children,
+  ).unwrap()
   let mut result = None
   for _ in 0..<100000 {
     if result is Some(_) {
@@ -816,7 +884,7 @@ test "audited prefix releases scratch before conservative child custody" {
     }
   }
   assert_eq(@execution.completed_row_count(result.unwrap()), 3)
-  assert_eq(state.children.length(), count - 1)
+  assert_eq(state.children.length(), 1)
   assert_true(cleanup_managed_provider(active).unwrap())
   assert_true(state.children.is_empty())
   assert_true(@execution.completed_output_available(source))
@@ -869,24 +937,12 @@ test "Values and UNNEST chains reclaim scratch and preserve accepted output gene
   let limits = chain_lifetime_limits()
   let measure = chain_lifetime_measurement()
   let base = @execution.generated_sequence_capacity(sequence, limits, measure).unwrap()
-  let mut retained = 0L
-  let mut peak = 0L
-  let mut conservative = 0L
-  for index in 0..<count {
-    let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
-    let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
-    let child = chain_lifetime_child_capacity(selected, limits, measure)
-    retained += child.retained_bytes
-    peak = Int64::max(peak, child.execution_bytes)
-    conservative += child.execution_bytes
-  }
-  let handles = chain_lifetime_start_control_bytes(count)
-  let required = bounded_relation_chain_capacity(sequence, limits, measure, []).unwrap()
-  assert_eq(
-    required.execution_bytes,
-    Int64::max(base.retained_bytes, retained + peak + handles),
+  let (peak, conservative) = chain_lifetime_audited_peak(
+    sequence, limits, measure,
   )
-  assert_true(required.execution_bytes < retained + conservative + handles)
+  let required = bounded_relation_chain_capacity(sequence, limits, measure, []).unwrap()
+  assert_eq(required.execution_bytes, Int64::max(base.retained_bytes, peak))
+  assert_true(required.execution_bytes < conservative)
   let (active, state) = expansion_lifetime_start(sequence)
   let cleanups = Array::make(count, 0)
   let saved : Array[@execution.CompletedOutput] = []
@@ -1036,28 +1092,48 @@ test "an unaudited first child keeps the complete conservative suffix" {
   let (sequence, read, source) = chain_lifetime_fixture(
     "[{\"from\":\"source\",\"intersect\":{\"with\":\"source\",\"duplicates\":\"all\"},\"as\":\"first\"},{\"from\":\"first\",\"select\":[\"id\"],\"as\":\"out\"}]",
   )
+  assert_true(relation_chain_reclaims_completed_scratch(sequence))
+  let limits = chain_lifetime_limits()
+  let measure = chain_lifetime_measurement()
+  let children = chain_lifetime_without_set_quote(sequence, limits, measure, 0)
   assert_eq(
-    relation_chain_reclaimed_prefix(
-      sequence,
-      chain_lifetime_limits(),
-      chain_lifetime_measurement(),
-      [],
+    selected_relation_chain_reclaimed_prefix(
+      sequence, limits, measure, children,
     ),
     0,
   )
-  let limits = chain_lifetime_limits()
-  let measure = chain_lifetime_measurement()
-  let count = @execution.generated_sequence_step_count(sequence)
-  let mut overlap = chain_lifetime_start_control_bytes(count)
-  for index in 0..<count {
-    let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
-    let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
-    let child = chain_lifetime_child_capacity(selected, limits, measure)
-    overlap += child.retained_bytes + child.execution_bytes
-  }
-  let capacity = bounded_relation_chain_capacity(sequence, limits, measure, []).unwrap()
-  assert_eq(capacity.execution_bytes, overlap)
-  let (active, state) = chain_lifetime_start(sequence, read)
+  let first = chain_lifetime_selected_child_capacity(
+    sequence, children, limits, measure, 0,
+  )
+  let last = chain_lifetime_selected_child_capacity(
+    sequence, children, limits, measure, 1,
+  )
+  let overlap = first.retained_bytes +
+    last.retained_bytes +
+    first.execution_bytes +
+    last.execution_bytes
+  let original = @execution.generated_sequence_capacity(
+    sequence, limits, measure,
+  ).unwrap()
+  let capacity = selected_relation_chain_capacity(
+    sequence, limits, measure, children,
+  ).unwrap()
+  assert_eq(
+    capacity.execution_bytes,
+    Int64::max(
+      original.execution_bytes,
+      overlap + chain_lifetime_start_control_bytes(2),
+    ),
+  )
+  let (active, state) = selected_relation_chain_execution_state(
+    sequence,
+    [managed_provider_relation_input(read)],
+    limits,
+    measure,
+    10000,
+    None,
+    children,
+  ).unwrap()
   let mut output = None
   for _ in 0..<100000 {
     if output is Some(_) {
@@ -1074,7 +1150,7 @@ test "an unaudited first child keeps the complete conservative suffix" {
     }
   }
   assert_eq(@execution.completed_row_count(output.unwrap()), 3)
-  assert_eq(state.children.length(), count)
+  assert_eq(state.children.length(), 2)
   assert_true(cleanup_managed_provider(active).unwrap())
   assert_true(state.children.is_empty())
   assert_true(@execution.completed_output_available(source))
