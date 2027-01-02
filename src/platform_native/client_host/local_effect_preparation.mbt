@@ -206,8 +206,18 @@ pub fn[I, E] NativeLocalJournalCapture::prepare_file_effect_in_original_read(
   in_preparation(() => {
     self
     .prepare_effect_work_in_request(
-      parent, input, body, contracts, material, route, writers, models, custody,
-      principal, clock,
+      parent,
+      input,
+      body,
+      contracts,
+      material,
+      route,
+      writers,
+      models,
+      environment.listings,
+      custody,
+      principal,
+      clock,
     )
     .map_err(refuse_effect)
   })
@@ -226,6 +236,7 @@ fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
   route : NativeLocalEffectPreparationRoute,
   writers : NativeLocalEffectWriters,
   models : Array[NativeLocalEffectModelInput],
+  listings : NativeLocalListingOrigins,
   custody : NativeLocalEffectPreparationCustody,
   principal : String,
   clock : () -> String,
@@ -293,6 +304,7 @@ fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
         contracts,
         custody.retain_work,
         custody.return_body,
+        listings,
         values=material.values,
         model_work=custody.model_work,
         live=custody.live,
@@ -309,6 +321,7 @@ fn[I] NativeLocalJournalCapture::prepare_effect_work_in_request(
         custody.retain_work,
         custody.return_body,
         custody.live,
+        listings,
         values=material.values,
         model_work=custody.model_work,
       ) catch {

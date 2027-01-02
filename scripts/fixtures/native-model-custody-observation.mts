@@ -2,7 +2,8 @@
 // payloads stay encrypted and the observation never reads the epoch key.
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {lstatSync} from 'node:fs';
+import {lstatSync, readFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
 import {canonicalText} from '../check-canonical-json.mjs';
 import type {DatabaseSync, SQLOutputValue} from 'node:sqlite';
 
@@ -103,7 +104,8 @@ function holdingCid({definition, authority, scope, slot, attempt}: Scope, phase:
   }));
 }
 
-function readRecords(database: DatabaseSync, namespace: string, expectedCount: number, maximumBytes: number) {
+function readRecords(database: DatabaseSync, namespace: string, expectedCount: number, maximumBytes: number,
+  capturedInputKey?: string) {
   const rows = database.prepare(`
     SELECT record_key, revision,
       CASE WHEN typeof(body) = 'blob' AND length(body) BETWEEN 1 AND ? THEN body END AS body
@@ -111,10 +113,43 @@ function readRecords(database: DatabaseSync, namespace: string, expectedCount: n
   `).all(maximumBytes, namespace, expectedCount + 1);
   assert.equal(rows.length, expectedCount, `Unexpected record count in ${namespace}`);
   for (const {record_key: key, body} of rows) {
-    requireCid(key);
+    if (capturedInputKey === undefined || key !== capturedInputKey) requireCid(key);
     assert(body instanceof Uint8Array, `Invalid record extent in ${namespace}`);
   }
   return new Map(rows.map(row => [row.record_key as string, row as RetainedRow]));
+}
+
+function readCapturedModelInputScope(journal: DatabaseSync, definition: string) {
+  requireCid(definition);
+  const index = journal.prepare(`
+    SELECT revision, CASE WHEN typeof(body) = 'blob' AND length(body) = 142 THEN body END AS body
+    FROM actql_records WHERE namespace = 'client_model_call_scopes' AND record_key = ?
+  `).get(definition);
+  assert(index?.body instanceof Uint8Array);
+  assert.equal(index.revision, 0);
+  const bytes = Buffer.from(index.body);
+  const scope = bytes.toString('utf8', 0, 71), input = bytes.toString('utf8', 71);
+  requireCid(scope);
+  requireCid(input);
+  return {scope, input, key: 'captured-input:' + definition + ':' + input, indexCid: cid(bytes)};
+}
+
+function inspectCapturedModelInput(reference: RetainedRow, journalPath: string, definition: string,
+  scope: ReturnType<typeof readCapturedModelInputScope>) {
+  assert.equal(reference.revision, 0);
+  assert.equal(reference.body.byteLength, 68);
+  const wire = Buffer.from(reference.body);
+  const bytes = wire.readUInt32LE();
+  const ciphertext = 'sha256:' + wire.toString('utf8', 4);
+  requireCid(ciphertext);
+  const path = join(dirname(dirname(journalPath)), 'results', '.model-evidence',
+    'input-' + definition.slice(7) + '-' + scope.input.slice(7));
+  const entry = lstatSync(path);
+  assert(entry.isFile());
+  assert(bytes > 0);
+  assert.equal(entry.size, bytes);
+  assert.equal(cid(readFileSync(path)), ciphertext);
+  return {...scope, bytes, ciphertext, referenceCid: cid(wire)};
 }
 
 function rowJson<Value>(row: RetainedRow): Value {
@@ -296,10 +331,17 @@ export async function inspectNativeModelCustody({
     const store = new DatabaseSync(storePath, {readOnly: true});
     try {
       const originalResultContracts = inspectRetainedResultContracts(store, publicationContracts);
+      const modelInputScope = singleEffect ? readCapturedModelInputScope(journal, definition.run_definition_cid) : undefined;
       const cells = readRecords(store, 'model_evidence_custody',
         capturedSources.length + settledCount * (settledRoles.length + 1) +
-        (dependent ? 1 : 0) - Number(enteredRawAbsent),
-        evidenceRecordBytes);
+        (dependent ? 1 : 0) - Number(enteredRawAbsent) + Number(modelInputScope !== undefined),
+        evidenceRecordBytes, modelInputScope?.key);
+      const capturedModelInput = modelInputScope === undefined ? undefined : (() => {
+        const reference = cells.get(modelInputScope.key);
+        assert(reference, 'Missing the original Model input reference');
+        cells.delete(modelInputScope.key);
+        return inspectCapturedModelInput(reference, journalPath, definition.run_definition_cid, modelInputScope);
+      })();
       const claimedTasks = new Set();
       const scopes = new Set();
       const slots = new Set();
@@ -408,6 +450,7 @@ export async function inspectNativeModelCustody({
       }
       assert.deepEqual([...claimedTasks].sort(), [...tasks].sort());
       assert.equal(scopes.size, count);
+      if (capturedModelInput !== undefined) assert(scopes.has(capturedModelInput.scope));
       assert.equal(slots.size, count);
       assert.equal(cells.size, 0, 'Unexpected Model holdings in the fresh project');
       if (dependent) {
@@ -442,6 +485,7 @@ export async function inspectNativeModelCustody({
       assert.deepEqual(fileGeneration(storePath), originalStore);
       return {runId, definition: definition.run_definition_cid, authority, policy, observed, originalResultContracts,
         ...(sourceEvidence.length === 0 ? {} : {sourceEvidence}),
+        ...(capturedModelInput === undefined ? {} : {capturedModelInput}),
         ...(receiver === null ? {} : {receiver}), ...(terminalRun === null ? {} : {terminalRun}),
         ...(beforeReply ? {submissionBeforeReply} : {})};
     } finally { store.close(); }

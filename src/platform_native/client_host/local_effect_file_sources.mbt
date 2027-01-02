@@ -540,6 +540,7 @@ fn[I] NativeRegisteredEffectPlan::adopt_work(
   contracts : @local.ClientInstalledSequenceContracts,
   retain : (NativeLocalFileEffectWork) -> Unit,
   body_returned : () -> Unit,
+  listings : NativeLocalListingOrigins,
   values~ : @local.ClientLocalValuesInstallationData?,
   model_work~ : Array[NativeClientMockModelWork] = [],
   live~ : () -> Bool,
@@ -570,6 +571,7 @@ fn[I] NativeRegisteredEffectPlan::adopt_work(
       body,
       selected.plan,
       [],
+      listings,
       work => {
         inputs.retain_bound_sources(work, selected.site)
         selected.retain_work(work, retain)
@@ -1110,8 +1112,8 @@ pub fn[I] NativeLocalModelEffectSelection::adopt_resumed_model_work(
       materials.prepared,
       selected.plan,
       capture_recipes,
+      self.listings,
     )
-    work.acquisition.recovery = Some((self.listings, self.inputs))
     self.inputs.retain_bound_sources(work, selected.site)
     work.resumed_model = Some((saved, continuation))
     selected.retain_work(work, retain)
@@ -1155,7 +1157,6 @@ pub(all) enum NativeLocalEffectSourceReceipt {
 
 ///|
 pub struct NativeLocalFileEffectSources {
-  priv mut recovery : (NativeLocalListingOrigins, NativeRegisteredEffectInputs)?
   priv mut project_selection : String?
   mut registered_site : NativeLocalRegisteredEffectSourcePorts?
   priv mut bound_inputs : NativeRegisteredEffectInputs?
@@ -1174,7 +1175,6 @@ pub struct NativeLocalFileEffectSources {
 ///|
 pub fn NativeLocalFileEffectSources::new() -> NativeLocalFileEffectSources {
   {
-    recovery: None,
     project_selection: None,
     registered_site: None,
     bound_inputs: None,
@@ -1205,7 +1205,7 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
   )
   guard self.read_lifetime.is_live() &&
     acquisition.direct_receipts.is_empty() &&
-    acquisition.recovery is Some((listings, inputs)) &&
+    acquisition.bound_inputs is Some(inputs) &&
     model.request == self.first.request &&
     physical_equal(model.definition, self.first.definition) &&
     @publication.publication_contract_identity(model.definition) ==
@@ -1221,7 +1221,7 @@ pub fn NativeLocalFileEffectWork::restore_model_query_inputs(
   }
   restore_recorded_effect_queries(
     continuation.source_captures(),
-    listings,
+    self.listings,
     inputs,
     run,
     self.first.request,

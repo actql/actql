@@ -613,6 +613,7 @@ test "File Effect planning uses admitted capabilities and only the original Mode
           original.materials.prepared,
           plan,
           [],
+          NativeLocalFileRun::new().model_listing_origins(None),
         )
         let evidence_bytes = 4096L
         let evidence = reserve_file_effect_evidence_on_ledger(
@@ -1185,7 +1186,8 @@ test "File Effect and its Result receiver use one producer and return both alias
           })
           .unwrap()
         request.enter().unwrap()
-        defer request.leave().unwrap()
+        let mut request_entered = true
+        defer (if request_entered { request.leave().unwrap() })
         let parent = @local.begin_backed_request_preparation(
           initial, intent, policy,
         ).unwrap()
@@ -1256,7 +1258,13 @@ test "File Effect and its Result receiver use one producer and return both alias
           )
           .unwrap()
           .unwrap()
-        let work = NativeLocalFileEffectWork::new(original, prepared, plan, [])
+        let work = NativeLocalFileEffectWork::new(
+          original,
+          prepared,
+          plan,
+          [],
+          NativeLocalFileRun::new().model_listing_origins(None),
+        )
         work.effect_host = Some(host)
         work.effect_capture = Some(captured)
         let dag = @strategy.captured_effect_run_dag(captured)
@@ -1404,7 +1412,14 @@ test "File Effect and its Result receiver use one producer and return both alias
         assert_false(
           @strategy.captured_completed_unit_results_match(pin.pins, dag, 0),
         )
-        @local.retire_installed_managed_run(run).unwrap()
+        request.leave().unwrap()
+        request_entered = false
+        request
+        .close(after_execution=() => {
+          @local.retire_installed_managed_run(run).unwrap()
+          true
+        })
+        .unwrap()
         let usage = @resources.ledger_usage(ledger)
         assert_eq((usage.holdings, usage.live_reservations), (0, 0))
         assert_eq(

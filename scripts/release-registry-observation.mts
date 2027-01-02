@@ -153,8 +153,10 @@ export async function observeNpmPackageRelease(directory: string, expectedSha256
   return observeNpmCohort(directory, expectedSha256, verifyPackageRelease, 'Node', fetchResponse);
 }
 
-export async function observeNativeCliNpmRelease(directory: string, expectedSha256: string, {fetchResponse = fetch} = {}) {
-  return observeNpmCohort(directory, expectedSha256, verifyNativeCliRelease, 'Native CLI', fetchResponse);
+export async function observeNativeCliNpmRelease(directory: string, expectedSha256: string,
+    {fetchResponse = fetch, sourceRepository}: {fetchResponse?: FetchResponse; sourceRepository?: string} = {}) {
+  const verify = (candidate: string) => verifyNativeCliRelease(candidate, {sourceRepository});
+  return observeNpmCohort(directory, expectedSha256, verify, 'Native CLI', fetchResponse);
 }
 
 async function observeNpmCohort(directory: string, expectedSha256: string, verify: VerifyCohort, label: string,

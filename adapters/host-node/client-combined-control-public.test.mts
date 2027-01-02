@@ -449,9 +449,15 @@ test('adopted Local records a failed Vectors Run after its partial Result writer
   scratch.passed();
 });
 
-for (const sourceFreeMaxWork of [102, 103]) {
+// The VALUES output port scans both generated IDs, compares them, scans the
+// field name, and seals the port. VALUES then charges the field, six
+// transitions per scalar row, and the output. The following operations spend
+// their own limits, including their respective handoffs.
+const valuesOutputPreparation = 3 * ('values_0'.length + 1) + ('id'.length + 1) + 1;
+const exactScalarOperationWork = valuesOutputPreparation + 1 + scalarRows.length * 6 + 1;
+for (const sourceFreeMaxWork of [exactScalarOperationWork - 1, exactScalarOperationWork]) {
   const input = JSON.parse(retainedValuesProgram(scalarRows, 'true'));
-  const checkWorkLimit = (open: Parameters<typeof checkRetainedValues>[0]) => sourceFreeMaxWork === 102
+  const checkWorkLimit = (open: Parameters<typeof checkRetainedValues>[0]) => sourceFreeMaxWork < exactScalarOperationWork
     ? checkRetainedValuesFailure(open, input, 'sequence.input_limit')
     : checkRetainedValues(open, input, scalarRows);
   test(`adopted Local preserves the scalar chain outcome at work limit ${sourceFreeMaxWork}`, async t => {

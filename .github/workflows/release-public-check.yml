@@ -6,6 +6,18 @@ name: Published release check
 on:
   workflow_dispatch:
     inputs:
+      release_request_json:
+        description: Original fixed release request JSON
+        type: string
+        required: true
+      release_set_sha256:
+        description: Externally retained upper release-set SHA256
+        type: string
+        required: true
+      node_target_id:
+        description: Original Node target ID in the fixed release set
+        type: string
+        required: true
       candidate_sha:
         description: Exact source H of the successful release candidate
         type: string
@@ -52,6 +64,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       sha: ${{ steps.verify.outputs.sha }}
+      package-version: ${{ steps.verify.outputs.package-version }}
       run-id: ${{ steps.verify.outputs.run-id }}
       run-attempt: ${{ steps.verify.outputs.run-attempt }}
       node-artifact-id: ${{ steps.verify.outputs.node-artifact-id }}
@@ -66,6 +79,9 @@ jobs:
         id: verify
         env:
           CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          RELEASE_REQUEST_JSON: ${{ inputs.release_request_json }}
+          RELEASE_SET_SHA256: ${{ inputs.release_set_sha256 }}
+          NODE_TARGET_ID: ${{ inputs.node_target_id }}
           CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
           CANDIDATE_RUN_ATTEMPT: ${{ inputs.candidate_run_attempt }}
           NODE_ARTIFACT_ID: ${{ inputs.node_artifact_id }}
@@ -77,8 +93,19 @@ jobs:
           node --input-type=module <<'JS'
           import assert from 'node:assert/strict';
           import {writeFileSync, appendFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
           import {join} from 'node:path';
           const env = process.env, sha = env.CANDIDATE_SHA, runId = env.CANDIDATE_RUN_ID, attempt = env.CANDIDATE_RUN_ATTEMPT;
+          const {RELEASE_REQUEST_JSON: requestJson,
+            RELEASE_SET_SHA256: setSha256, NODE_TARGET_ID: targetId} = env;
+          const request = JSON.parse(requestJson), version = request.version;
+          assert.equal(request.schemaVersion, 'actql-release-request/0.1');
+          assert.match(version, /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/u);
+          assert.equal(request.source?.commit, sha);
+          assert.match(setSha256, /^[a-f0-9]{64}$/u);
+          assert.match(targetId, /^[a-z][a-z0-9-]*$/u);
+          assert(request.targets?.some(target => target.id === targetId && target.ecosystem === 'npm'));
+          const releaseSet = {requestSha256: createHash('sha256').update(requestJson).digest('hex'), sha256: setSha256, targetId};
           assert.match(sha, /^[a-f0-9]{40}$/u);
           for (const value of [runId, attempt, env.NODE_ARTIFACT_ID, env.NATIVE_ARTIFACT_ID]) {
             assert.match(value, /^[1-9][0-9]*$/u); assert(Number.isSafeInteger(Number(value)));
@@ -102,7 +129,7 @@ jobs:
           const artifacts = [];
           for (const [kind, id, name] of [
             ['node', env.NODE_ARTIFACT_ID, `node-release-rc-${sha}-${runId}-${attempt}`],
-            ['native', env.NATIVE_ARTIFACT_ID, `native-public-0.0.2-${sha}-${runId}-${attempt}`]]) {
+            ['native', env.NATIVE_ARTIFACT_ID, `native-public-${version}-${sha}-${runId}-${attempt}`]]) {
             const artifact = await github(`/actions/artifacts/${id}`);
             assert.equal(String(artifact.id), id); assert.equal(artifact.name, name);
             assert.equal(String(artifact.workflow_run.id), runId); assert.equal(artifact.workflow_run.head_sha, sha);
@@ -117,12 +144,12 @@ jobs:
             const response = await fetch(url, {headers: {accept: 'application/json'}, signal: AbortSignal.timeout(30000)});
             assert.equal(response.status, 200, `Public tags unavailable: ${name}`);
             const tags = await response.json(); latest.push({name, url, tags});
-            assert.equal(tags.latest, '0.0.2', `Wrong public latest: ${name}`);
+            assert.equal(tags.latest, version, `Wrong public latest: ${name}`);
           }
           writeFileSync(join(env.RUNNER_TEMP, 'public-inputs.json'), JSON.stringify({observedAt: new Date().toISOString(),
-            sourceSha: sha, candidateRun: run, artifacts, latest, manifestSha256: {
+            sourceSha: sha, version, candidateRun: run, artifacts, releaseSet, latest, manifestSha256: {
               node: env.NODE_MANIFEST_SHA256, native: env.NATIVE_MANIFEST_SHA256}}, null, 2) + '\n', {flag: 'wx'});
-          for (const [name, value] of [['sha', sha], ['run-id', runId], ['run-attempt', attempt],
+          for (const [name, value] of [['sha', sha], ['package-version', version], ['run-id', runId], ['run-attempt', attempt],
             ['node-artifact-id', env.NODE_ARTIFACT_ID], ['native-artifact-id', env.NATIVE_ARTIFACT_ID],
             ['node-manifest-sha256', env.NODE_MANIFEST_SHA256], ['native-manifest-sha256', env.NATIVE_MANIFEST_SHA256]]) {
             appendFileSync(env.GITHUB_OUTPUT, `${name}=${value}\n`);
@@ -178,6 +205,7 @@ jobs:
         env:
           SOURCE_SHA: ${{ needs.candidate.outputs.sha }}
           MANIFEST_SHA256: ${{ needs.candidate.outputs.node-manifest-sha256 }}
+          PACKAGE_VERSION: ${{ needs.candidate.outputs.package-version }}
           EXPECTED_PLATFORM: ${{ matrix.platform }}
           EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
@@ -187,7 +215,9 @@ jobs:
           import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';
           const bytes = readFileSync(process.env.RUNNER_TEMP + '/node-public-input/node-release-rc/release.json');
           assert.equal(createHash('sha256').update(bytes).digest('hex'), process.env.MANIFEST_SHA256);
-          assert.equal(JSON.parse(bytes).sourceSha, process.env.SOURCE_SHA);
+          const manifest = JSON.parse(bytes);
+          assert.equal(manifest.sourceSha, process.env.SOURCE_SHA);
+          assert.equal(manifest.cohort.packageVersion, process.env.PACKAGE_VERSION);
           assert.equal(process.platform, process.env.EXPECTED_PLATFORM); assert.equal(process.arch, process.env.EXPECTED_ARCH);
           JS
       - name: Download the original Native adopter cohort for the README
@@ -199,22 +229,68 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/node-public-native-input
           merge-multiple: true
+      - name: Install the pinned formatter for original source verification
+        shell: bash
+        run: |
+          node --experimental-strip-types scripts/setup-moonbit.mts
+          formatter_toolchain="$PWD/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
+          echo "MOON_HOME=$formatter_toolchain" >> "$GITHUB_ENV"
+          echo "$formatter_toolchain/bin" >> "$GITHUB_PATH"
+      - name: Reconstruct and verify the fixed release set from the original cohorts
+        env:
+          RELEASE_REQUEST_JSON: ${{ inputs.release_request_json }}
+          RELEASE_SET_SHA256: ${{ inputs.release_set_sha256 }}
+          NODE_TARGET_ID: ${{ inputs.node_target_id }}
+          NATIVE_MANIFEST_SHA256: ${{ needs.candidate.outputs.native-manifest-sha256 }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFileSync, writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          const env = process.env, temp = env.RUNNER_TEMP;
+          const request = JSON.parse(env.RELEASE_REQUEST_JSON);
+          const node = request.targets.find(target => target.id === env.NODE_TARGET_ID);
+          const native = request.targets.filter(target => target.ecosystem === 'npm' && target.packages.includes('actql'));
+          assert.equal(request.targets.length, 2, 'The public check consumes the original Node and Native npm cohorts');
+          assert.equal(native.length, 1);
+          assert(node && node !== native[0]);
+          const nativeDirectory = join(temp, 'node-public-native-input');
+          const manifest = readFileSync(join(nativeDirectory, 'release.json'));
+          assert.equal(createHash('sha256').update(manifest).digest('hex'), env.NATIVE_MANIFEST_SHA256);
+          writeFileSync(join(temp, 'public-release-request.json'), env.RELEASE_REQUEST_JSON, {flag: 'wx'});
+          writeFileSync(join(temp, 'public-release-cohorts.json'), JSON.stringify([
+            {targetId: node.id, kind: 'node-npm', directory: join(temp, 'node-public-input', 'node-release-rc')},
+            {targetId: native[0].id, kind: 'native-npm', directory: nativeDirectory}
+          ]), {flag: 'wx'});
+          JS
+          node scripts/release.mjs freeze "$RUNNER_TEMP/public-release-request.json" \
+            "$RUNNER_TEMP/public-release-cohorts.json" "$RUNNER_TEMP/public-fixed-release-set" >/dev/null
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFileSync} from 'node:fs';
+          const bytes = readFileSync(process.env.RUNNER_TEMP + '/public-fixed-release-set/release-set.json');
+          assert.equal(createHash('sha256').update(bytes).digest('hex'), process.env.RELEASE_SET_SHA256);
+          JS
       - name: Consume only the original exact public Node version and bytes
         env:
           MANIFEST_SHA256: ${{ needs.candidate.outputs.node-manifest-sha256 }}
           NATIVE_MANIFEST_SHA256: ${{ needs.candidate.outputs.native-manifest-sha256 }}
           TARGET: ${{ matrix.target }}
+          RELEASE_SET_SHA256: ${{ inputs.release_set_sha256 }}
+          NODE_TARGET_ID: ${{ inputs.node_target_id }}
+        shell: bash
         run: |
-          if [ -f scripts/stage-node-local-runtime.mts ]; then
-            platform="$TARGET"
-            if [ "$platform" = linux-x64 ]; then platform=linux-x64-gnu; fi
-            export ACTQL_TEST_NATIVE_LOCAL_CLI="$RUNNER_TEMP/node-public-native/adopt"
-            export ACTQL_TEST_README_NATIVE_RUNTIME="$RUNNER_TEMP/node-public-native/local-runtime"
-            node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/node-public-native-input" \
-              "$NATIVE_MANIFEST_SHA256" "$platform" "$ACTQL_TEST_README_NATIVE_RUNTIME"
-          fi
+          platform="$TARGET"
+          if [ "$platform" = linux-x64 ]; then platform=linux-x64-gnu; fi
+          export ACTQL_TEST_NATIVE_LOCAL_CLI="$RUNNER_TEMP/node-public-native/adopt"
+          export ACTQL_TEST_README_NATIVE_RUNTIME="$RUNNER_TEMP/node-public-native/local-runtime"
+          node scripts/stage-node-local-runtime.mjs "$RUNNER_TEMP/node-public-native-input" \
+            "$NATIVE_MANIFEST_SHA256" "$platform" "$ACTQL_TEST_README_NATIVE_RUNTIME"
           node scripts/test-package-release-readme.mjs "$RUNNER_TEMP/node-public-input/node-release-rc" \
-            "$RUNNER_TEMP/node-public-receipt.json" --public-registry "$MANIFEST_SHA256"
+            "$RUNNER_TEMP/node-public-receipt.json" --public-registry "$MANIFEST_SHA256" \
+            --release-set "$RUNNER_TEMP/public-fixed-release-set" "$RELEASE_SET_SHA256" --target "$NODE_TARGET_ID"
       - name: Retain actual public Node outcomes and original fixture observations
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -235,6 +311,9 @@ jobs:
     name: Published Native (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: original-candidate
     strategy:
       fail-fast: false
       matrix:
@@ -251,17 +330,28 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ needs.candidate.outputs.sha }}
+          path: original-candidate
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22.22.0'
           cache: npm
+          cache-dependency-path: original-candidate/package-lock.json
       - run: npm ci
+      - name: Checkout the independently fixed public verifier
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: public-verifier
+          persist-credentials: false
+      - name: Load dependencies of the fixed public verifier
+        working-directory: public-verifier
+        run: npm ci
       - name: Install the pinned formatter for original source verification
         shell: bash
         run: |
           node --experimental-strip-types scripts/setup-moonbit.mts
-          formatter_toolchain="$GITHUB_WORKSPACE/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
+          formatter_toolchain="$PWD/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
           echo "MOON_HOME=$formatter_toolchain" >> "$GITHUB_ENV"
           echo "$formatter_toolchain/bin" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -276,6 +366,7 @@ jobs:
         env:
           SOURCE_SHA: ${{ needs.candidate.outputs.sha }}
           MANIFEST_SHA256: ${{ needs.candidate.outputs.native-manifest-sha256 }}
+          PACKAGE_VERSION: ${{ needs.candidate.outputs.package-version }}
           EXPECTED_PLATFORM: ${{ matrix.platform }}
           EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
@@ -285,15 +376,19 @@ jobs:
           import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';
           const bytes = readFileSync(process.env.RUNNER_TEMP + '/native-public-input/release.json');
           assert.equal(createHash('sha256').update(bytes).digest('hex'), process.env.MANIFEST_SHA256);
-          assert.equal(JSON.parse(bytes).sourceSha, process.env.SOURCE_SHA);
+          const manifest = JSON.parse(bytes);
+          assert.equal(manifest.sourceSha, process.env.SOURCE_SHA);
+          assert.equal(manifest.cohort.packageVersion, process.env.PACKAGE_VERSION);
           assert.equal(process.platform, process.env.EXPECTED_PLATFORM); assert.equal(process.arch, process.env.EXPECTED_ARCH);
           JS
       - name: Consume the published launcher and selected original OS payload
         env:
           MANIFEST_SHA256: ${{ needs.candidate.outputs.native-manifest-sha256 }}
+        shell: bash
         run: |
-          node scripts/test-native-cli-public-install.mjs "$RUNNER_TEMP/native-public-input" \
-            "$MANIFEST_SHA256" "$RUNNER_TEMP/native-public-receipt.json"
+          node "$GITHUB_WORKSPACE/public-verifier/scripts/test-native-cli-public-install.mjs" \
+            "$RUNNER_TEMP/native-public-input" "$MANIFEST_SHA256" \
+            "$RUNNER_TEMP/native-public-receipt.json" --fixture-source "$PWD"
       - name: Retain actual public Native outcomes and safe raw commands
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

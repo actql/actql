@@ -96,12 +96,9 @@ fn retained_effect_producer_dependency(
     64,
   ).unwrap()
   let token = owner.bind_effect_producer_artifact(artifact).unwrap()
-  let request = @host.prepare_client_effect_request_identity(
-    materials.prepared,
-    retained_compute_cid("c"),
-    "original-effect-caller",
-    @host.source_free_caller_input_intent_cid(),
-  ).unwrap()
+  guard materials.request is Some(request) else {
+    fail("Missing transported Source request")
+  }
   let foreign_dispatch = @host.prepare_client_effect_source_dispatch(
     materials.allowed,
     materials.run_definition,

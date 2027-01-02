@@ -6,23 +6,34 @@ import {nativeCliPublicSelection, nativeCliPublicInstallCommand, admitPublicCliL
 
 test('public Native consumer binds one original digest and a separate new receipt without registry overrides', () => {
   const root = join(tmpdir(), 'public-cli-selection'), rc = join(root, 'rc'), receipt = join(root, 'receipt.json');
-  assert.deepEqual(nativeCliPublicSelection([rc, 'a'.repeat(64), receipt]), {directory: rc, manifestSha256: 'a'.repeat(64), receiptPath: receipt});
+  const selected = {directory: rc, manifestSha256: 'a'.repeat(64), receiptPath: receipt};
+  assert.deepEqual(nativeCliPublicSelection([rc, selected.manifestSha256, receipt]), selected);
+  const fixtureSource = join(root, 'original-source');
+  assert.deepEqual(nativeCliPublicSelection([rc, selected.manifestSha256, receipt, '--fixture-source', fixtureSource]),
+    {...selected, sourceRepository: fixtureSource});
+  assert.throws(() => nativeCliPublicSelection([rc, selected.manifestSha256, receipt, '--fixture-source', 'relative']));
   for (const args of [[rc, 'changed', receipt], [rc, 'a'.repeat(64), join(rc, 'receipt.json')],
     [rc, 'a'.repeat(64), receipt, '--registry', 'https://foreign.invalid/'], ['relative', 'a'.repeat(64), receipt]]) {
     assert.throws(() => nativeCliPublicSelection(args));
   }
-  assert.deepEqual(nativeCliPublicInstallCommand(), ['install', '--save-exact', '--ignore-scripts', '--engine-strict',
-    '--no-audit', '--no-fund', '--registry', 'https://registry.npmjs.org/', 'actql@0.0.2']);
+  for (const version of ['0.0.2', '0.0.3']) {
+    assert.deepEqual(nativeCliPublicInstallCommand(version), ['install', '--save-exact', '--ignore-scripts',
+      '--engine-strict', '--no-audit', '--no-fund', '--registry', 'https://registry.npmjs.org/', `actql@${version}`]);
+  }
+  for (const version of ['latest', '^0.0.3', '0.0.3-rc.1', '1.0.0']) {
+    assert.throws(() => nativeCliPublicInstallCommand(version));
+  }
 });
 
 type TestLock = Parameters<typeof admitPublicCliLock>[0];
 
-function fixture() {
-  const manifest = {packages: ['@actql/cli-linux-x64-gnu', '@actql/cli-darwin-arm64', 'actql'].map(name =>
-    ({name, version: '0.0.2', integrity: 'sha512-' + name}))};
-  const lock: TestLock = {lockfileVersion: 3, packages: {'': {dependencies: {actql: '0.0.2'}}, ...Object.fromEntries(manifest.packages.map(item =>
+function fixture(version = '0.0.2') {
+  const manifest = {cohort: {packageVersion: version},
+    packages: ['@actql/cli-linux-x64-gnu', '@actql/cli-darwin-arm64', 'actql'].map(name =>
+      ({name, version, integrity: 'sha512-' + name}))};
+  const lock: TestLock = {lockfileVersion: 3, packages: {'': {dependencies: {actql: version}}, ...Object.fromEntries(manifest.packages.map(item =>
     ['node_modules/' + item.name, {version: item.version, integrity: item.integrity,
-      resolved: 'https://registry.npmjs.org/' + item.name + '/-/fixture-0.0.2.tgz'}]))}};
+      resolved: `https://registry.npmjs.org/${item.name}/-/fixture-${version}.tgz`}]))}};
   return {manifest, lock};
 }
 
@@ -33,6 +44,10 @@ test('public Native lock requires the real entry and selected OS, permits only o
   assert.equal(admitPublicCliLock(lock, manifest, 'linux-x64-gnu').length, 2);
   delete lock.packages['node_modules/@actql/cli-linux-x64-gnu'];
   assert.throws(() => admitPublicCliLock(lock, manifest, 'linux-x64-gnu'));
+  const current = fixture('0.0.3');
+  assert.equal(admitPublicCliLock(current.lock, current.manifest, 'darwin-arm64').length, 3);
+  assert.throws(() => admitPublicCliLock(current.lock, manifest, 'darwin-arm64'));
+  assert.throws(() => admitPublicCliLock(fixture().lock, current.manifest, 'darwin-arm64'));
 });
 
 test('public Native lock rejects foreign registry, changed SRI, links, extra dependencies and copied selection', () => {

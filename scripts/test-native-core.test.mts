@@ -2700,7 +2700,7 @@ if (process.env.ACTQL_FIXTURE_PROFILE) {
   f.verifyExternal();
 });
 
-test('a failed scoped loop retains the original failure after its independent sibling finishes and closes', t => {
+test('scoped case failures retain the original exit while both profiles finish', t => {
   const f = fixture(t, {scoped: true}), events = join(f.root, 'failed-parallel-events.jsonl');
   const original = readFileSync(f.moon, 'utf8'), boundary = original.indexOf('\n') + 1;
   const probe = `
@@ -2713,28 +2713,36 @@ if (process.env.ACTQL_FIXTURE_PROFILE) {
 }
 `;
   writeFileSync(f.moon, original.slice(0, boundary) + probe + original.slice(boundary));
-  const result = spawnSync(process.execPath, ['scripts/test-native-core.mjs', '--deny-warn'], {
-    cwd: f.checkout, encoding: 'utf8', timeout: 15000,
-    env: {...f.env, ACTQL_TEST_NATIVE_CORE_SCOPED_JOBS: '2'},
-  });
-  assert.ifError(result.error); assert.equal(result.status, 7, result.stdout + result.stderr);
-  const phases = result.stderr.split('\n').filter(line => line.startsWith('ACTQL_NATIVE_CI_PHASE '))
-    .map(line => JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length)));
-  const failed = phases.find(value => value.profile === 'runtime-values');
-  assert.deepEqual({...failed, milliseconds: 0}, {phase: 'scoped-profile', profile: 'runtime-values', milliseconds: 0,
-    expectedCases: 2, attemptedCases: 1, passedCases: 0, failedCases: 1, unexecutedCases: 1, succeeded: false});
-  const completed = phases.find(value => value.profile === 'scoped-review-values');
-  assert.equal(completed.passedCases, 5); assert.equal(completed.unexecutedCases, 0);
-  const timeline = readFileSync(events, 'utf8').trim().split('\n').map(JSON.parse as (line: string) => ScopedEvent);
-  assert.equal(timeline.filter(event => event.profile === 'runtime-values').length, 1);
-  const sibling = timeline.filter(event => event.profile === 'scoped-review-values');
-  assert.equal(sibling.length, 10, 'All five original sibling cases must start and finish');
-  assert.equal(sibling.at(-1)!.phase, 'end');
-  for (let index = 0; index < sibling.length; index += 2) {
-    assert.equal(sibling[index].phase, 'start'); assert.equal(sibling[index + 1].phase, 'end');
-    assert.equal(sibling[index].pid, sibling[index + 1].pid);
+  for (const jobs of ['1', '2']) {
+    writeFileSync(events, '');
+    const result = spawnSync(process.execPath, ['scripts/test-native-core.mjs', '--deny-warn'], {
+      cwd: f.checkout, encoding: 'utf8', timeout: 15000,
+      env: {...f.env, ACTQL_TEST_NATIVE_CORE_SCOPED_JOBS: jobs},
+    });
+    assert.ifError(result.error); assert.equal(result.status, 7, result.stdout + result.stderr);
+    const phases = result.stderr.split('\n').filter(line => line.startsWith('ACTQL_NATIVE_CI_PHASE '))
+      .map(line => JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length)));
+    const failed = phases.find(value => value.profile === 'runtime-values');
+    assert.deepEqual({...failed, milliseconds: 0}, {phase: 'scoped-profile', profile: 'runtime-values', milliseconds: 0,
+      expectedCases: 2, attemptedCases: 2, passedCases: 0, failedCases: 2, unexecutedCases: 0, succeeded: false});
+    const failures = result.stderr.split('\n').filter(line => line.startsWith('ACTQL_NATIVE_SCOPED_CASE_FAILURE '))
+      .map(line => JSON.parse(line.slice('ACTQL_NATIVE_SCOPED_CASE_FAILURE '.length)));
+    assert.equal(failures.length, 2);
+    assert.equal(new Set(failures.map(failure => JSON.stringify([failure.source, failure.index]))).size, 2);
+    assert(failures.every(failure => failure.profile === 'runtime-values' && failure.status === 7));
+    const completed = phases.find(value => value.profile === 'scoped-review-values');
+    assert.equal(completed.passedCases, 5); assert.equal(completed.unexecutedCases, 0);
+    const timeline = readFileSync(events, 'utf8').trim().split('\n').map(JSON.parse as (line: string) => ScopedEvent);
+    assert.equal(timeline.filter(event => event.profile === 'runtime-values').length, 2);
+    const sibling = timeline.filter(event => event.profile === 'scoped-review-values');
+    assert.equal(sibling.length, 10, 'All five original sibling cases must start and finish');
+    assert.equal(sibling.at(-1)!.phase, 'end');
+    for (let index = 0; index < sibling.length; index += 2) {
+      assert.equal(sibling[index].phase, 'start'); assert.equal(sibling[index + 1].phase, 'end');
+      assert.equal(sibling[index].pid, sibling[index + 1].pid);
+    }
+    for (const pid of new Set(timeline.map(event => event.pid))) assert.throws(() => process.kill(pid, 0), {code: 'ESRCH'});
   }
-  for (const pid of new Set(timeline.map(event => event.pid))) assert.throws(() => process.kill(pid, 0), {code: 'ESRCH'});
   f.verifyExternal();
 });
 

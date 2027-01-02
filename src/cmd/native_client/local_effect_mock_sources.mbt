@@ -94,7 +94,6 @@ async fn LocalCommandBusinessPreparation::run_file_effect(
     native_mock_effect_record_bytes(installation),
     self.file_effect_ports(state, run, installation, business, arena, execution),
     model={
-      files: mock.bind(mock => mock.file_sources),
       adoption_cid: self.host.adoption_cid(),
       models: business.model_work,
       approval,

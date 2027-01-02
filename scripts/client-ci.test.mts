@@ -666,8 +666,8 @@ test('packed Source approval keeps independent read and Effect restart counters'
   const expected = JSON.parse(readFileSync(new URL(
     './fixtures/two-source-read-approval.expected.json', import.meta.url), 'utf8'));
   assert.deepEqual(expected.sourceProviderOpenCounts,
-    [[1, 0], [1, 0], [1, 1], [1, 1], [1, 1], [1, 1]]);
-  assert.deepEqual(expected.sourceReadSessions, [1, 0, 1, 0, 0, 0]);
+    [[0, 0], [0, 0], [1, 1], [1, 1], [1, 1], [1, 1]]);
+  assert.deepEqual(expected.sourceReadSessions, [0, 0, 2, 0, 0, 0]);
   assert.deepEqual(expected.effectWriteCounts, [0, 0, 0, 0, 1, 1]);
   assert.deepEqual(expected.restartBoundaries, ['source-waiting',
     'source-approval-committed', 'capture-waiting', 'approval-committed']);

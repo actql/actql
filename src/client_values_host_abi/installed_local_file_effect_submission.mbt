@@ -330,7 +330,6 @@ async fn InstalledLocalSubmission::run_file_effect(
       .map_err(issue => ModelApproval(issue)),
     )
     let model : @installed_host.NativeLocalFileEffectModelPorts = {
-      files: sources.bind(files => files.listings),
       adoption_cid: host.adoption_cid(),
       models: self.model.work,
       approval,

@@ -323,6 +323,7 @@ if (full) {
       if (tests.length === 0) return {status: 0};
       const profileStarted = performance.now();
       let attemptedCases = 0, passedCases = 0;
+      let firstFailure: ChildResult | undefined;
       let scoped: ReturnType<typeof prepareNativeCoreScopedProfile> | undefined;
       try {
         const profileNamespace = join(scopedScratch.path, profile);
@@ -368,6 +369,7 @@ if (full) {
           const scopedArgs = ['--target', 'native', ...args, test.source, '--index', String(test.index),
             '--target-dir', scoped.targetDirectory];
           attemptedCases++;
+          let passed = true;
           for (const savedPolicyPhase of nativeCoreScopedSavedPolicyPhases(test)) {
             const timeout = scopedDeadline - Date.now();
             if (timeout <= 0) throw new Error('Selected Native Core deadline exhausted');
@@ -385,11 +387,20 @@ if (full) {
               child.once('error', value => { error = value; });
               child.once('close', (status, signal) => resolve({status, signal, error}));
             });
-            if (result.error || result.status !== 0) return result;
+            if (result.error || result.status !== 0) {
+              console.error('ACTQL_NATIVE_SCOPED_CASE_FAILURE ' + JSON.stringify({
+                profile, source: test.source, index: test.index, name: test.name,
+                savedPolicyPhase, status: result.status, signal: result.signal,
+                launchError: result.error?.name,
+              }));
+              firstFailure ??= result;
+              passed = false;
+              break;
+            }
           }
-          passedCases++;
+          if (passed) passedCases++;
         }
-        return {status: 0};
+        return firstFailure ?? {status: 0};
       } finally {
         try {
           console.error('ACTQL_NATIVE_CI_PHASE ' + JSON.stringify({phase: 'scoped-profile', profile,
@@ -403,16 +414,16 @@ if (full) {
       }
     };
     const profiles = ['runtime-values', 'scoped-review-values'] as const;
-    if (scopedJobs === '2') {
-      // Both compiler target trees already exist independently. Share the
-      // original prerequisites and deadline; join every child before failure
-      // propagation or any scratch-lifetime confirmation.
-      const outcomes = await Promise.allSettled(profiles.map(runScopedProfile));
-      for (const outcome of outcomes) {
-        if (outcome.status === 'rejected') throw outcome.reason;
-        checkChild(outcome.value);
-      }
-    } else for (const profile of profiles) checkChild(await runScopedProfile(profile));
+    // Both compiler target trees already exist independently. Complete the
+    // selected profile loops before propagating any case failure.
+    const outcomes = scopedJobs === '2'
+      ? await Promise.allSettled(profiles.map(runScopedProfile))
+      : [await runScopedProfile(profiles[0]), await runScopedProfile(profiles[1])]
+        .map(value => ({status: 'fulfilled' as const, value}));
+    for (const outcome of outcomes) {
+      if (outcome.status === 'rejected') throw outcome.reason;
+      checkChild(outcome.value);
+    }
     scopedScratch.passed();
   }
 } else if (classification === 'focused' &&

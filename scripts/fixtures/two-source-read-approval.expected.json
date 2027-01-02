@@ -7,8 +7,8 @@
     {"name": "target_id", "contract": {"type": "string", "nullable": false, "max_utf8_bytes": 15}},
     {"name": "next_name", "contract": {"type": "string", "nullable": false, "max_utf8_bytes": 15}}
   ],
-  "sourceProviderOpenCounts": [[1, 0], [1, 0], [1, 1], [1, 1], [1, 1], [1, 1]],
-  "sourceReadSessions": [1, 0, 1, 0, 0, 0],
+  "sourceProviderOpenCounts": [[0, 0], [0, 0], [1, 1], [1, 1], [1, 1], [1, 1]],
+  "sourceReadSessions": [0, 0, 2, 0, 0, 0],
   "effectWriteCounts": [0, 0, 0, 0, 1, 1],
   "restartBoundaries": [
     "source-waiting",

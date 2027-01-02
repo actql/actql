@@ -4,6 +4,7 @@ pub(all) struct NativeLocalFileEffectWork {
   first : NativeLocalEffectCompilation
   _retained_prepared : @host.PreparedClientEffectComputation
   _retained_plan : @local.ClientInstalledEffectManagedPlan
+  priv listings : NativeLocalListingOrigins
   _retained_import_recipes : Array[Array[@execution.ExecutionCapacity]]
   mut source_start : NativeClientWorkFirstStart?
   mut resumed_model : (
@@ -123,11 +124,13 @@ pub fn NativeLocalFileEffectWork::new(
   prepared : @host.PreparedClientEffectComputation,
   plan : @local.ClientInstalledEffectManagedPlan,
   capture_recipes : Array[Array[@execution.ExecutionCapacity]],
+  listings : NativeLocalListingOrigins,
 ) -> NativeLocalFileEffectWork {
   {
     first,
     _retained_prepared: prepared,
     _retained_plan: plan,
+    listings,
     _retained_import_recipes: capture_recipes,
     source_start: None,
     resumed_model: None,

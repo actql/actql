@@ -2554,7 +2554,11 @@ async fn native_shared_file_effect_observes_and_previews(
     )
   }
   let state = @local_host.NativeLocalFileEffectWork::new(
-    original, prepared, plan, capture_recipes,
+    original,
+    prepared,
+    plan,
+    capture_recipes,
+    @local_host.NativeLocalFileRun::new().model_listing_origins(None),
   )
   guard borrow is @local_host.Effect(body) else {
     fail("expected the retained Effect body")
@@ -3463,7 +3467,11 @@ test "Native Source-only mapped UPDATE retains its parameterized Query capture a
     plan, 0,
   ).unwrap()
   let state = @local_host.NativeLocalFileEffectWork::new(
-    original, prepared, plan, capture_recipes,
+    original,
+    prepared,
+    plan,
+    capture_recipes,
+    @local_host.NativeLocalFileRun::new().model_listing_origins(None),
   )
   @local_host.return_native_client_submitted_request_body(borrow).unwrap()
   |> ignore
@@ -4002,7 +4010,11 @@ test "Native Values CREATE captures its Result dependencies and prepares its ori
     provider_factory=@local_host.native_local_request_provider_factory(),
   )
   let state = @local_host.NativeLocalFileEffectWork::new(
-    first, prepared, plan, recipes,
+    first,
+    prepared,
+    plan,
+    recipes,
+    @local_host.NativeLocalFileRun::new().model_listing_origins(None),
   )
   @local_host.return_native_client_submitted_request_body(borrow).unwrap()
   |> ignore

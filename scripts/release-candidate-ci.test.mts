@@ -3,7 +3,7 @@ import './release-node-local-runtime.test.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -356,29 +356,71 @@ test('the public Node README stages its authenticated Native adopter before inst
   assert.equal(readme.env.NATIVE_MANIFEST_SHA256, '${{ needs.candidate.outputs.native-manifest-sha256 }}');
   const commands = workflowCommands(t, ['node']);
   const options = {env: {TARGET: 'linux-x64', MANIFEST_SHA256: 'a'.repeat(64),
-    NATIVE_MANIFEST_SHA256: 'b'.repeat(64)}, keys: ['ACTQL_TEST_NATIVE_LOCAL_CLI', 'ACTQL_TEST_README_NATIVE_RUNTIME']};
-  const legacy = commands.run(readme.run, options);
-  assert.equal(legacy.status, 0, legacy.stderr);
-  assert.equal(legacy.calls.length, 1);
-  assert.ok(legacy.calls[0].argv.includes('--public-registry'));
+    NATIVE_MANIFEST_SHA256: 'b'.repeat(64), RELEASE_SET_SHA256: 'c'.repeat(64), NODE_TARGET_ID: 'node'},
+  keys: ['ACTQL_TEST_NATIVE_LOCAL_CLI', 'ACTQL_TEST_README_NATIVE_RUNTIME']};
+  const freeze = calls(job, 'release.mjs freeze');
+  assert.equal(freeze.if, undefined);
+  assert.ok(job.steps.indexOf(download) < job.steps.indexOf(freeze));
+  assert.ok(job.steps.indexOf(freeze) < job.steps.indexOf(readme));
+  assert.equal(job.steps.filter(step => isAction(step, 'download-artifact')).length, 2);
 
-  const stageScript = 'scripts/stage-node-local-runtime.mjs';
-  mkdirSync(join(commands.root, 'scripts'));
-  writeFileSync(join(commands.root, 'scripts/stage-node-local-runtime.mts'), '');
   const observed = commands.run(readme.run, options);
   assert.equal(observed.status, 0, observed.stderr);
   assert.equal(observed.calls.length, 2);
   const [stage, consume] = observed.calls;
-  assert.equal(stage.argv[0], stageScript);
+  assert.equal(stage.argv[0], 'scripts/stage-node-local-runtime.mjs');
   assert.ok(stage.argv.includes('linux-x64-gnu'));
   assert.ok(stage.argv.includes(options.env.NATIVE_MANIFEST_SHA256));
   assert.equal(stage.env.ACTQL_TEST_NATIVE_LOCAL_CLI, consume.env.ACTQL_TEST_NATIVE_LOCAL_CLI);
   assert.ok(stage.argv.includes(consume.env.ACTQL_TEST_README_NATIVE_RUNTIME));
   assert.ok(consume.argv.includes('--public-registry'));
   assert.ok(consume.argv.includes(options.env.MANIFEST_SHA256));
+  assert.deepEqual(consume.argv.slice(-5), ['--release-set', join(commands.root, 'public-fixed-release-set'),
+    options.env.RELEASE_SET_SHA256, '--target', options.env.NODE_TARGET_ID]);
   const refused = commands.run(readme.run, {...options, refuse: ['node', ...stage.argv].join(' ')});
   assert.equal(refused.status, 7);
   assert.equal(refused.calls.length, 1);
+});
+
+test('the public check freezes the two original npm cohorts and requires the external digest', t => {
+  const root = mkdtempSync(join(tmpdir(), 'actql-public-freeze-contract-'));
+  t.after(() => rmSync(root, {recursive: true}));
+  const freeze = calls(publicWorkflow.jobs['node-public'], 'release.mjs freeze');
+  const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+  const request = JSON.stringify({targets: [
+    {id: 'node', ecosystem: 'npm', packages: ['@actql/node']},
+    {id: 'cli', ecosystem: 'npm', packages: ['actql']},
+  ]});
+  const nativeManifest = 'original Native fixture';
+  const setManifest = 'fixed release set fixture';
+  mkdirSync(join(root, 'scripts'));
+  writeFileSync(join(root, 'scripts', 'release.mjs'), `
+    import assert from 'node:assert/strict';
+    import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+    import {join} from 'node:path';
+    const [command, requestFile, cohortFile, destination] = process.argv.slice(2);
+    assert.equal(command, 'freeze');
+    assert.equal(readFileSync(requestFile, 'utf8'), process.env.RELEASE_REQUEST_JSON);
+    const temp = process.env.RUNNER_TEMP;
+    assert.deepEqual(JSON.parse(readFileSync(cohortFile, 'utf8')), [
+      {targetId: 'node', kind: 'node-npm', directory: join(temp, 'node-public-input', 'node-release-rc')},
+      {targetId: 'cli', kind: 'native-npm', directory: join(temp, 'node-public-native-input')},
+    ]);
+    mkdirSync(destination);
+    writeFileSync(join(destination, 'release-set.json'), ${JSON.stringify(setManifest)});
+  `);
+  for (const failure of ['none', 'native', 'upper', 'foreign-target']) {
+    const temp = join(root, failure);
+    const native = join(temp, 'node-public-native-input');
+    mkdirSync(native, {recursive: true});
+    writeFileSync(join(native, 'release.json'), failure === 'native' ? 'changed' : nativeManifest);
+    const result = run(freeze, {inputs: {
+      release_request_json: request, release_set_sha256: digest(failure === 'upper' ? 'different' : setManifest),
+      node_target_id: failure === 'foreign-target' ? 'other' : 'node',
+    }, needs: {candidate: {outputs: {'native-manifest-sha256': digest(nativeManifest)}}}}, {RUNNER_TEMP: temp}, root);
+    assert.equal(result.status === 0, failure === 'none', result.stderr);
+    assert.equal(existsSync(join(temp, 'public-fixed-release-set', 'release-set.json')), ['none', 'upper'].includes(failure));
+  }
 });
 
 test('v0.0.3 requires the installed SDK on both release runners', () => {
@@ -508,6 +550,8 @@ test('the actual public metadata recipe rejects wrong source run artifacts and l
   const root = mkdtempSync(join(tmpdir(), 'actql-public-metadata-contract-'));
   t.after(() => rmSync(root, {recursive: true}));
   const sha = 'a'.repeat(40), runId = '123', attempt = '2', repository = 'actql/actql';
+  const request = {schemaVersion: 'actql-release-request/0.1', version: '0.0.3',
+    source: {commit: sha}, targets: [{id: 'node', ecosystem: 'npm'}]};
   const base = `https://api.github.com/repos/${repository}`;
   const runUrl = `${base}/actions/runs/${runId}/attempts/${attempt}`;
   const urls = [`${base}/actions/artifacts/11`, `${base}/actions/artifacts/12`];
@@ -521,12 +565,12 @@ test('the actual public metadata recipe rejects wrong source run artifacts and l
     repository: {full_name: repository}, head_repository: {full_name: repository},
     path: '.github/workflows/release-candidate.yml', event: 'pull_request'}};
   for (const [index, kind] of ['node', 'native'].entries()) fixtures[urls[index]] = {id: 11 + index,
-    name: `${kind === 'node' ? 'node-release-rc' : 'native-public-0.0.2'}-${sha}-${runId}-${attempt}`,
+    name: `${kind === 'node' ? 'node-release-rc' : `native-public-${request.version}`}-${sha}-${runId}-${attempt}`,
     workflow_run: {id: 123, head_sha: sha}, expired: false, size_in_bytes: 1234, digest: `sha256:${'d'.repeat(64)}`};
   const names = ['@actql/client-wire', '@actql/sdk', '@actql/local-node', '@actql/node',
     'actql', '@actql/cli-linux-x64-gnu', '@actql/cli-darwin-arm64'];
   const tags = names.map(name => `https://registry.npmjs.org/-/package/${encodeURIComponent(name)}/dist-tags`);
-  for (const url of tags) fixtures[url] = {latest: '0.0.2'};
+  for (const url of tags) fixtures[url] = {latest: request.version};
   const preload = join(root, 'fetch.cjs');
   writeFileSync(preload, `const fs=require('node:fs'),assert=require('node:assert/strict');
     const replies=JSON.parse(fs.readFileSync(process.env.FETCH_FIXTURE));
@@ -535,29 +579,58 @@ test('the actual public metadata recipe rejects wrong source run artifacts and l
       else assert.equal(options.headers.authorization,'Bearer fixture-read-token');
       return new Response(JSON.stringify(replies[String(url)]),{status:200});};\n`);
   const step = publicWorkflow.jobs.candidate.steps.find(value => value.env?.CANDIDATE_RUN_ID)!;
+  const fields = publicWorkflow.on.workflow_dispatch.inputs;
+  assert(!Object.hasOwn(fields, 'package_version'));
+  for (const name of ['release_request_json', 'release_set_sha256', 'node_target_id']) assert.equal(fields[name].required, true);
   const context = {inputs: {candidate_sha: sha, candidate_run_id: runId, candidate_run_attempt: attempt,
     node_artifact_id: '11', native_artifact_id: '12', node_manifest_sha256: 'b'.repeat(64),
-    native_manifest_sha256: 'c'.repeat(64)}, github: {token: 'fixture-read-token'}};
+    native_manifest_sha256: 'c'.repeat(64), release_request_json: JSON.stringify(request),
+    release_set_sha256: 'f'.repeat(64), node_target_id: 'node'},
+  github: {token: 'fixture-read-token'}};
   const mutations: (null | ((value: typeof fixtures) => void))[] = [null, value => {value[runUrl].conclusion = 'failure';},
     value => {value[runUrl].head_sha = 'e'.repeat(40);}, value => {value[urls[0]].workflow_run!.id = 124;},
     value => {value[urls[1]].expired = true;}, value => {value[urls[0]].name! += '-different-attempt';},
     value => {value[tags.at(-1)!].latest = '0.0.1';}];
-  for (const [index, mutate] of mutations.entries()) {
+  const inputChanges = [
+    {release_request_json: ''}, {node_target_id: ''}, {node_target_id: 'absent'}, {release_set_sha256: ''},
+    {release_request_json: JSON.stringify({...request, version: '0.0.2'})},
+    {release_request_json: JSON.stringify({...request, source: {commit: 'e'.repeat(40)}})},
+  ];
+  const cases = [...mutations.map(mutate => ({mutate, inputs: {}})),
+    ...inputChanges.map(inputs => ({mutate: null, inputs}))];
+  for (const [index, {mutate, inputs}] of cases.entries()) {
     const directory = join(root, String(index)); mkdirSync(directory);
     const responses = structuredClone(fixtures); mutate?.(responses);
     const fixturePath = join(directory, 'responses.json'), output = join(directory, 'outputs');
     writeFileSync(fixturePath, JSON.stringify(responses)); writeFileSync(output, '');
-    const result = run(step, context, {NODE_OPTIONS: `--require=${preload}`, FETCH_FIXTURE: fixturePath,
+    const result = run(step, {...context, inputs: {...context.inputs, ...inputs}},
+      {NODE_OPTIONS: `--require=${preload}`, FETCH_FIXTURE: fixturePath,
       RUNNER_TEMP: directory, GITHUB_OUTPUT: output, GITHUB_REPOSITORY: repository});
     assert.equal(result.error, undefined);
-    if (mutate === null) {
+    if (mutate === null && Object.keys(inputs).length === 0) {
       assert.equal(result.status, 0, result.stderr);
-      const report = JSON.parse(readFileSync(join(directory, 'public-inputs.json'), 'utf8')) as {latest: {name: string}[]; sourceSha: string};
-      assert.deepEqual(report.latest.map(row => row.name), names);
-      assert.equal(report.sourceSha, sha); assert.match(readFileSync(output, 'utf8'), /node-artifact-id=11/u);
+      const report = JSON.parse(readFileSync(join(directory, 'public-inputs.json'), 'utf8'));
+      assert.deepEqual(report.latest.map((row: {name: string}) => row.name), names);
+      assert.equal(report.sourceSha, sha);
+      assert.equal(report.version, request.version);
+      assert.deepEqual(report.releaseSet, {sha256: 'f'.repeat(64), targetId: 'node',
+        requestSha256: createHash('sha256').update(JSON.stringify(request)).digest('hex')});
+      assert.match(readFileSync(output, 'utf8'), /node-artifact-id=11/u);
     } else {
       assert.notEqual(result.status, 0); assert.equal(readFileSync(output, 'utf8'), '');
       assert.equal(existsSync(join(directory, 'public-inputs.json')), false);
     }
   }
+  const job = publicWorkflow.jobs['native-public'];
+  const code = job.steps.find(step => step.with?.path === 'public-verifier');
+  const original = job.steps.find(step => step.with?.path === 'original-candidate');
+  assert.equal(code?.with.ref, '${{ github.workflow_sha }}');
+  assert.equal(original?.with.ref, '${{ needs.candidate.outputs.sha }}');
+  const native = job.steps.find(step => step.run?.includes('--fixture-source'))!;
+  const commands = workflowCommands(t, ['node']);
+  const current = commands.run(native.run!, {env: {GITHUB_WORKSPACE: commands.root, MANIFEST_SHA256: 'a'.repeat(64)}});
+  assert.equal(current.status, 0, current.stderr);
+  assert.equal(current.calls[0].argv[0], join(commands.root, 'public-verifier/scripts/test-native-cli-public-install.mjs'));
+  assert.equal(current.calls[0].argv.at(-2), '--fixture-source');
+  assert.equal(current.calls[0].argv.at(-1), realpathSync(commands.root));
 });

@@ -257,11 +257,14 @@ test "retained Relation session offer reaches its registered family child" {
     let registry = search_registry()
     let limits = dispatch_test_limits()
     let generated = dispatch_test_generated(run)
-    let graph = @strategy.captured_dag_graph(run)
-    let session = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
-    let interval = @strategy.graph_task_interval(graph, session).unwrap()
     defer @mock.close_mock_query_issuer(issuer)
     defer @strategy.stop_captured_dag(run)
+    let graph = @strategy.captured_dag_graph(run)
+    let (session, step) = retained_test_operation_owner(graph, check => {
+      check is SessionExecution(_)
+    })
+    let interval = @strategy.graph_task_interval(graph, session).unwrap()
+    let slot = session - @strategy.graph_captured_prefix(graph)
     assert_eq(@strategy.graph_task_count(graph), 5)
     assert_eq(
       @strategy.graph_task_interval(graph, session).map(interval => {
@@ -278,17 +281,20 @@ test "retained Relation session offer reaches its registered family child" {
         ),
       ),
     )
-    assert_eq(@execution.generated_sequence_step_count(generated[1]), 3)
+    assert_eq(@execution.generated_sequence_step_count(generated[slot]), 3)
     let family = @local_tea_provider.provider(
       carrier_events_storage_limits(),
       4096L,
       @execution.generated_sequence_capacity(
-        generated[1],
+        generated[slot],
         limits.local_execution,
         limits.guards,
       ).unwrap(),
     )
-    let selected = @execution.select_generated_sequence_step(generated[1], 0).unwrap()
+    let selected = @execution.select_generated_sequence_step(
+      generated[slot],
+      step,
+    ).unwrap()
     assert_true(@local_connector.managed_provider_accepts(family, selected))
     let implementation = @local_connector.prepare_local_compute_module(
       registry,
@@ -302,7 +308,7 @@ test "retained Relation session offer reaches its registered family child" {
     ).unwrap()
     assert_true(
       @local_connector.local_module_bounded_session_relation_obligation(
-        implementation, 1, 0,
+        implementation, slot, step,
       ),
     )
     for
