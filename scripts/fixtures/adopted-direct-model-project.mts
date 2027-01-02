@@ -241,7 +241,7 @@ async function prepareDirectModelProject(project: string, peer: string, expected
       const {drive} = JSON.parse(template['mock/data.json']);
       const [row] = drive.files.rows;
       if (sources === 'declared-lookup-file-store') account.entries.push(permit('ph1-lookup', 'contents', ['read'], 'drive'));
-      drive.files.rows = sources === 'declared-lookup-file-store' ? [{...row, name: 'first'}] : Array.from({length: 256}, (_, i) =>
+      drive.files.rows = sources === 'declared-lookup-file-store' ? [{...row, name: 'first'}] : Array.from({length: 200}, (_, i) =>
         ({...row, id: 'item-' + i, name: i === 0 ? 'first' : 'other-' + i}));
       const data = join(project, 'drive.json');
       await write(data, {drive});
