@@ -505,18 +505,23 @@ if (input.ordered || input.countDelegateReplacements) assert.equal(replacements,
 `;
 
 export async function adoptInstalledModelClient(project: string, runtime: string, environment: NodeJS.ProcessEnv,
-  https: boolean, {fileEffect = false, requireModelApproval = false, accountAllow = false} = {}) {
+  https: boolean, {fileEffect = false, requireModelApproval = false, accountAllow = false,
+    projectMock = false, installModelAuthorization = true} = {}) {
+  assert(!projectMock || fileEffect);
+  assert(!requireModelApproval || installModelAuthorization);
   const source = join(project, 'source');
   await mkdir(source, {mode: 0o700});
   const read = async (directory: string, name: string) => JSON.parse(await readFile(join(directory, name), 'utf8'));
   const configuration = await read(project, 'operator.json');
   const local = configuration.native.local;
-  if (fileEffect) {
+  if (fileEffect && !projectMock) {
     // Select the same File originals used by the Native CLI Effect scenario.
     local.source_file = 'config.json';
     configuration.native.source = {kind: 'declared_file', data_file: join(project, 'mock/data.json'),
       connections: await readFile(join(project, 'connectors.json'), 'utf8'),
       catalog: await readFile(join(project, 'mock/catalog.json'), 'utf8')};
+  }
+  if (fileEffect) {
     assert(environment.HOME);
     const operator = join(environment.HOME, '.config', 'actql');
     await mkdir(operator, {recursive: true, mode: 0o700});
@@ -526,17 +531,19 @@ export async function adoptInstalledModelClient(project: string, runtime: string
     (await read(project, installation.credential_installation)).native.preparation_credential.credential_file as string));
   const files: string[] = [...local.installation_files, 'environment.json', 'account.json', ...credentials];
   await Promise.all(files.map(name => rename(join(project, name), join(source, name))));
-  const authorization = await writeAdoptedModelAuthorization(source, local.principal, local.connection);
-  local.model_authorization_file = authorization.file;
-  local.installation_files.push(...authorization.files);
-  local.installation_files.sort();
   const account = await read(source, 'account.json');
   const grant = (id: string, resource: string, operation: string, principal = local.principal) => ({
     entry_id: id, outcome: 'allow', principal: {any_of: [principal]}, connection: {any_of: [local.connection]},
     resource: {any_of: [resource]}, operation: {any_of: [operation]}, exclusions: [],
   });
-  account.entries.push(grant('joined-model-issuer', 'credential/' + authorization.issuer, 'issue'),
-    grant('joined-model-attestation', 'key/' + authorization.hostKey, 'sign', authorization.attester));
+  if (installModelAuthorization) {
+    const authorization = await writeAdoptedModelAuthorization(source, local.principal, local.connection);
+    local.model_authorization_file = authorization.file;
+    local.installation_files.push(...authorization.files);
+    account.entries.push(grant('joined-model-issuer', 'credential/' + authorization.issuer, 'issue'),
+      grant('joined-model-attestation', 'key/' + authorization.hostKey, 'sign', authorization.attester));
+  }
+  local.installation_files.sort();
   if (requireModelApproval && !https) {
     account.entries.push(grant('joined-model-reviewer-proof', 'key/direct-model-reviewer-key', 'sign'));
   }
@@ -604,6 +611,95 @@ export async function installedModelInputs({artifact, platformPackage, sourceSha
     prepareProject: (project: string) => prepareNativeNumericOperator({project, assets, runtimeWire, maxRows,
       libraries: {sqlite: join(platformPackage, sqlite.path), crypto: join(platformPackage, crypto.path)},
       additionalResultNames})};
+}
+
+const controlledMockModelEffect = String.raw`
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {connect} from '@actql/node';
+
+const [project, document, modelAuthorization] = process.argv.slice(1);
+process.chdir(project);
+const client = await connect({mode: 'local', profile: 'mock',
+  installation: {directory: project}});
+try {
+  const input = await readFile(document, 'utf8');
+  const checked = await client.check(input, {kind: 'text', format: 'aql-text', scope: 'bound_input'});
+  assert.equal(checked.outcome, 'completed');
+  assert.equal(checked.report.verdict, 'verified');
+  assert.equal(checked.report.runnable.verdict, 'yes');
+  const submissionRef = client.newSubmission({nonce: 'controlled-file-model-effect'});
+  const submit = client.run(input, {format: 'aql-text', stopBefore: 'commit', submissionRef});
+  if (modelAuthorization === 'configured') {
+    await assert.rejects(submit, error => {
+      assert.equal(error.code, 'SubmissionUnknown');
+      assert.equal(error.cause?.code, 'ClientHostFailure');
+      return true;
+    });
+    assert.equal((await client.checkpoints()).items.length, 0);
+  } else {
+    const run = await submit;
+    const state = await run.wait({signal: AbortSignal.timeout(15000)});
+    assert.equal(state.status, 'waiting_checkpoint');
+    assert.equal(state.result_available, false);
+    const {items} = await client.checkpoints();
+    assert.equal(items.length, 1);
+    assert.equal(items[0].kind, 'effect_set');
+    assert.equal(items[0].checkpointId, state.checkpoint.id);
+  }
+} finally {
+  await client.close();
+}
+`;
+
+// Use the original Project Mock Source and the controlled HTTP Model from
+// the Native file-delete case. Do not adopt a declared File Source for it.
+export async function checkControlledMockModelEffect(context: InstalledModelContext) {
+  const failures: unknown[] = [];
+  for (const modelAuthorization of ['absent', 'configured'] as const) {
+    const name = 'controlled-file-model-effect-sdk-' + modelAuthorization;
+    const configured = modelAuthorization === 'configured';
+    try {
+      const inputs = await installedModelInputs(context, name, 100, []);
+      await observeInstalledModel({...inputs, fileModelEffect: true, installedClientEffect: {
+        refusedBeforeProvider: configured,
+        adopt: project => adoptInstalledModelClient(project, context.platformPackage, inputs.environment,
+          false, {fileEffect: true, projectMock: true, installModelAuthorization: configured}),
+        async verify(project, certificate, fixture, providerCalls) {
+          assert.equal(fixture.format, 'aql');
+          const settings = JSON.parse(await readFile(join(project, 'source/config.json'), 'utf8'));
+          assert.equal(settings.native.source, undefined);
+          assert.equal(settings.native.local.source_file, undefined);
+          assert.equal(settings.native.local.model_authorization_file,
+            configured ? 'model-authorization.json' : undefined);
+          const target = join(project, 'mock/data.json');
+          const before = await effectTargetSnapshot(target);
+          assert.equal(before.bytes, fixture.before);
+          await execFileAsync(process.execPath, ['--input-type=module', '-e', controlledMockModelEffect,
+            project, fixture.document, modelAuthorization], {cwd: context.consumer, timeout: 30000,
+            env: {...inputs.environment, NODE_EXTRA_CA_CERTS: certificate}});
+          const modelCalls = configured ? 0 : 1;
+          assert.equal(providerCalls(), modelCalls);
+          assert.deepEqual(await effectTargetSnapshot(target), before);
+          const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+          const journal = new DatabaseSync(join(project, stateDirectory, journalDatabaseFile), {readOnly: true});
+          try {
+            const count = journal.prepare('SELECT count(*) AS total FROM actql_records WHERE namespace = ?');
+            assert.equal(count.get('client_model_call_originals')?.total, modelCalls);
+            assert.equal(count.get('client_model_call_settlements')?.total, modelCalls);
+            assert.equal(count.get('client_effect_row_receipt')?.total, 0);
+          } finally {
+            journal.close();
+          }
+          return {case: name, modelCalls, writes: 0};
+        },
+      }});
+      context.report.push({case: name, outcome: 'passed', modelCalls: configured ? 0 : 1, writes: 0});
+    } catch (cause) {
+      failures.push(new Error(name, {cause}));
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, 'Installed controlled Model Effect approval');
 }
 
 export async function checkColdAllowedFileReceipt(project: string, runId: string,

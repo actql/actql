@@ -203,7 +203,7 @@ pub fn NativeLocalJournalCapture::adopted_sdk_model_submission_approval_in_origi
 ) -> Result[NativeLocalModelApproval, NativeLocalModelApprovalIssue] {
   file
   .model_approval_input(source, environment)
-  .bind(pair => self.model_submission_approval_in_original_read(pair.0, pair.1))
+  .bind(pair => self.model_submission_approval_in_original_read(() => Ok(pair)))
   .bind(approval => {
     match approval {
       Some(value) => Ok(value)
@@ -227,23 +227,19 @@ pub fn NativeLocalJournalCapture::submitted_effect_model_approval_in_original_re
     first._retained_models.all(selected => selected.provider is HttpModel(_)) else {
     return Ok(None)
   }
-  guard physical_equal(inputs.prepared, first.materials.prepared) else {
-    return Err(ModelAuthorizationOriginalChanged)
-  }
-  let sources = match self.opening {
-    JournalAcquired(host) => host.session.source_originals
-    _ => None
-  }
-  self
-  .effect_input_positions(inputs, sources)
-  .bind(selected => {
-    selected
-    .approval_origin(inputs.project_selection)
-    .bind(origin => {
-      self.model_submission_approval_in_original_read(
-        origin.environment(environment, inputs.installed_environment),
-        origin,
-      )
+  self.model_submission_approval_in_original_read(() => {
+    guard physical_equal(inputs.prepared, first.materials.prepared) else {
+      return Err(ModelAuthorizationOriginalChanged)
+    }
+    let sources = match self.opening {
+      JournalAcquired(host) => host.session.source_originals
+      _ => None
+    }
+    self
+    .effect_input_positions(inputs, sources)
+    .bind(selected => selected.approval_origin(inputs.project_selection))
+    .map(origin => {
+      (origin.environment(environment, inputs.installed_environment), origin)
     })
   })
 }
@@ -294,19 +290,26 @@ fn NativeLocalJournalCapture::effect_input_positions(
 ///|
 fn NativeLocalJournalCapture::model_submission_approval_in_original_read(
   self : Self,
-  environment : @checked.CheckEnvironment,
-  origin : ModelApprovalOrigin,
+  select_input : () -> Result[
+    (@checked.CheckEnvironment, ModelApprovalOrigin),
+    NativeLocalModelApprovalIssue,
+  ],
 ) -> Result[NativeLocalModelApproval?, NativeLocalModelApprovalIssue] {
   self
   .adopted_sdk_model_authorization_in_original_read()
   .map_err(issue => ModelAuthorizationAdoption(issue))
   .bind(original => {
     guard original is Some((settings, authorization)) else { return Ok(None) }
-    self
-    .model_approval_for_input_in_original_read(
-      settings, authorization, environment, origin,
-    )
-    .map(value => Some(value))
+    select_input().bind(pair => {
+      self
+      .model_approval_for_input_in_original_read(
+        settings,
+        authorization,
+        pair.0,
+        pair.1,
+      )
+      .map(value => Some(value))
+    })
   })
 }
 

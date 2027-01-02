@@ -96,6 +96,7 @@ type ModelInvocation<Image extends {role: string}> = {
   installedClientEffect?: {
     sourceResultImport?: boolean;
     withoutInfer?: boolean;
+    refusedBeforeProvider?: boolean;
     adopt(project: string): Promise<void>;
     verify(project: string, certPath: string, fixture: FileModelEffect,
       providerCalls: () => number): Promise<unknown>;
@@ -703,7 +704,8 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
   assert(!(joined && (terminal || referenceControl)));
   assert(!(effect && referenceControl));
   assert(!missingCredentialValue || !(joined || terminal || referenceControl || installedClientEffect));
-  const unusedProvider = missingCredentialValue || installedClientEffect?.withoutInfer;
+  const unusedProvider = missingCredentialValue || installedClientEffect?.withoutInfer ||
+    installedClientEffect?.refusedBeforeProvider;
   const expectedSends = unusedProvider ? 0 : joined || effect ? selections.length : terminal ? 1 : 3;
   const calls: ObservedRequest[] = [];
   const fixtures = new Map<string, ReplyReceipt>();
@@ -870,7 +872,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       }
       if (serverFailure) throw serverFailure;
       assert.equal(calls.length, expectedSends);
-      const callsPerPeer = installedClientEffect?.withoutInfer ? 0 : 1;
+      const callsPerPeer = unusedProvider ? 0 : 1;
       for (const peer of peers.values()) {
         assert.deepEqual(peer, {tcp: callsPerPeer, tls: callsPerPeer, posts: callsPerPeer});
       }

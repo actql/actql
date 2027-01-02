@@ -48,7 +48,7 @@ import {after as effectAfter, before as effectBefore, definition as effectDefini
 import {fileCreateMockProject} from '../adapters/connectors/salesforce/test/mock-file-create.fixture.mjs';
 import {overlappingResourceMockProject} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
 import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
-import {adoptInstalledModelClient, checkDirectFileModelEffect, directFileEffectOperation, httpsRealization,
+import {adoptInstalledModelClient, checkControlledMockModelEffect, checkDirectFileModelEffect, directFileEffectOperation, httpsRealization,
   installedModelInputs} from './fixtures/installed-file-model-effect.mjs';
 import {checkProjectFileModelApproval, checkJoinedHttpsSecondLease, checkOrderedFileModelReplyLoss, invokeJoinedModelClient, readJoinedModelLease, retainedDependentModelPrefix,
   type JoinedModelPhase} from './fixtures/installed-dependent-model.fixture.mjs';
@@ -131,7 +131,8 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-file-model-approval' ||
     selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
-    selection === '--pure-project-mock-infer' || selection === '--deal-review-result-refusal' ||
+    selection === '--pure-project-mock-infer' || selection === '--controlled-mock-model-effect' ||
+    selection === '--deal-review-result-refusal' ||
     selection === '--read-only-effect' ||
     selection === '--effect-mapping-refusal' ||
     selection === '--file-create-from-model' || selection === '--adopted-source-namespace' ||
@@ -11529,7 +11530,8 @@ async function checkInstalledSigned64SumDuckDB() {
 async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(), checkInstalledSigned64Csv(), checkInstalledSigned64Sum(),
-    checkCancelledSaveReplay(), checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
+    checkCancelledSaveReplay(), checkControlledMockModelEffect(modelContext),
+    checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectListingCapacity(),
     checkLocalProjectCsvExtent(), checkLargeProjectCsvSourceProgress(), checkProjectCsvRecovery(),
     checkInitialFragmentWorkRefusal(),
@@ -11682,6 +11684,8 @@ try {
     await checkDealReviewResultRefusal();
   } else if (selection === '--pure-project-mock-infer') {
     await checkPureProjectMockInfer();
+  } else if (selection === '--controlled-mock-model-effect') {
+    await checkControlledMockModelEffect(modelContext);
   } else if (selection === '--read-only-effect') {
     const failures: unknown[] = [];
     for (const check of [() => checkReadOnlyMockEffect('mock'), () => checkReadOnlyMockEffect('adopted-mock'),
