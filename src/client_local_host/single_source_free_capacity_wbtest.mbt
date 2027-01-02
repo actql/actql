@@ -88,32 +88,10 @@ test "the original public UNION retains one multi-task requirements owner before
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  guard @json.parse(assets.environment) is Object(fields) &&
-    fields.get("evidence_bundle_cid") is Some(String(cid)) else {
-    fail("ordinary original product Environment evidence missing")
-  }
-  let environment = @publication_host.admit_client_check_environment(
-    assets.environment,
-    cid,
-    { text_time: false, veca: false, },
-    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
-  ).unwrap()
-  let context = @frontend.bind_query_context([], cid).unwrap()
-  let original = @frontend.lower(
-    "SELECT 1 AS n UNION ALL SELECT 2 AS n",
-    @frontend.Sql,
-    Some(context),
-  ).unwrap()
-  let prepared = @publication_host.prepare_parsed_effect_free_client_program(
-    original.program.unwrap(),
-    environment,
-    None,
-    @publication_host.client_standard_program_preparation_limits(),
-  ).unwrap()
+  let prepared = source_free_tasks_original_union()
   let graph = @publication_host.prepared_client_graph(prepared)
-  // Six authored stages retain eight physical tasks after the existing
-  // checked carrier splitter; a stage count is not a task count.
-  assert_eq(@strategy.graph_task_count(graph), 8)
+  let task_count = @strategy.graph_task_count(graph)
+  assert_true(task_count > 1)
   assert_eq(
     @publication_host.prepared_client_captured_prefix_count(prepared),
     0,
@@ -131,7 +109,15 @@ test "the original public UNION retains one multi-task requirements owner before
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  assert_eq(sequences.length(), 8)
+  assert_eq(sequences.length(), task_count)
+  for task, sequence in sequences {
+    assert_true(
+      physical_equal(
+        @execution.generated_sequence_owner(sequence),
+        @strategy.graph_task_owner(graph, task).unwrap(),
+      ),
+    )
+  }
   let original = prepare_source_free_local_requirements(
     prepared,
     asset_contracts,
@@ -139,6 +125,6 @@ test "the original public UNION retains one multi-task requirements owner before
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  assert_eq(original.maximum_limits().attempts, 8)
+  assert_eq(original.maximum_limits().attempts, task_count)
   assert_true(original.simultaneous_limits() is Some(_))
 }

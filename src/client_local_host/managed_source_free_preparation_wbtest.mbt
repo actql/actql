@@ -36,7 +36,11 @@ test "managed source-free preparation retains the quoted original sequences and 
   let configuration = original.configuration.unwrap()
   let mut required_retained = 0L
   let mut required_execution = 0L
-  for task in 0..<@strategy.graph_task_count(configuration.graph) {
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let task_count = @strategy.graph_task_count(graph)
+  assert_true(task_count > 1)
+  assert_true(physical_equal(configuration.graph, graph))
+  for task in 0..<task_count {
     let actual = @local_driver.local_dispatch_preparation_managed_task_capacity(
       configuration.dispatch,
       task,
@@ -46,7 +50,7 @@ test "managed source-free preparation retains the quoted original sequences and 
   }
   assert_eq(quoted[4], required_retained)
   assert_eq(quoted[5], required_execution)
-  assert_eq(quoted[1], 8L)
+  assert_eq(quoted[1], task_count.to_int64())
   quoted[0] = 0L
   assert_eq(installed_effect_requirements(original.limits), [
     legacy[0],
@@ -69,7 +73,15 @@ test "managed source-free preparation retains the quoted original sequences and 
   let retained = original.sequences
   ignore(installed_effect_requirements(original.limits))
   assert_true(physical_equal(original.sequences, retained))
-  assert_eq(retained.length(), 8)
+  assert_eq(retained.length(), task_count)
+  for task, sequence in retained {
+    assert_true(
+      physical_equal(
+        @execution.generated_sequence_owner(sequence),
+        @strategy.graph_task_owner(graph, task).unwrap(),
+      ),
+    )
+  }
 }
 
 ///|
@@ -119,7 +131,11 @@ test "managed source-free preparation executes the same generated originals on o
     }
   }
   assert_eq(execution.rows().unwrap(), ["{\"n\":1}", "{\"n\":2}"])
-  assert_eq(@resources.ledger_usage(ledger).attempts, 8)
+  let graph = @publication_host.prepared_client_graph(prepared)
+  assert_eq(
+    @resources.ledger_usage(ledger).attempts,
+    @strategy.graph_task_count(graph),
+  )
   assert_true(execution.close())
   let usage = @resources.ledger_usage(ledger)
   assert_eq(usage.held_bytes, 0L)

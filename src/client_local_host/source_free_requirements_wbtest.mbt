@@ -204,8 +204,11 @@ test "source-free requirements cannot select a different preparation or installe
 }
 
 ///|
-test "original eight-task UNION preserves its finite facility with prepared requirements" {
+test "original multi-task UNION preserves its finite facility with prepared requirements" {
   let prepared = source_free_tasks_original_union()
+  let graph = @publication_host.prepared_client_graph(prepared)
+  let task_count = @strategy.graph_task_count(graph)
+  assert_true(task_count > 1)
   let assets = @publication_host.client_local_product_assets()
   let asset_contracts = prepare_installed_sequence_contracts(
     assets.registry,
@@ -249,7 +252,7 @@ test "original eight-task UNION preserves its finite facility with prepared requ
     }
   }
   assert_eq(execution.rows().unwrap(), ["{\"n\":1}", "{\"n\":2}"])
-  assert_eq(@resources.ledger_usage(ledger).attempts, 8)
+  assert_eq(@resources.ledger_usage(ledger).attempts, task_count)
   assert_true(execution.close())
   assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
 }

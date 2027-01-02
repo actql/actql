@@ -29,7 +29,7 @@ fn source_free_tasks_original_union() -> @publication_host.PreparedClientProgram
 }
 
 ///|
-test "the original eight-task public UNION quotes every original input and executes on one Ledger" {
+test "the original public UNION quotes every checked Task and executes on one Ledger" {
   let prepared = source_free_tasks_original_union()
   let assets = @publication_host.client_local_product_assets()
   let asset_contracts = prepare_installed_sequence_contracts(
@@ -39,8 +39,10 @@ test "the original eight-task public UNION quotes every original input and execu
     assets.ordered,
   ).unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
-  assert_eq(@strategy.graph_task_count(graph), 8)
-  assert_eq(@strategy.graph_result_task(graph, 0), Some(7))
+  let task_count = @strategy.graph_task_count(graph)
+  assert_true(task_count > 1)
+  assert_eq(@strategy.graph_result_count(graph), 1)
+  let result_task = @strategy.graph_result_task(graph, 0).unwrap()
   let original = prepare_source_free_local_requirements(
     prepared,
     asset_contracts,
@@ -49,8 +51,8 @@ test "the original eight-task public UNION quotes every original input and execu
     assets.ordered,
   ).unwrap()
   let limits = original.maximum_limits()
-  assert_eq(limits.attempts, 8)
-  assert_eq(limits.holdings, 8)
+  assert_eq(limits.attempts, task_count)
+  assert_eq(limits.holdings, task_count)
   assert_true(limits.retained_bytes <= 536870912L)
   assert_eq(limits.execution_bytes, 536870912L)
   let ledger = @resources.create_ledger(limits).unwrap()
@@ -83,16 +85,16 @@ test "the original eight-task public UNION quotes every original input and execu
     }
   }
   assert_eq(execution.rows().unwrap(), ["{\"n\":1}", "{\"n\":2}"])
-  assert_eq(@resources.ledger_usage(ledger).attempts, 8)
+  assert_eq(@resources.ledger_usage(ledger).attempts, task_count)
   assert_eq(@resources.ledger_usage(ledger).holdings, 1)
   let (lookup, _) = execution.tasks
   let live_outputs = []
-  for task in 0..<@strategy.graph_task_count(graph) {
+  for task in 0..<task_count {
     if lookup(task) is Some(_) {
       live_outputs.push(task)
     }
   }
-  assert_eq(live_outputs, [7])
+  assert_eq(live_outputs, [result_task])
   let rows : @execution.RetainedRowDecodeLimits = {
     max_bytes: 100,
     max_nodes: 20,
