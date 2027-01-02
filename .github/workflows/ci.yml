@@ -1373,7 +1373,11 @@ jobs:
           NODE
       - name: Exercise adopted terminal serialization through the installed CLI and SDK
         if: ${{ !cancelled() && steps.install.outcome == 'success' && (matrix.scope == 'all' || matrix.scope == 'interop') }}
+        env:
+          TMPDIR: ${{ runner.temp }}/terminal-serialization-capacity
+          ACTQL_TEST_PRESERVE_SCRATCH: '1'
         run: |
+          mkdir -p "$TMPDIR"
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           node scripts/test-installed-local-source-interop.mjs "$consumer" \
             "$consumer/node_modules/@actql/cli-linux-x64-gnu" "$(git rev-parse HEAD)" \
@@ -1427,6 +1431,7 @@ jobs:
             ${{ runner.temp }}/project-file-store/actql-installed-source-interop-*/report.json
             ${{ runner.temp }}/project-file-listing-publication/actql-installed-source-interop-*/report.json
             ${{ runner.temp }}/joined-https-model-lease/actql-installed-source-interop-*/report.json
+            ${{ runner.temp }}/terminal-serialization-capacity/actql-installed-source-interop-*/report.json
           if-no-files-found: ignore
           retention-days: 7
       - name: Exercise one approved ordered File Model Effect through the installed SDK

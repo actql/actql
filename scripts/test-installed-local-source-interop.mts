@@ -4595,6 +4595,7 @@ async function checkSavedResultReadGeometry() {
 async function checkTerminalSerializationCapacity() {
   const input = terminalMockScenario('terminal-content');
   const adoptedRows = 10001;
+  const failures: Error[] = [];
   for (const rows of [10000, adoptedRows]) {
     const program = JSON.parse(input.source);
     const [values, serialization] = program.stages[0].steps;
@@ -4611,8 +4612,7 @@ async function checkTerminalSerializationCapacity() {
       assert.equal(answer[0].content.metadata.content_cid,
         'sha256:' + createHash('sha256').update(bytes).digest('hex'));
     };
-    for (const entry of ['cli', 'sdk']) {
-      const label = `terminal-capacity-${rows}-${entry}`;
+    const checkEntry = async (entry: 'cli' | 'sdk', label: string) => {
       const fixture = await prepareTerminalContentFixture('local', label, {source, rows: adoptedRows});
       const {directory, configurationDirectory, run, env} = fixture;
       const native = (phase: string, args: string[]) =>
@@ -4658,8 +4658,20 @@ async function checkTerminalSerializationCapacity() {
       assert.deepEqual([cold.dev, cold.ino, cold.mtimeNs, cold.ctimeNs],
         [original.dev, original.ino, original.mtimeNs, original.ctimeNs]);
       assert.equal(await readFile(holding, 'utf8'), bytes);
+      report.push({case: label, outcome: 'passed', rows, sizeBytes: Buffer.byteLength(bytes),
+        contentCid: 'sha256:' + createHash('sha256').update(bytes).digest('hex')});
+    };
+    for (const entry of ['cli', 'sdk'] as const) {
+      const label = `terminal-capacity-${rows}-${entry}`;
+      try {
+        await checkEntry(entry, label);
+      } catch (error) {
+        report.push({case: label, outcome: 'failed'});
+        failures.push(new Error(label, {cause: error}));
+      }
     }
   }
+  if (failures.length > 0) throw new AggregateError(failures, 'Installed terminal serialization capacity');
 }
 
 async function checkExpiredSubmissionEpoch() {
