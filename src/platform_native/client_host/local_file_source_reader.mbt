@@ -28,7 +28,8 @@ fn NativeLocalFileRowRead::start(
   stop : (@rows.RowAttempt) -> Bool,
   transfer : Int64,
   execution : Int64,
-  listing~ : Bool = false,
+  listing~ : Bool,
+  response_capacity~ : Bool,
 ) -> Result[@rows.RowRun, NativeLocalSourceReadFailure] {
   @local.start_installed_original_source_rows(
     self.selection,
@@ -38,6 +39,7 @@ fn NativeLocalFileRowRead::start(
     transfer,
     execution,
     listing~,
+    response_capacity~,
   ).map_err(native_file_source_read_failure)
 }
 
@@ -257,6 +259,7 @@ async fn read_native_local_file_source_rows(
                 extent.transfer,
                 extent.execution,
                 listing~,
+                response_capacity=listing,
               ) {
               Ok(value) => value
               Err(issue) => return Err(issue)

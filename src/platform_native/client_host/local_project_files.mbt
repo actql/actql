@@ -695,6 +695,7 @@ fn native_project_listing_sources(
           bytes,
           working,
           listing=true,
+          response_capacity=false,
         ) {
         Ok(run) => run
         Err(issue) => {

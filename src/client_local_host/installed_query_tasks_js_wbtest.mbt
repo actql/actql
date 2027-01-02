@@ -419,6 +419,7 @@ fn installed_query_tasks_fixture(
         verify,
         transfer,
         transfer,
+        response_capacity=false,
       ).unwrap()
     } else {
       start_component_query_rows(

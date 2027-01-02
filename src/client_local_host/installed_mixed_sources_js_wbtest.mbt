@@ -340,6 +340,7 @@ test "restored mixed Effect inputs return their own holdings in either physical 
             _ => true,
             1024L,
             2048L,
+            response_capacity=false,
           ).unwrap()
         _ => fail("expected original input at its selected position")
       }

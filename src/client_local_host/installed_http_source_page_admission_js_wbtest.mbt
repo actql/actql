@@ -345,6 +345,7 @@ async test "HTTP and File refuse the completed rows after original authority is 
         _ => returned.val,
         body.length().to_int64(),
         2048L,
+        response_capacity=false,
       ).unwrap()
       @row_source_host.begin_row_run_with_page_limits(run, page, 3).unwrap()
       let borrow = borrow_installed_original_source_rows(selected, run).unwrap()
@@ -445,6 +446,7 @@ async test "a refused received input drains its own rows and keeps a pending res
     _ => true,
     body.length().to_int64(),
     8192L,
+    response_capacity=false,
   ).unwrap()
   @row_source_host.begin_row_run_with_page_limits(run, limits.page, rows).unwrap()
   let borrow = borrow_installed_original_source_rows(selected, run).unwrap()

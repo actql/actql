@@ -2226,6 +2226,7 @@ fn request_plain_captured_model_case(
       _ => true,
       4096L,
       2048L,
+      response_capacity=false,
     ).unwrap()
     @row_source_host.begin_row_run(source, 128, 1, 1).unwrap()
     let responses = borrow_installed_original_source_rows(selected, source).unwrap()
@@ -2483,6 +2484,7 @@ fn capture_model_csv_query(
       _ => true,
       transfer,
       quote.execution_bytes,
+      response_capacity=false,
     ) {
     Ok(run) => run
     Err(Acquisition(Physical(InvalidLimits))) =>

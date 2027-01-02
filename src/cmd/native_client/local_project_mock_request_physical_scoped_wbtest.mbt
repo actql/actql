@@ -4964,6 +4964,7 @@ fn capture_scoped_native_file_source(
     transfer,
     profile.execution_bytes,
     listing~,
+    response_capacity=listing,
   ).unwrap()
   @row_host.begin_row_run_with_page_limits(
     run,

@@ -325,7 +325,7 @@ pub fn start_installed_original_source_rows(
   transfer : Int64,
   execution : Int64,
   listing~ : Bool = false,
-  response_capacity~ : Bool = false,
+  response_capacity~ : Bool,
 ) -> Result[@row_source_host.RowRun, ClientInstalledSourceReadIssue] {
   match selected {
     OriginalQueryRead(read, _, acquisition, capacity) => {
