@@ -1539,7 +1539,7 @@ if (process.argv[2] === modelColdMode) {
       try {
         await using client = await host.connect();
         const explained: Awaited<ReturnType<Client['explain']>> =
-          await client.explain(document, {kind: 'program', format: 'json'});
+          await client.explain(JSON.parse(document), {kind: 'program'});
         assert(explained.plan.version === 'actql-plan-view/0.1');
         assertUnobservedSourcePlan(explained.plan);
         assert.equal(explained.plan.compiled_plan_cid, cliExplanation.plan.compiled_plan_cid);
