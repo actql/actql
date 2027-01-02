@@ -11,7 +11,7 @@ test "File Request keeps selected Query routes and treats invalid protocols as t
     let (parent, input, prepared, request) = request_whole_source_fixture(
       text=installed_query_tasks_document,
     )
-    let (direct, reads) = reserve_request_file_source_inputs(
+    let ({ direct, .. }, reads) = reserve_request_file_source_inputs(
       parent, input, request,
     ).unwrap()
     assert_true(
@@ -2237,7 +2237,7 @@ test "Native Query returns finished writers after retaining the original capture
       text=installed_query_tasks_document,
     )
     guard reserve_request_file_source_inputs(parent, input, request)
-      is Ok((direct, reads)) &&
+      is Ok(({ direct, .. }, reads)) &&
       reads.all(route => route is @sourceviews.QueryRoute(_)) else {
       fail("the checked Query occurrences are already selected")
     }

@@ -277,7 +277,7 @@ pub fn prepare_installed_whole_source_capacity(
   contracts : ClientInstalledSequenceContracts,
   limits : @row_source_host.RowInputLimits,
   provider : @execution.ExecutionCapacity?,
-  serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
+  selection~ : ClientInstalledSourceSelection? = None,
   input_only~ : Bool = false,
   listing_report~ : @execution.ExecutionCapacity? = None,
   projected_document~ : Bool = false,
@@ -289,7 +289,7 @@ pub fn prepare_installed_whole_source_capacity(
     contracts,
     limits,
     provider,
-    serialization~,
+    selection~,
     input_only~,
     listing_report~,
     projected_document~,
@@ -305,7 +305,7 @@ pub fn prepare_installed_catalog_whole_source_capacity(
   contracts : ClientInstalledSequenceContracts,
   registration : String,
   limits : @row_source_host.RowInputLimits,
-  serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
+  selection~ : ClientInstalledSourceSelection? = None,
   input_only~ : Bool = false,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   // This installed table binding has no parameterized Source Request compiler.
@@ -323,7 +323,7 @@ pub fn prepare_installed_catalog_whole_source_capacity(
     contracts,
     limits,
     None,
-    serialization~,
+    selection~,
     input_only~,
   )
 }
@@ -342,7 +342,7 @@ fn prepare_installed_whole_source_capacity_original(
   contracts : ClientInstalledSequenceContracts,
   limits : @row_source_host.RowInputLimits,
   provider : @execution.ExecutionCapacity?,
-  serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
+  selection~ : ClientInstalledSourceSelection? = None,
   input_only~ : Bool = false,
   listing_report~ : @execution.ExecutionCapacity? = None,
   projected_document~ : Bool = false,
@@ -359,85 +359,61 @@ fn prepare_installed_whole_source_capacity_original(
     return Err(ForeignOriginal)
   }
   let task = receiving.consumer
-  // The same nominal Source original already attests a bounded snapshot and
-  // bound request. Its correspondence above selects THIS complete sequence;
-  // inspecting the narrower Query grammar again would discard root placement
-  // and reject the complete-input choice made from the checked Result graph.
-  let sequence = match serialization {
-    None if input_only => {
-      // An inline Model can share this task. Whole acquisition consumes its
-      // checked input and leaves all Compute steps to the retained Model module.
-      guard @strategy.graph_task_owner(graph, task) is Some(bound) &&
-        @sourceviews.source_acquisition_input(original) is @pipeline.Input(port) else {
-        return Err(ForeignOriginal)
-      }
-      match
-        @lower.prepare_sequence_prefix(
-          bound,
-          -1,
-          @publication_host.prepared_client_values_sequence_limits(prepared),
-          original_input=Some(port),
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Sequence(issue))
-      }
+  let terminal = selection.bind(original => original.terminal)
+  if selection is Some(selected) && terminal is Some(_) {
+    guard installed_direct_occurrences_match_owner(
+      selected.direct,
+      Pure(prepared),
+    ) else {
+      return Err(ForeignOriginal)
     }
-    Some(_) if input_only => return Err(ForeignOriginal)
-    None =>
-      match
-        @publication_host.prepare_prepared_client_full_sequence(
-          prepared,
-          task,
-          @publication_host.prepared_client_values_sequence_limits(prepared),
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(Unsupported)
+    let count = @publication_host.client_direct_acquisition_occurrence_count(
+      selected.direct,
+    )
+    let found = for index in 0..<count {
+      if @publication_host.client_direct_acquisition_occurrence_at(
+          selected.direct,
+          index,
+        ) ==
+        Some((stage, ordinal, task)) {
+        break true
       }
-    Some(component) => {
-      guard @publication_host.client_serialization_plan_direct_occurrences(
-          component, prepared,
-        )
-        is Some(occurrences) &&
-        @sourceviews.source_acquisition_input(original) is @pipeline.Input(slot) &&
-        @strategy.graph_task_owner(graph, task) is Some(owner) &&
-        @strategy.graph_task_owner(graph, component.task) is Some(receiver) &&
-        (
-          physical_equal(receiver, owner) ||
-          @publication_host.client_serialization_plan_upstream_input(
-            component, prepared, task,
-          )
-          is Some(_)
-        ) else {
-        return Err(ForeignOriginal)
-      }
-      let count = @publication_host.client_direct_acquisition_occurrence_count(
-        occurrences,
-      )
-      let mut found = false
-      for index in 0..<count {
-        if @publication_host.client_direct_acquisition_occurrence_at(
-            occurrences, index,
-          ) ==
-          Some((stage, ordinal, task)) {
-          found = true
-          break
+    } nobreak {
+      false
+    }
+    guard found else { return Err(ForeignOriginal) }
+  }
+  // A scheduled terminal consumes the checked input in a later task. The
+  // Whole reader retains only the bound Source port, also on saved-input reads.
+  let sequence = if input_only || terminal is Some(_) {
+    guard @strategy.graph_task_owner(graph, task) is Some(bound) &&
+      @sourceviews.source_acquisition_input(original) is @pipeline.Input(port) else {
+      return Err(ForeignOriginal)
+    }
+    match
+      @lower.prepare_sequence_prefix(
+        bound,
+        -1,
+        @publication_host.prepared_client_values_sequence_limits(prepared),
+        original_input=Some(port),
+      ) {
+      Ok(value) => value
+      Err(issue) =>
+        if terminal is Some(_) {
+          return Err(Unsupported)
+        } else {
+          return Err(Sequence(issue))
         }
-      }
-      if !found {
-        return Err(ForeignOriginal)
-      }
-      // The observation is an original checked Input, not a terminal task
-      // completion. It never lowers, runs or claims the Content operation.
-      match
-        @lower.prepare_sequence_prefix(
-          owner,
-          -1,
-          @publication_host.prepared_client_values_sequence_limits(prepared),
-          original_input=Some(slot),
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(Unsupported)
-      }
+    }
+  } else {
+    match
+      @publication_host.prepare_prepared_client_full_sequence(
+        prepared,
+        task,
+        @publication_host.prepared_client_values_sequence_limits(prepared),
+      ) {
+      Ok(value) => value
+      Err(_) => return Err(Unsupported)
     }
   }
   let program = @checked.source_identity(
@@ -490,7 +466,11 @@ fn prepare_installed_whole_source_capacity_original(
         Catalog(_) => ValidatedSlice
         Row(_) => WholeRows
       }
-      Ok({ ..value, reader, serialization, })
+      Ok({
+        ..value,
+        reader,
+        serialization: selection.bind(selected => selected.serialization),
+      })
     }
     None => Err(Unsupported)
   }
@@ -1202,7 +1182,7 @@ pub fn prepare_installed_materialized_catalog_capacity(
   max_rows : Int32,
   window : @row_source_host.RowPageLimits,
   input_only~ : Bool = false,
-  serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
+  selection~ : ClientInstalledSourceSelection? = None,
 ) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue] {
   let limits = installed_materialized_row_input_policy(window)
   prepare_installed_catalog_whole_source_capacity(
@@ -1212,6 +1192,6 @@ pub fn prepare_installed_materialized_catalog_capacity(
     registration,
     { ..limits, max_rows: Int32::min(max_rows, limits.max_rows), },
     input_only~,
-    serialization~,
+    selection~,
   )
 }

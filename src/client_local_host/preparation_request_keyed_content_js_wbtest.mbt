@@ -202,6 +202,185 @@ test "keyed serialization bounds only the selected Source and row-preserving suf
 }
 
 ///|
+fn assert_terminal_lookup_file_capture_plan(whole : Bool) -> Unit raise {
+  let fixture = request_keyed_constructor_fixture()
+  let {
+    parent,
+    input,
+    prepared,
+    holder,
+    request,
+    contracts,
+    graph,
+    manifests,
+    compilation_limits,
+    ..
+  } = fixture
+  assert_true(
+    @publication_host.client_serialization_plan_direct_occurrences(
+      graph, prepared,
+    )
+    is None,
+  )
+  let compilation = prepare_request_serialization_compilation(
+    parent,
+    input,
+    graph,
+    contracts,
+    manifests~,
+    compilation_limits~,
+  )
+  let compiled = @publication_host.issue_client_task_compiled_run(
+    prepared,
+    compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let definition = @publication_host.issue_client_compiled_run_definition(
+    compiled, "request-keyed-constructor", "same-original", "2026-10-31T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let terminal = prepare_request_terminal_content_provider(
+    parent,
+    input,
+    prepared,
+    (request, compiled, definition),
+    contracts,
+    {
+      physical: {
+        cancel: () => false,
+        stopped: () => false,
+        cleanup: () => abort("the original selection cannot open a provider"),
+      },
+      retain: (_, _) => abort("the original selection cannot publish Content"),
+    },
+  )
+  assert_true(
+    reserve_request_file_source_inputs(parent, [77], request)
+    is Err(NativeFileSourceSelection(Preparation(WrongPhase))),
+  )
+  guard reserve_request_file_source_inputs(parent, input, request).unwrap()
+    is (selection, [@sourceviews.QueryRoute(query)]) else {
+    fail("the original Lookup must retain its checked listing route")
+  }
+  let direct = selection.direct
+  assert_eq(
+    @publication_host.client_direct_acquisition_occurrence_at(direct, 0),
+    @publication_host.client_keyed_direct_acquisition_coordinates(fixture.keyed),
+  )
+  assert_true(
+    @publication_host.client_task_compilation_serialization(compilation)
+    is Some(original) &&
+    physical_equal(original, graph),
+  )
+  assert_true(selection.serialization is None)
+  let (values, fragment, ordered) = installed_sequence_bodies(contracts)
+  let sources = if whole {
+    guard select_request_source_input_at(
+        prepared,
+        direct,
+        0,
+        CompleteInput,
+        None,
+        _ => (),
+      )
+      is @sourceviews.WholeInputRoute(source) else {
+      fail("the checked Lookup left must admit its original complete input")
+    }
+    let capacity = prepare_installed_whole_source_capacity(
+      prepared,
+      source,
+      fixture.original.3,
+      contracts,
+      installed_row_input_policy(3, 8192, 8192, 16, 3),
+      None,
+      selection=Some(selection),
+      input_only=true,
+    ).unwrap()
+    assert_true(capacity.serialization is None)
+    { queries: [], whole: [capacity], }
+  } else {
+    let requirement = prepare_selected_local_query_occurrence_requirement(
+      prepared,
+      direct,
+      0,
+      query,
+      contracts,
+      values,
+      fragment,
+      ordered,
+      None,
+    ).unwrap()
+    let acquisition = @row_source_host.prepare_row_acquisition(
+      fixture.original.3,
+      requirement,
+      original_row_query_contract_fixture,
+      original_row_evidence_contract_fixture,
+      read_limits=None,
+    ).unwrap()
+    let capacity = installed_row_capture_capacity(acquisition).unwrap()
+    { queries: [capacity], whole: [], }
+  }
+  prepare_request_installed_capture_inventory(
+    parent,
+    input,
+    prepared,
+    request,
+    contracts,
+    values,
+    fragment,
+    ordered,
+    selection,
+    () => Ok((sources, [8192L], [8192L])),
+    manifests~,
+    retained_output=false,
+    provider_factory=_ => [],
+    original_run=Some((request, compiled, definition)),
+    terminal_content=Some(terminal),
+  )
+  let plan = parent.program_captured.unwrap()
+  assert_true(physical_equal(plan.direct_occurrences.unwrap(), direct))
+  assert_true(physical_equal(plan.serialization.unwrap(), graph))
+  assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+  let managed = begin_request_capture_managed_run(parent, request).unwrap()
+  retire_installed_managed_run(managed).unwrap()
+  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+}
+
+///|
+test "a terminal Lookup serializer retains its original Query acquisition through capture planning" {
+  assert_terminal_lookup_file_capture_plan(false)
+}
+
+///|
+test "a terminal Lookup serializer retains its original Whole acquisition through capture planning" {
+  assert_terminal_lookup_file_capture_plan(true)
+}
+
+///|
+test "a terminal Lookup serializer refuses another Program before selecting its capture inventory" {
+  let fixture = request_keyed_constructor_fixture()
+  let foreign = request_keyed_constructor_fixture()
+  assert_true(
+    select_installed_capture_sources(fixture.prepared, Some(foreign.graph), () => {
+      abort("foreign Content cannot select Sources")
+    })
+    is Err(ForeignOriginal),
+  )
+  for selected in [fixture, foreign] {
+    assert_false(
+      @resources.return_preparation_body_borrow(selected.holder).unwrap(),
+    )
+    abort_request_preparation_after_cleanup(selected.parent).unwrap()
+    assert_eq(
+      @resources.ledger_usage(selected.parent.ledger).live_reservations,
+      0,
+    )
+  }
+}
+
+///|
 test "keyed Content constructs one Query and retains its actual prefix on the same Request before compiler and adoption" {
   let calls = Ref(0)
   let fixture = request_keyed_constructor_fixture(current=() => {

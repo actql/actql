@@ -341,6 +341,26 @@ test "chain evidence real children stop on the next advance without Compute work
 }
 
 ///|
+fn relation_chain_exact_operation_limit(
+  sufficient : Int32,
+  admits : (Int32) -> Bool raise,
+) -> Int32 raise {
+  assert_true(sufficient > 1 && admits(sufficient))
+  let mut short = 0
+  let mut exact = sufficient
+  while exact - short > 1 {
+    let middle = short + (exact - short) / 2
+    if admits(middle) {
+      exact = middle
+    } else {
+      short = middle
+    }
+  }
+  assert_true(exact > 1 && exact < sufficient)
+  exact
+}
+
+///|
 test "chain evidence keeps exact operation budgets and cumulative work" {
   for count in [2, 3, 4] {
     let sequence = chain_evidence_sequence(count, select_last=count > 2)

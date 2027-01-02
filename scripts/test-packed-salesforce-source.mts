@@ -46,7 +46,8 @@ import {assertSalesforceSourceRead, observePackedCliModelApproval, mixedApproval
   fileHttpPureApprovalProgram, type MixedInput, type PackedCliAdoption} from './fixtures/packed-cli-model-approval.mjs';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
-import {assertModelCallHistory, assertOriginalModelScopeIndex, committedEffectApprovalExit, readApprovalWork,
+import {assertModelCallHistory, assertOriginalModelScopeIndex, assertSourceApprovalNotDispatched,
+  committedEffectApprovalExit, readApprovalWork,
   readCommittedEffectReceipts, readModelApprovalSourceReservations,
   targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
@@ -1352,6 +1353,9 @@ async function recordSourceReadCheckpoint(checkpoint, ref, index) {
   assert.deepEqual(occurrence.readTuple, {connection: 'local-database',
     resource: compositionDatabases[side], operation: 'read'});
   writeFileSync('source-checkpoint.json', JSON.stringify(checkpoint));
+  if (chainedSource === 'entered' && index === 0) {
+    writeFileSync('first-source-checkpoint.json', JSON.stringify(checkpoint));
+  }
 }
 const observationPolls = 400;
 const observationIntervalMs = 50;
@@ -1781,33 +1785,29 @@ try {
   } else if (step === 'source-entered-reconcile' || step === 'source-entered-recheck') {
     const ref = JSON.parse(readFileSync('effect-ref.json', 'utf8'));
     const read = JSON.parse(readFileSync('source-checkpoint.json', 'utf8'));
-    const original = originalSourceApproval(ref, read);
+    const first = JSON.parse(readFileSync('first-source-checkpoint.json', 'utf8'));
+    const {readEnteredSourceApproval} = await import(
+      ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
+    const {revision, ...entry} = readEnteredSourceApproval(installation.directory, ref, [first, read]);
+    assert.equal(entry.runId, read.subject.runId);
     const execution = await client.attach(ref);
-    let observed;
     if (step === 'source-entered-reconcile') {
-      assert.equal(original.state.status, 'resuming');
-      assert.equal(original.claim.state, 'claimed');
-      assert.equal(original.claim.source_read_entered_generation, original.claim.generation);
-      const leaseExpiry = Number(original.claim.lease_expires_ms);
-      const afterExpiry = Math.max(Date.now(), leaseExpiry + 1);
-      assert.ok(Number.isSafeInteger(leaseExpiry) && afterExpiry < Date.parse(read.expiresAt));
+      assert.equal(String(revision), entry.progress[0][4]);
+      const afterExpiry = Math.max(Date.now(), entry.leaseExpiry + 1);
+      assert.ok(afterExpiry < Math.min(Date.parse(first.expiresAt), Date.parse(read.expiresAt)));
       mock.timers.setTime(afterExpiry);
-      observed = await execution.reconcile();
-      const recovered = originalSourceApproval(ref, read);
-      assert.equal(recovered.saved.verified_wire, original.saved.verified_wire);
-      assert.equal(recovered.saved.resolution_cid, original.saved.resolution_cid);
-      assert.equal(recovered.claim.generation, original.claim.generation);
-      assert.equal(recovered.claim.state, 'completed');
-    } else {
-      assert.equal(original.state.status, 'needs_reconciliation');
-      observed = await execution.reconcile();
-      assert.deepEqual(originalSourceApproval(ref, read), original);
     }
+    const observed = await execution.reconcile();
     assert.equal(observed.run_id, read.subject.runId);
     assert.equal(observed.status, 'needs_reconciliation');
     assert.equal(observed.control?.physical_stop, 'unknown');
     assert.equal(observed.result_available, false);
     assert.deepEqual((await client.checkpoints()).items, []);
+    const {revision: observedRevision, ...preserved} =
+      readEnteredSourceApproval(installation.directory, ref, [first, read]);
+    assert.equal(observedRevision, observed.revision);
+    assert.deepEqual(preserved, entry);
+    if (step === 'source-entered-recheck') assert.equal(observedRevision, revision);
     console.log(JSON.stringify({ref, runId: observed.run_id, revision: observed.revision,
       status: observed.status, stop: observed.control.physical_stop, pid: process.pid}));
   } else if (step === 'source-chain-cancel' || step === 'source-chain-cold-cancel') {
@@ -1836,7 +1836,28 @@ try {
     assert.equal(lookup.kind, 'ready');
     assert.deepEqual(lookup.admission.ref, ref, 'read approval retains the same Run');
     const execution = await client.attach(ref);
-    if (step === 'source-resume') await reconcileSourceApproval(execution, read);
+    if (step === 'source-resume') {
+      const enterAfterApprovals = process.argv[3] === 'enter-after-approvals';
+      if (enterAfterApprovals) {
+        const first = JSON.parse(readFileSync('first-source-checkpoint.json', 'utf8'));
+        const {stopAfterCommittedSourceEntry} = await import(
+          ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
+        const second = originalSourceApproval(ref, read);
+        stopAfterCommittedSourceEntry(installation.directory, ref, [first, read], second.saved.resolution_cid, () => {
+          recordRestartBoundary('source-approval-entered', ref);
+          writeSync(1, 'entered\\n');
+        });
+      }
+      await reconcileSourceApproval(execution, read);
+      if (enterAfterApprovals) {
+        await waitFor(async () => {
+          const state = await execution.status();
+          if (['waiting_checkpoint', 'succeeded', 'failed', 'cancelled', 'needs_reconciliation'].includes(state.status)) {
+            assert.fail('The original Source entry COMMIT was not observed: ' + JSON.stringify(state));
+          }
+        }, () => sourceApprovalRecoveryEvidence(ref));
+      }
+    }
     let lastState;
     await waitFor(async () => {
       lastState = await execution.status();
@@ -1864,21 +1885,13 @@ try {
       } else {
         const {stopAfterCommittedEffectApproval} = await import(
           ${JSON.stringify(new URL('./fixtures/committed-effect-approval.fixture.mjs', import.meta.url).href)});
-        const entered = chainedSource === 'entered';
         stopAfterCommittedEffectApproval(installation.directory, ref.runDefinitionCid, () => {
-          recordRestartBoundary(entered ? 'source-approval-entered' : 'source-approval-committed', ref);
+          recordRestartBoundary('source-approval-committed', ref);
           if (immediateAfterApproval) assertCombinedJournal();
           writeSync(1, 'approved\\n');
-        }, entered ? 'source-entered' : 'pending');
-        const answer = await client.resolveCheckpoints([signed]);
-        if (!entered) assert.fail('The Source approval must be cut at its COMMIT');
-        assert.deepEqual(answer.results.map(item => item.status), ['committed']);
-        await waitFor(async () => {
-          const state = await execution.status();
-          if (state.status !== 'resuming') {
-            assert.fail('The entered Source must stop before physical acquisition: ' + JSON.stringify(state));
-          }
-        }, () => sourceApprovalRecoveryEvidence(ref));
+        });
+        await client.resolveCheckpoints([signed]);
+        assert.fail('The Source approval must be cut at its COMMIT');
       }
     } else if (process.argv[3] === 'next-source') {
       assert.notEqual(checkpoint.requiredArtifact.cid, read.requiredArtifact.cid);
@@ -2580,6 +2593,7 @@ try {
         {runId: state.run_id, ref: execution.ref} : {}),
       ...(chainedSource || adoptedSourceEffect || graphFamily || ordinaryInfer || recordEffectDeadline ?
         {pid: process.pid, physicalStop: state.control?.physical_stop} : {}),
+      ...(immediateAfterApproval && sourceReadApproval ? {pid: process.pid} : {}),
       ...(modelApproval ? {pid: process.pid, physicalStop: state.control?.physical_stop,
         revision: state.revision} : {}),
       ...(recordEffectDeadline && denyEffect ? {deniedAccountReads, terminalError: state.terminal_error?.code} : {}),
@@ -3080,15 +3094,17 @@ try {
     passed = true;
     break acceptance;
   }
-  type EffectCapacityCase = {kind: 'probe'} | {kind: 'exact' | 'short'; retainedBytes: number};
-  async function checkEffectCapacity(phase: 'preview' | 'application', scenario: EffectCapacityCase) {
+  type EffectCapacityRequirements = {previewBytes: number; applicationBytes: number};
+  type EffectCapacityCase = {kind: 'probe'} |
+    {kind: 'exact' | 'short'; retainedBytes: number; requirements: EffectCapacityRequirements};
+  async function checkEffectCapacity(scenario: EffectCapacityCase): Promise<EffectCapacityRequirements | undefined> {
     const probe = scenario.kind === 'probe';
     const measure = scenario.kind === 'short' ? [] : ['measure-effect-capacity'];
     const profile = JSON.parse(await readFile(join(root, 'effect.json'), 'utf8'));
     const writes = profile.writes.filter((write: {resource: string}) =>
       write.resource === 'Test_Record__c');
     assert.equal(writes.length, 1);
-    const caseName = `${phase}-capacity-${scenario.kind}`;
+    const caseName = `effect-capacity-${scenario.kind}`;
     const directory = join(root, caseName);
     const publicationPath = join(root, caseName + '-publication.json');
     const profilePath = join(root, caseName + '-effect.json');
@@ -3102,27 +3118,39 @@ try {
     const adopted = await adoptPackedEffect(environment, selectedProfile, publicationPath, effectAccount);
     const before = server.seen.length;
     const patches = () => server.seen.slice(before).filter(item => item.method === 'PATCH').length;
-    const previewStatus = phase === 'preview' && scenario.kind === 'short' ? 'failed' : 'waiting_checkpoint';
-    const {retainedCapacity: previewCapacity, ...submitted} = JSON.parse(await runChild('effect-run.mjs', adopted,
-      ['application-capacity-submit', previewStatus, ...(phase === 'preview' ? measure : [])]));
+    const previewStatus = scenario.kind === 'short' && scenario.retainedBytes < scenario.requirements.previewBytes
+      ? 'failed' : 'waiting_checkpoint';
+    const {retainedCapacity: observedPreview, ...submitted} = JSON.parse(await runChild('effect-run.mjs', adopted,
+      ['application-capacity-submit', previewStatus, ...measure]));
     assert.equal(patches(), 0);
-    if (phase === 'preview') {
-      if (scenario.kind === 'exact') assert.equal(previewCapacity, scenario.retainedBytes);
-      const after = server.seen.length;
-      const cold = JSON.parse(await runChild('effect-run.mjs', adopted,
-        ['application-capacity-preview-reopen', previewStatus]));
-      assert.notEqual(submitted.pid, cold.pid);
-      assert.deepEqual(cold, {...submitted, pid: cold.pid, physicalStarts: 0});
-      assert.equal(server.seen.length, after);
-      console.log(`packed Effect preview capacity ${scenario.kind}: ${probe ? previewCapacity : scenario.retainedBytes} B, ${previewStatus}, ` +
-        'same Run, PATCH 0, cold requests and starts 0');
-      return previewCapacity;
+    const afterPreview = server.seen.length;
+    const coldPreview = JSON.parse(await runChild('effect-run.mjs', adopted,
+      ['application-capacity-preview-reopen', previewStatus]));
+    assert.notEqual(submitted.pid, coldPreview.pid);
+    assert.deepEqual(coldPreview, {...submitted, pid: coldPreview.pid, physicalStarts: 0});
+    assert.equal(server.seen.length, afterPreview);
+    assert.equal(patches(), 0);
+    if (previewStatus === 'failed') {
+      assert.equal(scenario.kind, 'short');
+      assert.equal(scenario.retainedBytes, scenario.requirements.previewBytes - 1);
+      console.log('packed Effect capacity ' + JSON.stringify({
+        kind: scenario.kind, ...scenario.requirements, retainedBytes: scenario.retainedBytes,
+        refusedAt: 'preview', physicalStop: coldPreview.physicalStop, patches: patches(), coldAdditionalStarts: 0,
+      }));
+      return;
     }
     const expected = scenario.kind === 'short' ? 'failed' : 'succeeded';
     const expectedPatches = scenario.kind === 'short' ? 0 : 1;
     const {retainedCapacity: applicationCapacity, ...live} = JSON.parse(await runChild('effect-run.mjs', adopted,
       ['application-capacity-answer', expected, ...measure]));
-    if (scenario.kind === 'exact') assert.equal(applicationCapacity, scenario.retainedBytes);
+    assert.notEqual(live.pid, submitted.pid);
+    if (scenario.kind === 'exact') {
+      assert.equal(observedPreview, scenario.requirements.previewBytes);
+      assert.equal(applicationCapacity, scenario.requirements.applicationBytes);
+      assert.equal(Math.max(observedPreview, applicationCapacity), scenario.retainedBytes);
+    } else if (scenario.kind === 'short') {
+      assert.equal(scenario.retainedBytes, scenario.requirements.applicationBytes - 1);
+    }
     assert.deepEqual(live.ref, submitted.ref);
     assert.equal(live.id, submitted.id);
     assert.equal(patches(), expectedPatches);
@@ -3147,19 +3175,26 @@ try {
     } finally {
       db.close();
     }
-    console.log(`packed Effect application capacity ${scenario.kind}: ${probe ? applicationCapacity : scenario.retainedBytes} B, ` +
-      `same Run, stopped, PATCH ${expectedPatches}, cold requests and starts 0`);
-    return applicationCapacity;
+    if (probe) {
+      assert.ok(Number.isSafeInteger(observedPreview) && observedPreview > 1);
+      assert.ok(Number.isSafeInteger(applicationCapacity) && applicationCapacity > 1);
+    }
+    console.log('packed Effect capacity ' + JSON.stringify({
+      kind: scenario.kind, ...(probe
+        ? {previewBytes: observedPreview, applicationBytes: applicationCapacity}
+        : {...scenario.requirements, retainedBytes: scenario.retainedBytes}),
+      refusedAt: scenario.kind === 'short' ? 'application' : undefined,
+      physicalStop: cold.physicalStop, patches: patches(), coldAdditionalStarts: 0,
+    }));
+    return probe ? {previewBytes: observedPreview, applicationBytes: applicationCapacity} : undefined;
   }
   if (effectApplicationCapacityOnly) {
-    // Each phase quotes the peak of its original ledger at ordinary capacity.
-    // The exact and one-byte-short attempts adopt separate, fresh Stores.
-    for (const phase of ['preview', 'application'] as const) {
-      const retainedBytes: unknown = await checkEffectCapacity(phase, {kind: 'probe'});
-      assert.ok(typeof retainedBytes === 'number' && Number.isSafeInteger(retainedBytes) && retainedBytes > 1);
-      await checkEffectCapacity(phase, {kind: 'exact', retainedBytes});
-      await checkEffectCapacity(phase, {kind: 'short', retainedBytes: retainedBytes - 1});
-    }
+    // Preview and application reserve independently on the same original Run.
+    const requirements = await checkEffectCapacity({kind: 'probe'});
+    assert.ok(requirements);
+    const retainedBytes = Math.max(requirements.previewBytes, requirements.applicationBytes);
+    await checkEffectCapacity({kind: 'exact', retainedBytes, requirements});
+    await checkEffectCapacity({kind: 'short', retainedBytes: retainedBytes - 1, requirements});
     if (normalRelease !== undefined) {
       await normalRelease.verifyUnchanged();
       auditPackedPackages(root, normalRelease.manifest.cohort.packages);
@@ -3942,7 +3977,8 @@ try {
         assert.notEqual(cold.pid, live.pid);
         assert.deepEqual(readCommittedEffectReceipts(direct.ACTQL_LOCAL_STATE_DIR, live.ref.runDefinitionCid), receipts);
       }
-      assert.deepEqual(cold, modelApproval ? {...live, pid: cold.pid} : live,
+      if (sourceReadApproval) assert.notEqual(cold.pid, live.pid);
+      assert.deepEqual(cold, modelApproval || sourceReadApproval ? {...live, pid: cold.pid} : live,
         'the same Run and Result reopen without executing again');
       assert.equal(server.modelRequests(), modelsBeforeCold, 'reopening makes no Model request');
       assert.equal(server.seen.length - providerRequests, 0, 'reopening contacts no Effect provider');
@@ -3950,7 +3986,14 @@ try {
       assert.equal(await physicalStarts(), starts, 'reopening reserves no physical start');
       const sources = (await lines(sourceTrace)).slice(sourceBefore);
       assert.deepEqual(sources.map(item => item.sourceReadSessions),
-        modelApproval ? [0, 0, 0, 0] : [1, 0, 1, 0]);
+        modelApproval ? [0, 0, 0, 0] : [0, 0, 2, 0]);
+      if (!modelApproval) {
+        const {left, right} = JSON.parse(await readFile(direct.PACKED_COMPOSITION_DATABASES!, "utf8"));
+        assert.deepEqual(sources.slice(0, 2).map(item => item.sourceProviderOpens), [[], []],
+          'the prerequisite approval performs no Source acquisition');
+        assert.deepEqual([...sources[2].sourceProviderOpens].sort(), [left, right].sort(),
+          'each original Source opens once after approval');
+      }
       assert.deepEqual(sources.at(-1).sourceProviderOpens, [], 'reopening acquires no Source');
       assert.deepEqual((await lines(modelTrace)).slice(modelBefore).map(item => item.score),
         modelApproval ? [100, 200] : []);
@@ -4571,30 +4614,44 @@ try {
             return result;
           };
           const before = (await traces('restart-boundaries.jsonl')).length;
+          const requestsBeforeChain = server.seen.length;
+          const modelsBeforeChain = server.modelRequests();
           assert.equal(await child(['rce-submit', 'source-chain-' + chain], 77), 'held');
           const first = await checkpoint();
           assert.deepEqual(sourceCustody(first.checkpointCid, directory), {bodies: [], reservations: []});
-          const providerBeforeApproval = server.seen.length;
           assert.equal(await child(['source-answer'], 77), 'approved');
-          if (chain === 'entered') {
-            const live = JSON.parse(await child(['source-entered-reconcile'], 0));
-            const cold = JSON.parse(await child(['source-entered-recheck'], 0));
-            assert.notEqual(live.pid, cold.pid);
-            assert.deepEqual(cold, {...live, pid: cold.pid});
-            assert.equal(cold.runId, first.subject.runId);
-            assert.equal(server.seen.length, providerBeforeApproval);
-            assert.deepEqual(sourceCustody(first.checkpointCid, directory), {bodies: [], reservations: []});
-            assert.deepEqual(writes(), []);
-            console.log('packed entered Source reconciliation ' + JSON.stringify({transport, ...cold, phases}));
-            continue;
-          }
           assert.equal(await child(['source-resume', 'next-source'], 77), 'held');
           const second = await checkpoint();
+          assert.notEqual(second.checkpointId, first.checkpointId);
           assert.notEqual(second.checkpointCid, first.checkpointCid);
           assert.equal(second.subject.runId, first.subject.runId);
           assert.equal(second.subject.runDefinitionCid, first.subject.runDefinitionCid);
           assertSourceParked(directory, first.subject.runId, first.checkpointId, first.checkpointCid);
           assert.deepEqual(sourceCustody(second.checkpointCid, directory), {bodies: [], reservations: []});
+          if (chain === 'entered') {
+            assert.equal(server.modelRequests(), modelsBeforeChain);
+            assertSourceApprovalNotDispatched(directory);
+            assert.equal(await child(['source-answer'], 77), 'approved');
+            assertSourceParked(directory, first.subject.runId, first.checkpointId, first.checkpointCid);
+            assert.equal(server.modelRequests(), modelsBeforeChain);
+            assertSourceApprovalNotDispatched(directory);
+            assert.equal(await child(['source-resume', 'enter-after-approvals'], 77), 'entered');
+            const live = JSON.parse(await child(['source-entered-reconcile'], 0));
+            const cold = JSON.parse(await child(['source-entered-recheck'], 0));
+            assert.notEqual(live.pid, cold.pid);
+            assert.deepEqual(cold, {...live, pid: cold.pid});
+            assert.equal(cold.runId, first.subject.runId);
+            assert.equal(server.seen.length, requestsBeforeChain);
+            assert.equal(server.modelRequests(), modelsBeforeChain);
+            for (const read of [first, second]) {
+              assert.deepEqual(sourceCustody(read.checkpointCid, directory), {bodies: [], reservations: []});
+            }
+            assert.deepEqual(writes(), []);
+            console.log('packed entered Source reconciliation ' + JSON.stringify({
+              transport, checkpoints: [first.checkpointCid, second.checkpointCid], ...cold, phases,
+            }));
+            continue;
+          }
           if (chain === 'cancel') {
             const live = JSON.parse(await child(['source-chain-cancel'], 0));
             const cold = JSON.parse(await child(['source-chain-cold-cancel'], 0));

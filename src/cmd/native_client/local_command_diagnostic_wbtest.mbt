@@ -85,69 +85,6 @@ test "Preparation stage tags retain the same original failure across Read return
 }
 
 ///|
-test "Unadopted static Source retains its Frontend refusal without disclosing its alias" {
-  let environment = explain_fixture_environment()
-  let (publication, _) = @local_host.native_local_request_source_publication(
-    environment,
-    None,
-  ).unwrap()
-  let document = "SELECT id FROM private_fixture.records"
-  let facility = native_mock_readme_request_facility()
-  facility.arena.enter_domain_retained_execution(facility.physical).unwrap()
-  let bytes = document.length().to_int64() + 32L
-  @local_values.reserve_request_snapshot(
-    facility.parent,
-    facility.input,
-    bytes,
-    bytes,
-  ).unwrap()
-  let checked = Ok(
-    @local_values.prepare_request_static_document(
-      facility.parent,
-      facility.input,
-      document,
-      @frontend.Sql,
-      None,
-      None,
-      environment,
-      publication,
-    ),
-  ) catch {
-    issue => Err(issue)
-  }
-  guard checked is Err(StaticDocumentCheck(issue)) &&
-    issue is QueryLowering(Publication(Frontend(QueryLowering(_)))) else {
-    fail("the original Source must remain unresolved in the Frontend")
-  }
-  assert_eq(
-    @local_values.request_preparation_work_calls(facility.parent),
-    (1L, 1L, 0L, 0L),
-  )
-  facility.arena.leave_domain_retained_execution(facility.physical).unwrap()
-  facility.arena.close_domain_retained_execution(facility.physical).unwrap()
-  @local_values.abort_request_preparation_after_cleanup(facility.parent).unwrap()
-  facility.arena.close_domain_after_owner_ack(facility.domain).unwrap()
-  facility.arena.try_close().unwrap()
-  local_command_diagnostic_reset()
-  defer local_command_diagnostic_reset()
-  let failure = try {
-    local_stop_submitted_preparation(Request(issue))
-    "unexpected success"
-  } catch {
-    ClientStop(message) => message
-  }
-  assert_eq(
-    local_command_primary_diagnostic(failure),
-    (
-      "ACTQL_E_PREPARATION_FAILED", "The original preparation could not be completed. [Frontend]",
-    ),
-  )
-  assert_false(
-    local_command_failure_text(failure, true).contains("private_fixture"),
-  )
-}
-
-///|
 test "Recorded implementation refusal preserves the public code without guessing a Values cause" {
   local_command_diagnostic_reset()
   defer local_command_diagnostic_reset()

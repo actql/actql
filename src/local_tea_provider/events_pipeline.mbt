@@ -672,7 +672,7 @@ pub fn provider(
   storage_bytes : Int64,
   capacity : @execution.ExecutionCapacity,
 ) -> @local.ManagedProvider {
-  @local.managed_provider_with_priced_relation_inputs(
+  @local.managed_provider_with_inputs(
     sequence => checked_events_task(sequence) is Some(_),
     fn(sequence) {
       if checked_events_task(sequence) is Some(_) {
@@ -745,94 +745,5 @@ pub fn provider(
         ),
       )
     },
-    (sequence, execution, measurement, _) => {
-      guard @execution.generated_bounded_events_projection_capacity(
-          sequence, execution, measurement,
-        )
-        is Some(base) &&
-        events_projection_record_workspace(limits, storage_bytes)
-        is Some(records) &&
-        @execution.checked_preparation_add_product(
-          base.execution_bytes,
-          records,
-          1L,
-        )
-        is Some(total) else {
-        return None
-      }
-      @execution.execution_capacity(
-        base.retained_bytes,
-        Int64::max(base.retained_bytes, total),
-      )
-    },
   )
-}
-
-///|
-// Record fields/indexes and checked flat values are independent of the two
-// storage byte quotas. Keep both generations and both append workspaces,
-// plus the two identity streams and their drained bounded fragments. Each
-// completed stage clears its append/field cursor before the next stage starts;
-// the retained session does not add a third active append workspace.
-fn events_projection_record_workspace(
-  limits : @storage.Limits,
-  storage_bytes : Int64,
-) -> Int64? {
-  guard storage_bytes >= 0L &&
-    limits.max_input_records >= 0 &&
-    limits.max_records >= 0 &&
-    limits.max_fields_per_record >= 0 &&
-    limits.max_value_nodes >= 0 &&
-    limits.max_total_value_bytes >= 0 &&
-    limits.max_retained_value_bytes >= 0 &&
-    limits.max_workspace_slots >= 0 &&
-    limits.max_value_depth >= 0 else {
-    return None
-  }
-  // Both generations retain width + 2 slots per accepted record. Only
-  // one append per generation can hold the borrowed fields, key comparison
-  // and emitter stacks. A caller may impose a tighter total slot ceiling.
-  let width = limits.max_fields_per_record
-  guard @storage.append_workspace_slots(width, 1, limits.max_value_depth)
-    is Some(append) &&
-    @storage.append_workspace_slots(0, 1, limits.max_value_depth)
-    is Some(compare) else {
-    return None
-  }
-  let slots = limits.max_workspace_slots.to_int64()
-  let rows = Int32::min(limits.max_records, limits.max_input_records).to_int64()
-  let cells = Int64::min(slots, rows * width.to_int64())
-  let scratch = append.to_int64() + compare.to_int64() + width.to_int64() + 2L
-  let workspace = Int64::min(slots, cells + 2L * rows + scratch)
-  @execution.execution_capacity_inventory_bytes([
-    { unit: QuotedBytes, count: storage_bytes, copies: 2, },
-    {
-      unit: CursorRootSlots,
-      count: limits.max_input_records.to_int64(),
-      copies: 2,
-    },
-    { unit: CursorRootSlots, count: cells, copies: 2, },
-    // The storage byte counter measures identity DATA, not the fixed digest
-    // String used by the private collision index (two 71-unit generations).
-    {
-      unit: CanonicalWireBytes,
-      count: limits.max_records.to_int64(),
-      copies: 142,
-    },
-    {
-      unit: ValueNodeSlots,
-      count: Int64::max(cells, limits.max_value_nodes.to_int64()),
-      copies: 2,
-    },
-    {
-      unit: DecodedTextBytes,
-      count: Int32::max(
-        limits.max_total_value_bytes,
-        limits.max_retained_value_bytes,
-      ).to_int64(),
-      copies: 2,
-    },
-    { unit: CursorRootSlots, count: workspace, copies: 2, },
-    { unit: CanonicalWireBytes, count: 512L, copies: 4, },
-  ])
 }

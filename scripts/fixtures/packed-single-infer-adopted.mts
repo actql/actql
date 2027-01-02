@@ -665,7 +665,7 @@ async function exercise(client: Client) {
         assert.deepEqual(attached.ref, prior.ref);
         assert.deepEqual(beforeReplay, prior.original);
       }
-      assert.equal(observing.status, coldUnknown ? 'needs_reconciliation' : 'running');
+      assert.equal(observing.status, 'needs_reconciliation');
       assert.equal(observing.result_available, false);
       assert.deepEqual(readOriginalModelCalls(journal, captured.runDefinitionCid, slots.length, firstUnknown), beforeReplay);
       assert.deepEqual(physicalStarts, []);

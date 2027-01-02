@@ -584,9 +584,28 @@ test "registered physical phases retain fixed live backing at the credential and
   )
   assert_eq(@resources.ledger_usage(ledger), before)
   @resources.settle_capacity(ledger, one_short).unwrap()
+  let retention_remaining = limits.retained_bytes -
+    before.reserved_retention_bytes
+  let retained_short = @resources.reserve_capacity(
+    ledger,
+    retention_remaining - staged.retained_bytes + 1L,
+    0L,
+  ).unwrap()
+  let before = @resources.ledger_usage(ledger)
+  assert_true(
+    @resources.reserve_attempt(
+      ledger,
+      4000001L,
+      staged.retained_bytes,
+      staged.execution_bytes,
+    )
+    is Err(RetentionLimit),
+  )
+  assert_eq(@resources.ledger_usage(ledger), before)
+  @resources.settle_capacity(ledger, retained_short).unwrap()
   let exact = @resources.reserve_capacity(
     ledger,
-    0L,
+    retention_remaining - staged.retained_bytes,
     remaining - staged.execution_bytes,
   ).unwrap()
   let child = @resources.reserve_attempt(

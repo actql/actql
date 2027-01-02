@@ -305,8 +305,8 @@ fn NativeLocalJournalCapture::record_recovered_model_stop(
       guard checkpoint is @host.ClosedModelReview(original) &&
         current() &&
         queries.write_host is Some(host) &&
-        original.model_recovery_authority_cid(claim.original.grant, compiled)
-        is Ok(authority) else {
+        original.model_recovery_approval(claim.original.grant, compiled)
+        is Ok(approval) else {
         return Err(CustodyLost)
       }
       let operations = queries.operation_access()
@@ -315,7 +315,7 @@ fn NativeLocalJournalCapture::record_recovered_model_stop(
       }
       read_native_model_recovery_inventory(
         claim.original.input.scope,
-        Some(authority),
+        Some(approval.authority_cid),
         queries,
         operations,
         self.max_snapshot_bytes,
@@ -2277,12 +2277,48 @@ fn native_model_empty_successor(
 
 ///|
 fn NativeModelWorkResumption::completion_only(self : Self) -> Bool {
-  self.mode is SettledPredecessor(_) ||
-  (
-    !self.direct_successor() &&
-    self.owner is SettledOwner(initial) &&
-    initial.saved.inventory.is_complete()
-  )
+  match self.mode {
+    SettledPredecessor(_) => true
+    ClaimedModel => self.inventory() is Some(original) && original.is_complete()
+    WaitingSuccessor | DirectSuccessor(_, _) => false
+  }
+}
+
+///|
+fn NativeModelWorkResumption::replay_recorded_approval(
+  self : Self,
+) -> @host.ClientModelPredecessorApproval? {
+  match (self.mode, self.owner) {
+    (SettledPredecessor(previous), _) => previous.previous_approval
+    (ClaimedModel, CheckpointOwner(claim)) => Some(claim.original.approval)
+    (ClaimedModel, SettledOwner(initial)) => initial.saved.previous_approval
+    _ => None
+  }
+}
+
+///|
+fn NativeModelWorkResumption::check_replay_account(
+  self : Self,
+  account : @authorization.AdmittedAccountConfiguration,
+  at : String,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  guard self.completion_only() else { return Err(CustodyLost) }
+  match (self.mode, self.owner) {
+    (SettledPredecessor(previous), _) => previous.check_predecessor(account, at)
+    (ClaimedModel, SettledOwner(initial)) =>
+      initial.saved.check_predecessor(account, at)
+    (ClaimedModel, CheckpointOwner(claim)) =>
+      if claim.original.approval.matches_account(
+          claim.original.input.scope,
+          account,
+          at,
+        ) {
+        Ok(())
+      } else {
+        Err(AuthorizationDenied)
+      }
+    _ => Err(CustodyLost)
+  }
 }
 
 ///|

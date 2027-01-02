@@ -477,13 +477,12 @@ test "ordinary append filter chain admits exact work and workspace" {
   // Append: 17 input transitions, one field, three rows with one begin,
   // one cell, and four output-charge transitions, then finalization = 37
   // steps. One handoff precedes filter's 40 steps, reporting 78 total.
-  // Filter control costs 3 input rows + 3 * (1 row + 1 shared snapshot + 8
-  // predicate units) + 4 output-name units = 37. Logical control is 75;
-  // the three id name references no longer traverse six bytes. The original
-  // step/handoff work remains 78, so that independent cumulative bound wins.
+  // The largest operation is Filter with its incoming handoff: 40 + 1.
+  // Its logical control costs 37, so the physical boundary wins.
   // Workspace peaks at ten: append's metadata and rows, or filter's three
   // metadata slots, three input roots, snapshot, frame and continuation.
   verify_append_filter_resources(78, 10, true)
-  verify_append_filter_resources(77, 10, false)
-  verify_append_filter_resources(78, 9, false)
+  verify_append_filter_resources(41, 10, true)
+  verify_append_filter_resources(40, 10, false)
+  verify_append_filter_resources(41, 9, false)
 }

@@ -859,15 +859,12 @@ fn run_local_managed_group_case(
   group_expected : Array[String],
   second_expected : Array[String],
   activation~ : Bool = false,
-  close_private_intermediates~ : Bool = false,
+  close_group_port~ : Bool = false,
   retain_result_export~ : Bool = false,
 ) -> Unit raise {
   let split = variant == "collections" ||
     variant == "numeric_filter" ||
     variant == "numeric_regroup"
-  if close_private_intermediates {
-    assert_true(split)
-  }
   let (run, issuer) = captured_graph_fixture(
     local_values_group_chain=true,
     local_values_group_variant=variant,
@@ -1072,7 +1069,7 @@ fn run_local_managed_group_case(
     variant == "numeric" ||
     variant == "numeric_filter" ||
     variant == "numeric_regroup"
-  if !activation && !close_private_intermediates && !retain_result_export {
+  if !activation && !close_group_port && !retain_result_export {
     let expectations = []
     if !same_stage {
       expectations.push(("compute_a", "r", input_expected, 0))
@@ -1086,7 +1083,6 @@ fn run_local_managed_group_case(
     @mock.close_mock_query_issuer(issuer)
     return
   }
-  assert_eq(group_tasks.length(), if split { 2 } else { 1 })
   let first_task = @strategy.graph_stage_target_task(
     graph,
     group_stage + 1,
@@ -1143,7 +1139,6 @@ fn run_local_managed_group_case(
   let mut previous_task = values.map(value => value.0)
   let mut previous_output = values.map(value => value.3)
   let mut group_rows = values.map(value => value.4).unwrap_or([])
-  let mut closed_intermediates = 0
   for task in group_tasks {
     let live = Ref(true)
     let execution_advances = Ref(0)
@@ -1174,32 +1169,10 @@ fn run_local_managed_group_case(
     if bounded_global {
       assert_true(execution_advances.val > 1)
     }
-    if close_private_intermediates &&
-      intermediates.last() is Some((prior_task, prior_ops, prior_live)) {
-      // The completed child owns its output, while required ancestor holdings
-      // remain charged after retiring only the prior private Stage port.
-      let ledger = @strategy.captured_dag_ledger(run)
-      let held = @resources.ledger_usage(ledger).held_bytes
-      assert_true(held > 0L)
-      assert_true(prior_live.val)
-      prior_live.val = false
-      @strategy.close_captured_task_output(run, prior_task)
-      (prior_ops.close)()
-      (prior_ops.cleanup_refresh)() |> ignore
-      assert_false(
-        @execution.managed_completed_output_available(previous_output.unwrap()),
-      )
-      assert_true(@execution.managed_completed_output_available(output))
-      assert_eq(@resources.ledger_usage(ledger).held_bytes, held)
-      closed_intermediates += 1
-    }
     intermediates.push((task, ops, live))
     previous_task = Some(task)
     previous_output = Some(output)
     group_rows = local_managed_test_rows(ops)
-  }
-  if close_private_intermediates {
-    assert_eq(closed_intermediates, 1)
   }
   assert_eq(group_rows, group_expected)
   let groups = previous_output.unwrap()
@@ -1418,6 +1391,11 @@ fn run_local_managed_group_case(
     None
   }
 
+  if close_group_port {
+    assert_eq(@strategy.captured_next_managed_producers(run), [
+      previous_task.unwrap(),
+    ])
+  }
   let first_live = Ref(true)
   let (first_ops, first) = run_local_managed_test_task(
     installed,
@@ -1511,6 +1489,11 @@ fn run_local_managed_group_case(
     ).unwrap()
     assert_true(physical_equal(original, received))
   }
+  if close_group_port {
+    assert_eq(@strategy.captured_next_managed_producers(run), [
+      previous_task.unwrap(),
+    ])
+  }
   let second_live = Ref(true)
   let (second_ops, second) = run_local_managed_test_task(
     installed,
@@ -1534,17 +1517,57 @@ fn run_local_managed_group_case(
   }
   assert_eq(local_managed_test_rows(second_ops), second_expected)
   assert_true(@execution.managed_completed_output_available(second))
-  if retained is None {
-    return_first_consumer()
+  if close_group_port {
+    let (producer, operations, live) = intermediates.last().unwrap()
+    let target = @strategy.captured_task_target(run, producer).unwrap()
+    assert_true(
+      @strategy.captured_managed_task_output_matches(
+        run, producer, target, groups,
+      ),
+    )
+    let ledger = @strategy.captured_dag_ledger(run)
+    let held = @resources.ledger_usage(ledger).held_bytes
+    let producer_bytes = @execution.managed_completed_output_storage_bytes(
+      groups,
+    ).unwrap()
+    assert_true(producer_bytes > 0L)
+    live.val = false
+    @strategy.close_captured_task_output(run, producer)
+    (operations.close)()
+    (operations.cleanup_refresh)() |> ignore
+    assert_false(
+      @strategy.captured_managed_task_output_matches(
+        run, producer, target, groups,
+      ),
+    )
+    assert_eq(@resources.ledger_usage(ledger).held_bytes, held)
+    assert_true(@execution.managed_completed_output_available(first))
+    assert_true(@execution.managed_completed_output_available(second))
+    assert_eq(local_managed_test_rows(first_ops), group_expected)
+    assert_eq(local_managed_test_rows(second_ops), second_expected)
+    close_retained_host_consumer(run, first_task, first_ops, first_live, first)
+    assert_true(@execution.managed_completed_output_available(second))
+    assert_eq(local_managed_test_rows(second_ops), second_expected)
+    close_retained_host_consumer(
+      run,
+      second_task,
+      second_ops,
+      second_live,
+      second,
+      released_parent_bytes=producer_bytes,
+    )
+  } else {
+    if retained is None {
+      return_first_consumer()
+    }
+    assert_false(@execution.managed_completed_output_available(first))
+    assert_true(@execution.managed_completed_output_available(second))
+    assert_true(@execution.managed_completed_output_available(groups))
+    second_live.val = false
+    @strategy.close_captured_task_output(run, second_task)
+    (second_ops.close)()
+    (second_ops.cleanup_refresh)() |> ignore
   }
-  assert_false(@execution.managed_completed_output_available(first))
-  assert_true(@execution.managed_completed_output_available(second))
-  assert_true(@execution.managed_completed_output_available(groups))
-
-  second_live.val = false
-  @strategy.close_captured_task_output(run, second_task)
-  (second_ops.close)()
-  (second_ops.cleanup_refresh)() |> ignore
   if retained
     is Some(
       (
@@ -2105,7 +2128,7 @@ test "Local split numeric Group keeps descendants after private port close" {
     ],
     ["{\"mean\":0,\"total\":0}"],
     ["{\"total\":0,\"mean\":0}"],
-    close_private_intermediates=true,
+    close_group_port=true,
   )
 }
 

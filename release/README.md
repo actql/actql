@@ -16,6 +16,21 @@ Check both workflow source SHAs against that revision. Retain the manifests,
 archive digests, and installed acceptance receipts from that revision with
 the [v0.0.3 release notes](notes/v0.0.3.md) for owner review.
 
+Before requesting publication approval, verify the installed CLI and Node
+SDK on the supported platforms, the principal README examples, and the
+same-Run and separate-process readback of approved effects. Include the
+ordinary CI and rehearsal run links and the exact artifact digests.
+
+Record any remaining test failures by case and explain their observed
+effect. Include known edge cases in the release notes. Withhold the release
+for a failure in a principal feature or installation, incorrect results,
+lost data, repeated requests or writes, or an authorization or approval
+failure. Keep all test results visible in the approval request.
+
+Ask the repository owner to approve the exact source SHA and artifacts
+before publishing packages, creating the tag, or integrating into `main`.
+Use the publication steps below for the approved artifact set.
+
 ## v0.0.2 Initial Developer Preview release
 
 The selected release is **v0.0.2, Initial Developer Preview**, for

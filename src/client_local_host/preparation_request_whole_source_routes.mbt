@@ -101,7 +101,7 @@ fn[I] reserve_request_source_routes(
   ) -> ModelSourceRequirement?)?,
   phase : ClientRequestPreparationPhase,
 ) -> (
-  @publication_host.ClientDirectAcquisitionOccurrences,
+  ClientInstalledSourceSelection,
   Array[@sourceviews.SourceAcquisitionRoute],
 ) raise ClientRequestProgramPlanIssue {
   guard owner.phase == phase &&
@@ -134,7 +134,7 @@ fn[I] select_funded_request_source_routes(
   ) -> ModelSourceRequirement?)?,
   phase : ClientRequestPreparationPhase,
 ) -> (
-  @publication_host.ClientDirectAcquisitionOccurrences,
+  ClientInstalledSourceSelection,
   Array[@sourceviews.SourceAcquisitionRoute],
 ) raise ClientRequestProgramPlanIssue {
   let graph = @publication_host.prepared_client_graph(prepared)
@@ -162,39 +162,30 @@ fn[I] select_funded_request_source_routes(
   }
   owner.phase = Selecting
   reserve_request_domain_graph_construction(owner, input, prepared, additional)
-  // Opening terminal Content moves the Request to ProgramPlanReserved but
-  // retains the same compiled component and its checked Direct occurrences.
-  let (direct, demand) = match
-    (phase, owner.program_domain_compilation_inputs) {
+  let content = match (phase, owner.program_domain_compilation_inputs) {
     (ContentPlanReserved, Some(RequestSerializationGraph(_, _, _, component)))
     | (
       ContentPlanReserved
       | ProgramPlanReserved,
       Some(RequestSerializationCompilation(_, _, _, component)),
-    ) => {
-      guard @publication_host.client_serialization_plan_direct_occurrences(
-          component, prepared,
-        )
-        is Some(direct) else {
-        raise Installed(ForeignOriginal)
-      }
-      (
-        direct,
-        installed_serialization_source_requirement(prepared, component, direct),
-      )
-    }
+    ) => Some(component)
     (ContentPlanReserved, _) => raise Preparation(ForeignOriginal)
-    _ => {
-      let selected = if phase == ModelPlanReserved {
+    _ => None
+  }
+  let selection = select_installed_capture_sources(prepared, content, () => {
+      if phase == ModelPlanReserved {
         request_model_direct_occurrences_owned(owner, input)
       } else {
         installed_direct_occurrences_owned(Pure(prepared))
       }
-      match selected {
-        Err(issue) => raise Installed(issue)
-        Ok(value) => (value, CheckedRoute)
-      }
-    }
+    })
+    .map_err(issue => ClientRequestProgramPlanIssue::Installed(issue))
+    .unwrap_or_error()
+  let direct = selection.direct
+  let demand = match selection.serialization {
+    Some(component) =>
+      installed_serialization_source_requirement(prepared, component, direct)
+    None => CheckedRoute
   }
   let count = @publication_host.client_direct_acquisition_occurrence_count(
     direct,
@@ -210,7 +201,7 @@ fn[I] select_funded_request_source_routes(
       reserve_request_domain_graph_construction(owner, input, prepared, bytes)
     },
   )
-  (direct, sources)
+  (selection, sources)
 }
 
 ///|

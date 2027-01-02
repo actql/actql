@@ -5,6 +5,40 @@ pub(all) struct ClientInstalledCapturePlanSources {
 }
 
 ///|
+/// The Request's checked acquisition inventory and its original Content owner.
+/// Only a component that owns Direct acquisition is attached to Source quotes.
+pub struct ClientInstalledSourceSelection {
+  direct : @publication_host.ClientDirectAcquisitionOccurrences
+  priv terminal : @publication_host.ClientSerializationPlanGraph?
+  priv serialization : @publication_host.ClientSerializationPlanGraph?
+}
+
+///|
+fn select_installed_capture_sources(
+  prepared : @publication_host.PreparedClientProgram,
+  terminal : @publication_host.ClientSerializationPlanGraph?,
+  select : () -> Result[
+    @publication_host.ClientDirectAcquisitionOccurrences,
+    ClientInstalledManagedRunIssue,
+  ],
+) -> Result[ClientInstalledSourceSelection, ClientInstalledManagedRunIssue] {
+  if terminal is Some(component) {
+    guard @publication_host.client_serialization_plan_matches_program(
+      component, prepared,
+    ) else {
+      return Err(ForeignOriginal)
+    }
+    if @publication_host.client_serialization_plan_direct_occurrences(
+        component, prepared,
+      )
+      is Some(direct) {
+      return Ok({ direct, terminal, serialization: terminal, })
+    }
+  }
+  select().map(direct => { direct, terminal, serialization: None, })
+}
+
+///|
 pub type ClientInstalledCapturePlanInvocation = (
   @publication_host.ClientQueryTimePreparation,
   @publication_host.ClientRequestIdentity,
@@ -34,9 +68,17 @@ pub fn prepare_installed_capture_plan_for_sources(
   invocation~ : ClientInstalledCapturePlanInvocation? = None,
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
+  let selection = match
+    select_installed_capture_sources(prepared, None, () => {
+      installed_direct_occurrences_owned(Pure(prepared))
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   prepare_installed_capture_plan_for_sources_owned(
     prepared,
     request,
+    selection,
     sources,
     transport,
     scratch,
@@ -57,6 +99,7 @@ pub fn prepare_installed_capture_plan_for_sources(
 fn prepare_installed_capture_plan_for_sources_owned(
   prepared : @publication_host.PreparedClientProgram,
   request : @publication_host.ClientRequestIdentity,
+  selection : ClientInstalledSourceSelection,
   sources : ClientInstalledCapturePlanSources,
   transport : Array[Int64],
   scratch : Array[Int64],
@@ -84,10 +127,15 @@ fn prepare_installed_capture_plan_for_sources_owned(
       return Err(ForeignOriginal)
     }
   }
-  let direct = match installed_direct_occurrences_owned(Pure(prepared)) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  guard (match (selection.terminal, terminal) {
+    (Some(expected), Some(original)) =>
+      physical_equal(expected, original.output_bounds.component)
+    (None, None) => true
+    _ => false
+  }) else {
+    return Err(ForeignOriginal)
   }
+  let direct = selection.direct
   let source_capacities = match
     installed_source_plan_capacities(
       sources.queries,
@@ -110,6 +158,7 @@ fn prepare_installed_capture_plan_for_sources_owned(
     BuiltModels([]),
     source_capacities,
     direct_occurrences=Some(direct),
+    source_serialization=selection.serialization,
     retained_output~,
     prepare_providers=_ => {
       Ok(installed_content_provider_factory(provider_factory, terminal))

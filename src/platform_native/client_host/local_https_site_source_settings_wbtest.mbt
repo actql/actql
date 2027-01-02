@@ -1131,6 +1131,7 @@ test "installed Engine Model lends its checked Query receiver to recovery withou
     bodies,
     native_values_work_test_installed_contracts(),
     reads[:],
+    selection=None,
   )
   guard inputs is [{ input: RestoredQuery(original), }] &&
     @local.installed_selected_query_requirement(original) is None else {

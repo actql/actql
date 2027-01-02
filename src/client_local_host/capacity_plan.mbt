@@ -180,7 +180,13 @@ fn client_local_capacity_plan(
   // The owned path does not use this quote to cap cumulative data.
   let proven_text_wire = if scalar_demand is None {
     value_node_demand.bind(demand => {
-      match client_local_original_values_text_bound(sequences, demand) {
+      match
+        client_local_original_values_text_bound(
+          sequences,
+          demand,
+          graph~,
+          graph_offset~,
+        ) {
         Some(value) => Some(value)
         None if client_local_original_values_copy_text_bound(
             sequences, demand, graph, graph_offset,

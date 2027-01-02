@@ -82,6 +82,8 @@ test "original few long Values retain their complete text working demand" {
   let (text, wire, _) = client_local_original_values_text_bound(
     plan.sequences,
     plan.value_node_demand.unwrap(),
+    graph=plan.graph,
+    graph_offset=plan.graph_offset,
   ).unwrap()
   assert_eq(plan.values.max_text_bytes, text)
   assert_eq(plan.execution.rows.input_values.max_text_bytes, text)
@@ -106,6 +108,8 @@ test "original few long Values retain their complete text working demand" {
       plan.sequences,
       plan.value_node_demand.unwrap(),
       max_work=0,
+      graph=plan.graph,
+      graph_offset=plan.graph_offset,
     )
     is None,
   )
@@ -838,6 +842,8 @@ test "copy Text envelope includes Unicode escapes and duplicate projected fields
   let (text, wire, row_wire) = client_local_original_values_text_bound(
     plan.sequences,
     plan.value_node_demand.unwrap(),
+    graph=plan.graph,
+    graph_offset=plan.graph_offset,
   ).unwrap()
   assert_true(text >= @utf8.encode(payload).length() * 3 * 2)
   assert_true(row_wire >= @utf8.encode(payload).length() * 2)
@@ -847,6 +853,8 @@ test "copy Text envelope includes Unicode escapes and duplicate projected fields
       plan.sequences,
       plan.value_node_demand.unwrap(),
       max_work=0,
+      graph=plan.graph,
+      graph_offset=plan.graph_offset,
     )
     is None,
   )
@@ -999,6 +1007,8 @@ test "original Graph parallel inputs derive finite Relation Text from literal or
   let bound = client_local_original_values_text_bound(
     plan.sequences,
     plan.value_node_demand.unwrap(),
+    graph=plan.graph,
+    graph_offset=plan.graph_offset,
   ).unwrap()
   assert_eq(plan.values.max_text_bytes, bound.0)
   assert_eq(plan.execution.rows.input_values.max_text_bytes, bound.0)
@@ -1012,6 +1022,8 @@ test "original Graph parallel inputs derive finite Relation Text from literal or
       plan.sequences,
       plan.value_node_demand.unwrap(),
       max_work=0,
+      graph=plan.graph,
+      graph_offset=plan.graph_offset,
     )
     is None,
   )
@@ -1028,6 +1040,17 @@ test "Graph Relation Text proof keeps unknown predicate descendants on their ori
     client_local_original_values_text_bound(
       unknown.sequences,
       unknown.value_node_demand.unwrap(),
+      graph=unknown.graph,
+      graph_offset=unknown.graph_offset,
+    )
+    is None,
+  )
+  assert_true(
+    client_local_original_values_text_bound(
+      original.sequences,
+      original.value_node_demand.unwrap(),
+      graph=unknown.graph,
+      graph_offset=original.graph_offset,
     )
     is None,
   )

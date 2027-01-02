@@ -96,15 +96,16 @@ fn retained_effect_producer_dependency(
     64,
   ).unwrap()
   let token = owner.bind_effect_producer_artifact(artifact).unwrap()
+  let request = @host.prepare_client_effect_request_identity(
+    materials.prepared,
+    retained_compute_cid("c"),
+    "original-effect-caller",
+    @host.source_free_caller_input_intent_cid(),
+  ).unwrap()
   let foreign_dispatch = @host.prepare_client_effect_source_dispatch(
     materials.allowed,
     materials.run_definition,
-    @host.prepare_client_effect_request_identity(
-      materials.prepared,
-      retained_compute_cid("c"),
-      "original-effect-caller",
-      @host.source_free_caller_input_intent_cid(),
-    ).unwrap(),
+    request,
     2,
     "another-producer",
     retained_compute_selection(),
@@ -112,7 +113,10 @@ fn retained_effect_producer_dependency(
   let foreign = @host.bind_client_effect_source_dispatch(
     materials,
     foreign_dispatch,
-    @host.prepare_client_effect_source_input_binding(materials.compilation).unwrap(),
+    @host.prepare_client_effect_source_input_binding(
+      materials.compilation,
+      request=Some(request),
+    ).unwrap(),
   ).unwrap()
   assert_true(
     @host.bind_client_effect_producer_artifact(

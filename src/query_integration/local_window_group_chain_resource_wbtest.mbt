@@ -140,11 +140,20 @@ test "ordinary window group chain admits exact work and one-short limits" {
   let (outcome, work) = run_window_group_chain_budget(allowance, 10000)
   assert_eq(outcome, "complete")
   assert_true(work > 0L && work < allowance.to_int64())
-  let exact = work.to_int()
+  let exact = relation_chain_exact_operation_limit(work.to_int(), limit => {
+    match run_window_group_chain_budget(limit, 10000) {
+      ("complete", charged) => {
+        assert_eq(charged, work)
+        true
+      }
+      ("work", _) => false
+      _ => fail("window Group admission refused outside the work boundary")
+    }
+  })
   for quantum in [1, 7, 256] {
     assert_eq(
       run_window_group_chain_budget(exact, 10000, quantum~),
-      ("complete", exact.to_int64()),
+      ("complete", work),
     )
     assert_eq(
       run_window_group_chain_budget(exact - 1, 10000, quantum~).0,

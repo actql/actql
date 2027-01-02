@@ -197,7 +197,7 @@ fn prepare_resident_whole_plan(
   original : @sourceviews.SourceAcquisition,
   contracts : @local.ClientInstalledSequenceContracts,
   input_only~ : Bool,
-  serialization~ : @host.ClientSerializationPlanGraph?,
+  selection~ : @local.ClientInstalledSourceSelection?,
 ) -> Result[NativeLocalRegisteredWholePlan, NativeLocalFilePreparationIssue] {
   let settings = port.original.settings
   let limits = settings.compute.whole_input_limits(
@@ -212,7 +212,7 @@ fn prepare_resident_whole_plan(
       limits.max_rows,
       limits.page,
       input_only~,
-      serialization~,
+      selection~,
     ) {
     Err(issue) => return Err(WholeCapacity(issue))
     Ok(capacity) => capacity

@@ -1,20 +1,38 @@
 ///|
 test "Local Relation physical batches keep original work owner and refuse unspent overrun" {
+  let mut measured_chain_work = 0L
   let mut measured_capture_work = 0L
   let mut measured_export_work = 0L
-  for mode in ["measure", "no-export", "exact", "one-short"] {
+  for
+    mode in [
+      "chain-measure", "chain-reduced", "measure", "no-export", "exact", "one-short",
+    ] {
+    let chain = mode == "chain-measure" || mode == "chain-reduced"
     let refused = mode == "no-export" || mode == "one-short"
-    let (run, issuer) = captured_graph_fixture(
-      dag_two_consumers_of_compute_a=true,
-      count=true,
-      count_filter_chain=true,
-      keyed_count_filter_chain=true,
-    )
+    let (run, issuer) = if chain {
+      captured_graph_fixture(
+        dag_two_consumers_of_compute_a=true,
+        count=true,
+        count_filter_chain=true,
+        keyed_count_filter_chain=true,
+      )
+    } else {
+      // Give the same retained rows a single producing operation so its
+      // snapshot can reach zero or one-short independently of earlier work.
+      let program =
+        #|{"version":"actql/0.1","id":"p","params":{"minimum":{"type":"number","nullable":false}},"stages":[{"id":"a","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id > $minimum","as":"filtered"},{"select":["id"],"as":"captured"}],"results":{"r":{"from":"captured","fields":["id"]}}},{"id":"projected","inputs":{"x":{"result":{"stage":"a","result":"r"}}},"steps":[{"sort":[{"id":"asc"}],"as":"out"}],"results":{"r":{"from":"out","fields":["id"]}}}],"results":{"out":{"from":{"stage":"projected","result":"r"}}}}
+      captured_graph_fixture(
+        checked_program=Some(
+          query_checked_program_fixture(program_text=Some(program)),
+        ),
+      )
+    }
     let graph = @strategy.captured_dag_graph(run)
     let registry = search_registry()
     let limits = dispatch_test_limits()
     let max_work = match mode {
-      "measure" => limits.local_execution.max_work
+      "measure" | "chain-measure" => limits.local_execution.max_work
+      "chain-reduced" => (measured_chain_work - 1L).to_int()
       "no-export" => measured_capture_work.to_int()
       "exact" => (measured_capture_work + measured_export_work).to_int()
       _ => (measured_capture_work + measured_export_work - 1L).to_int()
@@ -68,7 +86,10 @@ test "Local Relation physical batches keep original work owner and refuse unspen
       )
       .unwrap()
       .unwrap()
-    let operations = @local_driver.start_local_managed_dispatch_node(setup).unwrap()
+    let operations = @local_driver.start_local_managed_dispatch_node(
+      setup,
+      retained_relation=!chain,
+    ).unwrap()
     let mut complete = false
     let mut charged = 0L
     for _ in 0..<1000 {
@@ -82,7 +103,13 @@ test "Local Relation physical batches keep original work owner and refuse unspen
     assert_true(complete)
     let original_work = (operations.cumulative_provider_work)().unwrap()
     assert_eq(original_work, charged)
-    if mode == "measure" {
+    if mode == "chain-measure" {
+      assert_true(original_work > 0L && original_work < max_work.to_int64())
+      measured_chain_work = original_work
+    } else if chain {
+      assert_eq(original_work, measured_chain_work)
+      assert_true(original_work > max_work.to_int64())
+    } else if mode == "measure" {
       assert_true(original_work > 0L && original_work < max_work.to_int64())
       measured_capture_work = original_work
     } else {
@@ -150,9 +177,13 @@ test "Local Relation physical batches keep original work owner and refuse unspen
     } else {
       assert_true(saved && !rejected)
       assert_true(spent > 2L)
-      if mode == "measure" {
+      if mode == "chain-measure" || mode == "measure" {
         assert_true(original_work + spent < max_work.to_int64())
-        measured_export_work = spent
+        if mode == "chain-measure" {
+          measured_export_work = spent
+        } else {
+          assert_eq(spent, measured_export_work)
+        }
       } else {
         assert_eq(spent, measured_export_work)
       }
@@ -164,7 +195,7 @@ test "Local Relation physical batches keep original work owner and refuse unspen
         content.cid,
         "sha256:c274ffec8cbb1b1361fa532c9f95243ee4fe16ef1907f39a1525e3f525128677",
       )
-      if mode == "measure" {
+      if mode == "chain-measure" {
         (snapshot.release_source)(content.cid, fn() { !released.val }).unwrap()
         assert_false((snapshot.source_available)())
         assert_true((operations.output_row)(0) is Err(_))
@@ -191,7 +222,7 @@ test "Local Relation physical batches keep original work owner and refuse unspen
       }
     }
     @strategy.stop_captured_dag(run)
-    for task in 0..<4 {
+    for task in 0..<@strategy.graph_task_count(graph) {
       @strategy.close_captured_task_output(run, task)
     }
     @strategy.refresh_captured_retention(run)

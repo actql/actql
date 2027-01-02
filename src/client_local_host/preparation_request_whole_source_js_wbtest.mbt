@@ -1880,7 +1880,7 @@ test "Request Whole quotation scratch is reserved before its first domain grow" 
 test "Request Whole domain retains each original route before its plural Plan" {
   let (parent, input, prepared, request) = request_whole_source_fixture()
   let original_capacity = parent.program_capacity.unwrap()
-  let (direct, originals) = reserve_request_file_source_inputs(
+  let ({ direct, .. }, originals) = reserve_request_file_source_inputs(
     parent, input, request,
   ).unwrap()
   let sources = originals.map(route => {
@@ -2087,7 +2087,7 @@ test "Native file Request keeps both Whole inputs sharing one Compute" {
     #|{"version":"actql/0.1","id":"same-task-whole-join","stages":[{"id":"joined","inputs":{"left":{"connector":"pure-provider","resource":"records"},"right":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"select":{"id":"left.id"},"max_output_rows":4},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"rows":{"from":{"stage":"joined","result":"rows"}}}}
   let (parent, input, prepared, request) = request_whole_source_fixture(text~)
   guard reserve_request_file_source_inputs(parent, input, request).unwrap()
-    is (direct, sources) &&
+    is ({ direct, .. }, sources) &&
     sources.all(route => route is @sourceviews.WholeInputRoute(_)) else {
     fail("both authenticated occurrences require Whole construction")
   }

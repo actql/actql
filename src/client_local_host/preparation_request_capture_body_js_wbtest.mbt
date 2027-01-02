@@ -579,6 +579,9 @@ test "captured Request retains the same accounted compilation for publication wi
   let (parent, input, prepared) = request_capture_fixture()
   let holder = borrow_request_program_plan_input(parent, input).unwrap()
   let (inventory, request) = request_capture_plan_fixture(prepared)
+  let selection = select_installed_capture_sources(prepared, None, () => {
+    installed_direct_occurrences_owned(Pure(prepared))
+  }).unwrap()
   let reads = Ref(0)
   let selected = Ref(false)
   prepare_request_installed_capture_inventory(
@@ -590,6 +593,7 @@ test "captured Request retains the same accounted compilation for publication wi
     inventory.values_body,
     inventory.fragment_body,
     inventory.ordered_body,
+    selection,
     () => {
       selected.val = parent.phase == Selecting
       reads.val += 1

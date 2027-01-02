@@ -819,6 +819,7 @@ fn[Input] NativeLocalFileRun::admit_recovered_whole_model(
           (query, evidence),
           contracts,
           reads,
+          selection=None,
         ) catch {
           FilePreparationStop(issue) =>
             return Err(RecoveredFilePreparation(issue))

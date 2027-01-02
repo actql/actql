@@ -267,6 +267,7 @@ test "captured Event suffix uses original record schemas without a closed Source
       [capacity],
       [],
       None,
+      serialization=None,
     )
     .unwrap()
     .extent()
@@ -517,6 +518,7 @@ test "two captured Sources retain every Event task under the original execution 
       capacities,
       [],
       None,
+      serialization=None,
     )
     .unwrap()
     .extent()

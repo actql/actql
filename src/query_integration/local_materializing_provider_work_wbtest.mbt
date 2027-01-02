@@ -196,8 +196,10 @@ test "bounded Local provider work is the sum of its advances, counted once" {
 test "retained materializing chain preserves its independent work boundary" {
   // Same independent phase derivation: Filter 15 + Select 7 + one handoff.
   // Neither child executes the former repeated completion metadata scans.
-  let exact = 15 + 7 + 1
-  assert_eq(exact, 23)
+  let filter_work = 15
+  let select_with_handoff = 7 + 1
+  let exact = Int32::max(filter_work, select_with_handoff)
+  let total = filter_work + select_with_handoff
   for quantum in [1, 7, 256] {
     for
       (max_work, should_complete) in [
@@ -221,7 +223,7 @@ test "retained materializing chain preserves its independent work boundary" {
               assert_true(should_complete)
               assert_eq(
                 @local_connector.local_materializing_cumulative_work(attempt),
-                Ok(exact.to_int64()),
+                Ok(total.to_int64()),
               )
               @strategy.settle_task_execution(run, ticket, true).unwrap()
               let output = @local_connector.local_materializing_completed_output(

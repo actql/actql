@@ -258,9 +258,13 @@ test "retained Relation session offer reaches its registered family child" {
     let limits = dispatch_test_limits()
     let generated = dispatch_test_generated(run)
     let graph = @strategy.captured_dag_graph(run)
+    let session = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+    let interval = @strategy.graph_task_interval(graph, session).unwrap()
+    defer @mock.close_mock_query_issuer(issuer)
+    defer @strategy.stop_captured_dag(run)
     assert_eq(@strategy.graph_task_count(graph), 5)
     assert_eq(
-      @strategy.graph_task_interval(graph, 2).map(interval => {
+      @strategy.graph_task_interval(graph, session).map(interval => {
         (interval.first, interval.end)
       }),
       Some(
@@ -268,7 +272,7 @@ test "retained Relation session offer reaches its registered family child" {
           0,
           @lower.node_count(
             @lower.bound_preparation(
-              @strategy.graph_task_owner(graph, 2).unwrap(),
+              @strategy.graph_task_owner(graph, session).unwrap(),
             ),
           ),
         ),
@@ -301,8 +305,9 @@ test "retained Relation session offer reaches its registered family child" {
         implementation, 1, 0,
       ),
     )
-    for index in 0..<@strategy.graph_task_operation_count(graph, 2).unwrap() {
-      let requirement = @strategy.graph_task_operation_at(graph, 2, index).unwrap()
+    for
+      index in 0..<@strategy.graph_task_operation_count(graph, session).unwrap() {
+      let requirement = @strategy.graph_task_operation_at(graph, session, index).unwrap()
       if requirement.disposition is ExecutionCheck(check) {
         match check {
           SessionExecution(_) | EventExecution(_) | EventEnvelope(_) => ()
@@ -310,7 +315,7 @@ test "retained Relation session offer reaches its registered family child" {
         }
       }
     }
-    let installed = @local_driver.prepare_local_dispatch_module(
+    let selected = @local_driver.prepare_local_dispatch_module(
       @host_driver.open_dispatch_driver(run),
       registry,
       @connector.capability_registration_at(registry, 0).unwrap(),
@@ -319,7 +324,17 @@ test "retained Relation session offer reaches its registered family child" {
       limits.guards,
       limits.candidate_work,
       managed_providers=if registered { [family] } else { [] },
-    ).unwrap()
+    )
+    if !registered {
+      assert_true(
+        selected is Err(UnsupportedManagedTask(task, first)) &&
+        task == session &&
+        first == interval.first,
+      )
+      assert_false(@strategy.captured_task_completed(run, session))
+      continue
+    }
+    let installed = selected.unwrap()
     let wire = {
       ..retained_attempt_wire_limits(),
       max_bytes: 10000,
@@ -351,15 +366,6 @@ test "retained Relation session offer reaches its registered family child" {
       },
       None,
     ).unwrap()
-    assert_eq(
-      @local_driver.local_dispatch_rejection(installed, 2),
-      if registered {
-        None
-      } else {
-        Some("unsupported_execution_obligation")
-      },
-    )
-    @strategy.stop_captured_dag(run)
-    @mock.close_mock_query_issuer(issuer)
+    assert_eq(@local_driver.local_dispatch_rejection(installed, session), None)
   }
 }

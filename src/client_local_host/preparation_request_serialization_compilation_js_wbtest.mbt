@@ -952,7 +952,7 @@ async test "an intermediate checked File Result feeds terminal serialization on 
     "sha256:" + "a".repeat(64),
     "checked-file-serialization",
   ).unwrap()
-  let (selected, routes) = reserve_request_file_source_inputs(
+  let ({ direct: selected, .. }, routes) = reserve_request_file_source_inputs(
     parent, input, request,
   ).unwrap()
   assert_true(physical_equal(selected, direct))
@@ -1180,16 +1180,17 @@ async test "the original mixed VALUES and File Result retains both original inpu
     },
   )
   guard reserve_request_file_source_inputs(parent, input, request).unwrap()
-    is (selected, [@sourceviews.WholeInputRoute(whole)]) else {
+    is (selection, [@sourceviews.WholeInputRoute(whole)]) else {
     fail("the terminal Result must borrow its File input on its original route")
   }
-  assert_true(physical_equal(selected, direct))
+  assert_true(physical_equal(selection.direct, direct))
   let source = prepare_installed_catalog_whole_source_capacity(
     prepared,
     whole,
     contracts,
     "local",
     installed_row_input_policy(1, 128, 256, 4, 1),
+    selection=Some(selection),
   ).unwrap()
   let (values, fragment, ordered) = installed_sequence_bodies(contracts)
   prepare_request_installed_capture_inventory(
@@ -1201,6 +1202,7 @@ async test "the original mixed VALUES and File Result retains both original inpu
     values,
     fragment,
     ordered,
+    selection,
     () => Ok(({ queries: [], whole: [source], }, [4096L], [4096L])),
     manifests~,
     retained_output=false,
@@ -1289,7 +1291,11 @@ async test "the original mixed VALUES and File Result retains both original inpu
     export_limits.max_batch_bytes,
   ).unwrap()
   let logical = @publication_host.issue_captured_whole_source_input_logical(
-    checked_graph, captured_source, identity, authorized,
+    checked_graph,
+    captured_source,
+    identity,
+    authorized,
+    task=original.2,
   ).unwrap()
   let facts = @row_source_host.row_input_acquisition_facts(acquisition)
   let source_evidence = @row_source_host.issue_row_input_source_evidence(

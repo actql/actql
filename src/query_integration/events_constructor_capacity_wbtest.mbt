@@ -30,14 +30,8 @@ test "owned numeric Events constructor keeps full DATA and both record generatio
   let full = @execution.generated_sequence_capacity(
     generated, limits, measurement,
   ).unwrap()
-  let bounded = @execution.generated_bounded_events_projection_capacity(
-    generated, limits, measurement,
-  ).unwrap()
   assert_eq(full.retained_bytes, 165127168L)
-  assert_eq(bounded.retained_bytes, full.retained_bytes)
-  assert_eq(full.execution_bytes - bounded.execution_bytes, 8L * 120000845L)
-  // Input DATA and measurement-node ceilings remain real independent costs.
-  let more_input = @execution.generated_bounded_events_projection_capacity(
+  let more_input = @execution.generated_sequence_capacity(
     generated,
     {
       ..limits,
@@ -45,13 +39,13 @@ test "owned numeric Events constructor keeps full DATA and both record generatio
     },
     measurement,
   ).unwrap()
-  assert_eq(more_input.execution_bytes - bounded.execution_bytes, 256L)
-  let more_measurement = @execution.generated_bounded_events_projection_capacity(
+  assert_eq(more_input.execution_bytes - full.execution_bytes, 256L)
+  let more_measurement = @execution.generated_sequence_capacity(
     generated,
     limits,
     { ..measurement, max_nodes: 20001, },
   ).unwrap()
-  assert_eq(more_measurement.execution_bytes - bounded.execution_bytes, 256L)
+  assert_eq(more_measurement.execution_bytes - full.execution_bytes, 256L)
   let records : @record_storage.Limits = {
     max_input_records: 100,
     max_records: 100,
@@ -65,38 +59,26 @@ test "owned numeric Events constructor keeps full DATA and both record generatio
     max_work: 100000,
     max_workspace_slots: 10000,
   }
-  let provider = @local_tea_provider.provider(records, 100000L, full)
-  let selected = @local_connector.managed_provider_capacity_for_execution(
-    provider, generated, limits, measurement,
-  ).unwrap()
-  assert_eq(selected.retained_bytes, full.retained_bytes)
-  assert_eq(selected.execution_bytes, bounded.execution_bytes + 17341184L)
-  assert_eq(
-    @local_connector.managed_provider_capacity(provider, generated).unwrap().execution_bytes,
-    full.execution_bytes + 200000L,
-  )
-  // The exact original scalar assessment's remaining Task/transport class is
-  // retained unchanged here; this is a quantity proof, not Run acceptance.
-  assert_true(selected.execution_bytes + 166002048L + 20013572L < 536870912L)
-  for variant in ["dedupe", "window_fixed", "session"] {
-    assert_true(
-      @execution.generated_bounded_events_projection_capacity(
-        task_test_generated(carrier_events_owner(source, variant~)),
-        limits,
-        measurement,
-      )
-      is None,
-    )
-  }
-  let timestamp_source = carrier_events_source_owner_with("timestamp", "[]")
+  let storage_bytes = 100000L
+  let provider = @local_tea_provider.provider(records, storage_bytes, full)
+  assert_false(@local_connector.managed_provider_accepts(provider, generated))
   assert_true(
-    @execution.generated_bounded_events_projection_capacity(
-      task_test_generated(carrier_events_owner(timestamp_source)),
-      limits,
-      measurement,
+    @local_connector.managed_provider_capacity_for_execution(
+      provider, generated, limits, measurement,
     )
     is None,
   )
+  let tasks = Array::makei(3, step => {
+    @execution.select_generated_sequence_step(generated, step).unwrap()
+  })
+  for task in tasks {
+    assert_true(@local_connector.managed_provider_accepts(provider, task))
+    let quote = @local_connector.managed_provider_capacity_for_execution(
+      provider, task, limits, measurement,
+    ).unwrap()
+    assert_eq(quote.retained_bytes, full.retained_bytes)
+    assert_eq(quote.execution_bytes, full.execution_bytes + 2L * storage_bytes)
+  }
   let source_output = carrier_events_source_output(source)
   let input = @execution.prepare_producer_read(
     owner,
@@ -104,28 +86,79 @@ test "owned numeric Events constructor keeps full DATA and both record generatio
     100,
     1000,
   ).unwrap()
-  let active = @local_connector.start_managed_provider_with_execution(
-    provider,
-    generated,
-    [input],
-    2,
-    100000,
-    limits,
-  ).unwrap()
-  let mut result : @execution.CompletedOutput? = None
-  for _ in 0..<10000 {
-    match @local_connector.advance_managed_provider(active, 1).unwrap() {
-      Complete(output, ..) => {
-        result = Some(output)
-        break
+  let mut prior : @carrier_runtime.Material? = None
+  for step, task in tasks {
+    let inputs = match prior {
+      None => [@local_connector.managed_provider_relation_input(input)]
+      Some(material) => {
+        let view = @carrier_runtime.material_prepare_operation_view(
+          material, owner, step, 0, owner,
+        ).unwrap()
+        [@local_connector.managed_provider_carrier_input(view)]
       }
-      Continue(..) => ()
-      _ => fail("original stepped Events pipeline did not complete")
     }
+    let active = @local_connector.start_managed_provider_with_inputs_and_execution(
+      provider, task, inputs, 2, 100000, limits,
+    ).unwrap()
+    let mut completion = None
+    for _ in 0..<10000 {
+      let observed = @local_connector.advance_managed_provider(active, 1).unwrap()
+      match observed {
+        Continue(..) => ()
+        Complete(_, ..) | CarrierComplete(_, ..) => {
+          completion = Some(observed)
+          break
+        }
+        _ => fail("original stepped Events Task did not complete")
+      }
+    }
+    assert_true(@local_connector.managed_provider_stopped(active))
+    assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
+    if prior is Some(material) {
+      assert_true(@carrier_runtime.material_available(material))
+      assert_true(@carrier_runtime.reclaim_material(material))
+    }
+    match completion.unwrap() {
+      CarrierComplete(material, ..) => {
+        assert_true(
+          @carrier_runtime.completion_reference_matches_port(
+            @carrier_runtime.material_reference(material),
+            owner,
+            @pipeline.Step(step),
+          ),
+        )
+        prior = Some(material)
+      }
+      Complete(output, ..) => {
+        assert_eq(step, 2)
+        assert_eq(@execution.completed_row_count(output), 2)
+        let expected = [
+          (
+            #|{"event_id":1,"occurred_at":11,"payload":"first","watermark_ms":10,"late":false,"watermark_decision":"keep"}
+          ),
+          (
+            #|{"event_id":2,"occurred_at":9,"payload":"late","watermark_ms":10,"late":true,"watermark_decision":"mark"}
+          ),
+        ]
+        for index, body in expected {
+          let wire = @execution.completed_output_row_wire(
+            output, index, 4096, 256, 10,
+          ).unwrap()
+          assert_eq(@json.parse(wire), @json.parse(body))
+        }
+        assert_true(
+          @execution.completed_output_matches_port(
+            output,
+            owner,
+            @pipeline.Step(step),
+          ),
+        )
+        assert_true(@execution.completed_output_available(output))
+        prior = None
+      }
+      _ => fail("the checked Events completion")
+    }
+    assert_true(@execution.producer_read_available(input))
   }
-  let output = result.unwrap()
-  assert_eq(@execution.completed_row_count(output), 2)
-  assert_true(@local_connector.cleanup_managed_provider(active).unwrap())
-  assert_true(@execution.completed_output_available(output))
-  assert_true(@execution.producer_read_available(input))
+  assert_true(prior is None)
 }

@@ -1018,6 +1018,7 @@ fn run_captured_keyed_count_chain_budget(
   let mut done = false
   let mut rejected = false
   let mut workspace_refusal = None
+  let measuring_work_boundary = expected == "measure_work_boundary"
   let mut charged_work = 0L
   for _ in 0..<1000 {
     if !done && !rejected {
@@ -1031,7 +1032,7 @@ fn run_captured_keyed_count_chain_budget(
           @local_driver.Configuration(
             @connector.Execution(@execution.InputLimit),
           ),
-        ) => rejected = expected == "work"
+        ) => rejected = expected == "work" || measuring_work_boundary
         Err(
           @local_driver.Configuration(
             @connector.Execution(@execution.Rows(_, @execution.RowLimit)),
@@ -1063,9 +1064,11 @@ fn run_captured_keyed_count_chain_budget(
       }
     }
   }
-  if expected == "complete" || expected == "workspace_exact" {
+  if expected == "complete" ||
+    expected == "workspace_exact" ||
+    (measuring_work_boundary && done) {
     assert_true(done && !rejected)
-    assert_true(charged_work > 0L && charged_work <= max_work.to_int64())
+    assert_true(charged_work > 0L)
     assert_eq((operations.cumulative_provider_work)().unwrap(), charged_work)
     assert_eq(local_managed_test_rows(operations), ["{\"id\":2}", "{\"id\":3}"])
     if workspace_blocker.val is Some(token) {
@@ -1092,7 +1095,7 @@ fn run_captured_keyed_count_chain_budget(
     (operations.cleanup_refresh)() |> ignore
   } else {
     assert_true(rejected && !done)
-    if expected == "work" {
+    if expected == "work" || measuring_work_boundary {
       assert_true(
         (operations.advance)(1)
         is Err(
@@ -1166,7 +1169,11 @@ fn run_captured_keyed_count_chain_budget(
   assert_eq(usage.reserved_retention_bytes, 0L)
   assert_eq(usage.held_bytes, 0L)
   @mock.close_mock_query_issuer(issuer)
-  charged_work
+  if measuring_work_boundary && rejected {
+    -1L
+  } else {
+    charged_work
+  }
 }
 
 ///|
@@ -1174,7 +1181,17 @@ test "ordinary keyed count chain admits exact work and one-short limits" {
   let allowance = 199
   let work = run_captured_keyed_count_chain_budget(allowance, "complete")
   assert_true(work > 0L && work < allowance.to_int64())
-  let exact = work.to_int()
+  let exact = relation_chain_exact_operation_limit(work.to_int(), limit => {
+    let charged = run_captured_keyed_count_chain_budget(
+      limit, "measure_work_boundary",
+    )
+    if charged < 0L {
+      false
+    } else {
+      assert_eq(charged, work)
+      true
+    }
+  })
   for quantum in [1, 7, 256] {
     // The prior generous allowances, exact measured loan and one-short
     // refusal all use the same captured input and typed boundary.

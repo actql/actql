@@ -27,9 +27,6 @@ const cases = [
   ['omit-handoff-accounting', chain,
     'used.val += 1L\n          let next_inputs = if state.input_preparation is Some(cursor) {',
     'used.val += 0L\n          let next_inputs = if state.input_preparation is Some(cursor) {'],
-  ['subtract-handoff-from-child-limit', chain,
-    'selected,\n        next_inputs,\n        execution,\n        max_value_bytes,',
-    'selected,\n        next_inputs,\n        { ..execution, max_work: execution.max_work - used.val.to_int() },\n        max_value_bytes,'],
   ['cleanup-reenters-advance', chain,
     'fn() {\n        if reclaimed.val {\n          return Ok(true)',
     'fn() {\n        if state.current is Some(active) { advance_managed_provider(active, 1) |> ignore }\n        if reclaimed.val {\n          return Ok(true)'],
@@ -44,7 +41,12 @@ const cases = [
     'let work_delta = next_work - work.val', 'let work_delta = next_work'],
   ['premature-chain-terminal', chain,
     'let terminal = Ref(false)', 'let terminal = Ref(true)'],
-].map(([id, path, original, changed]): Recipe => [id, path, original, changed, suite, 'chain evidence*']).concat(retirementCases);
+].map(([id, path, original, changed]): Recipe => [id, path, original, changed, suite, 'chain evidence*'])
+  .concat([['subtract-handoff-from-child-limit', chain,
+    'selected,\n        next_inputs,\n        execution,\n        max_value_bytes,',
+    'selected,\n        next_inputs,\n        { ..execution, max_work: execution.max_work - used.val.to_int() },\n        max_value_bytes,',
+    'src/connectors/local/relation_chain_work_wbtest.mbt',
+    'chain evidence one-short work stops at the expensive operation'], ...retirementCases]);
 const selected = selectCases(cases, process.argv.slice(2));
 // Refuse every missing/ambiguous site before compiling the first mutant.
 // This is recipe correspondence, not successful fault detection.

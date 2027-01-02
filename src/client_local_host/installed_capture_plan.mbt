@@ -218,6 +218,7 @@ fn plan_installed_pure_source_inventory(
     @publication_host.ClientQueryTimePreparation,
     @publication_host.ClientRequestIdentity,
   )?,
+  serialization~ : @publication_host.ClientSerializationPlanGraph?,
 ) -> Result[
   @publication_host.ClientPlannedSourceDecisions,
   ClientInstalledManagedRunIssue,
@@ -250,7 +251,12 @@ fn plan_installed_pure_source_inventory(
       return Err(ForeignOriginal)
     }
     if read is PlanWhole(source) {
-      guard source.serialization is None &&
+      let component_matches = match (source.serialization, serialization) {
+        (None, None) => true
+        (Some(quoted), Some(terminal)) => physical_equal(quoted, terminal)
+        _ => false
+      }
+      guard component_matches &&
         @publication_host.client_source_acquisition_matches_program(
           prepared,
           stage,
@@ -327,6 +333,7 @@ fn prepare_installed_managed_capture_plan_owned(
   query_time~ : @publication_host.ClientQueryTimePreparation? = None,
   content~ : ClientInstalledContentShape,
   direct_occurrences~ : @publication_host.ClientDirectAcquisitionOccurrences? = None,
+  source_serialization~ : @publication_host.ClientSerializationPlanGraph? = None,
   whole_sources~ : Array[ClientInstalledWholeSourceCapacity] = [],
   compute_engine~ : @connector.CapabilityDescription? = None,
 ) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue] {
@@ -356,6 +363,10 @@ fn prepare_installed_managed_capture_plan_owned(
         Err(issue) => return Err(issue)
       }
   }
+  let serialization = match content {
+    BoundPureContent(bounds) => Some(bounds.component)
+    _ => None
+  }
   let selected = match
     plan_installed_pure_source_inventory(
       prepared,
@@ -363,6 +374,7 @@ fn prepare_installed_managed_capture_plan_owned(
       captures,
       whole_sources,
       query_time.map(original => (original, request)),
+      serialization=source_serialization,
     ) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -464,10 +476,7 @@ fn prepare_installed_managed_capture_plan_owned(
     compute_sequences: compute.sequences,
     capacity_plan: compute.capacity_plan,
     configuration: Some(compute.configuration),
-    serialization: match content {
-      BoundPureContent(bounds) => Some(bounds.component)
-      _ => None
-    },
+    serialization,
     compilation: None,
     limits,
   })

@@ -569,34 +569,72 @@ fn client_local_original_values_text_bound(
   sequences : Array[@execution.GeneratedSequence],
   demand : ClientLocalValueNodeDemand,
   max_work~ : Int32 = client_local_schema_proof_work(),
+  graph~ : @strategy.CheckedDAG?,
+  graph_offset~ : Int32,
 ) -> (Int32, Int32, Int32)? {
+  if graph is Some(checked) &&
+    (
+      client_local_closed_text_graph(
+        graph,
+        graph_offset,
+        sequences.length(),
+        max_work,
+      )
+      is None ||
+      @strategy.graph_has_checked_sources(checked)
+    ) {
+    return None
+  }
   let mut remaining = max_work
   let mut text = 0L
   let mut copied = false
   let mut text_fields = 0L
   let mut literal_total = 0L
-  let mut graph = false
+  let mut has_graph = false
   let mut graph_inputs_required = true
-  for sequence in sequences {
+  for task, sequence in sequences {
     let original = @execution.generated_prepared_sequence(sequence)
     let owner = @lower.sequence_owner(original)
     let prepared = @lower.bound_preparation(owner)
     if @lower.preparation_input_count(prepared) != 0 {
       return None
     }
-    for step in 0..<@lower.sequence_count(original) {
+    let count = @execution.generated_sequence_step_count(sequence)
+    let first = match graph {
+      Some(checked) => {
+        guard @strategy.graph_task_owner(checked, task) is Some(expected) &&
+          physical_equal(owner, expected) &&
+          @strategy.graph_task_interval(checked, task) is Some(interval) &&
+          count == interval.end - interval.first else {
+          return None
+        }
+        interval.first
+      }
+      None => {
+        guard graph_offset == 0 && count == @lower.sequence_count(original) else {
+          return None
+        }
+        0
+      }
+    }
+    // The full backing sequence can contain already completed producers.
+    // Their original Tasks contribute their own literal proof and limits.
+    for position in 0..<count {
       if remaining < 1 {
         return None
       }
       remaining -= 1
-      guard @lower.sequence_step(original, step) is Some(operation) &&
+      guard @execution.generated_sequence_step_index_at(sequence, position)
+        is Some(step) &&
+        step == first + position &&
+        @lower.sequence_step(original, step) is Some(operation) &&
         @lower.node_at(prepared, step) is Some(node) else {
         return None
       }
       if operation is @lower.GraphConstructionStep(_) {
         // This opaque Carrier is never priced as a Relation. Its provider
         // keeps the original Graph storage, labels, identity and snapshots.
-        graph = true
+        has_graph = true
         continue
       }
       guard @lower.node_relation_schema(node) is Some(schema) &&
@@ -642,7 +680,7 @@ fn client_local_original_values_text_bound(
         // Text field and output row, including duplicate aliases.
         @lower.CrossJoinStep(_) => copied = true
         @lower.GraphMatchStep(matched) => {
-          graph = true
+          has_graph = true
           if fields > remaining {
             return None
           }
@@ -671,14 +709,14 @@ fn client_local_original_values_text_bound(
       }
     }
   }
-  if graph && !graph_inputs_required {
+  if has_graph && !graph_inputs_required {
     return None
   }
   // Several Graph definitions can read different original Values. Sum every
   // cached literal occurrence, including repeated prepared views, rather than
   // assuming the largest source covers their simultaneous input. No rows or
   // Graph properties are scanned or rebuilt by this optimization.
-  let text = if graph { literal_total } else { text }
+  let text = if has_graph { literal_total } else { text }
   let text = if copied {
     // The existing literal admission charges each payload's UTF-8 at least
     // three times: whole Values preflight, literal scan and its reservation.

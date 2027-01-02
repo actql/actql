@@ -429,34 +429,80 @@ fn NativeClientMockModelWork::dependency_recovery(
   self : Self,
 ) -> Result[(NativeModelWorkResumption, String)?, NativeClientMockModelIssue] {
   guard self.resumption is Some(resumed) else { return Ok(None) }
-  if resumed.owner is SettledOwner(_) &&
-    !(resumed.mode is SettledPredecessor(_)) {
+  let replay = resumed.completion_only()
+  if resumed.owner is SettledOwner(_) && !replay {
     return Ok(None)
   }
   guard self.observation_time is Some(at) else { return Err(ForeignOriginal) }
-  match resumed.mode {
-    ClaimedModel => {
-      guard self.resume_authorization is Some(_) else {
-        return Err(ForeignOriginal)
+  if resumed.mode is ClaimedModel &&
+    resumed.owner is CheckpointOwner(_) &&
+    self.resume_authorization is None {
+    return Err(ForeignOriginal)
+  }
+  if replay {
+    guard self.account is Some(account) else { return Err(ForeignOriginal) }
+    match (resumed.mode, resumed.owner) {
+      (SettledPredecessor(saved), owner) => {
+        let preceding = match owner {
+          CheckpointOwner(claim) => claim.original.preceding
+          SettledOwner(completion) => completion.preceding
+        }
+        guard saved.provider_failure is None &&
+          preceding.any(item => physical_equal(item, saved)) else {
+          return Err(ForeignOriginal)
+        }
       }
+      (ClaimedModel, SettledOwner(initial)) =>
+        if initial.saved.provider_failure is Some(_) {
+          return Err(ForeignOriginal)
+        }
+      (ClaimedModel, CheckpointOwner(_)) => ()
+      _ => return Err(ForeignOriginal)
     }
-    SettledPredecessor(saved) => {
-      let preceding = match resumed.owner {
-        CheckpointOwner(claim) => claim.original.preceding
-        SettledOwner(completion) => completion.preceding
-      }
-      guard self.account is Some(account) &&
-        saved.provider_failure is None &&
-        preceding.any(item => physical_equal(item, saved)) else {
-        return Err(ForeignOriginal)
-      }
-      if saved.check_predecessor(account, at) is Err(issue) {
-        return Err(Original(Journal(issue)))
-      }
+    if resumed.check_replay_account(account, at) is Err(issue) {
+      return Err(Original(Journal(issue)))
     }
-    _ => return Err(ForeignOriginal)
+  } else if !(resumed.mode is ClaimedModel) {
+    return Err(ForeignOriginal)
   }
   Ok(Some((resumed, at)))
+}
+
+///|
+/// A completed producer may retain the exact admission derived from its
+/// still-owned Checkpoint. This only matches the recorded authority; it
+/// does not grant entry or stand in for the saved response's Raw policy.
+fn NativeClientMockModelWork::completed_replay_transport_current(
+  self : Self,
+) -> Bool {
+  guard self.resumption is Some(resumed) &&
+    resumed.completion_only() &&
+    self.provider_role is PortableHttp(http) &&
+    http.output_used &&
+    http.registration is None else {
+    return false
+  }
+  match self.admission {
+    None => true
+    Some(admission) =>
+      resumed.mode is ClaimedModel &&
+      resumed.owner is CheckpointOwner(_) &&
+      resumed.replay_recorded_approval() is Some(approval) &&
+      self.active is Some(active) &&
+      active.dispatch_admission is Some(original) &&
+      physical_equal(original, admission) &&
+      @infer.call_scope(active) is Some(scope) &&
+      @host.client_infer_dispatch_matches_scope(admission, scope) &&
+      @host.client_infer_dispatch_matches_run(
+        admission,
+        self.compiled,
+        self.definition,
+      ) &&
+      @publication.run_evidence_value_identity(
+        @host.client_infer_dispatch_authority(admission),
+      ) ==
+      approval.authority_cid
+  }
 }
 
 ///|
@@ -489,13 +535,12 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
     maximum_bundle_bytes > 0 else {
     return Err(ForeignOriginal)
   }
-  let replay = self.resumption is Some(resumed) &&
-    resumed.mode is SettledPredecessor(_)
+  let replay = self.resumption is Some(resumed) && resumed.completion_only()
   let registration = match self.provider_role {
     PortableHttp(http) => {
       guard http.output_used else { return Err(ForeignOriginal) }
       if replay {
-        guard self.admission is None && http.registration is None else {
+        guard self.completed_replay_transport_current() else {
           return Err(ForeignOriginal)
         }
         None
@@ -671,8 +716,10 @@ fn NativeClientMockModelWork::read_completed_model_dependency_in_original_read(
             Err(issue) => return Err(issue)
           }
           if recovery is Some((resumed, _)) &&
-            resumed.settled_predecessor() is Some(saved) &&
-            !original.matches_predecessor_authority(saved.previous_approval) {
+            resumed.completion_only() &&
+            !original.matches_predecessor_authority(
+              resumed.replay_recorded_approval(),
+            ) {
             return Err(CustodyLost)
           }
           let policy = if replay && self.provider_role is PortableHttp(http) {
@@ -800,11 +847,7 @@ fn NativeClientMockModelWork::completed_dependency_current(
       if @host.check_client_model_raw_capture_current(original) is Err(issue) {
         return Err(Transport(RawPolicy(issue)))
       }
-    (PortableHttp(http), None) if http.output_used &&
-      http.registration is None &&
-      self.admission is None &&
-      self.resumption is Some(resumed) &&
-      resumed.mode is SettledPredecessor(_) =>
+    (PortableHttp(_), None) if self.completed_replay_transport_current() =>
       // The selected Entry and its private policy must be checked before
       // opening any saved raw object. This check only borrows the Model.
       ()

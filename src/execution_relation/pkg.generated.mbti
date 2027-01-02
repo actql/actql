@@ -955,8 +955,6 @@ pub fn fund_generated_serialization_workspace(GeneratedSequence, Int64, () -> Bo
 
 pub fn generated_asof_search_ceiling(GeneratedSequence, Int32) -> Int64?
 
-pub fn generated_bounded_events_projection_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits) -> ExecutionCapacity?
-
 pub fn generated_bounded_interval_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits, Int32) -> ExecutionCapacity?
 
 pub fn generated_bounded_ranking_capacity(GeneratedSequence, SequenceExecutionLimits, FixedInputGuardMeasureLimits, Int32) -> ExecutionCapacity?

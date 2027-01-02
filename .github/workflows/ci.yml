@@ -1237,7 +1237,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","source-runs","connectors","acceptance","acceptance-model-imports","acceptance-engine-results"]') }}
+        scope: ${{ fromJSON(inputs.diagnostic_job && '["all"]' || '["interop","source-runs","connectors","acceptance","acceptance-model-imports","acceptance-engine-results","acceptance-engine-recovery"]') }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -1804,9 +1804,10 @@ jobs:
           retention-days: 7
 
       - name: Exercise retained Results, shared Lookup and CSV operators from the installed CLI and SDK
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance-engine-results' }}
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'acceptance-engine-results' || matrix.scope == 'acceptance-engine-recovery') }}
         env:
           ACTQL_TEST_PRESERVE_SCRATCH: '1'
+          ACTQL_ENGINE_RESULTS_SCOPE: ${{ matrix.scope }}
         run: |
           consumer="$RUNNER_TEMP/phase2-source-consumer"
           platform="$consumer/node_modules/@actql/cli-linux-x64-gnu"
@@ -1820,62 +1821,72 @@ jobs:
             | select(all(.[]; type == "number" and . > 0 and . == floor))' \
             "$scratch/default-project/.actql/source/run.json" > "$ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS"
           status=0
-          for transport in cli local; do
-            for rows in 100 1000; do
-              case_root="$scratch/$transport-$rows"
-              mkdir -p "$case_root"
-              if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \
-                "$consumer" "$platform" "$revision" "$duckdb" \
-                --engine-internal-result "$transport" "$rows" same-unit; then
-                status=1
-              fi
-            done
-          done
-          mkdir -p "$scratch/csv-providers" "$scratch/csv-sets"
-          if ! TMPDIR="$scratch/csv-providers" node scripts/test-installed-run-shapes.mjs \
-            "$consumer" "$platform" "$revision" --engine-csv-providers; then
-            status=1
-          fi
-          if ! TMPDIR="$scratch/csv-sets" node scripts/test-installed-local-source-interop.mjs \
-            "$consumer" "$platform" "$revision" "$duckdb" --project-csv-sets; then
-            status=1
-          fi
-          for shape in approval imports settlement-cuts; do
-            case_root="$scratch/shared-lookup-$shape"
+          printf 'selector\texit\telapsed_seconds\n' > "$scratch/selection-status.tsv"
+          run_selection() {
+            local name="$1"
+            shift
+            local case_root="$scratch/$name"
+            local started="$SECONDS"
+            local result=0
             mkdir -p "$case_root"
-            if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \
-              "$consumer" "$platform" "$revision" "$duckdb" "--project-shared-lookup-model-$shape"; then
+            TMPDIR="$case_root" node "$@" || result=$?
+            printf '%s\t%s\t%s\n' "$name" "$result" "$((SECONDS - started))" \
+              >> "$scratch/selection-status.tsv"
+            if [ "$result" -ne 0 ]; then
               status=1
             fi
-          done
-          for selection in empty-result-consumers project-shared-lookup-two-direct-inputs \
-            model-send-cancellation model-http-check-parity serialized-csv-model-refusal static-source-explanation \
-            project-file-model-approval effect-mapping-refusal engine-later-source project-model-source-retirement \
-            project-listing-source-receipts project-lookup-occurrence-authority confirmed-submission-refusal-parity \
-            project-multiple-lookup-result-refusal; do
-            case_root="$scratch/$selection"
-            mkdir -p "$case_root"
-            if ! TMPDIR="$case_root" node scripts/test-installed-local-source-interop.mjs \
-              "$consumer" "$platform" "$revision" "$duckdb" "--$selection"; then
-              status=1
-            fi
-          done
-          mkdir -p "$scratch/checkpointless-effect-recovery"
-          if ! TMPDIR="$scratch/checkpointless-effect-recovery" node scripts/test-installed-run-shapes.mjs \
-            "$consumer" "$platform" "$revision" --checkpointless-effect-recovery; then
-            status=1
-          fi
+          }
+          run_interop() {
+            local name="$1"
+            shift
+            run_selection "$name" scripts/test-installed-local-source-interop.mjs \
+              "$consumer" "$platform" "$revision" "$duckdb" "$@"
+          }
+          run_shapes() {
+            run_selection "$1" scripts/test-installed-run-shapes.mjs \
+              "$consumer" "$platform" "$revision" "$2"
+          }
+          case "$ACTQL_ENGINE_RESULTS_SCOPE" in
+            acceptance-engine-results)
+              run_interop cli-100 --engine-internal-result cli 100 same-unit
+              run_interop local-100 --engine-internal-result local 100 same-unit
+              run_interop cli-1000 --engine-internal-result cli 1000 same-unit
+              run_shapes csv-providers --engine-csv-providers
+              run_interop csv-sets --project-csv-sets
+              for selection in empty-result-consumers model-http-check-parity serialized-csv-model-refusal \
+                static-source-explanation effect-mapping-refusal project-listing-source-receipts \
+                project-lookup-occurrence-authority confirmed-submission-refusal-parity engine-later-source \
+                project-multiple-lookup-result-refusal; do
+                run_interop "$selection" "--$selection"
+              done
+              ;;
+            acceptance-engine-recovery)
+              run_interop local-1000 --engine-internal-result local 1000 same-unit
+              for shape in approval imports settlement-cuts; do
+                run_interop "shared-lookup-$shape" "--project-shared-lookup-model-$shape"
+              done
+              for selection in project-shared-lookup-two-direct-inputs model-send-cancellation \
+                project-file-model-approval project-model-source-retirement; do
+                run_interop "$selection" "--$selection"
+              done
+              run_shapes checkpointless-effect-recovery --checkpointless-effect-recovery
+              run_shapes model-settlement-recovery --model-settlement-recovery
+              ;;
+            *)
+              exit 2
+              ;;
+          esac
           exit "$status"
       - name: Retain installed Results and CSV operator receipts
-        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && matrix.scope == 'acceptance-engine-results' }}
+        if: ${{ !cancelled() && !inputs.diagnostic_job && steps.install.outcome == 'success' && (matrix.scope == 'acceptance-engine-results' || matrix.scope == 'acceptance-engine-recovery') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: phase2-installed-engine-results-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: phase2-installed-engine-results${{ matrix.scope == 'acceptance-engine-recovery' && '-recovery' || '' }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/installed-engine-results/store-defaults.json
+            ${{ runner.temp }}/installed-engine-results/selection-status.tsv
             ${{ runner.temp }}/installed-engine-results/*/actql-installed-source-interop-*/report.json
-            ${{ runner.temp }}/installed-engine-results/csv-providers/actql-installed-run-shapes-*/report.json
-            ${{ runner.temp }}/installed-engine-results/checkpointless-effect-recovery/actql-installed-run-shapes-*/report.json
+            ${{ runner.temp }}/installed-engine-results/*/actql-installed-run-shapes-*/report.json
           if-no-files-found: error
           retention-days: 7
 

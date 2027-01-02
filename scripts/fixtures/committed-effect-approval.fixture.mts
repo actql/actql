@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {writeFileSync} from 'node:fs';
 import {readFile, unlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -42,44 +43,126 @@ export function assertOriginalModelScopeIndex(runDefinitionCid: string,
 
 export const committedEffectApprovalExit = 77;
 
-// Install in the disposable Host child before sending the signed answer.
-// Stop once the selected Run has committed the chosen boundary. The default
-// cuts before a resume claim. Source entry is a separate cut after the claim
-// is durable and before the physical Source port opens.
-export function stopAfterCommittedEffectApproval(directory: string, runDefinitionCid: string,
-  onCommit?: () => void, boundary: 'pending' | 'source-entered' = 'pending') {
+// Install in the disposable Host child. Only an acknowledged Write on the
+// selected Journal can trigger the fault injection.
+function stopAfterApprovalWrite(directory: string, selected: (db: DatabaseSync) => boolean, onCommit?: () => void) {
   const {stateDirectory, journalDatabaseFile} = localSqliteCombinedFormat.storeLocation;
   const journal = join(directory, stateDirectory, journalDatabaseFile);
   const execute = DatabaseSync.prototype.exec;
   DatabaseSync.prototype.exec = function (sql) {
     const result = execute.call(this, sql);
-    if (sql !== 'COMMIT' || this.location('main') !== journal) return result;
-    const saved = readEffectCheckpoint(this, runDefinitionCid);
-    if (saved === undefined) return result;
-    if (saved.resolution_cid == null) return result;
-    assert.match(saved.resolution_cid, /^sha256:[0-9a-f]{64}$/u);
-    assert.equal(typeof saved.verified_wire, 'string');
-    const claim = JSON.parse(saved.resume_intent);
-    if (boundary === 'source-entered') {
-      if (claim?.source_read_entered_generation === undefined) return result;
-      assert.equal(claim.state, 'claimed');
-      assert.equal(claim.source_read_entered_generation, claim.generation);
-    } else {
-      assert.deepEqual(claim, {
-        claimant: '', generation: '0', lease_expires_ms: '0', state: 'pending',
-      });
+    if (sql === 'COMMIT' && this.location('main') === journal && selected(this)) {
+      onCommit?.();
+      process.exit(committedEffectApprovalExit);
     }
-    onCommit?.();
-    process.exit(committedEffectApprovalExit);
+    return result;
   };
 }
 
-function readEffectCheckpoint(database: DatabaseSync, runDefinitionCid: string) {
-  const row = database.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records WHERE namespace = 'client_runs'
+export function stopAfterCommittedEffectApproval(directory: string, runDefinitionCid: string, onCommit?: () => void) {
+  stopAfterApprovalWrite(directory, db => {
+    const saved = readEffectCheckpoint(db, runDefinitionCid);
+    if (saved?.resolution_cid == null) return false;
+    assert.match(saved.resolution_cid, /^sha256:[0-9a-f]{64}$/u);
+    assert.equal(typeof saved.verified_wire, 'string');
+    assert.deepEqual(JSON.parse(saved.resume_intent), {
+      claimant: '', generation: '0', lease_expires_ms: '0', state: 'pending',
+    });
+    return true;
+  }, onCommit);
+}
+
+function readApprovalRunRow(database: DatabaseSync, runDefinitionCid: string) {
+  return database.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS wire FROM actql_records
+    WHERE namespace = 'client_runs'
     AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`).get(runDefinitionCid);
+}
+
+function readEffectCheckpoint(database: DatabaseSync, runDefinitionCid: string) {
+  const row = readApprovalRunRow(database, runDefinitionCid);
   if (typeof row?.wire !== 'string') return undefined;
   const {checkpoint} = JSON.parse(row.wire);
   return typeof checkpoint === 'string' ? JSON.parse(checkpoint) : undefined;
+}
+
+type SourceReadCheckpoint = {checkpointId: string; checkpointCid: string;
+  subject: {runId: string; runDefinitionCid: string}};
+type SourceReadOriginal = {runDefinitionCid: string; authorityScopeCid: string};
+type SourceReadApprovals = readonly [SourceReadCheckpoint, SourceReadCheckpoint];
+
+function enteredSourceRead(database: DatabaseSync, ref: SourceReadOriginal, approvals: SourceReadApprovals) {
+  const row = readApprovalRunRow(database, ref.runDefinitionCid);
+  if (typeof row?.wire !== 'string' || typeof row.record_key !== 'string') return undefined;
+  const runKey = row.record_key;
+  const run = JSON.parse(row.wire);
+  const progress = JSON.parse(run.source_progress ?? 'null');
+  if (run.checkpoint != null || progress?.[0]?.[3] !== 'started_unconfirmed') return undefined;
+
+  const [first, second] = approvals;
+  const runId = JSON.parse(run.run_definition).run_id;
+  assert.notEqual(first.checkpointId, second.checkpointId);
+  assert.notEqual(first.checkpointCid, second.checkpointCid);
+  assert.deepEqual(progress, [[0, 0, null, 'started_unconfirmed', progress[0][4]],
+    [1, 0, null, 'not_started', second.checkpointId, second.checkpointCid]]);
+  assert.match(progress[0][4], /^[1-9][0-9]*$/u);
+  const archives = approvals.map(({checkpointId, checkpointCid, subject}) => {
+    assert.equal(subject.runId, runId);
+    assert.equal(subject.runDefinitionCid, ref.runDefinitionCid);
+    const locatorKey = createHash('sha256').update(ref.authorityScopeCid + '\0' + checkpointId).digest('hex');
+    const archive = database.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records
+      WHERE namespace = 'client_run_checkpoint_archives' AND record_key = ?`).get(runKey + ':' + locatorKey);
+    assert(typeof archive?.wire === 'string', 'Both exact Source approvals must be archived');
+    const {wire} = archive;
+    const saved = JSON.parse(wire);
+    const checkpoint = JSON.parse(saved.checkpoint);
+    assert.equal(checkpoint.checkpoint_id, checkpointId);
+    assert.equal(checkpoint.checkpoint_cid, checkpointCid);
+    assert.equal(checkpoint.run_id, runId);
+    assert.equal(checkpoint.kind, 'read_access');
+    const {resolution} = JSON.parse(saved.verified_wire);
+    assert.equal(resolution.checkpoint_cid, checkpointCid);
+    assert.equal(resolution.resolution_cid, saved.resolution_cid);
+    assert.equal(resolution.decision, 'approved');
+    assert(resolution.proof);
+    return {checkpointId, checkpointCid, resolutionCid: saved.resolution_cid,
+      digest: createHash('sha256').update(wire).digest('hex'), claim: JSON.parse(saved.resume_intent)};
+  });
+  assert.equal(archives[1].claim.state, 'claimed');
+  const leaseExpiry = Number(archives[1].claim.lease_expires_ms);
+  assert(Number.isSafeInteger(leaseExpiry));
+  assertNoSourceApprovalDispatch(database);
+  return {revision: row.revision, runId, progress, archives, leaseExpiry};
+}
+
+function assertNoSourceApprovalDispatch(db: DatabaseSync) {
+  assert.deepEqual(readApprovalWork(db).filter(row => row.namespace === 'client_model_call_originals' ||
+    row.namespace === 'client_model_call_settlements' || row.namespace === 'client_effect_ledger_entries' ||
+    row.namespace === 'client_effect_row_receipt' || row.namespace === 'public_index'), []);
+}
+
+export function assertSourceApprovalNotDispatched(directory: string) {
+  observeJournal(directory, assertNoSourceApprovalDispatch);
+}
+
+// The first physical Source entry archives the last signed checkpoint in the
+// same Write. Stop before the provider can observe that Write's acknowledgement.
+export function stopAfterCommittedSourceEntry(directory: string, ref: SourceReadOriginal,
+  approvals: SourceReadApprovals, resolutionCid: string, onCommit: () => void) {
+  stopAfterApprovalWrite(directory, db => {
+    const entered = enteredSourceRead(db, ref, approvals);
+    if (entered === undefined) return false;
+    assert.equal(entered.progress[0][4], String(entered.revision));
+    assert.equal(entered.archives[1].resolutionCid, resolutionCid);
+    return true;
+  }, onCommit);
+}
+
+export function readEnteredSourceApproval(directory: string, ref: SourceReadOriginal, approvals: SourceReadApprovals) {
+  return observeJournal(directory, db => {
+    const entered = enteredSourceRead(db, ref, approvals);
+    assert(entered, 'The original Run must retain the unconfirmed Source entry and both signed approvals');
+    return entered;
+  });
 }
 
 function readEffectReceipts(database: DatabaseSync, runDefinitionCid: string, runKey: string | null = null) {

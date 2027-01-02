@@ -145,6 +145,9 @@ test "whole Source timed Plan and module retain the first original invocation" {
     )
     is Err(ForeignOriginal),
   )
+  let selection = select_installed_capture_sources(prepared, None, () => {
+    installed_direct_occurrences_owned(Pure(prepared))
+  }).unwrap()
   let funded_before_inventory = Ref(false)
   let prepare = fn(original_run) -> Unit raise ClientRequestCapturePlanIssue {
     prepare_request_installed_capture_inventory(
@@ -156,6 +159,7 @@ test "whole Source timed Plan and module retain the first original invocation" {
       contracts.original.values_body,
       contracts.original.fragment_body,
       contracts.original.ordered_body,
+      selection,
       () => {
         funded_before_inventory.val = parent.program_invocation_quote is Some(_)
         Ok(({ queries: [], whole: [source], }, [4096L], [4096L]))

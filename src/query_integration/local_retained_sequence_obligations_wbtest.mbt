@@ -19,47 +19,6 @@ fn check_retained_sequence_offer(
     carrier_events_storage_limits(),
     capacity,
   )
-  let installed = @local_driver.prepare_local_dispatch_module(
-    @host_driver.open_dispatch_driver(run),
-    registry,
-    @connector.capability_registration_at(registry, 0).unwrap(),
-    generated,
-    limits.local_execution,
-    limits.guards,
-    limits.candidate_work,
-    managed_providers=if registered { [provider] } else { [] },
-  ).unwrap()
-  let wire = {
-    ..retained_attempt_wire_limits(),
-    max_bytes: 10000,
-    max_columns: 10,
-  }
-  @local_driver.configure_local_retained_inputs(
-    installed,
-    {
-      max_rows: 100,
-      values: limits.local_execution.rows.input_values,
-      wire,
-      row: {
-        max_bytes: 10000,
-        max_nodes: 1000,
-        max_depth: 10,
-        max_text_bytes: 1000,
-      },
-      max_batch_bytes: 1024,
-    },
-    None,
-  ).unwrap()
-  @local_driver.configure_local_retained_output(
-    installed,
-    {
-      max_rows: 100,
-      values: limits.local_execution.rows.output_values,
-      wire,
-      max_batch_bytes: 1024,
-    },
-    None,
-  ).unwrap()
   let implementation = @local_connector.prepare_local_compute_module(
     registry,
     @connector.capability_registration_at(registry, 0).unwrap(),
@@ -95,16 +54,63 @@ fn check_retained_sequence_offer(
     ),
     registered,
   )
-  assert_eq(
-    @local_driver.local_dispatch_rejection(installed, 2),
-    if registered {
-      None
-    } else {
-      Some("unsupported_execution_obligation")
-    },
+  let graph = @strategy.captured_dag_graph(run)
+  let matcher = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+  let interval = @strategy.graph_task_interval(graph, matcher).unwrap()
+  defer @mock.close_mock_query_issuer(issuer)
+  defer @strategy.stop_captured_dag(run)
+  let selected = @local_driver.prepare_local_dispatch_module(
+    @host_driver.open_dispatch_driver(run),
+    registry,
+    @connector.capability_registration_at(registry, 0).unwrap(),
+    generated,
+    limits.local_execution,
+    limits.guards,
+    limits.candidate_work,
+    managed_providers=if registered { [provider] } else { [] },
   )
-  @strategy.stop_captured_dag(run)
-  @mock.close_mock_query_issuer(issuer)
+  if !registered {
+    assert_true(
+      selected is Err(UnsupportedManagedTask(task, first)) &&
+      task == matcher &&
+      first == interval.first,
+    )
+    assert_false(@strategy.captured_task_completed(run, matcher))
+    return
+  }
+  let installed = selected.unwrap()
+  let wire = {
+    ..retained_attempt_wire_limits(),
+    max_bytes: 10000,
+    max_columns: 10,
+  }
+  @local_driver.configure_local_retained_inputs(
+    installed,
+    {
+      max_rows: 100,
+      values: limits.local_execution.rows.input_values,
+      wire,
+      row: {
+        max_bytes: 10000,
+        max_nodes: 1000,
+        max_depth: 10,
+        max_text_bytes: 1000,
+      },
+      max_batch_bytes: 1024,
+    },
+    None,
+  ).unwrap()
+  @local_driver.configure_local_retained_output(
+    installed,
+    {
+      max_rows: 100,
+      values: limits.local_execution.rows.output_values,
+      wire,
+      max_batch_bytes: 1024,
+    },
+    None,
+  ).unwrap()
+  assert_eq(@local_driver.local_dispatch_rejection(installed, matcher), None)
 }
 
 ///|

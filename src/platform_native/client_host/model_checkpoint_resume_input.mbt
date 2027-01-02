@@ -8,6 +8,7 @@ priv struct NativeModelCheckpointResumeInput {
   source_captures : NativeModelSourceInventory
   inventory : NativeModelRecoveryInventory
   preceding : Array[NativeCompletedModelScope]
+  approval : @host.ClientModelPredecessorApproval
 }
 
 ///|
@@ -182,8 +183,16 @@ fn read_native_model_checkpoint_resume_input(
   )
   .bind(pair => {
     let (grant, (input, source_captures, key)) = pair
-    guard current() &&
-      original.model_recovery_authority_cid(grant, compiled) is Ok(authority) else {
+    guard current() else { return Err(CustodyLost) }
+    let reads = operations.reads
+    let approval_bytes = @resources.managed_record_placement(3L, 0L)
+    if fund_native_saved_model_construction(
+        reads, approval_bytes, approval_bytes, approval_bytes,
+      )
+      is Err(issue) {
+      return Err(issue)
+    }
+    guard original.model_recovery_approval(grant, compiled) is Ok(approval) else {
       return Err(CustodyLost)
     }
     let boundary = @publication.model_invocation_scope_boundary(input.scope)
@@ -206,7 +215,7 @@ fn read_native_model_checkpoint_resume_input(
     }
     read_native_model_recovery_inventory(
       input.scope,
-      Some(authority),
+      Some(approval.authority_cid),
       queries,
       operations,
       maximum,
@@ -224,6 +233,7 @@ fn read_native_model_checkpoint_resume_input(
             source_captures,
             inventory,
             preceding,
+            approval,
           })
         } else {
           Err(AuthorizationDenied)

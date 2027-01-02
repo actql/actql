@@ -174,8 +174,12 @@ test "source-free scalar chain uses independent exact work and workspace limits"
   let filter_work = 6 + 3 + 3 * 7 + 1
   let select_work = 6 + 3 * 4 + 1
   let preparation = expected_ascii_completion_port_work("values_0", ["id"])
-  let exact = values_work + filter_work + select_work + preparation + 2
-  assert_eq((preparation, exact), (31, 103))
+  let total = values_work + filter_work + select_work + preparation + 2
+  let exact = Int32::max(
+    values_work + preparation,
+    Int32::max(filter_work + 1, select_work + 1),
+  )
+  assert_eq((preparation, total), (31, 103))
   let registry = search_registry()
   let generated = task_test_generated(
     zero_input_request_owner(
@@ -231,7 +235,7 @@ test "source-free scalar chain uses independent exact work and workspace limits"
       let mut outcome = ""
       let mut work = 0L
       // Productive quantum-one steps plus child/terminal observations.
-      for _ in 0..<(exact + 4) {
+      for _ in 0..<(total + 4) {
         if outcome != "" {
           break
         }
@@ -244,7 +248,7 @@ test "source-free scalar chain uses independent exact work and workspace limits"
           @local_connector.Complete(output, work=charged, ..) => {
             work += charged
             assert_true(charged <= quantum.to_int64())
-            assert_eq(work, exact.to_int64())
+            assert_eq(work, total.to_int64())
             assert_eq(@execution.completed_row_count(output), 3)
             for row, value in [3.0, 1.0, 2.0] {
               guard @execution.completed_cell(output, row, 0)

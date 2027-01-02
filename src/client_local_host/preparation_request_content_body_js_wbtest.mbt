@@ -15,18 +15,22 @@ fn request_content_compile_fixture(
   ),
 ) raise {
   let original = split_keyed_content_limits_fixture()
+  let program_limits = @publication_host.client_standard_program_preparation_limits()
   let (parent, child, _, input) = registration_parent_fixture(
     text=original.1,
     environment=Some(original.2),
     current~,
+    computation_limits=Some(
+      (
+        program_limits,
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ),
   )
   guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("original keyed Content check")
   }
-  let prepared = compile_program_check_preparation(
-    child,
-    @publication_host.client_standard_program_preparation_limits(),
-  )
+  let prepared = compile_program_check_preparation(child, program_limits)
   assert_true(
     physical_equal(
       continue_request_program_preparation(parent, input).unwrap(),

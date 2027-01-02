@@ -190,11 +190,11 @@ fn model_grant_matches_observed_checkpoint(
 /// Project only the immutable authority identity used by a historical
 /// attempt. Reading Entry before claiming does not issue a RuntimeAction,
 /// dispatch admission, or permission to send.
-pub fn ClientClosedModelCheckpointOriginal::model_recovery_authority_cid(
+pub fn ClientClosedModelCheckpointOriginal::model_recovery_approval(
   self : Self,
   grant : @checkpoint.ModelInvocationGrant,
   compiled : ClientCompiledRun,
-) -> Result[String, ClientEffectResolutionOriginalIssue] {
+) -> Result[ClientModelPredecessorApproval, ClientEffectResolutionOriginalIssue] {
   let scope = @checkpoint.model_invocation_grant_scope(grant)
   guard self.current is Some((_, (run, _, _))) &&
     self.approval is Some(approval) &&
@@ -202,23 +202,17 @@ pub fn ClientClosedModelCheckpointOriginal::model_recovery_authority_cid(
     model_grant_matches_observed_checkpoint(grant, self.checkpoint, approval) else {
     return Err(InvalidOriginal)
   }
-  recorded_model_authority_cid(
-    compiled,
-    run.definition,
-    scope,
-    stored,
-    approval,
-  )
+  recorded_model_approval(compiled, run.definition, scope, stored, approval)
 }
 
 ///|
-fn recorded_model_authority_cid(
+fn recorded_model_approval(
   compiled : ClientCompiledRun,
   definition : @publication.PublicationContract,
   scope : @publication.BoundModelInvocationScope,
   stored : ClientEffectCheckpointAuthorization,
   approval : @checkpoint.ResumedApproval,
-) -> Result[String, ClientEffectResolutionOriginalIssue] {
+) -> Result[ClientModelPredecessorApproval, ClientEffectResolutionOriginalIssue] {
   let scope_cid = @publication.model_invocation_scope_cid(scope)
   let (_, run_cid, _) = @publication.model_invocation_scope_run(scope)
   let boundary = @publication.model_invocation_scope_boundary(scope)
@@ -254,7 +248,11 @@ fn recorded_model_authority_cid(
     256,
     8,
   )
-  .map(@publication.run_evidence_value_identity)
+  .map(authority => {
+    authority_cid: @publication.run_evidence_value_identity(authority),
+    scope_cid,
+    authorization: stored,
+  })
   .map_err(_ => InvalidOriginal)
 }
 
@@ -314,17 +312,17 @@ pub fn[E] ClientClosedModelCheckpointOriginal::read_predecessor_approval(
       previous.artifact.checkpoint.required_artifact_cid == scope_cid &&
       previous.resume_intent is Some(_) &&
       previous.effect_authorization is Some(authorization) &&
-      recorded_model_authority_cid(
+      recorded_model_approval(
         compiled,
         run.definition,
         scope,
         authorization,
         approval,
       )
-      is Ok(authority_cid) else {
+      is Ok(recorded) else {
       return Err(custody_lost)
     }
-    Ok(Some({ authority_cid, scope_cid, authorization, }))
+    Ok(Some(recorded))
   })
 }
 

@@ -464,7 +464,7 @@ async fn assert_scheduled_whole_content(
   let terminal = selected.unwrap()
   assert_eq(extents.1, before.1 + demand_execution)
   guard reserve_request_file_source_inputs(parent, input, request).unwrap()
-    is (_, [@sourceviews.WholeInputRoute(whole)]) else {
+    is (selection, [@sourceviews.WholeInputRoute(whole)]) else {
     fail("the scheduled Content must use the original Whole Read")
   }
   let source = prepare_installed_whole_source_capacity(
@@ -474,7 +474,7 @@ async fn assert_scheduled_whole_content(
     contracts,
     installed_row_input_policy(adopted_rows, 8192, 8192, 2, 5000),
     None,
-    input_only=true,
+    selection=Some(selection),
   ).unwrap()
   let (values, fragment, ordered) = installed_sequence_bodies(contracts)
   prepare_request_installed_capture_inventory(
@@ -486,6 +486,7 @@ async fn assert_scheduled_whole_content(
     values,
     fragment,
     ordered,
+    selection,
     () => Ok(({ queries: [], whole: [source], }, [8192L], [8192L])),
     manifests=request_program_module_manifests(),
     retained_output=false,
@@ -494,7 +495,7 @@ async fn assert_scheduled_whole_content(
     terminal_content=Some(terminal),
   )
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
-  let run = begin_request_capture_managed_run(parent, request).unwrap()
+  let run = begin_request_program_managed_run(parent, request).unwrap()
   let (read, original, acquisition, selected_source) = begin_installed_managed_whole_source_read(
     run, prepared, request, declaration,
   ).unwrap()
@@ -1059,12 +1060,78 @@ async test "Whole Serialization keeps three checked upstream results on their or
     @publication_host.client_direct_acquisition_occurrence_count(shared_direct),
     2,
   )
-  assert_true(
-    installed_serialization_source_requirement(
-      shared_owner, shared_component, shared_direct,
-    )
-    is CheckedRoute,
+  let shared_demand = installed_serialization_source_requirement(
+    shared_owner, shared_component, shared_direct,
   )
+  assert_true(shared_demand is CheckedRoute)
+  let shared_selection = select_installed_capture_sources(
+    shared_owner,
+    Some(shared_component),
+    () => panic(),
+  ).unwrap()
+  let shared_sources = []
+  for index in 0..<2 {
+    guard select_request_source_input_at(
+        shared_owner,
+        shared_direct,
+        index,
+        shared_demand,
+        None,
+        _ => (),
+      )
+      is @sourceviews.WholeInputRoute(original) else {
+      fail("the checked Source must supply its original Whole input")
+    }
+    shared_sources.push(
+      prepare_installed_whole_source_capacity(
+        shared_owner,
+        original,
+        pure_provider_declaration(),
+        contracts,
+        installed_row_input_policy(100, 4096, 4096, 2, 5000),
+        None,
+        selection=Some(shared_selection),
+      ).unwrap(),
+    )
+  }
+  let reissued = @publication_host.issue_prepared_client_acquired_serialization_plan_graph(
+    shared_owner,
+    shared_task,
+    shared_step,
+    100,
+    8192,
+    100000,
+    @publication_host.client_standard_values_sequence_limits(),
+    1000000,
+    100000,
+    100,
+  ).unwrap()
+  assert_eq(
+    @publication_host.client_serialization_plan_graph_wire(shared_component),
+    @publication_host.client_serialization_plan_graph_wire(reissued),
+  )
+  let bind_shared = serialization => {
+    plan_installed_pure_source_inventory(
+      shared_owner,
+      shared_direct,
+      [],
+      shared_sources,
+      None,
+      serialization~,
+    )
+  }
+  assert_true(bind_shared(None) is Err(ForeignOriginal))
+  assert_true(bind_shared(Some(reissued)) is Err(ForeignOriginal))
+  let bound_shared = bind_shared(Some(shared_component))
+    .unwrap()
+    .bind()
+    .unwrap()
+  let selected_reads = bound_shared.bound_source_decisions().unwrap()
+  for index, source in shared_sources {
+    let read = selected_reads.direct(index).unwrap()
+    assert_eq(read.direct_read_index(), Some(index))
+    assert_false(read.whole_read_ports(source.original).unwrap().is_empty())
+  }
   abort_request_preparation_after_cleanup(shared_parent).unwrap()
   // The downstream Direct declaration leaves the authored import missing.
   // Its graph refuses the new incoming Source before any Content can run.
@@ -1185,7 +1252,14 @@ async test "Whole Serialization keeps three checked upstream results on their or
     )
   }
   let bind = sources => {
-    plan_installed_pure_source_inventory(prepared, direct, [], sources, None)
+    plan_installed_pure_source_inventory(
+      prepared,
+      direct,
+      [],
+      sources,
+      None,
+      serialization=None,
+    )
   }
   let physical = bind(sources).unwrap().bind().unwrap()
   let decisions = physical.bound_source_decisions().unwrap()

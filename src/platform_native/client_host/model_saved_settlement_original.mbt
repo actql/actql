@@ -686,8 +686,9 @@ fn read_native_model_settlement_in_snapshot(
         return Err(CustodyLost)
       }
       let scope = input.scope
-      if resumed.settled_predecessor() is Some(saved) &&
-        !saved.inventory.matches_settled_dependency(expected.slot, attempt_cid) {
+      if resumed.completion_only() &&
+        !(resumed.inventory() is Some(inventory) &&
+        inventory.matches_settled_dependency(expected.slot, attempt_cid)) {
         return Err(CustodyLost)
       }
       guard @publication.model_invocation_scope_cid(scope) == expected.scope_cid &&

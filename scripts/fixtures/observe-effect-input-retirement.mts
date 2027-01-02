@@ -65,7 +65,16 @@ function originalSettlements(db: DatabaseSync, read: ReturnType<typeof recordRea
   return originals;
 }
 
-function observeRunSourceRetirement(db: DatabaseSync, read: ReturnType<typeof recordReader>,
+export function observeRunSourceRetirement(db: DatabaseSync, definition: string) {
+  const run = db.prepare(`SELECT json_extract(CAST(body AS TEXT), '$.source_progress') AS progress
+    FROM actql_records WHERE namespace = 'client_runs'
+      AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?
+    LIMIT 2`).all(definition);
+  assert.equal(run.length, 1);
+  return observeSourceRetirement(db, recordReader(db), definition, run[0].progress);
+}
+
+function observeSourceRetirement(db: DatabaseSync, read: ReturnType<typeof recordReader>,
   definition: string, progress: unknown) {
   assert(typeof progress === 'string');
   const positions: unknown[][] = JSON.parse(progress);
@@ -197,7 +206,7 @@ export function observeEffectInputRetirement(installation: string, original: Ori
       return {key, revision: original.revision, record: digest(original.body), body: digest(file)};
     });
     assert(capturedContent.length > 0, 'Expected unrelated captured Content');
-    const sourceRetirement = observeRunSourceRetirement(db, read, definition, record.source_progress);
+    const sourceRetirement = observeSourceRetirement(db, read, definition, record.source_progress);
     const held = reservations.find(row => row.key === material);
     if (body.state !== 'reclaimed') assert.deepEqual(held, {key: material, bytes, objects: 1});
     const custody: {key: string; digest: string}[] = [];
@@ -235,6 +244,16 @@ export function assertHeldEffectInput(before: Custody) {
   assert.equal(new Set(before.custody.map(row => row.key.split(':')[0])).size, 5);
 }
 
+export function assertRunSourcesRetired(before: ReturnType<typeof observeRunSourceRetirement>,
+  after: ReturnType<typeof observeRunSourceRetirement>) {
+  assert.equal(before.retired, false);
+  assert(before.sources.every(({ciphertext}) => ciphertext !== null));
+  const {progressDigest, sources} = before;
+  assert.deepEqual(after, {
+    progressDigest, retired: true, sources: sources.map(({key}) => ({key, ciphertext: null})),
+  });
+}
+
 export function assertEffectInputRetired(before: Custody, after: Custody, refusedRevision?: number) {
   assert.ok(before.state === 'sealed' || before.state === 'reclaiming');
   if (refusedRevision !== undefined) {
@@ -253,14 +272,9 @@ export function assertEffectInputRetired(before: Custody, after: Custody, refuse
   assert.equal(after.generationPresent, false);
   assert.equal(after.allocationPresent, false);
   assert.deepEqual(after.custody, []);
-  assert.equal(before.sourceRetirement.retired, false);
-  assert(before.sourceRetirement.sources.every(({ciphertext}) => ciphertext !== null));
-  const {progressDigest, sources} = before.sourceRetirement;
-  assert.deepEqual(after.sourceRetirement, {
-    progressDigest, retired: true, sources: sources.map(({key}) => ({key, ciphertext: null})),
-  });
+  assertRunSourcesRetired(before.sourceRetirement, after.sourceRetirement);
   assert.deepEqual(after.capturedContent, before.capturedContent);
   const released = new Set([before.identity.material, ...before.custody.map(row => row.key),
-    ...sources.map(row => row.key)]);
+    ...before.sourceRetirement.sources.map(row => row.key)]);
   assert.deepEqual(after.reservations, before.reservations.filter(row => !released.has(row.key)));
 }

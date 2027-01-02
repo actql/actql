@@ -18,6 +18,7 @@ import {nativeJoinedModelRun, requireModelAttempts, requireNativeJoinedDelivery}
 import {dropNativeDependentModelReply, nativeDependentModelDocument, nativeDependentModelInput, nativeDependentModelOutputPolicy,
   nativeDependentModelRun, nativeModelBindingIdentity} from './fixtures/native-dependent-model-run.mjs';
 import {inspectNativeModelCustody, withMissingNativeModelFixtureCell} from './fixtures/native-model-custody-observation.mjs';
+import {assertRunSourcesRetired, observeRunSourceRetirement} from './fixtures/observe-effect-input-retirement.mjs';
 import {requireNativeModelAccounting, requireNativeRawReceipts, splitNativeModelConfirmations}
   from './fixtures/native-model-confirmation-observation.mjs';
 import {providerBindingOriginals} from './fixtures/model-provider-binding-fixture.mjs';
@@ -1103,11 +1104,28 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       assert.match(waiting.checkpoint.checkpoint_cid, /^sha256:[0-9a-f]{64}$/u);
       requireSends(1);
       const attempts = requireModelAttempts(started.events, 1);
-      const observeCustody = () => inspectNativeModelCustody({...custodyOptions,
-        runId: waiting.run_id, attempts, publicationContracts: [], singleEffect: true,
-        expectedPolicyWire: canonicalText(policy.modelRawDataPolicy),
-        expectedResponseViews: policy.modelRawResponseViews});
-      const custody = await observeCustody();
+      const observeCustody = (capturedSources: readonly (readonly [number, number])[]) =>
+        inspectNativeModelCustody({...custodyOptions,
+          runId: waiting.run_id, attempts, publicationContracts: [], singleEffect: true, capturedSources,
+          expectedPolicyWire: canonicalText(policy.modelRawDataPolicy),
+          expectedResponseViews: policy.modelRawResponseViews});
+      // The authored drive.files occurrence is the Source body held while this
+      // Run waits for Effect approval. It is separate from the Model settlement.
+      const custody = await observeCustody([[0, 0]]);
+      const {sourceEvidence, ...originalModelCustody} = custody;
+      assert(sourceEvidence && sourceEvidence.length === 1);
+      const {DatabaseSync} = await import('node:sqlite');
+      const observeSourceRetirement = () => {
+        const journal = new DatabaseSync(custodyOptions.journalPath, {readOnly: true});
+        try {
+          journal.exec('BEGIN');
+          return observeRunSourceRetirement(journal, custody.definition);
+        } finally { journal.close(); }
+      };
+      const heldSource = observeSourceRetirement();
+      assert.deepEqual(heldSource.sources, sourceEvidence.map(({holding, holdingBodyCid}) =>
+        ({key: 'model-source:' + holding, ciphertext: holdingBodyCid})));
+      assert.equal(heldSource.retired, false);
       const accounting = requireNativeModelAccounting(started.accounting, custody,
         new Map([[tasks[0], {input_tokens: 0, output_tokens: 8}]]));
       const reply = fixtures.get(selections[0].model);
@@ -1136,9 +1154,11 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       const afterSaved = await effectTargetSnapshot(target);
       const accepted = requireNativeFileModelEffectTrace({fixture: effect, phases, input: effectInput,
         waiting, preview, completed, savedRows, before, pending, applied, afterSaved});
-      assert.deepEqual(await observeCustody(), custody, 'Approval or Saved changed original Model evidence');
+      const retiredSource = observeSourceRetirement();
+      assertRunSourcesRetired(heldSource, retiredSource);
+      assert.deepEqual(await observeCustody([]), originalModelCustody, 'Approval or Saved changed original Model evidence');
       return {image: modelImage, fixture: 'controlled-file-model-effect', phases, calls, connections, ...accepted,
-        custody, accounting, raw, savedRows};
+        custody, sourceRetirement: {held: heldSource, completed: retiredSource}, accounting, raw, savedRows};
     }
     async function prepareReference(requestId = dependent ? 'r6-dependent-model-reference' : 'r13-reference-oracle') {
       const issued = await cli('new-submission', ['new-submission', '--request-id', requestId]);

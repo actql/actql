@@ -20,7 +20,7 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {adoptedDirectModelProfile, checkAdoptedDirectModelRequest} from './fixtures/direct-model-physical.fixture.mjs';
 import {installedCaseNormalizationCases} from './fixtures/installed-case-normalization.fixture.mjs';
 import {readCommittedEffectReceipts} from './fixtures/committed-effect-approval.fixture.mjs';
-import {readModelResponseCommits, readOriginalModelCalls} from './fixtures/committed-model-settlement.fixture.mjs';
+import {readModelResponseCommits, readOriginalModelCalls, stopAfterObservedModelCommit} from './fixtures/committed-model-settlement.fixture.mjs';
 import {readJoinedModelLease} from './fixtures/installed-dependent-model.fixture.mjs';
 import {nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {modelObservationPolicy} from './fixtures/native-file-model-effect-policy.mjs';
@@ -46,13 +46,16 @@ const effectPublicationSelected = selection === '--effect-publication-ownership'
 const csvInferStoreSelected = selection === '--csv-infer-store';
 const terminalCapacitySelected = selection === '--terminal-capacity-matrix';
 const interruptedModelSelected = selection === '--values-model-store-owner-loss';
-const useModelImportStoreDefaults = modelImportsSelected || effectPublicationSelected;
+const modelSettlementRecoverySelected = selection === '--model-settlement-recovery';
+const useModelImportStoreDefaults = modelImportsSelected || effectPublicationSelected ||
+  modelSettlementRecoverySelected;
 assert(consumer && platformPackage && sourceSha && extra.length === 0 &&
   (selection === undefined || useModelImportStoreDefaults || selection === '--terminal-parity' ||
     selection === '--public-run-naming' || selection === '--engine-csv-providers' ||
     selection === '--checkpointless-effect-recovery' || selection === '--checkpointless-effect-recovery-sdk' ||
     selection === '--checkpointless-effect-recovery-cli' || reconcileOnly ||
-    caseNormalizationSelected || csvInferStoreSelected || terminalCapacitySelected || savedResponseFirstSelected || interruptedModelSelected) &&
+    caseNormalizationSelected || csvInferStoreSelected ||
+    terminalCapacitySelected || savedResponseFirstSelected || interruptedModelSelected) &&
   [consumer, platformPackage].every(isAbsolute), 'Pass the installed consumer, Native platform package and source SHA');
 const configuredStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
 if (selection === '--engine-csv-providers' || caseNormalizationSelected ||
@@ -104,7 +107,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const [project, phase, document, format, reference, checkpointId, checkpointKind, nextCheckpoint, deadline,
-  entry, hostKey, certificate, settlementFixture, resultNamesWire] = process.argv.slice(1);
+  entry, hostKey, certificate, settlementFixture, resultNamesWire, modelCutCount] = process.argv.slice(1);
+const cutSelection = modelCutCount ? {count: Number(modelCutCount)} : {slot: 0};
 const [resultName, ...additionalResultNames] = JSON.parse(resultNamesWire);
 process.chdir(project);
 let physicalStarts = 0;
@@ -204,7 +208,7 @@ try {
     if (phase === 'submit' || phase === 'submit-refusal' || phase === 'cut-before-effect-review' || resubmitting) {
       if (phase === 'cut-before-effect-review') {
         const {stopAfterCommittedModelSettlement} = await import(settlementFixture);
-        stopAfterCommittedModelSettlement({slot: 0, stop(boundary, detail, runId) {
+        stopAfterCommittedModelSettlement({...cutSelection, stop(boundary, detail, runId) {
           const committed = JSON.stringify({boundary, ...detail, runId});
           writeFileSync('checkpointless-settlement-committed.tmp', committed, {flag: 'wx'});
           renameSync('checkpointless-settlement-committed.tmp', 'checkpointless-settlement-committed');
@@ -370,7 +374,7 @@ try {
               const {stopAfterCommittedModelSettlement} = await import(settlementFixture);
               const {resolution_cid: resolutionCid} = JSON.parse(answer.resolutionWire);
               assert.match(resolutionCid, /^sha256:[0-9a-f]{64}$/u);
-              stopAfterCommittedModelSettlement({slot: 0, stop(boundary, detail, runId) {
+              stopAfterCommittedModelSettlement({...cutSelection, stop(boundary, detail, runId) {
                 writeSync(1, JSON.stringify({boundary, ...detail, runId, ref: run.ref, resolutionCid}) + '\n');
                 process.exit(77);
               }});
@@ -385,7 +389,8 @@ try {
         const status = phase === 'cold' || phase === 'named-cold' || phase === 'interrupted-model-status';
         const state = status ? await run.status() : reconcile
           ? await run.reconcile({signal: signal()})
-          : await run.wait({...(resubmitting || phase.endsWith('approve') && nextCheckpoint === 'false' ? {until: 'terminal'} : {}),
+          : await run.wait({...(resubmitting || phase === 'wait-terminal' ||
+            phase.endsWith('approve') && nextCheckpoint === 'false' ? {until: 'terminal'} : {}),
             signal: signal()});
         if (phase === 'cut-before-effect-review') {
           const {run_id: runId, status, control, terminal_error: terminal} = state;
@@ -473,9 +478,14 @@ type EffectRecoveryObservation = {
   requests: number;
   storage: ReturnType<typeof journalCounts>;
 };
+type ModelSettlementRecovery = {
+  cause: 'model-settlement-recovery';
+  outcome: 'success' | 'unanswered' | 'foreign-account';
+  authority: 'delegate' | 'allow';
+};
 type SavedResponseOperation = 'cli-status-then-reconcile' | 'sdk-status-then-reconcile'
   | 'cli-reconcile-first' | 'sdk-attach-then-reconcile' | 'same-submission-resubmit';
-type CrossCheck = TerminalCase | {cause: 'saved-response'; operation: SavedResponseOperation}
+type CrossCheck = TerminalCase | ModelSettlementRecovery | {cause: 'saved-response'; operation: SavedResponseOperation}
   | {cause: 'checkpointless-effect-recovery'; recoverWith: 'cli' | 'sdk'; operation: EffectRecoveryOperation}
   | {cause: 'preparation'; code: string}
   | {cause: 'undeclared-source'}
@@ -498,6 +508,15 @@ type InterruptedModelObservation = {
 type Report = {name: string; phase: string; pids: Record<string, number>; requests: number; runId?: string;
   programSha256?: string; resultName?: string; normalizationJournalCid?: string;
   check?: Check['report']; failure?: unknown; lastState?: ReturnType<typeof terminal>; coldFailure?: unknown;
+  modelSettlementRecovery?: {
+    authority: ModelSettlementRecovery['authority'];
+    outcome: ModelSettlementRecovery['outcome'];
+    ref: Ref;
+    cut: ReturnType<typeof readModelResponseCommits>;
+    recovered?: ReturnType<typeof terminal>;
+    cold?: ReturnType<typeof terminal>;
+    coldAdditionalRequests?: number;
+  };
   coldObservation?: {startedAt: number; finishedAt: number; storedAt: string; observedAt: string};
   storage?: ReturnType<typeof journalCounts>;
   interruptedModel?: {
@@ -648,6 +667,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
   const dependentModel = 'dependentModel' in testCase ? testCase.dependentModel : undefined;
   const lateRefusal = crossCheck?.cause === 'preparation';
   const naming = crossCheck?.cause === 'public-run-naming';
+  const modelRecovery = crossCheck?.cause === 'model-settlement-recovery' ? crossCheck : undefined;
+  const automaticRecovery = modelRecovery?.authority === 'allow';
   const effectRecovery = crossCheck?.cause === 'checkpointless-effect-recovery' ? crossCheck : undefined;
   const interruptedModel = crossCheck?.cause === 'interrupted-model-owner';
   let allowResponse = () => {};
@@ -682,8 +703,9 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     ...(crossCheck && !undeclaredSource ? {terminalParity: modelRefusal} : {}),
     ...(dependentModel ? {dependentModel} : {}),
     ...(testCase.store ? {storeReview: entry === 'cli' ? 'initial-local' : 'external-signature'} : {}),
-    ...(effectRecovery || interruptedModel ? {settledEffectRecovery: true} : {}),
-    ...(useModelImportStoreDefaults && testCase.store && !crossCheck && !('expectedPreparationRefusal' in testCase)
+    ...(effectRecovery || interruptedModel || automaticRecovery ? {settledEffectRecovery: true} : {}),
+    ...(modelRecovery ||
+      (useModelImportStoreDefaults && testCase.store && !crossCheck && !('expectedPreparationRefusal' in testCase))
       ? {engineStoreDefaultsFile} : {}),
     ...(additionalResultNames.length > 0 ? {additionalResultNames} : {}),
     ...(fixtureResultName !== undefined ? {
@@ -692,6 +714,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     } : {}),
     ...(testCase.csv ? {
       resultPayloadBytes: 65_536, secondTable: testCase.secondTable,
+      ...(modelRecovery ? {csvInputs: {events: 'id,name\n1,first\n2,second\n', labels: ''}} : {}),
       modelDataPolicy: testCase.secondTable ? matrix.modelPolicies.eventsAndLabels : matrix.modelPolicies.events,
     } : {modelDataPolicy: JSON.parse(modelObservationPolicy([]))}),
     ...('terminalCapacityRows' in testCase ? {
@@ -708,16 +731,35 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
   const selection = ['--submission-ref-file', prior];
   const profile = adoptedDirectModelProfile('direct-project');
   let peerError: unknown;
+  const recoveryInputs: string[] = [];
+  let unanswered = false;
   const provider = createServer(tls, async (request, response) => {
     try {
-      const text = testCase.expectedPosts[report.requests++];
-      assert(text !== undefined, 'Unexpected Model request');
+      const requestIndex = report.requests++;
+      const expected = testCase.expectedPosts[requestIndex];
+      assert(expected !== undefined, 'Unexpected Model request');
       assert.equal(request.method, 'POST');
       assert.equal(request.url, profile.path);
       let wire = '';
       for await (const piece of request) { wire += piece; assert(wire.length <= 32768); }
-      checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, text);
-      if (effectRecovery || interruptedModel) {
+      if (modelRecovery) {
+        const {text} = JSON.parse(JSON.parse(wire).messages[1].content);
+        if (requestIndex < 2) {
+          assert(['first', 'second'].includes(text) && !recoveryInputs.includes(text));
+        } else {
+          assert.equal(modelRecovery.outcome, 'success');
+          assert.equal(text, 'ok');
+        }
+        checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, text);
+        recoveryInputs.push(text);
+        if (modelRecovery.outcome === 'unanswered' && text === 'second') {
+          unanswered = true;
+          return;
+        }
+      } else {
+        checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, expected);
+      }
+      if (effectRecovery || interruptedModel || automaticRecovery) {
         modelEntered();
         await responseReady;
       }
@@ -764,7 +806,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     JSON.parse(await child(label,
       ['--input-type=module', '-e', sdkChild, project, phase, document.file, document.format, prior,
         approval?.checkpoint ?? '', approval?.kind ?? '', String(approval?.nextCheckpoint ?? false), String(deadline),
-        selected, key, certificate, settlementFixture, JSON.stringify([resultName, ...additionalResultNames])],
+        selected, key, certificate, settlementFixture, JSON.stringify([resultName, ...additionalResultNames]), modelRecovery ? '2' : ''],
       consumer, phase === 'cut-after-settlement' || phase === 'cut-before-effect-review' ? 77 : 0, signal));
   const lookup = async (label: string): Promise<Lookup> => entry === 'cli'
     ? native(label, 'lookup-submission', ...selection) : sdk('lookup', label);
@@ -803,6 +845,216 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     assert.deepEqual(journalCounts(journal), counts);
     assert.equal(report.requests, requests);
   }
+  const readModelCut = (ref: Ref) => readModelResponseCommits(journal, ref.runDefinitionCid);
+
+  function retainModelRecoveryCut(ref: Ref, cut: ReturnType<typeof readModelResponseCommits>) {
+    assert(modelRecovery);
+    assert.equal(cut.calls.length, 2);
+    assert.deepEqual(cut.calls.map(call => call.slot).sort(), [0, 1]);
+    assert.deepEqual([...recoveryInputs].sort(), ['first', 'second']);
+    assert.equal(cut.publicIndex, 0);
+    assert.equal(cut.committedResults, 0);
+    assert.equal(cut.calls.filter(call => call.saved !== null).length,
+      modelRecovery.outcome === 'unanswered' ? 1 : 2);
+    report.modelSettlementRecovery = {authority: modelRecovery.authority, outcome: modelRecovery.outcome, ref, cut};
+  }
+
+  async function checkModelRecoveryResult(ref: Ref, cut: ReturnType<typeof readModelResponseCommits>,
+    recovered?: State) {
+    assert(modelRecovery && report.modelSettlementRecovery);
+    const before = report.requests;
+    const observed = entry === 'cli'
+      ? {state: await native('matrix-cold', 'status', cut.runId, '--json'), ref}
+      : await sdk('cold', 'matrix-cold');
+    const cold: State = observed.state;
+    assert.deepEqual(observed.ref, ref);
+    assert.equal(cold.run_id, cut.runId);
+    assert.notEqual(report.pids['matrix-cold'], report.pids['settlement-cut']);
+    if (recovered) assert.notEqual(report.pids['matrix-cold'], report.pids['matrix-reconcile']);
+    const succeeded = modelRecovery.outcome === 'success';
+    if (succeeded) {
+      assert.deepEqual([cold.status, cold.control?.physical_stop, cold.result_available],
+        ['succeeded', 'confirmed', true]);
+      assert.deepEqual(recoveryInputs.slice(2), ['ok', 'ok']);
+      const delivered = entry === 'cli' ? await nativeRows('matrix-result', cut.runId) : observed.rows;
+      assert.deepEqual(delivered, [{outcome: 'ok'}, {outcome: 'ok'}]);
+    } else {
+      assert.equal(cold.result_available, false);
+      assert.equal(report.requests, 2);
+      if (modelRecovery.outcome === 'unanswered') {
+        assert.deepEqual([cold.status, cold.control?.physical_stop], ['needs_reconciliation', 'unknown']);
+      }
+    }
+    const final = readModelCut(ref);
+    assert.equal(final.publicIndex, succeeded ? 1 : 0);
+    assert.equal(final.calls.length, succeeded ? 4 : 2);
+    if (succeeded) assert(final.calls.every(call => call.saved));
+    for (const original of cut.calls) {
+      assert.deepEqual(final.calls.find(call => call.attempt === original.attempt), original);
+    }
+    const storage = journalCounts(journal);
+    assert.equal(storage.client_runs, 1);
+    assert.equal(storage.client_effect_row_receipt, 0);
+    assert.equal(report.requests, before);
+    assert.ifError(peerError);
+    Object.assign(report.modelSettlementRecovery, {recovered: recovered && terminal(recovered),
+      cold: terminal(cold), coldAdditionalRequests: report.requests - before});
+    report.phase = 'complete';
+  }
+
+  async function recoverAutomaticallyAllowedModel() {
+    const lifetime = new AbortController();
+    const original = sdk('cut-before-effect-review', 'settlement-cut', undefined, sdkConnection, lifetime.signal);
+    void original.catch(() => {});
+    let observer: ReturnType<typeof sdk> | undefined;
+    try {
+      await Promise.race([modelRequest, original.then(() => assert.fail('Original returned before Model entry'))]);
+      const before = readModelResponseCommits(journal);
+      assert(before.calls.length > 0 && before.calls.every(call => !call.saved));
+      assert.equal(before.checkpointId, undefined);
+      allowResponse();
+      const committed = join(project, 'checkpointless-settlement-committed');
+      await Promise.race([awaitRecoveryFile(committed, lifetime.signal),
+        original.then(() => assert.fail('Original left before the second settlement'))]);
+      const marker = JSON.parse(await readFile(committed, 'utf8'));
+      const admitted = await sdk('lookup', 'lookup-original-ref');
+      assert.equal(admitted.kind, 'ready');
+      const ref: Ref = admitted.admission.ref;
+      await retainReference(ref);
+      const account = JSON.parse(await readFile(join(project, 'state/account.json'), 'utf8'));
+      assert.deepEqual(account.entries.filter((item: {entry_id: string}) => item.entry_id === 'direct-task')
+        .map((item: {outcome: string}) => item.outcome), ['allow']);
+      const cut = readModelCut(ref);
+      retainModelRecoveryCut(ref, cut);
+      assert.deepEqual([marker.boundary, marker.runDefinitionCid, marker.runId],
+        ['infer_model_settlement_committed', ref.runDefinitionCid, cut.runId]);
+      assert(cut.calls.some(call => call.attempt === marker.attemptCid && call.saved));
+      const stored = effectRecoveryRunOriginal(journal, ref.runDefinitionCid);
+      assert(stored.checkpoint == null);
+      assert.equal(stored.body.dispatch_reserved, true);
+      assert.equal(stored.body.physical_start_claimed, true);
+
+      observer = sdk('checkpointless-reconcile', 'matrix-reconcile', undefined, sdkConnection, lifetime.signal);
+      void observer.catch(() => {});
+      await Promise.race([awaitRecoveryFile(join(project, 'checkpointless-observer-ready'), lifetime.signal),
+        observer.then(() => assert.fail('Recovery ran before original Store release'))]);
+      assert.deepEqual(readModelCut(ref), cut);
+      assert.equal(report.requests, 2);
+      await writeFile(join(project, 'checkpointless-producer-release'), '', {flag: 'wx'});
+      assert.deepEqual(await original, marker);
+      await rename(join(project, 'data', 'events.csv'), join(project, 'data', 'withheld-events.csv'));
+      await writeFile(join(project, 'checkpointless-resume'), '', {flag: 'wx'});
+      const recovered = await observer;
+      assert.deepEqual(recovered.ref, ref);
+      assert.equal(recovered.physicalStarts, 0);
+      assert.equal(recovered.state.run_id, cut.runId);
+      assert.notEqual(report.pids['settlement-cut'], report.pids['matrix-reconcile']);
+      const completed = recovered.state.status === 'succeeded'
+        ? recovered.state : (await sdk('wait-terminal', 'matrix-wait')).state;
+      assert.equal(completed.status, 'succeeded');
+      assert(completed.checkpoint == null);
+      await checkModelRecoveryResult(ref, cut, recovered.state);
+    } finally {
+      lifetime.abort();
+      allowResponse();
+      await original.catch(() => {});
+      await observer?.catch(() => {});
+    }
+  }
+
+  async function recoverDelegatedModel(state: State, ref: Ref) {
+    assert(modelRecovery);
+    assert.deepEqual([state.status, state.checkpoint?.kind, report.requests],
+      ['waiting_checkpoint', 'model_invocation', 0]);
+    const checkpoint = state.checkpoint?.checkpoint_id ?? state.checkpoint?.id;
+    assert(checkpoint);
+    assert.equal(readModelCut(ref).calls.length, 0);
+    const observe = () => {
+      const saved = readModelCut(ref);
+      if (saved.checkpointId !== checkpoint || saved.expires === undefined ||
+          saved.publicIndex !== 0 || saved.committedResults !== 0 || report.requests !== 2 ||
+          saved.calls.length !== 2 ||
+          saved.calls.filter(call => call.saved !== null).length !== (modelRecovery.outcome === 'unanswered' ? 1 : 2) ||
+          (modelRecovery.outcome === 'unanswered' && !unanswered)) return;
+      return saved;
+    };
+    let cut;
+    if (entry === 'sdk' && modelRecovery.outcome !== 'unanswered') {
+      const marker = await sdk('cut-after-settlement', 'settlement-cut',
+        {checkpoint, kind: 'model_invocation', nextCheckpoint: false});
+      cut = observe();
+      assert(cut);
+      assert.deepEqual(marker.ref, ref);
+      assert.deepEqual([marker.boundary, marker.runDefinitionCid, marker.runId],
+        ['infer_model_settlement_committed', ref.runDefinitionCid, state.run_id]);
+      assert(cut.calls.some(call => call.attempt === marker.attemptCid && call.saved));
+    } else {
+      const childSpec = entry === 'cli' ? {
+        executable: join(platformPackage, 'bin/actql-native-client'), cwd: project,
+        args: [...nativeArgs.slice(1), 'approve', checkpoint, '--signer', reviewer, '--wait', '--json'],
+        env: {...env, ACTQL_NATIVE_LOCAL_RUNTIME: await nativeLocalAdoptionRuntimeForTest(platformPackage)},
+      } : {
+        executable: process.execPath, cwd: consumer,
+        args: ['--input-type=module', '-e', sdkChild, project, 'approve', document.file, document.format,
+          prior, checkpoint, 'model_invocation', 'false', String(deadline), 'sdk',
+          key, certificate, settlementFixture, JSON.stringify([resultName]), ''],
+        env,
+      };
+      const stopped = await stopAfterObservedModelCommit({...childSpec, timeout: deadline, observe});
+      report.pids['settlement-cut'] = stopped.pid;
+      cut = stopped.committed;
+    }
+    retainModelRecoveryCut(ref, cut);
+    assert.equal(cut.runId, state.run_id);
+    assert(cut.expires !== undefined);
+    const remaining = cut.expires - Date.now();
+    assert(remaining < deadline, 'Use the original claim expiry');
+    if (remaining >= 0) await delay(remaining + 1);
+
+    if (modelRecovery.outcome === 'foreign-account') {
+      const accountPath = join(project, 'state/account.json');
+      const original = await readFile(accountPath);
+      const account = JSON.parse(original.toString());
+      assert.equal(typeof account.account_id, 'string');
+      account.account_id += '-different';
+      const before = journalCounts(journal);
+      try {
+        await writeFile(accountPath, JSON.stringify(account));
+        await assert.rejects(sdk('reconcile', 'foreign-account-reconcile'),
+          (error: {code?: number; stderr?: string}) =>
+            error.code === 1 && /\bLocalHostOpeningUnavailable\b/u.test(error.stderr ?? ''));
+      } finally {
+        await writeFile(accountPath, original);
+      }
+      assert.deepEqual(readModelCut(ref), cut);
+      assert.deepEqual(journalCounts(journal), before);
+      await checkModelRecoveryResult(ref, cut);
+      return;
+    }
+    const recovered: State = entry === 'cli'
+      ? await native('matrix-reconcile', 'reconcile', state.run_id, '--json')
+      : (await sdk('reconcile', 'matrix-reconcile')).state;
+    assert.equal(recovered.run_id, cut.runId);
+    assert.notEqual(report.pids['settlement-cut'], report.pids['matrix-reconcile']);
+    if (modelRecovery.outcome === 'success') {
+      assert.deepEqual([recovered.status, recovered.control?.physical_stop, recovered.checkpoint?.kind],
+        ['waiting_checkpoint', 'confirmed', 'model_invocation']);
+      const next = recovered.checkpoint?.checkpoint_id ?? recovered.checkpoint?.id;
+      assert(next && next !== checkpoint);
+      assert.equal(report.requests, 2);
+      assert.deepEqual(readModelCut(ref).calls, cut.calls);
+      if (entry === 'cli') {
+        await native('matrix-next', 'approve', next, '--signer', reviewer, '--wait', '--json');
+      } else {
+        await sdk('approve', 'matrix-next', {checkpoint: next, kind: 'model_invocation', nextCheckpoint: false});
+      }
+    } else {
+      assert.deepEqual([recovered.status, recovered.result_available, report.requests],
+        ['needs_reconciliation', false, 2]);
+    }
+    await checkModelRecoveryResult(ref, cut, recovered);
+  }
+
   async function nativeStopped(phase: string, expectedExit: number, ...args: string[]): Promise<State | undefined> {
     const wire = (await child(phase, [...nativeArgs, ...args], project, expectedExit)).trim();
     if (!wire) return undefined;
@@ -905,6 +1157,10 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     assert.deepEqual(await readdir(destination), []);
     const issued = entry === 'cli' ? await native('issue', 'new-submission', '--request-id', 'installed-shape') : await sdk('issue');
     await writeFile(refFile, canonicalText(issued), {flag: 'wx'});
+    if (automaticRecovery) {
+      await recoverAutomaticallyAllowedModel();
+      return;
+    }
     if (interruptedModel) {
       assert.equal(entry, 'cli');
       // Target the Native owner, since killing the launcher leaves its child alive.
@@ -1336,6 +1592,10 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       ref = submitted.ref;
     }
     assert.match(ref.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+    if (modelRecovery) {
+      await recoverDelegatedModel(state, ref);
+      return;
+    }
     if (naming) {
       if (entry === 'cli') {
         assert(cliNamedArgs);
@@ -1991,6 +2251,35 @@ if (modelImportsSelected || selection === '--public-run-naming') {
     const testCase = matrix.cases.find(candidate => candidate.name === name);
     assert(testCase);
     await Promise.all(entries.map(entry => observeCase(entry, testCase, runNaming)));
+  }
+}
+if (modelSettlementRecoverySelected) {
+  const original = matrix.cases.find(candidate => candidate.name === 'f20-14-j-m1-w0');
+  assert(original && !original.store);
+  const specimens: readonly [string, 'file' | 'values', 'cli' | 'sdk',
+    ModelSettlementRecovery['authority'], ModelSettlementRecovery['outcome']][] = [
+    ['file-success-cli', 'file', 'cli', 'delegate', 'success'],
+    ['values-success-cli', 'values', 'cli', 'delegate', 'success'],
+    ['file-success-sdk', 'file', 'sdk', 'delegate', 'success'],
+    ['values-success-sdk', 'values', 'sdk', 'delegate', 'success'],
+    ['file-unanswered-sdk', 'file', 'sdk', 'delegate', 'unanswered'],
+    ['values-foreign-account-sdk', 'values', 'sdk', 'delegate', 'foreign-account'],
+    ['file-success-allow-sdk', 'file', 'sdk', 'allow', 'success'],
+  ];
+  for (const [name, input, entry, authority, outcome] of specimens) {
+    const program = JSON.parse(original.source);
+    program.id = 'model-settlement-' + input + '-outcomes';
+    const [seed, main] = program.stages;
+    seed.steps[0].values.rows = [{id: '1', text: 'first'}, {id: '2', text: 'second'}];
+    if (input === 'file') {
+      seed.inputs = {events: {connector: 'local', resource: 'events', view: 'records'}};
+      seed.steps = [{from: 'events', filter: {lte: [{field: 'id'}, {literal: 2}]}},
+        {select: [{id: 'name'}, {text: 'name'}], as: 'seed'}];
+    }
+    main.steps[1].infer.on_non_success = 'outcomes';
+    const testCase = {...original, name, source: JSON.stringify(program), csv: input === 'file',
+      expectedPosts: ['first', 'second', 'ok', 'ok'], expectedModelBatchSizes: [2, 2]};
+    await observeCase(entry, testCase, {cause: 'model-settlement-recovery', authority, outcome});
   }
 }
 await writeFile(join(scratch.path, 'report.json'), JSON.stringify({sourceSha, reports}, null, 2) + '\n');

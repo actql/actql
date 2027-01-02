@@ -209,7 +209,10 @@ test "scalar subquery runs the original CTE aggregate with a nullable Number res
     @builtin.configured_host_driver(setup),
   )
   let graph = @strategy.captured_dag_graph(run)
-  assert_true(@strategy.graph_task_count(graph) > 1)
+  assert_eq(@strategy.graph_result_count(graph), 1)
+  assert_eq(@strategy.graph_result_name(graph, 0), Some("rows"))
+  let producer = @strategy.graph_result_task(graph, 0).unwrap()
+  assert_eq(@strategy.graph_task_unit_index(graph, producer), Some(0))
   let checked = @strategy.graph_program(graph)
   let results = @stage_results.stage_at(
     @program_check.checked_stage_results(checked),

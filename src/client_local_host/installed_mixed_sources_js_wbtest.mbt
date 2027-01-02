@@ -62,7 +62,7 @@ test "Direct mixed inputs keep the original occurrence through Query funding in 
     let (parent, input, prepared, request) = request_whole_source_fixture(text~)
     check_direct_occurrence_work(Pure(prepared))
     guard reserve_request_file_source_inputs(parent, input, request)
-      is Ok((direct, reads)) &&
+      is Ok(({ direct, .. }, reads)) &&
       reads.get(1 - query) is Some(@sourceviews.WholeInputRoute(original)) &&
       reads.get(query) is Some(@sourceviews.QueryRoute(_)) else {
       fail("expected the selected Whole and Query in their original positions")

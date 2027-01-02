@@ -69,11 +69,13 @@ export function stopAfterCommittedModelSettlement({
   execute = DatabaseSync.prototype.exec,
   accepts = () => true,
   slot,
+  count,
   stop,
 }: Readonly<{
   execute?: DatabaseSync['exec'];
   accepts?(): boolean;
   slot?: number;
+  count?: number;
   stop(boundary: string, detail: {attemptCid: string; slot: number; runDefinitionCid: string}, runId: string): void;
 }>) {
   const seenAttempts = new Set<unknown>();
@@ -86,7 +88,7 @@ export function stopAfterCommittedModelSettlement({
       (slot === undefined || JSON.parse(Buffer.from(row.body as Uint8Array).toString('utf8')).slot === slot));
     const outcome = execute.call(this, sql);
     for (const row of settlements) seenAttempts.add(row.record_key);
-    if (settlement && accepts()) {
+    if (settlement && (count === undefined || settlements.length === count) && accepts()) {
       const evidence = JSON.parse(Buffer.from(settlement.body as Uint8Array).toString('utf8'));
       const storedRun = this.prepare("SELECT body FROM actql_records WHERE namespace = 'client_runs' AND record_key = ?")
         .get(evidence.request_scope_cid);

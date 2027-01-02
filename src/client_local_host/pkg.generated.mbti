@@ -1180,7 +1180,7 @@ pub fn prepare_effect_local_query_requirement_at_query_time(@run_publication_hos
 
 pub fn prepare_installed_capture_plan_for_sources(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledCapturePlanSources, Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, invocation? : (@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, compute_engine? : @connector_sdk.CapabilityDescription?) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, serialization? : @run_publication_host.ClientSerializationPlanGraph?, input_only? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
+pub fn prepare_installed_catalog_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, @client_row_source_host.RowInputLimits, selection? : ClientInstalledSourceSelection?, input_only? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_effect_buffered_content(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientEffectCompilation, @run_publication.PublicationContract, ClientInstalledSequenceContracts, (String, String?, String?), ClientLocalContentPhysicalPort, (ClientLocalContentStep, ClientSerializationWorkspaceLimits) -> Bool) -> Result[ClientInstalledEffectContentPreparation, ClientInstalledManagedRunIssue]
 
@@ -1258,7 +1258,7 @@ pub fn prepare_installed_managed_whole_source_plan(@run_publication_host.Prepare
 
 pub fn prepare_installed_managed_whole_sources_plan(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, Array[ClientInstalledWholeSourceCapacity], Array[Int64], Array[Int64], ClientInstalledSequenceContracts, String, String?, String?, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], query_time? : @run_publication_host.ClientQueryTimePreparation?, compute_engine? : @connector_sdk.CapabilityDescription?) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue]
 
-pub fn prepare_installed_materialized_catalog_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, Int32, @client_row_source_host.RowPageLimits, input_only? : Bool, serialization? : @run_publication_host.ClientSerializationPlanGraph?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
+pub fn prepare_installed_materialized_catalog_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, ClientInstalledSequenceContracts, String, Int32, @client_row_source_host.RowPageLimits, input_only? : Bool, selection? : ClientInstalledSourceSelection?) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
 pub fn prepare_installed_mock_model_capture_plan_binding(ClientInstalledManagedCapturePlan, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientInferOccurrence, @run_publication_host.ClientInferPlanGraph, @physical_resources.LedgerLimits, Int64, Int64, Int32, Int32, Int32, content_prefix? : ClientInstalledManagedSerializationPreparation?, bootstrap? : (Int64, Int64)?) -> Result[ClientInstalledManagedModelPlan, ClientInstalledManagedRunIssue]
 
@@ -1276,7 +1276,7 @@ pub fn prepare_installed_sequence_contracts(String, String, String?, String?) ->
 
 pub fn prepare_installed_site_compute_request(@physical_strategy_host.CapturedDAG, Int32, @connector_sdk.FixedComputeCapacity, Int32, Int32) -> Result[@connector_sdk.ManagedFixedComputeRequest[Int32]?, InstalledCapturedSiteDispatchIssue]
 
-pub fn prepare_installed_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, serialization? : @run_publication_host.ClientSerializationPlanGraph?, input_only? : Bool, listing_report? : @execution_relation.ExecutionCapacity?, projected_document? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
+pub fn prepare_installed_whole_source_capacity(@run_publication_host.PreparedClientProgram, @sourceview_resolution.SourceAcquisition, @client_row_source_host.RowDeclaration, ClientInstalledSequenceContracts, @client_row_source_host.RowInputLimits, @execution_relation.ExecutionCapacity?, selection? : ClientInstalledSourceSelection?, input_only? : Bool, listing_report? : @execution_relation.ExecutionCapacity?, projected_document? : Bool) -> Result[ClientInstalledWholeSourceCapacity, ClientInstalledManagedRunIssue]
 
 pub fn prepare_local_compute_dispatch(@physical_strategy.CheckedDAG, Array[@execution_relation.GeneratedSequence], @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @connector_sdk.FixedComputeCapacity, Int32, managed_providers? : Array[@local.ManagedProvider], inputs? : (@local.LocalImportLimits, Int64?)?, metadata? : @driver.LocalManagedMetadataLimits?, output? : (@local.LocalExportLimits, Int64?)?, work_policy? : @driver.LocalWorkPolicy, compute_capabilities? : Array[@connector_sdk.CapabilityDescription], meter_input_transfers? : Bool) -> Result[(@connector_sdk.CapabilityRegistry, @driver.LocalDispatchPreparation), LocalComputePreparationIssue]
 
@@ -1366,7 +1366,7 @@ pub fn[I] prepare_request_effect_models_read_scopes(ClientRequestPreparation[I],
 
 pub fn[I] prepare_request_http_json(ClientRequestPreparation[I], I, String) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] prepare_request_installed_capture_inventory(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, () -> Result[(ClientInstalledCapturePlanSources, Array[Int64], Array[Int64]), ClientInstalledManagedRunIssue], manifests~ : @run_publication_host.ClientCompilationManifests, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], terminal_content~ : ClientInstalledContentProvider?, module_limits? : @run_publication_host.ClientPureCompilationLimits?, original_run? : (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, current? : () -> Unit, dispatch_materials? : ClientCapturedTaskMaterialsSelection?, compute_engine? : @connector_sdk.CapabilityDescription?) -> Unit raise ClientRequestCapturePlanIssue
+pub fn[I] prepare_request_installed_capture_inventory(ClientRequestPreparation[I], I, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?, ClientInstalledSourceSelection, () -> Result[(ClientInstalledCapturePlanSources, Array[Int64], Array[Int64]), ClientInstalledManagedRunIssue], manifests~ : @run_publication_host.ClientCompilationManifests, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], terminal_content~ : ClientInstalledContentProvider?, module_limits? : @run_publication_host.ClientPureCompilationLimits?, original_run? : (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, current? : () -> Unit, dispatch_materials? : ClientCapturedTaskMaterialsSelection?, compute_engine? : @connector_sdk.CapabilityDescription?) -> Unit raise ClientRequestCapturePlanIssue
 
 pub fn[I] prepare_request_installed_capture_module(ClientRequestPreparation[I], I, ClientInstalledSequenceContracts, ((@run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?) -> Result[ClientInstalledManagedCapturePlan, ClientInstalledManagedRunIssue], manifests~ : @run_publication_host.ClientCompilationManifests, retained_output~ : Bool, provider_factory~ : (@execution_relation.ExecutionCapacity) -> Array[@local.ManagedProvider], module_limits? : @run_publication_host.ClientPureCompilationLimits?, original_run? : (@run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract)?, current? : () -> Unit, dispatch_materials? : ClientCapturedTaskMaterialsSelection?) -> Unit raise ClientRequestCapturePlanIssue
 
@@ -1696,7 +1696,7 @@ pub fn[I] reserve_request_effect_original_material(ClientRequestPreparation[I], 
 
 pub fn[I] reserve_request_effect_plan(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] reserve_request_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisitionRoute]), ClientRequestNativeFileSourceIssue]
+pub fn[I] reserve_request_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(ClientInstalledSourceSelection, Array[@sourceview_resolution.SourceAcquisitionRoute]), ClientRequestNativeFileSourceIssue]
 
 pub fn[I] reserve_request_http_input(ClientRequestPreparation[I], I, Int32, Int32, Int32, Int32) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -2316,6 +2316,11 @@ pub(all) enum ClientInstalledSourceReadIssue {
   Resource(@physical_resources.LedgerIssue)
   Acquisition(@client_row_source_host.RowHostIssue)
   ManagedRun(ClientInstalledManagedRunIssue)
+}
+
+pub struct ClientInstalledSourceSelection {
+  direct : @run_publication_host.ClientDirectAcquisitionOccurrences
+  // private fields
 }
 
 type ClientInstalledWholeSourceCapacity

@@ -642,7 +642,7 @@ pub fn[I] reserve_request_model_file_source_inputs(
   }
   let selected = preparation_module_call(
     () => {
-      let (direct, sources) = reserve_request_source_routes(
+      let (selection, sources) = reserve_request_source_routes(
         owner,
         input,
         request,
@@ -684,7 +684,7 @@ pub fn[I] reserve_request_model_file_source_inputs(
       }
       owner.program_domain_quote = None
       owner.phase = ModelPlanReserved
-      Ok((direct, sources, queries > 0))
+      Ok((selection.direct, sources, queries > 0))
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
@@ -702,10 +702,7 @@ pub fn[I] reserve_request_file_source_inputs(
   input : I,
   request : @publication_host.ClientRequestIdentity,
 ) -> Result[
-  (
-    @publication_host.ClientDirectAcquisitionOccurrences,
-    Array[@sourceviews.SourceAcquisitionRoute],
-  ),
+  (ClientInstalledSourceSelection, Array[@sourceviews.SourceAcquisitionRoute]),
   ClientRequestNativeFileSourceIssue,
 ] {
   preparation_module_call(
@@ -715,7 +712,7 @@ pub fn[I] reserve_request_file_source_inputs(
         ContentPlanReserved => ContentPlanReserved
         _ => return Err(NativeFileSourceSelection(Preparation(WrongPhase)))
       }
-      let (direct, sources) = reserve_request_source_routes(
+      let (selection, sources) = reserve_request_source_routes(
         owner,
         input,
         request,
@@ -737,7 +734,7 @@ pub fn[I] reserve_request_file_source_inputs(
         owner.program_domain_quote = None
         owner.phase = ProgramPlanReserved
       }
-      Ok((direct, sources))
+      Ok((selection, sources))
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )

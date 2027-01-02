@@ -111,7 +111,7 @@ fn installed_engine_reader(
           read: site.read,
         })
       },
-      whole: (prepared, source, contracts, serialization, input_only) => {
+      whole: (prepared, source, contracts, selection, input_only) => {
         PlannedResidentWhole(
           native_local_file_preparation_result(
             prepare_resident_whole_plan(
@@ -120,7 +120,7 @@ fn installed_engine_reader(
               binding,
               source,
               contracts,
-              serialization~,
+              selection~,
               input_only~,
             ),
           ),

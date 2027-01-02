@@ -152,6 +152,7 @@ pub fn[I] prepare_request_installed_capture_inventory(
   values : String,
   fragment : String?,
   ordered : String?,
+  selection : ClientInstalledSourceSelection,
   read_inventory : () -> Result[
     ClientInstalledCaptureInventory,
     ClientInstalledManagedRunIssue,
@@ -178,6 +179,7 @@ pub fn[I] prepare_request_installed_capture_inventory(
         prepare_installed_capture_plan_for_sources_owned(
           prepared,
           request,
+          selection,
           sources,
           transport,
           scratch,

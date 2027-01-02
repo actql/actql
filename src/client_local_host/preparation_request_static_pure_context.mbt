@@ -320,7 +320,7 @@ fn[I] plan_request_static_pure_sources(
     if phase == ModelPlanReserved && model is None {
       return Ok(original)
     }
-    let (direct, routes) = select_funded_request_source_routes(
+    let (selection, routes) = select_funded_request_source_routes(
       owner,
       input,
       prepared,
@@ -330,6 +330,7 @@ fn[I] plan_request_static_pure_sources(
         _ => ProgramPlanReserved
       },
     )
+    let direct = selection.direct
     reserve_request_selected_whole_source_inputs(
       owner,
       input,
@@ -382,6 +383,7 @@ fn[I] plan_request_static_pure_sources(
       selected.queries,
       selected.whole,
       None,
+      serialization=None,
     ) {
     Ok(value) => value
     Err(ForeignOriginal) => return Err(Preparation(ForeignOriginal))
