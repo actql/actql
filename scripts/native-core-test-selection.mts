@@ -149,6 +149,9 @@ const nativeRunPolicyOperationTestFile =
 const nativeJournalMetadataOriginalReadTestFile =
   'src/platform_native/client_host/journal_metadata_original_read_physical_scoped_wbtest.mbt';
 
+const nativeTerminalSourceRetirementTestFile =
+  'src/platform_native/publication_store/terminal_source_retirement_physical_scoped_wbtest.mbt';
+
 const nativeJournalStampedPointTestName =
   'Native scoped Journal reuses the whole manifest point and retires it after a direct write';
 
@@ -179,6 +182,7 @@ export function nativeCoreScopedBackingPages(source: string) {
 export function nativeCoreScopedAllocationProfile(source: string) {
   return source === nativeRequestEffectHandoffTestFile ||
     source === nativeJournalMetadataOriginalReadTestFile ||
+    source === nativeTerminalSourceRetirementTestFile ||
     source === nativeAccountConstructionOriginalReadTestFile ||
     source === nativeClientFileResponseTestFile ||
     source === 'src/cmd/native_client/local_command_business_window_scoped_wbtest.mbt' ||
@@ -273,6 +277,7 @@ export function nativeCoreScopedChildEnvironment(test: ScopedCase, {
 export const nativeScopedTestFiles = Object.freeze([
   nativeRequestEffectHandoffTestFile,
   nativeJournalMetadataOriginalReadTestFile,
+  nativeTerminalSourceRetirementTestFile,
   nativeAccountConstructionOriginalReadTestFile,
   nativeCanonicalSavedPolicyTestFile,
   nativeFiniteEffectPolicyTestFile,
