@@ -62,10 +62,40 @@ pub fn prepare_client_whole_unit_result_input(
 }
 
 ///|
-pub fn order_client_whole_unit_result_inputs(
+// The caller still owns each checked receiving edge. Share only the semantic
+// import when multiple Tasks borrowed the same original at one Unit input.
+pub fn coalesce_client_whole_unit_result_inputs(
   inputs : Array[ClientWholeUnitResultInput],
-) -> Unit {
-  inputs.sort_by((a, b) => a.index.compare(b.index))
+) -> Bool {
+  // A direct input at the Model Task takes precedence over inherited evidence.
+  // Checked dependencies always precede their consumer.
+  inputs.sort_by((a, b) => {
+    let index = a.index.compare(b.index)
+    if index == 0 {
+      b.task.compare(a.task)
+    } else {
+      index
+    }
+  })
+  let mut count = 0
+  for input in inputs {
+    if count > 0 && inputs[count - 1].index == input.index {
+      let original = inputs[count - 1]
+      guard physical_equal(original.interface, input.interface) &&
+        physical_equal(original.artifact, input.artifact) &&
+        physical_equal(original.manifest, input.manifest) else {
+        return false
+      }
+    } else {
+      inputs[count] = input
+      count += 1
+    }
+  }
+  if count < inputs.length() {
+    inputs.truncate(count)
+    inputs.release_unused(placeholder=inputs[0])
+  }
+  true
 }
 
 ///|

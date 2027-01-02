@@ -390,8 +390,12 @@ fn native_whole_result_controls(
   // Read. The retained and completed Scope variants each reserve a Reader
   // reference for dependent Model inputs. The DAG books only the immutable
   // binding and port. At most one growing vector and Some per import.
+  // The consumer and the producer can each collect the original edge inputs
+  // before reducing them to one semantic entry per declared input.
   guard @execution.preparation_array_representation(imports, imports, true)
     is Some(bindings) &&
+    @execution.preparation_array_representation(2L, 2L * imports, true)
+    is Some(semantic_imports) &&
     @execution.checked_preparation_add_product(sources, imports, 1L)
     is Some(items) &&
     @execution.checked_preparation_add_product(
@@ -414,6 +418,7 @@ fn native_whole_result_controls(
     is Some(words) &&
     @execution.compose_preparation_representation([
       bindings,
+      semantic_imports,
       {
         record_headers: headers + 2L * imports,
         reference_slots: references + units + 2L * imports,
@@ -1069,8 +1074,10 @@ fn NativeWholeModelResultStage::stage_model_result_dependencies(
       }
     }
     if origin is Some(origin) {
-      let inputs = staged_imports[unit].unwrap_or([])
-      @host.order_client_whole_unit_result_inputs(inputs)
+      let inputs = staged_imports[unit].map(Array::copy).unwrap_or([])
+      if !@host.coalesce_client_whole_unit_result_inputs(inputs) {
+        return Err(native_whole_model_binding_issue(ReceiverReader))
+      }
       match
         funding.issue_whole_model_producer(
           managed,
@@ -1132,12 +1139,13 @@ fn NativeWholeModelResultStage::stage_model_result_dependencies(
   }
   if model_task {
     for input in staged_imports[stage].unwrap_or([]) {
-      if @host.client_infer_occurrence_uses_result_input(occurrence, input) &&
-        !selected_results.any(selected => selected.index == input.index) {
+      if @host.client_infer_occurrence_uses_result_input(occurrence, input) {
         selected_results.push(input)
       }
     }
-    @host.order_client_whole_unit_result_inputs(selected_results)
+    if !@host.coalesce_client_whole_unit_result_inputs(selected_results) {
+      return Err(native_whole_model_binding_issue(ReceiverReader))
+    }
   }
   (funding.current)().bind(_ => {
     if model_task &&

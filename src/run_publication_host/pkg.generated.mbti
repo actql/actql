@@ -2578,6 +2578,8 @@ pub fn client_whole_unit_result_import_edge(@physical_strategy_host.CapturedDAG,
 
 pub fn client_worker_resource_original_body(@physical_resources.BackedExecutionOriginalData) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
+pub fn coalesce_client_whole_unit_result_inputs(Array[ClientWholeUnitResultInput]) -> Bool
+
 pub fn compile_selected_client_effect(PreparedClientEffectComputation, ClientCompilationManifests, ClientEffectNormalization, Array[ClientInferPlanGraph], source_free_policy~ : @run_publication.CapturedEffectDependencyBody?) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue]
 
 pub fn complete_client_keyed_lookup_dag_input(ClientKeyedLookupInput, @physical_strategy_host.CapturedDAG, Int32) -> Result[Unit, ClientKeyedRequestIssue]
@@ -3159,8 +3161,6 @@ pub fn open_prepared_captured_client_run(PreparedClientProgram, @execution_query
 pub fn open_prepared_source_free_client_effect_run(PreparedClientEffectRun, @physical_resources.LedgerLimits) -> Result[@physical_strategy_host.CapturedEffectRunDAG, ClientRunOpenIssue]
 
 pub fn open_prepared_source_free_client_run(PreparedClientProgram, @physical_resources.LedgerLimits) -> Result[@physical_strategy_host.CapturedDAG, ClientRunOpenIssue]
-
-pub fn order_client_whole_unit_result_inputs(Array[ClientWholeUnitResultInput]) -> Unit
 
 pub fn packaged_client_compilation_manifests() -> ClientCompilationManifests
 

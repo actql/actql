@@ -761,6 +761,7 @@ fn client_composed_whole_sibling_test_program(
   project_second_model~ : Bool = false,
   filter_source_with_literal~ : Bool = false,
   later_source~ : String? = None,
+  fanout_first_import~ : Bool = false,
 ) -> PreparedClientProgram raise {
   let base =
     #|{"version":"actql/0.1","id":"model-whole-egress","stages":[{"id":"source","inputs":{"left":{"connector":"crm/main","resource":"r","view":"v"},"right":{"connector":"crm/right","resource":"r","view":"v"}},"steps":[{"from":"left","join":{"with":"right","kind":"inner","on":[{"left":"id","right":"id"}],"max_output_rows":100,"select":{"id":"left.id","amount":"right.amount"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","amount"]}}},{"id":"first","inputs":{"rows":{"result":{"stage":"source","result":"rows"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}},{"id":"second","inputs":{"rows":{"result":{"stage":"source","result":"rows"}}},"steps":[{"from":"rows","assert_rows":{"unique_by":["id"]}},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"fixture"}}},"as":"answer"}],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}}],"results":{"a":{"from":{"stage":"first","result":"rows"}},"b":{"from":{"stage":"second","result":"rows"}}}}
@@ -794,6 +795,35 @@ fn client_composed_whole_sibling_test_program(
           "],\"results\":{\"late\":{\"from\":{\"stage\":\"later\",\"result\":\"rows\"}},\"a\":",
       )
     None => document
+  }
+  let document = if fanout_first_import {
+    document
+    .replace(
+      old=(
+        #|"steps":[{"from":"rows","assert_rows"
+      ),
+      new=(
+        #|"steps":[{"from":"rows","select":["id"],"as":"ids"},{"from":"rows","select":["amount"],"as":"amounts"},{"from":"rows","assert_rows"
+      ),
+    )
+    .replace(
+      old=(
+        #|],"results":{"rows":{"from":"answer","fields":["id","outcome","value"]}}},{"id":"second"
+      ),
+      new=(
+        #|],"results":{"ids":{"from":"ids","fields":["id"]},"amounts":{"from":"amounts","fields":["amount"]},"rows":{"from":"answer","fields":["id","outcome","value"]}}},{"id":"second"
+      ),
+    )
+    .replace(
+      old=(
+        #|],"results":{"a":
+      ),
+      new=(
+        #|],"results":{"ids":{"from":{"stage":"first","result":"ids"}},"amounts":{"from":{"stage":"first","result":"amounts"}},"a":
+      ),
+    )
+  } else {
+    document
   }
   // The original right View and its Catalog are independently sealed with a
   // Confidential policy. Both controls keep the exact same Program and Tasks.

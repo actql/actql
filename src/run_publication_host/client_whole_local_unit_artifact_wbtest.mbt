@@ -1,6 +1,6 @@
 ///|
 test "ordinary Whole Local Unit issues its complete Manifest from the actual managed export" {
-  check_ordinary_whole_local_unit_handoff()
+  check_ordinary_whole_local_unit_handoff(fanout_first_import=true)
 }
 
 ///|
@@ -13,10 +13,12 @@ test "an unopened later Source does not prevent the first Result loan" {
 ///|
 fn check_ordinary_whole_local_unit_handoff(
   later_source~ : String? = None,
+  fanout_first_import~ : Bool = false,
 ) -> Unit raise {
   let prepared = client_composed_whole_sibling_test_program(
     project_second_model=true,
     later_source~,
+    fanout_first_import~,
   )
   let occurrences = prepared_client_composed_infer_occurrences(prepared).unwrap()
   let plans = occurrences.map(occurrence => {
@@ -213,7 +215,7 @@ fn check_ordinary_whole_local_unit_handoff(
     max_depth: 6,
     max_text_bytes: 1024,
   }
-  // The fixture executes only the relational producer and its ASSERT.
+  // The fixture executes the relational producer and the Result receivers.
   // Register the two exact Model intervals for preparation, while leaving
   // their input and publication checks on the original captured Run.
   let model_starts = Ref(0)
@@ -572,6 +574,44 @@ fn check_ordinary_whole_local_unit_handoff(
     )
     is Err(_),
   )
+  let fanout = []
+  let fanout_outputs = []
+  if fanout_first_import {
+    for step in 0..<2 {
+      let task = @strategy.graph_stage_operation_task(
+        run_graph,
+        occurrence.stage,
+        step,
+      ).unwrap()
+      assert_eq(@strategy.next_captured_task(run), Some(task))
+      assert_true(task != receiver)
+      let edge = client_whole_unit_result_import_edge(run, task, 0).unwrap()
+      assert_true(edge != imported_edge.edge_index)
+      assert_true(
+        physical_equal(
+          @strategy_view.graph_result_input_port(run_graph, edge)
+          .unwrap()
+          .unwrap(),
+          checked_port,
+        ),
+      )
+      let (_, read) = @strategy.retain_captured_completed_unit_result_input(
+        handoff, edge, 10000, 20000,
+      ).unwrap()
+      fanout.push(
+        prepare_client_whole_unit_result_input(
+          task, 0, artifact, manifest, read,
+        ).unwrap(),
+      )
+      let (projection, _, available) = finish_whole_fixture_import_task(
+        run, installed, registration, task,
+      )
+      assert_eq((projection.output_rows)(), 1)
+      fanout_outputs.push((task, projection, available))
+    }
+    assert_true(fanout[0].edge != fanout[1].edge)
+    assert_false(physical_equal(fanout[0].read, fanout[1].read))
+  }
   let (_, current_read) = @strategy.retain_captured_completed_unit_result_input(
     handoff,
     imported_edge.edge_index,
@@ -627,38 +667,40 @@ fn check_ordinary_whole_local_unit_handoff(
   )
 
   // ASSERT owns the imported Reader. INFER takes only ASSERT's exact completed output.
-  let assertion_owner = @strategy.graph_task_owner(run_graph, receiver).unwrap()
-  let assertion_dispatch = @local_driver.prepare_local_managed_dispatch_with_outputs(
-      installed,
-      [@local_driver.local_managed_captured_relation_input()],
-      @execution.process_managed_obligations(assertion_owner),
-      0L,
-    )
-    .unwrap()
-    .unwrap()
-  @strategy.select_captured_managed_registration(run, receiver, registration).unwrap()
-  let assertion = @local_driver.start_local_managed_dispatch_node(
-    assertion_dispatch,
-  ).unwrap()
-  (assertion.execute)().unwrap()
-  let assertion_available = Ref(true)
-  let keep_assertion = () => assertion_available.val
-  (assertion.prepare_finalization)(
-    receiver,
-    assertion.storage_bytes,
-    keep_assertion,
-  ).unwrap()
-  for _ in 0..<100 {
-    if (assertion.advance_finalization)(64).unwrap().complete {
-      break
+  let (assertion, assertion_completed, assertion_available) = finish_whole_fixture_import_task(
+    run, installed, registration, receiver,
+  )
+  if fanout_first_import {
+    fanout.push(imported)
+    for input in fanout {
+      assert_true(
+        @strategy.captured_completed_unit_result_input_retained(
+          handoff,
+          input.edge,
+          input.read,
+        ),
+      )
     }
+    let evidence = fanout.copy()
+    assert_true(coalesce_client_whole_unit_result_inputs(evidence))
+    assert_eq(evidence.length(), 1)
+    assert_true(physical_equal(evidence[0].artifact, artifact))
+    assert_true(physical_equal(evidence[0].manifest, manifest))
+    assert_true(physical_equal(evidence[0].interface, imported.interface))
+    assert_eq(evidence[0].edge, imported.edge)
+    assert_false(
+      coalesce_client_whole_unit_result_inputs([
+        imported,
+        { ..fanout[0], artifact: { ..artifact, }, },
+      ]),
+    )
+    assert_false(
+      coalesce_client_whole_unit_result_inputs([
+        imported,
+        { ..fanout[0], manifest: { ..manifest, }, },
+      ]),
+    )
   }
-  assert_true((assertion.settle)().unwrap() is InputsReturned)
-  let assertion_completed = (assertion.complete)(
-    receiver,
-    assertion.storage_bytes,
-    keep_assertion,
-  ).unwrap()
   assert_eq((assertion.output_rows)(), 1)
   let assertion_bridge = @execution.prepare_managed_publication_bridge(
     assertion_completed,
@@ -1248,7 +1290,25 @@ fn check_ordinary_whole_local_unit_handoff(
   @execution.close_managed_publication_bridge(assertion_bridge)
   assertion_available.val = false
   (assertion.close)()
+  for (_, projection, available) in fanout_outputs {
+    available.val = false
+    (projection.close)()
+  }
   @strategy.stop_captured_dag(run)
+  for (task, projection, _) in fanout_outputs {
+    @strategy.close_captured_task_output(run, task)
+    assert_true((projection.execution_stopped)())
+    assert_true((projection.cleanup_refresh)())
+  }
+  for input in fanout {
+    assert_false(
+      @strategy.captured_completed_unit_result_input_retained(
+        handoff,
+        input.edge,
+        input.read,
+      ),
+    )
+  }
   @strategy.close_captured_task_output(run, receiver)
   assert_true((assertion.execution_stopped)())
   assert_true((assertion.cleanup_refresh)())
@@ -1264,6 +1324,53 @@ fn check_ordinary_whole_local_unit_handoff(
   assert_eq(settled_usage.reserved_execution_bytes, 0L)
   assert_eq(settled_usage.reserved_retention_bytes, 0L)
   assert_eq(model_starts.val, 0)
+}
+
+///|
+fn finish_whole_fixture_import_task(
+  run : @strategy.CapturedDAG,
+  installed : @local_driver.LocalDispatchModule,
+  registration : @connector.CapabilityRegistration,
+  task : Int32,
+) -> (
+  @local_driver.LocalManagedDispatchOperations[Int32],
+  @execution.ManagedCompletedOutput[Int32],
+  Ref[Bool],
+) raise {
+  let owner = @strategy.graph_task_owner(
+    @strategy.captured_dag_graph(run),
+    task,
+  ).unwrap()
+  let dispatch = @local_driver.prepare_local_managed_dispatch_with_outputs(
+      installed,
+      [@local_driver.local_managed_captured_relation_input()],
+      @execution.process_managed_obligations(owner),
+      0L,
+    )
+    .unwrap()
+    .unwrap()
+  @strategy.select_captured_managed_registration(run, task, registration).unwrap()
+  let operation = @local_driver.start_local_managed_dispatch_node(dispatch).unwrap()
+  (operation.execute)().unwrap()
+  let available = Ref(true)
+  let keep_available = () => available.val
+  (operation.prepare_finalization)(
+    task,
+    operation.storage_bytes,
+    keep_available,
+  ).unwrap()
+  for _ in 0..<100 {
+    if (operation.advance_finalization)(64).unwrap().complete {
+      break
+    }
+  }
+  assert_true((operation.settle)().unwrap() is InputsReturned)
+  let completed = (operation.complete)(
+    task,
+    operation.storage_bytes,
+    keep_available,
+  ).unwrap()
+  (operation, completed, available)
 }
 
 ///|
