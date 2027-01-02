@@ -145,6 +145,42 @@ fn mixed_whole_infer_capture(
 }
 
 ///|
+fn assert_whole_model_source_slot(
+  direct : ClientDirectAcquisitionOccurrences,
+  decisions : @strategy_view.BoundSourceDecisions,
+  slot : Int32,
+  original : @acquisition.SourceAcquisition,
+) -> @strategy_view.SourceOccurrenceAddress raise {
+  let (stage, input, task) = client_direct_acquisition_occurrence_at(
+    direct, slot,
+  ).unwrap()
+  let (ordinal, decision) = decisions.direct_entry(slot).unwrap()
+  let address = @strategy_view.DirectInput(stage~, input~)
+  assert_eq(decisions.occurrences().collect()[ordinal], address)
+  let ports = decision.whole_read_ports(original).unwrap()
+  assert_eq(ports.length(), 1)
+  let port = ports[0]
+  assert_eq(port.consumer, task)
+  assert_eq(
+    @acquisition.source_acquisition_input(original),
+    @pipeline.Input(port.source_input),
+  )
+  let prepared = match direct.program {
+    DirectPure(program) => program
+    DirectEffect(program) => client_effect_program_view(program)
+  }
+  assert_eq(
+    @strategy.graph_task_input_origin_at(
+      prepared.graph,
+      port.consumer,
+      port.input,
+    ),
+    Some(@strategy_view.local_input_slot_origin(port)),
+  )
+  address
+}
+
+///|
 test "Whole Model siblings bind the same ordered observations at their own receiving port" {
   let prepared = client_composed_whole_sibling_test_program()
   let siblings = prepared_client_composed_infer_occurrences(prepared).unwrap()
@@ -412,6 +448,87 @@ test "independent Models lend only their own checked Source receipt on live and 
   assert_true(
     client_infer_composed_named_source_observations(second_only).length() == 1,
   )
+  assert_true(physical_equal(first_only.inputs[0].source, left.0))
+  assert_true(physical_equal(second_only.inputs[1].source, right.0))
+  let decisions = issued.decisions
+  let left_address = assert_whole_model_source_slot(
+    direct,
+    decisions,
+    0,
+    left.2,
+  )
+  let right_address = assert_whole_model_source_slot(
+    direct,
+    decisions,
+    1,
+    right.2,
+  )
+  let first_required = client_infer_occurrence_source_receipts(models[0]).unwrap()
+  let second_required = client_infer_occurrence_source_receipts(models[1]).unwrap()
+  assert_eq(first_required.iter().collect(), [left_address])
+  assert_eq(second_required.iter().collect(), [right_address])
+  let left_cid = @publication.run_evidence_value_identity(left.4)
+  let right_cid = @publication.run_evidence_value_identity(right.4)
+  assert_true(left_cid != right_cid)
+  let fund = (_, _, _) => true
+  let pending = { ..journal_encoding_original(), dispatch_reserved: true, }
+  let progress = read_client_run_source_progress(
+    pending.initial_source_progress(Some(decisions), 1024, 64, fund).unwrap(),
+    decisions,
+    1024,
+    64,
+    fund,
+  ).unwrap()
+  let first_ack = progress
+    .start(left_address, 7L)
+    .unwrap()
+    .receive(left_address, 7L, Some(left_cid), 8L)
+    .unwrap()
+  let saved_first = read_client_run_source_progress(
+    first_ack.journal_wire(1024, 64, fund).unwrap(),
+    decisions,
+    1024,
+    64,
+    fund,
+  ).unwrap()
+  assert_eq(saved_first.verify_receipts(first_required), Ok(()))
+  assert_eq(
+    saved_first.verify_receipts(second_required),
+    Err(RequiredSourceUnavailable),
+  )
+  assert_eq(saved_first.observe(right_address), Ok(NotStarted))
+  let both_ack = saved_first
+    .start(right_address, 9L)
+    .unwrap()
+    .receive(right_address, 9L, Some(right_cid), 10L)
+    .unwrap()
+  let saved_both = read_client_run_source_progress(
+    both_ack.journal_wire(1024, 64, fund).unwrap(),
+    decisions,
+    1024,
+    64,
+    fund,
+  ).unwrap()
+  assert_eq(saved_both.verify_receipts(first_required), Ok(()))
+  assert_eq(saved_both.verify_receipts(second_required), Ok(()))
+  assert_eq(
+    saved_both.verify_receipt_bodies(
+      [(left_address, left_cid), (right_address, right_cid)].iter(),
+    ),
+    Ok(()),
+  )
+  assert_eq(
+    saved_both.verify_receipt_bodies(
+      [(left_address, right_cid), (right_address, left_cid)].iter(),
+    ),
+    Err(UnexpectedReceipt),
+  )
+  assert_eq(
+    saved_both.verify_receipt_bodies([(left_address, left_cid)].iter()),
+    Err(MissingReceipt),
+  )
+  assert_true(saved_both.start(left_address, 11L) is Err(ForeignStart))
+  assert_true(saved_both.start(right_address, 11L) is Err(ForeignStart))
   live.val = false
   assert_false(client_infer_composed_sources_matches(second_only, models[1]))
 }
@@ -541,6 +658,16 @@ test "mixed Whole Model sources reject equal foreign Plan and swapped or missing
     Whole(right.2),
   ]
   let decided = test_bound_source_receivers(direct, slot => planned.get(slot))
+  let left_address = assert_whole_model_source_slot(direct, decided, 0, left.2)
+  let right_address = assert_whole_model_source_slot(
+    direct,
+    decided,
+    1,
+    right.2,
+  )
+  assert_true(left_address != right_address)
+  assert_true(decided.direct(0).unwrap().whole_read_ports(other.2) is None)
+  assert_true(decided.direct(0).unwrap().whole_read_ports(right.2) is None)
   let admit = (captures, identities, originals, logicals, evidence) => {
     admit_client_infer_composed_whole_sources(
       models[0],
