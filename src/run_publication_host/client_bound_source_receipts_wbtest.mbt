@@ -3,7 +3,7 @@
 /// only have received a subset of the planned reads at this point.
 fn test_bound_source_receivers(
   direct : ClientDirectAcquisitionOccurrences,
-  received : (Int32) -> @acquisition.SourceAcquisitionRoute?,
+  planned : (Int32) -> ClientInferSourceOriginal?,
 ) -> @strategy_view.BoundSourceDecisions raise {
   let owner = match direct.program {
     DirectPure(prepared) => prepared
@@ -16,8 +16,9 @@ fn test_bound_source_receivers(
     let (stage, input, task) = client_direct_acquisition_occurrence_at(
       direct, index,
     ).unwrap()
-    let route = match received(index) {
-      Some(original) => original
+    let original = planned(index)
+    let route = match original {
+      Some(original) => original.retained_route()
       None =>
         match direct.bindings[index] {
           CaptureTask(_) =>
@@ -30,9 +31,23 @@ fn test_bound_source_receivers(
             )
         }
     }
+    let task_owner = match (route, original) {
+      (@acquisition.QueryRoute(_), Some(Query(requirement))) =>
+        @query.query_sequence_owner(
+          @planning.query_material_owner(
+            @planning.query_requirement_material(requirement),
+          ),
+        )
+      (@acquisition.QueryRoute(_), _) =>
+        @strategy.graph_task_owner(graph, task).unwrap()
+      (@acquisition.WholeInputRoute(_), _) => {
+        let first = @strategy.graph_stage_operation_task(graph, stage, 0).unwrap()
+        @strategy.graph_task_owner(graph, first).unwrap()
+      }
+    }
     let assessment = @planning.assess_checked_source_pushdown(
       route,
-      @strategy.graph_task_owner(graph, task).unwrap(),
+      task_owner,
       None,
       {
         work: 1000000,
@@ -77,11 +92,7 @@ fn test_admit_client_infer_composed_sources(
     Err(_) => return Err(ForeignInput)
   }
   let decisions = test_bound_source_receivers(direct, slot => {
-    requirements
-    .get(slot)
-    .map(requirement => {
-      ClientInferSourceOriginal::Query(requirement).retained_route()
-    })
+    requirements.get(slot).map(requirement => Query(requirement))
   }) catch {
     _ => return Err(ForeignInput)
   }
@@ -119,7 +130,7 @@ fn test_admit_client_infer_composed_whole_sources(
     Err(_) => return Err(ForeignInput)
   }
   let decisions = test_bound_source_receivers(direct, slot => {
-    originals.get(slot).map(whole => @acquisition.WholeInputRoute(whole))
+    originals.get(slot).map(whole => Whole(whole))
   }) catch {
     _ => return Err(ForeignInput)
   }
@@ -157,7 +168,7 @@ fn test_admit_client_infer_composed_sources_owned(
     Err(_) => return Err(ForeignInput)
   }
   let decisions = test_bound_source_receivers(direct, slot => {
-    originals.get(slot).map(original => original.retained_route())
+    originals.get(slot)
   }) catch {
     _ => return Err(ForeignInput)
   }
@@ -169,36 +180,6 @@ fn test_admit_client_infer_composed_sources_owned(
     originals,
     logicals,
     evidence,
-    authority_scope_cid,
-    started_at,
-    completed_at,
-    keyed~,
-  )
-}
-
-///|
-fn test_admit_client_infer_source_receipts(
-  occurrence : ClientInferOccurrence,
-  receipts : Map[Int32, ClientInferSourceReceipt],
-  authority_scope_cid : String,
-  started_at : String,
-  completed_at : String,
-  keyed~ : ClientKeyedLookupObservation? = None,
-) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue] {
-  let direct = match
-    select_client_direct_acquisition_occurrences(occurrence.owner, 1000000) {
-    Ok(value) => value
-    Err(_) => return Err(ForeignInput)
-  }
-  let decisions = test_bound_source_receivers(direct, slot => {
-    receipts.get(slot).map(receipt => receipt.original.retained_route())
-  }) catch {
-    _ => return Err(ForeignInput)
-  }
-  admit_client_infer_source_receipts(
-    occurrence,
-    decisions,
-    receipts,
     authority_scope_cid,
     started_at,
     completed_at,

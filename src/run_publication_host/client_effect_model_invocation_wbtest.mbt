@@ -245,7 +245,15 @@ test "each original Model scope issues its own Invocation in a plural Effect com
 ///|
 test "plural Model scope selection never substitutes for required original imports" {
   let (_, allowed, _, _) = plural_effect_infer_fixture()
-  let compiled = client_effect_allowed_component_run(allowed, None)
+  let policy = serialization_plan_test_policy()
+  let compiled = client_effect_allowed_infer_run_with_policy_body(
+    allowed,
+    Some(@publication.captured_effect_dependency_body_cid(policy)),
+    Some(@publication.captured_effect_dependency_body_json(policy)),
+    10000,
+    1000,
+    20,
+  ).unwrap()
   let originals = client_effect_compilation_infer_originals(allowed.compilation).unwrap()
   assert_eq(originals.length(), 2)
   for (plan, occurrence) in originals {
@@ -258,21 +266,13 @@ test "plural Model scope selection never substitutes for required original impor
       [(scope, body)],
       1000,
     ).unwrap()
-    let sources : ClientInferComposedSources = {
-      occurrence,
-      decisions: test_bound_source_receivers(
-        select_client_direct_acquisition_occurrences(occurrence.owner, 1000000).unwrap(),
-        _ => None,
-      ),
-      inputs: Map([]),
-      ports: [],
-      observation_ports: [],
-      keyed: None,
-    }
+    assert_false(
+      occurrence.input.provenance.result_import_ordinals().is_empty(),
+    )
     assert_true(
       issue_effect_model_unit_acquisition(
         original,
-        [{ scope, sources: Some(sources), inputs: Captured(None), }],
+        [{ scope, sources: None, inputs: Captured(None), }],
         compiled.plan,
         10000,
         1000,

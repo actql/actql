@@ -301,6 +301,13 @@ fn assert_mixed_model_acquisition_relations(
 ///|
 test "one original Result import and one inline Source retain both Model source ports" {
   let (_, occurrence, originals) = mixed_model_source_fixture()
+  let direct = select_client_direct_acquisition_occurrences(
+    occurrence.owner,
+    1000000,
+  ).unwrap()
+  let decided = test_bound_source_receivers(direct, slot => {
+    originals.get(slot).map(original => Whole(original.2))
+  })
   let admit = fn(
     values : Array[
       (
@@ -312,8 +319,9 @@ test "one original Result import and one inline Source retain both Model source 
       ),
     ],
   ) {
-    test_admit_client_infer_composed_whole_sources(
+    admit_client_infer_composed_whole_sources(
       occurrence,
+      decided,
       values.map(value => value.0),
       values.map(value => value.1),
       values.map(value => value.2),

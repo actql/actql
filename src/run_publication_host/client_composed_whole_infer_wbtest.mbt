@@ -350,8 +350,9 @@ test "independent Models lend only their own checked Source receipt on live and 
     evidence: right.4,
   }
   fn admit(model, receipts) {
-    test_admit_client_infer_source_receipts(
+    admit_client_infer_source_receipts(
       model,
+      issued.decisions,
       receipts,
       "sha256:" + "a".repeat(64),
       "2026-11-12T00:00:00.000Z",
@@ -372,8 +373,9 @@ test "independent Models lend only their own checked Source receipt on live and 
     client_infer_composed_named_source_observations(first_only).length(),
     1,
   )
-  let borrowed_again = test_admit_client_infer_source_receipts(
+  let borrowed_again = admit_client_infer_source_receipts(
     models[0],
+    issued.decisions,
     { 0: left_receipt },
     "sha256:" + "a".repeat(64),
     "2026-11-12T00:00:00.000Z",
@@ -392,8 +394,9 @@ test "independent Models lend only their own checked Source receipt on live and 
     "2026-11-12T00:00:01.000Z",
   )
   assert_true(
-    test_admit_client_infer_source_receipts(
+    admit_client_infer_source_receipts(
       models[0],
+      issued.decisions,
       { 0: left_receipt },
       "sha256:" + "a".repeat(64),
       "2026-11-12T00:00:00.000Z",
@@ -532,6 +535,36 @@ test "mixed Whole Model sources reject equal foreign Plan and swapped or missing
   let right = mixed_whole_infer_capture(prepared, 1, Ref(true))
   let foreign = mixed_whole_infer_test_program()
   let other = mixed_whole_infer_capture(foreign, 0, Ref(true))
+  let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+  let planned : Array[ClientInferSourceOriginal] = [
+    Whole(left.2),
+    Whole(right.2),
+  ]
+  let decided = test_bound_source_receivers(direct, slot => planned.get(slot))
+  let admit = (captures, identities, originals, logicals, evidence) => {
+    admit_client_infer_composed_whole_sources(
+      models[0],
+      decided,
+      captures,
+      identities,
+      originals,
+      logicals,
+      evidence,
+      "sha256:" + "a".repeat(64),
+      "2026-11-12T00:00:00.000Z",
+      "2026-11-12T00:00:02.000Z",
+    )
+  }
+  assert_true(
+    admit(
+      [left.0, right.0],
+      [left.1, right.1],
+      [left.2, right.2],
+      [left.3, right.3],
+      [left.4, right.4],
+    )
+    is Ok(_),
+  )
   for
     (captures, identities, originals, logicals, evidence) in [
       (
@@ -551,17 +584,7 @@ test "mixed Whole Model sources reject equal foreign Plan and swapped or missing
       ([left.0], [left.1], [left.2], [left.3], [left.4]),
     ] {
     assert_true(
-      test_admit_client_infer_composed_whole_sources(
-        models[0],
-        captures,
-        identities,
-        originals,
-        logicals,
-        evidence,
-        "sha256:" + "a".repeat(64),
-        "2026-11-12T00:00:00.000Z",
-        "2026-11-12T00:00:02.000Z",
-      )
+      admit(captures, identities, originals, logicals, evidence)
       is Err(ForeignInput),
     )
   }

@@ -97,12 +97,14 @@ fn issue_single_model_member_for_test(
 test "Model acquired closure refuses foreign originals and missing acquisition provenance" {
   let (compiled, scope, model) = model_local_invocation_fixture()
   let occurrence = scope.plan.occurrence
+  let graph = occurrence.owner.graph
+  assert_true(@strategy.graph_source_free_inputs_complete(graph))
+  // Take the source-free path's checked originals with no physical reads.
+  // Still present a composed claim to test that it cannot invent acquisition.
+  let bound = @strategy_view.bind_source_decisions(graph, [], [], 1000000).unwrap()
   let sources : ClientInferComposedSources = {
     occurrence,
-    decisions: test_bound_source_receivers(
-      select_client_direct_acquisition_occurrences(occurrence.owner, 1000000).unwrap(),
-      _ => None,
-    ),
+    decisions: bound.bound_source_decisions().unwrap(),
     inputs: Map([]),
     ports: [],
     observation_ports: [],

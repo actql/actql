@@ -555,9 +555,14 @@ test "historical INFER source scope follows the original checked Result through 
       0,
       Ref(true),
     )
+    let direct = select_client_direct_acquisition_occurrences(prepared, 1000000).unwrap()
+    let decided = test_bound_source_receivers(direct, _ => {
+      Some(Query(requirement))
+    })
     let admit = occurrence => {
-      test_admit_client_infer_composed_sources(
+      admit_client_infer_composed_sources(
         occurrence,
+        decided,
         [capture],
         [identity],
         [requirement],
