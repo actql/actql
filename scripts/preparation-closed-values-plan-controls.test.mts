@@ -13,7 +13,8 @@ async function fields(file: string,name: string){
 }
 test('generated Values sequence retains exactly its original lower owner and control arrays',async()=>{
   assert.deepEqual(await fields('execution_relation/generated_sequence.mbt','GeneratedSequence'),[
-    'contracts','sequence','selected_steps','selected_prefix_end','contexts','retained_ids',
+    'contracts','sequence','selected_steps','selected_prefix_end','completion_scope',
+    'prepaid_output_nodes','contexts','retained_ids',
     'join_ceilings','expansion_ceilings','session_output_ceilings','calendar_output_ceilings',
     'traversal_ceilings','interval_search_ceilings','asof_search_ceilings','sequence_match_ceilings',
     'aggregate_outputs','analytic_envelopes','nest_item_ceilings','nest_grouped_byte_ceilings',
