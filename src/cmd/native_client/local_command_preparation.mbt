@@ -1407,7 +1407,6 @@ fn LocalCommandPreparationOriginal::select_configuration_root(
     @local_filesystem.open_root_in_current_read_context_with_custody(
       path,
       self.profile.diagnostic_ceiling,
-      private_root=true,
     ) {
     Ok(root) => {
       self.selected_root = Some(root)
@@ -1415,7 +1414,7 @@ fn LocalCommandPreparationOriginal::select_configuration_root(
     }
     Err(failure) => {
       self.selected_root_failure = Some(failure)
-      let issue = CommandFilesystemCleanup(failure.issue())
+      let issue = CommandFilesystem(Filesystem(failure.issue()))
       self.retain_primary(issue)
       Err(issue)
     }

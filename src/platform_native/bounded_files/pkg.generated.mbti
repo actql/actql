@@ -21,6 +21,8 @@ pub fn read_observed_ordinary_text_file_in_current_read_context_with_custody(Str
 
 pub fn read_observed_text_file_in_current_read_context_with_custody(String, String, Int32, (Int64) -> Bool, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]?) -> Result[String, NativeBoundedTextFailure]
 
+pub fn read_observed_text_from_current_root(@filesystem.Root, String, (Int64) -> Bool, max_bytes? : Int64) -> Result[String, NativeBoundedTextFailure]
+
 pub fn read_project_text_in_current_read(String, String, Int32, (Int64) -> Bool, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]?) -> Result[NativeBoundedTextOriginal, NativeBoundedTextFailure]
 
 // Errors

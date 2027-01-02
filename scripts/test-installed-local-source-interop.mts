@@ -4,7 +4,7 @@ import {execFile, execFileSync, spawn, spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
 import {existsSync} from 'node:fs';
-import {mkdir, readdir, readFile, realpath, rename, stat, writeFile} from 'node:fs/promises';
+import {chmod, mkdir, readdir, readFile, realpath, rename, stat, writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:https';
 import type {AddressInfo} from 'node:net';
@@ -803,7 +803,7 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
   assert.notEqual(explained.pid, submitPid);
   const explanation = JSON.parse(explained.stdout) as {
     run_ref: RunReference;
-    plan_view: {logical_map: {steps: {step_id: string; key: {stage_ordinal: number}}[]}};
+    plan_view: {logical_map: {steps: {step_id: string; operator: string; key: {stage_ordinal: number}}[]}};
     execution_attempts: {task: number; attempt: number; logical_step_ids: string[];
       candidates: {registration: string; state: string}[]}[];
   };
@@ -823,7 +823,16 @@ async function cross(producer: 'sdk' | 'cli', {observedRows, fileSource = false,
     return {task, stages: [...new Set(logical_step_ids.map(step => stages.get(step)))],
       site: selectedSites[0].registration};
   });
-  if (!fileSource) assert.deepEqual(progress.map(task => task.task), [2, 3]);
+  if (!fileSource) {
+    // Source routes may add execution attempts before the two checked consumers.
+    const consumers = explanation.plan_view.logical_map.steps.filter(step => step.key.stage_ordinal >= 2);
+    assert.deepEqual(consumers.map(step => step.operator), ['join', 'sort', 'filter', 'select']);
+    const executed = explanation.execution_attempts.flatMap(attempt => attempt.logical_step_ids);
+    for (const step of consumers) {
+      assert.equal(executed.filter(id => id === step.step_id).length, 1,
+        `The original ${step.operator} consumer executes once`);
+    }
+  }
   const sdkRead = requestId === undefined ? undefined : sdkCall('read-cli-and-check-cancellation', requestId);
   if (sdkRead) assert.notEqual(sdkRead.pid, submitPid);
   const rows = sdkRead ? JSON.parse(sdkRead.stdout).rows : Object.fromEntries(names.map(name => {
@@ -3960,8 +3969,9 @@ async function checkLocalSourceRegistrationVisibility() {
       await checkPublicCliDiagnostics({cli, root, sourceDirectory, journal, env}, child);
       const standalone = join(root, 'standalone-explain');
       await mkdir(standalone);
-      const {version, native: {check_environment}} =
-        JSON.parse(await readFile(join(sourceDirectory, 'config.json'), 'utf8'));
+      await chmod(standalone, 0o755);
+      const adoptedConfiguration = await readFile(join(sourceDirectory, 'config.json'), 'utf8');
+      const {version, native: {check_environment}} = JSON.parse(adoptedConfiguration);
       await writeFile(join(standalone, 'config.json'), canonicalText({version, native: {check_environment}}));
       await writeFile(join(standalone, check_environment.file), await readFile(join(sourceDirectory, check_environment.file)));
       await writeFile(join(standalone, 'constant.sql'), 'SELECT 42 AS n');
@@ -3969,6 +3979,18 @@ async function checkLocalSourceRegistrationVisibility() {
         'explain', '--format', 'sql', '--program-file', 'constant.sql'];
       const text = child(args, standalone, env, 'standalone-explain-text');
       assert.match(text.stdout, /Run: not started by EXPLAIN\nProvider I\/O: 0/u);
+      const publicInstallation = join(root, 'public-installation');
+      await mkdir(publicInstallation);
+      await chmod(publicInstallation, 0o755);
+      // Keep the installed shape but supply no account, runtime or state.
+      // The same configuration directory must be private before those reads.
+      await writeFile(join(publicInstallation, 'config.json'), adoptedConfiguration);
+      await writeFile(join(publicInstallation, 'constant.sql'), 'SELECT 42 AS n');
+      const invalidRoot = child([cli, '--mode', 'local', '--config-root', publicInstallation,
+        '--config-file', 'config.json', 'explain', '--format', 'sql', '--program-file', 'constant.sql'],
+      publicInstallation, env, 'explain-nonprivate-installation', 1);
+      assert.equal(invalidRoot.stdout, '');
+      assert.match(invalidRoot.stderr, /LocalConfigurationRootUntrusted/u);
       const plan = JSON.parse(child([...args, '--json'], standalone, env, 'standalone-explain-json').stdout);
       const {version: planVersion, provider_io, compiled_plan_cid, logical_map} = plan;
       assert.equal(planVersion, 'actql-plan-view/0.1');
@@ -11023,6 +11045,7 @@ async function checkProjectModelApproval(cases: ProjectModelApprovalSelection,
       }
     }
     if (csvModelEntry) {
+      if (failure !== undefined) throw failure;
       assert(savedMaterialBytes !== undefined);
       csvSizing?.observeBytes(savedMaterialBytes);
       return;

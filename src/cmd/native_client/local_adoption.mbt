@@ -48,20 +48,31 @@ fn[T] local_host_result(
 ///|
 fn LocalCommandPreparationOriginal::read_adoption_original(
   self : Self,
-  root : String,
+  root : @local_filesystem.Root,
   name : String,
+  max_size~ : Int64? = None,
 ) -> String raise ClientStop {
-  let result = @files.read_observed_text_file_in_current_read_context_with_custody(
+  let result = @files.read_observed_text_from_current_root(
     root,
     name,
-    self.profile.diagnostic_ceiling,
-    bytes => self.prepare_project_text_payload(bytes) is Ok(_),
+    bytes => {
+      match self.prepare_project_text_payload(bytes) {
+        Ok(_) => true
+        Err(issue) => {
+          self.retain_primary(issue)
+          false
+        }
+      }
+    },
+    max_bytes=max_size.unwrap_or(2147483518L),
   )
   match result {
     Ok(text) => text
     Err(failure) => {
       self.read_failure = Some(failure)
-      let issue = CommandFilesystem(failure.issue())
+      let issue = self.primary.unwrap_or_else(() => {
+        CommandFilesystem(failure.issue())
+      })
       self.retain_primary(issue)
       command_preparation_result(Err(issue), stage=Some("configuration-read"))
     }
@@ -88,42 +99,49 @@ async fn execute_native_local_adoption(
   let root = required(matches, "config-root")
   let name = required(matches, "config-file")
   let input_root = local_document_root(matches, root)
-  // Refuse an untrusted discovery root before loading configuration-selected
-  // physical libraries. The adoption Owner rechecks all original generations.
   let selected_root = command_preparation_result(
     original.select_configuration_root(root),
     stage=Some("configuration-root"),
   )
+  // The selected Product path already read and decoded this exact body. Its
+  // original Session still compares the bytes before opening the Journal.
+  let configuration = match configuration_original {
+    Some((body, _)) => body
+    None => original.read_adoption_original(selected_root, name)
+  }
+  let cursor = if configuration_original is None {
+    native_timing_count(27)
+    Some(local_host_settings_cursor(configuration))
+  } else {
+    None
+  }
+  if operation == "explain" && optional(child, "run") is None &&
+    cursor is Some(settings) {
+    let selection = @local_host.native_local_check_environment_only(settings) catch {
+      @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
+    }
+    if selection is Some((environment_file, evidence_cid)) {
+      if native_static_explanation_selected(child) {
+        stop("LocalRunStateReadAuthorizationDenied")
+      }
+      let environment = local_admitted_check_environment(
+        original.read_adoption_original(selected_root, environment_file),
+        evidence_cid,
+      ).unwrap_or_else(() => stop("InvalidLocalCheckEnvironment"))
+      return original.explain_from_configuration(
+        selected_root, input_root, child, environment,
+      )
+    }
+  }
+  // Only the public check-environment path can return without installation
+  // privacy. Check the same descriptor before reading any installed originals.
   let root_ownership = selected_root
     .private_ownership()
     .unwrap_or_else(() => stop("LocalConfigurationRootUntrusted"))
-  // The selected Product path already read and decoded this exact body. Its
-  // original Session still compares the bytes before opening the Journal.
-  let (configuration, settings) = match configuration_original {
-    Some(configured) => configured
-    None => {
-      let body = local_host_configuration_text_file(root, name)
-      native_timing_count(27)
-      let cursor = local_host_settings_cursor(body)
-      if operation == "explain" && optional(child, "run") is None {
-        let selection = @local_host.native_local_check_environment_only(cursor) catch {
-          @local_host.NativeLocalOperatorSettingsIssue(issue) => stop(issue)
-        }
-        if selection is Some((environment_file, evidence_cid)) {
-          if native_static_explanation_selected(child) {
-            stop("LocalRunStateReadAuthorizationDenied")
-          }
-          let environment = local_admitted_check_environment(
-            local_host_configuration_text_file(root, environment_file),
-            evidence_cid,
-          ).unwrap_or_else(() => stop("InvalidLocalCheckEnvironment"))
-          return original.explain_from_configuration(
-            selected_root, input_root, child, environment,
-          )
-        }
-      }
-      (body, local_host_settings_from_original(cursor, name))
-    }
+  let settings = match (configuration_original, cursor) {
+    (Some((_, settings)), _) => settings
+    (None, Some(settings)) => local_host_settings_from_original(settings, name)
+    _ => stop("LocalConfigurationUnavailable")
   }
   if local_project_explicit_operator_selected(matches) {
     guard original.project is Some(project) &&
@@ -147,12 +165,12 @@ async fn execute_native_local_adoption(
       stop("PackagedLocalRuntimeChanged")
     }
     local_product_require_same_runtime_wire(
-      text_file(root, "runtime.json", 65536L),
+      original.read_adoption_original(selected_root, "runtime.json", max_size=Some(65536L)),
       @run_host.client_native_local_runtime_original(runtime.manifest),
     )
   }
   let (environment_file, evidence_cid) = local_configuration(configuration)
-  let environment = original.read_adoption_original(root, environment_file)
+  let environment = original.read_adoption_original(selected_root, environment_file)
   let check_environment = local_command_check_environment(
     operation,
     child,
@@ -165,7 +183,7 @@ async fn execute_native_local_adoption(
       let host = if settings.initial_host_signing is Some(_) {
         original.select_operator_host(matches, false)
       } else {
-        original.read_adoption_original(root, "host.json")
+        original.read_adoption_original(selected_root, "host.json")
       }
       guard @run_host.admit_client_check_environment_wire(body, evidence)
         is Some(wire) else {
@@ -255,7 +273,7 @@ async fn execute_native_local_adoption(
       if file == name {
         configuration_body
       } else {
-        @utf8.encode(original.read_adoption_original(root, file))
+        @utf8.encode(original.read_adoption_original(selected_root, file))
       }
     },
     funding?=local_operator_settings_funding(failure),
@@ -274,7 +292,7 @@ async fn execute_native_local_adoption(
       }
       let original = local_command_run_installation_original(
         file,
-        original.read_adoption_original(root, file),
+        original.read_adoption_original(selected_root, file),
         installed=preparation_runtime.map(runtime => runtime.installed_contracts),
       )
       (Some((file, original.body)), Some(OperatorRun(original)))
@@ -286,7 +304,7 @@ async fn execute_native_local_adoption(
       if !settings.installation_files.contains(file) {
         stop("LocalReadPolicyOriginalNotSelected")
       }
-      let body = original.read_adoption_original(root, file)
+      let body = original.read_adoption_original(selected_root, file)
       ignore(local_read_installation_or_stop(body))
       Some((file, @utf8.encode(body)))
     }

@@ -97,6 +97,11 @@ fn close_bounded_root_after_failure(
   root : @filesystem.Root,
   failure : NativeBoundedTextFailure,
 ) -> NativeBoundedTextFailure {
+  if failure.reader is Some(_) || failure.rejected_reader is Some(_) {
+    // The owned Root stays with its Reader until the child's stop is known.
+    failure.root = Some(root)
+    return failure
+  }
   match root.close() {
     Ok(_) => failure
     Err(issue) =>
@@ -113,27 +118,19 @@ fn close_bounded_root_after_failure(
 
 ///|
 fn close_failed_bounded_reader(
-  root : @filesystem.Root,
   reader : @filesystem.Reader,
   issue : @filesystem.NativeFilesystemIssue,
 ) -> NativeBoundedTextFailure {
   match reader.close() {
-    Ok(_) =>
-      close_bounded_root_after_failure(
-        root,
-        bounded_text_failure(Filesystem(issue)),
-      )
-    Err(cleanup) =>
-      {
-        // Keep the original parent until this Reader's own retirement is ACKed.
-        // Parent close does not prove child stop and cannot retire its references.
-        original_issue: Cleanup(issue, cleanup),
-        reader: Some(reader),
-        rejected_reader: None,
-        root: Some(root),
-        rejected_root: None,
-        original_root_cleanup_issue: None,
-      }
+    Ok(_) => bounded_text_failure(Filesystem(issue))
+    Err(cleanup) => {
+      original_issue: Cleanup(issue, cleanup),
+      reader: Some(reader),
+      rejected_reader: None,
+      root: None,
+      rejected_root: None,
+      original_root_cleanup_issue: None,
+    }
   }
 }
 
@@ -291,6 +288,40 @@ fn read_bounded_text_file_selected(
       return Err(failure)
     }
   }
+  let bytes = match
+    read_bounded_text_payload(
+      root, name, max_bytes, ordinary_name, prepare_payload, project_identity,
+    ) {
+    Ok(bytes) => bytes
+    Err(failure) => {
+      return Err(close_bounded_root_after_failure(root, failure))
+    }
+  }
+  match root.close() {
+    Ok(_) => decode_bounded_text(bytes, trim_newline)
+    Err(issue) =>
+      Err({
+        original_issue: Filesystem(issue),
+        reader: None,
+        rejected_reader: None,
+        root: Some(root),
+        rejected_root: None,
+        original_root_cleanup_issue: Some(issue),
+      })
+  }
+}
+
+///|
+fn read_bounded_text_payload(
+  root : @filesystem.Root,
+  name : String,
+  max_bytes : Int64,
+  ordinary_name : Bool,
+  prepare_payload : ((Int64) -> Bool)?,
+  project_identity : Ref[
+    (@filesystem.NativeFileOwnership, @filesystem.NativeFileGeneration)?,
+  ]?,
+) -> Result[Array[Byte], NativeBoundedTextFailure] {
   let generation = match
     (if ordinary_name {
       root.inspect_file_generation(name)
@@ -298,33 +329,14 @@ fn read_bounded_text_file_selected(
       root.inspect_generation(name)
     }) {
     Ok(Some(value)) => value
-    Ok(None) =>
-      return Err(
-        close_bounded_root_after_failure(root, bounded_text_failure(Missing)),
-      )
-    Err(issue) =>
-      return Err(
-        close_bounded_root_after_failure(
-          root,
-          bounded_text_failure(Filesystem(issue)),
-        ),
-      )
+    Ok(None) => return Err(bounded_text_failure(Missing))
+    Err(issue) => return Err(bounded_text_failure(Filesystem(issue)))
   }
   if generation.size < 0L || generation.size > max_bytes {
-    return Err(
-      close_bounded_root_after_failure(
-        root,
-        bounded_text_failure(CapacityExceeded),
-      ),
-    )
+    return Err(bounded_text_failure(CapacityExceeded))
   }
   if prepare_payload is Some(prepare) && !prepare(generation.size) {
-    return Err(
-      close_bounded_root_after_failure(
-        root,
-        bounded_text_failure(PreparationUnavailable),
-      ),
-    )
+    return Err(bounded_text_failure(PreparationUnavailable))
   }
   let reader = match
     (if ordinary_name {
@@ -338,7 +350,7 @@ fn read_bounded_text_file_selected(
         original_issue: Filesystem(rejected.issue()),
         reader: None,
         rejected_reader: Some(rejected),
-        root: Some(root),
+        root: None,
         rejected_root: None,
         original_root_cleanup_issue: None,
       }
@@ -352,7 +364,7 @@ fn read_bounded_text_file_selected(
   while !done {
     let chunk = match reader.next(65536) {
       Ok(value) => value
-      Err(issue) => return Err(close_failed_bounded_reader(root, reader, issue))
+      Err(issue) => return Err(close_failed_bounded_reader(reader, issue))
     }
     for byte in chunk.bytes {
       bytes.push(byte)
@@ -361,36 +373,44 @@ fn read_bounded_text_file_selected(
   }
   match reader.finish() {
     Ok(_) => ()
-    Err(issue) => return Err(close_failed_bounded_reader(root, reader, issue))
+    Err(issue) => return Err(close_failed_bounded_reader(reader, issue))
   }
   if project_identity is Some(retained) {
     match root.observe_directory().bind(directory => directory.identity()) {
       Ok(directory) => retained.val = Some((directory, generation))
-      Err(issue) =>
-        return Err(
-          close_bounded_root_after_failure(
-            root,
-            bounded_text_failure(Filesystem(issue)),
-          ),
-        )
+      Err(issue) => return Err(bounded_text_failure(Filesystem(issue)))
     }
   }
-  match root.close() {
-    Ok(_) => ()
-    Err(issue) =>
-      return Err({
-        original_issue: Filesystem(issue),
-        reader: None,
-        rejected_reader: None,
-        root: Some(root),
-        rejected_root: None,
-        original_root_cleanup_issue: Some(issue),
-      })
-  }
+  Ok(bytes)
+}
+
+///|
+fn decode_bounded_text(
+  bytes : Array[Byte],
+  trim_newline : Bool,
+) -> Result[String, NativeBoundedTextFailure] {
   let text = @utf8.decode(Bytes::from_array(bytes)) catch {
     _ => return Err(bounded_text_failure(InvalidUtf8))
   }
   Ok(if trim_newline { trim_terminal_newline(text) } else { text })
+}
+
+///|
+/// Borrow an already selected Root in the original Read. Only this Reader's
+/// cleanup belongs to the result; its caller still owns the Root.
+pub fn read_observed_text_from_current_root(
+  root : @filesystem.Root,
+  name : String,
+  prepare_payload : (Int64) -> Bool,
+  max_bytes~ : Int64 = 2147483518L,
+) -> Result[String, NativeBoundedTextFailure] {
+  root.require_current_original_read().map_err(issue => {
+    bounded_text_failure(Filesystem(issue))
+  }).bind(_ => {
+    read_bounded_text_payload(
+      root, name, max_bytes, false, Some(prepare_payload), None,
+    ).bind(bytes => decode_bounded_text(bytes, false))
+  })
 }
 
 ///|
