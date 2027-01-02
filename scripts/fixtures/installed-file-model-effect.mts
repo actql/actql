@@ -506,15 +506,13 @@ if (input.ordered || input.countDelegateReplacements) assert.equal(replacements,
 
 export async function adoptInstalledModelClient(project: string, runtime: string, environment: NodeJS.ProcessEnv,
   https: boolean, {fileEffect = false, requireModelApproval = false, accountAllow = false,
-    projectMock = false, installModelAuthorization = true} = {}) {
-  assert(!projectMock || fileEffect);
-  assert(!requireModelApproval || installModelAuthorization);
+    installModelAuthorization = true} = {}) {
   const source = join(project, 'source');
   await mkdir(source, {mode: 0o700});
   const read = async (directory: string, name: string) => JSON.parse(await readFile(join(directory, name), 'utf8'));
   const configuration = await read(project, 'operator.json');
   const local = configuration.native.local;
-  if (fileEffect && !projectMock) {
+  if (fileEffect) {
     // Select the same File originals used by the Native CLI Effect scenario.
     local.source_file = 'config.json';
     configuration.native.source = {kind: 'declared_file', data_file: join(project, 'mock/data.json'),
@@ -544,7 +542,7 @@ export async function adoptInstalledModelClient(project: string, runtime: string
       grant('joined-model-attestation', 'key/' + authorization.hostKey, 'sign', authorization.attester));
   }
   local.installation_files.sort();
-  if (requireModelApproval && !https) {
+  if (requireModelApproval && installModelAuthorization && !https) {
     account.entries.push(grant('joined-model-reviewer-proof', 'key/direct-model-reviewer-key', 'sign'));
   }
   if (requireModelApproval) {
@@ -613,15 +611,14 @@ export async function installedModelInputs({artifact, platformPackage, sourceSha
       additionalResultNames})};
 }
 
-const controlledMockModelEffect = String.raw`
+const controlledFileModelEffect = String.raw`
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {connect} from '@actql/node';
 
 const [project, document, modelAuthorization] = process.argv.slice(1);
 process.chdir(project);
-const client = await connect({mode: 'local', profile: 'mock',
-  installation: {directory: project}});
+const client = await connect({mode: 'local', installation: {directory: project}});
 try {
   const input = await readFile(document, 'utf8');
   const checked = await client.check(input, {kind: 'text', format: 'aql-text', scope: 'bound_input'});
@@ -631,7 +628,7 @@ try {
   const submissionRef = client.newSubmission({nonce: 'controlled-file-model-effect'});
   const submit = client.run(input, {format: 'aql-text', stopBefore: 'commit', submissionRef});
   if (modelAuthorization === 'configured') {
-    await assert.rejects(submit);
+    await assert.rejects(submit, {code: 'SubmissionUnknown'});
     assert.equal((await client.checkpoints()).items.length, 0);
   } else {
     const run = await submit;
@@ -648,9 +645,10 @@ try {
 }
 `;
 
-// Use the original Project Mock Source and the controlled HTTP Model from
-// the Native file-delete case. Do not adopt a declared File Source for it.
-export async function checkControlledMockModelEffect(context: InstalledModelContext) {
+// Use the declared File and controlled HTTP Model from the Native file
+// Effect. Both cases omit the Model approval installation; the configured
+// Account requires approval, while the other Account allows the call.
+export async function checkControlledFileModelEffect(context: InstalledModelContext) {
   const failures: unknown[] = [];
   for (const modelAuthorization of ['absent', 'configured'] as const) {
     const name = 'controlled-file-model-effect-sdk-' + modelAuthorization;
@@ -660,18 +658,23 @@ export async function checkControlledMockModelEffect(context: InstalledModelCont
       await observeInstalledModel({...inputs, fileModelEffect: true, installedClientEffect: {
         refusedBeforeProvider: configured,
         adopt: project => adoptInstalledModelClient(project, context.platformPackage, inputs.environment,
-          false, {fileEffect: true, projectMock: true, installModelAuthorization: configured}),
+          false, {fileEffect: true, requireModelApproval: configured, installModelAuthorization: false}),
         async verify(project, certificate, fixture, providerCalls) {
           assert.equal(fixture.format, 'aql');
           const settings = JSON.parse(await readFile(join(project, 'source/config.json'), 'utf8'));
-          assert.equal(settings.native.source, undefined);
-          assert.equal(settings.native.local.source_file, undefined);
-          assert.equal(settings.native.local.model_authorization_file,
-            configured ? 'model-authorization.json' : undefined);
           const target = join(project, 'mock/data.json');
+          assert.equal(settings.native.source.kind, 'declared_file');
+          assert.equal(settings.native.source.data_file, target);
+          assert.equal(settings.native.local.source_file, 'config.json');
+          assert.equal(settings.native.local.model_authorization_file, undefined);
+          const account = JSON.parse(await readFile(join(project, 'source/account.json'), 'utf8'));
+          const infer = account.entries.filter((entry: {operation: {any_of: string[]}}) =>
+            entry.operation.any_of.includes('infer'));
+          assert.equal(infer.length, 1);
+          assert.equal(infer[0].outcome, configured ? 'delegate' : 'allow');
           const before = await effectTargetSnapshot(target);
           assert.equal(before.bytes, fixture.before);
-          await execFileAsync(process.execPath, ['--input-type=module', '-e', controlledMockModelEffect,
+          await execFileAsync(process.execPath, ['--input-type=module', '-e', controlledFileModelEffect,
             project, fixture.document, modelAuthorization], {cwd: context.consumer, timeout: 30000,
             env: {...inputs.environment, NODE_EXTRA_CA_CERTS: certificate}});
           const modelCalls = configured ? 0 : 1;

@@ -22,6 +22,7 @@ import {installedCaseNormalizationCases} from './fixtures/installed-case-normali
 import {readCommittedEffectReceipts} from './fixtures/committed-effect-approval.fixture.mjs';
 import {readModelResponseCommits, readOriginalModelCalls} from './fixtures/committed-model-settlement.fixture.mjs';
 import {readJoinedModelLease} from './fixtures/installed-dependent-model.fixture.mjs';
+import {nativeLocalAdoptionRuntimeForTest} from './fixtures/native-local-adoption.mjs';
 import {modelObservationPolicy} from './fixtures/native-file-model-effect-policy.mjs';
 import {projectFileStoreReviewer} from './fixtures/project-file-store-reviewer.mjs';
 import {assertSavedRunReread, savedRunState} from './fixtures/saved-run-state.fixture.mjs';
@@ -38,16 +39,20 @@ const installer = fileURLToPath(new URL('./fixtures/adopted-direct-model-project
 const settlementFixture = new URL('./fixtures/committed-model-settlement.fixture.mjs', import.meta.url).href;
 const [consumer, platformPackage, sourceSha, selection, ...extra] = process.argv.slice(2);
 const caseNormalizationSelected = selection === '--case-normalization';
+const savedResponseFirstSelected = selection === '--saved-response-first-operations';
+const reconcileOnly = selection === '--checkpointless-effect-recovery-cli-reconcile';
 const modelImportsSelected = selection === '--additional-model-imports';
 const effectPublicationSelected = selection === '--effect-publication-ownership';
 const csvInferStoreSelected = selection === '--csv-infer-store';
 const terminalCapacitySelected = selection === '--terminal-capacity-matrix';
+const interruptedModelSelected = selection === '--values-model-store-owner-loss';
 const useModelImportStoreDefaults = modelImportsSelected || effectPublicationSelected;
 assert(consumer && platformPackage && sourceSha && extra.length === 0 &&
   (selection === undefined || useModelImportStoreDefaults || selection === '--terminal-parity' ||
     selection === '--public-run-naming' || selection === '--engine-csv-providers' ||
     selection === '--checkpointless-effect-recovery' || selection === '--checkpointless-effect-recovery-sdk' ||
-    caseNormalizationSelected || csvInferStoreSelected || terminalCapacitySelected) &&
+    selection === '--checkpointless-effect-recovery-cli' || reconcileOnly ||
+    caseNormalizationSelected || csvInferStoreSelected || terminalCapacitySelected || savedResponseFirstSelected || interruptedModelSelected) &&
   [consumer, platformPackage].every(isAbsolute), 'Pass the installed consumer, Native platform package and source SHA');
 const configuredStoreDefaultsFile = process.env.ACTQL_ENGINE_PRODUCT_STORE_DEFAULTS;
 if (selection === '--engine-csv-providers' || caseNormalizationSelected ||
@@ -99,7 +104,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {connect} from '@actql/node';
 import {signCheckpointAnswer} from '@actql/sdk';
 const [project, phase, document, format, reference, checkpointId, checkpointKind, nextCheckpoint, deadline,
-  entry, hostKey, certificate, settlementFixture, resultNamesWire, observerCut] = process.argv.slice(1);
+  entry, hostKey, certificate, settlementFixture, resultNamesWire] = process.argv.slice(1);
 const [resultName, ...additionalResultNames] = JSON.parse(resultNamesWire);
 process.chdir(project);
 let physicalStarts = 0;
@@ -193,24 +198,24 @@ try {
     value = {ref: run.ref, state, physicalStarts};
   } else {
     const submissionRef = await read(reference);
+    const resubmitting = phase === 'resubmit-after-settlement';
+    const attachToReconcile = phase === 'attach-then-reconcile';
     let submitted, refusal;
-    if (phase === 'submit' || phase === 'submit-refusal' || phase === 'cut-before-effect-review') {
+    if (phase === 'submit' || phase === 'submit-refusal' || phase === 'cut-before-effect-review' || resubmitting) {
       if (phase === 'cut-before-effect-review') {
         const {stopAfterCommittedModelSettlement} = await import(settlementFixture);
         stopAfterCommittedModelSettlement({slot: 0, stop(boundary, detail, runId) {
           const committed = JSON.stringify({boundary, ...detail, runId});
-          if (observerCut === 'after-commit') {
-            writeFileSync('checkpointless-settlement-committed.tmp', committed, {flag: 'wx'});
-            renameSync('checkpointless-settlement-committed.tmp', 'checkpointless-settlement-committed');
-            // This hook is synchronous at COMMIT return. Keep the producer's
-            // original Store while the separate observer obtains Execution.
-            const wait = new Int32Array(new SharedArrayBuffer(4));
-            const stopAt = performance.now() + Number(deadline);
-            while (!existsSync('checkpointless-observer-attached')) {
-              const remaining = stopAt - performance.now();
-              assert(remaining > 0, 'Observer did not attach at the committed settlement');
-              Atomics.wait(wait, 0, 0, Math.min(remaining, 5));
-            }
+          writeFileSync('checkpointless-settlement-committed.tmp', committed, {flag: 'wx'});
+          renameSync('checkpointless-settlement-committed.tmp', 'checkpointless-settlement-committed');
+          // Keep the producer's original Store while the separate lookup
+          // binds the reference and any required observer obtains Execution.
+          const wait = new Int32Array(new SharedArrayBuffer(4));
+          const stopAt = performance.now() + Number(deadline);
+          while (!existsSync('checkpointless-producer-release')) {
+            const remaining = stopAt - performance.now();
+            assert(remaining > 0, 'The committed settlement was not observed');
+            Atomics.wait(wait, 0, 0, Math.min(remaining, 5));
           }
           writeSync(1, committed + '\n');
           process.exit(77);
@@ -218,8 +223,10 @@ try {
       }
       const source = await readFile(document, 'utf8');
       try {
+        if (resubmitting) writeFileSync('saved-response-resubmit-entered', '', {flag: 'wx'});
         submitted = format === 'json' ? await client.run(JSON.parse(source), {submissionRef})
           : await client.run(source, {format, submissionRef});
+        if (resubmitting) writeFileSync('saved-response-resubmit-returned', '', {flag: 'wx'});
       } catch (error) {
         if (phase !== 'submit-refusal') throw error;
         assert.equal(error.code, 'SubmissionPreparationFailed');
@@ -246,7 +253,7 @@ try {
       await assert.rejects(namedRun(other, {...original, attemptId: 'naming-conflict'}), {code: 'SubmissionConflict'});
       submitted = first;
     }
-    const lookup = await client.lookupSubmission(submissionRef);
+    const lookup = resubmitting || attachToReconcile ? undefined : await client.lookupSubmission(submissionRef);
     if (phase === 'submit-refusal') {
       assert(refusal);
       assert.deepEqual(lookup, refusal);
@@ -254,7 +261,12 @@ try {
     } else if (phase === 'lookup') {
       value = lookup;
     } else {
-      const run = await attachReady(lookup, submitted);
+      // Reuse the Execution returned by the resubmission. An extra attach
+      // here would make it unclear which operation recovered the saved Run.
+      const run = resubmitting ? submitted
+        : attachToReconcile ? await client.attach(await read('run-reference.json'))
+        : await attachReady(lookup, submitted);
+      assert(run);
       let revoked;
       let verifyReplacedCheckpoint;
       if (phase === 'approve' || phase === 'named-approve' || phase === 'named-control' || phase === 'cut-after-settlement') {
@@ -369,9 +381,11 @@ try {
         }
       }
       if (phase !== 'named-control') {
-        const state = phase === 'cold' || phase === 'named-cold' ? await run.status() : phase === 'reconcile'
+        const reconcile = phase === 'reconcile' || phase === 'interrupted-model-reconcile' || attachToReconcile;
+        const status = phase === 'cold' || phase === 'named-cold' || phase === 'interrupted-model-status';
+        const state = status ? await run.status() : reconcile
           ? await run.reconcile({signal: signal()})
-          : await run.wait({...(phase.endsWith('approve') && nextCheckpoint === 'false' ? {until: 'terminal'} : {}),
+          : await run.wait({...(resubmitting || phase.endsWith('approve') && nextCheckpoint === 'false' ? {until: 'terminal'} : {}),
             signal: signal()});
         if (phase === 'cut-before-effect-review') {
           const {run_id: runId, status, control, terminal_error: terminal} = state;
@@ -381,7 +395,7 @@ try {
           'The child must stop at the first durable settlement');
         await verifyReplacedCheckpoint?.(state);
         const rows = state.status === 'succeeded' ? await run.result(resultName).all({signal: signal()}) : undefined;
-        if (phase === 'cold') assert.equal(physicalStarts, 0);
+        if (phase === 'cold' || phase.startsWith('interrupted-model-')) assert.equal(physicalStarts, 0);
         let savedExplanation;
         if (phase.startsWith('named-') && state.status === 'succeeded') {
           if (phase === 'named-cold') assert.equal(physicalStarts, 0);
@@ -459,11 +473,14 @@ type EffectRecoveryObservation = {
   requests: number;
   storage: ReturnType<typeof journalCounts>;
 };
-type CrossCheck = TerminalCase | {cause: 'saved-response'; recoverWith: 'cli' | 'sdk'}
+type SavedResponseOperation = 'cli-status-then-reconcile' | 'sdk-status-then-reconcile'
+  | 'cli-reconcile-first' | 'sdk-attach-then-reconcile' | 'same-submission-resubmit';
+type CrossCheck = TerminalCase | {cause: 'saved-response'; operation: SavedResponseOperation}
   | {cause: 'checkpointless-effect-recovery'; recoverWith: 'cli' | 'sdk'; operation: EffectRecoveryOperation}
   | {cause: 'preparation'; code: string}
   | {cause: 'undeclared-source'}
-  | {cause: 'public-run-naming'};
+  | {cause: 'public-run-naming'}
+  | {cause: 'interrupted-model-owner'};
 type State = {run_id: string; revision: number; status: string;
   control?: {revision: number; physical_stop: string};
   checkpoint?: {id?: string; checkpoint_id?: string; checkpoint_cid?: string; kind?: string};
@@ -473,11 +490,23 @@ type Ref = RunReference;
 type Lookup = {kind?: string; phase?: string; requestId?: string; ref?: Ref;
   submissionRef?: unknown; admission?: {ref: Ref}; problem?: unknown; outcome?: {problem?: unknown}};
 type Check = {outcome: string; report: {verdict: string; runnable: {verdict: string; reasons: unknown[]}}};
+type InterruptedModelObservation = {
+  owner: 'live' | 'lost'; operation: 'status' | 'reconcile'; entry: 'cli' | 'sdk';
+  state?: State; requests?: number; originalWireSha256?: string;
+  storage?: ReturnType<typeof journalCounts>; failure?: unknown;
+};
 type Report = {name: string; phase: string; pids: Record<string, number>; requests: number; runId?: string;
   programSha256?: string; resultName?: string; normalizationJournalCid?: string;
   check?: Check['report']; failure?: unknown; lastState?: ReturnType<typeof terminal>; coldFailure?: unknown;
   coldObservation?: {startedAt: number; finishedAt: number; storedAt: string; observedAt: string};
   storage?: ReturnType<typeof journalCounts>;
+  interruptedModel?: {
+    entered: ReturnType<typeof readModelResponseCommits>;
+    savedMaterials: {task: boolean; effect: boolean};
+    originalWireSha256: string;
+    killed?: 'SIGKILL';
+    observed: InterruptedModelObservation[];
+  };
   effectRecovery?: {
     entry: 'cli' | 'sdk';
     firstOperation: EffectRecoveryOperation;
@@ -493,6 +522,18 @@ type Report = {name: string; phase: string; pids: Record<string, number>; reques
   namingControls?: {stopped: {ref: Ref; state: State}[]; revoked?: string};
   modelHandoff?: {
     submittedBy: Entry; signedAndSettledBy: 'sdk'; reconciledBy?: 'cli' | 'sdk';
+    recovery?: {
+      operation: SavedResponseOperation;
+      ref: Ref;
+      submissionRef: unknown;
+      cutPid: number;
+      cutAttemptCid: string;
+      cutResolutionCid: string;
+      originalLeaseExpiresAt: number;
+      original: ReturnType<typeof journalCounts>;
+      afterRecovery?: ReturnType<typeof journalCounts>;
+      rows?: unknown;
+    };
   };
   crossCheck?: {
     kind: CrossCheck['cause']; stop?: string; status?: string; revision?: number;
@@ -565,7 +606,7 @@ function effectRecoveryRunOriginal(journal: string, definition: string) {
       .get(definition);
     assert(row && typeof row.body === 'string');
     const body = JSON.parse(row.body);
-    return {revision: Number(row.revision), body,
+    return {revision: Number(row.revision), body, wire: row.body,
       checkpoint: typeof body.checkpoint === 'string' ? JSON.parse(body.checkpoint) : body.checkpoint};
   } finally {database.close();}
 }
@@ -608,6 +649,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
   const lateRefusal = crossCheck?.cause === 'preparation';
   const naming = crossCheck?.cause === 'public-run-naming';
   const effectRecovery = crossCheck?.cause === 'checkpointless-effect-recovery' ? crossCheck : undefined;
+  const interruptedModel = crossCheck?.cause === 'interrupted-model-owner';
   let allowResponse = () => {};
   const responseReady = new Promise<void>(resolve => {allowResponse = resolve;});
   let modelEntered = () => {};
@@ -640,7 +682,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     ...(crossCheck && !undeclaredSource ? {terminalParity: modelRefusal} : {}),
     ...(dependentModel ? {dependentModel} : {}),
     ...(testCase.store ? {storeReview: entry === 'cli' ? 'initial-local' : 'external-signature'} : {}),
-    ...(effectRecovery ? {settledEffectRecovery: true} : {}),
+    ...(effectRecovery || interruptedModel ? {settledEffectRecovery: true} : {}),
     ...(useModelImportStoreDefaults && testCase.store && !crossCheck && !('expectedPreparationRefusal' in testCase)
       ? {engineStoreDefaultsFile} : {}),
     ...(additionalResultNames.length > 0 ? {additionalResultNames} : {}),
@@ -675,9 +717,13 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       let wire = '';
       for await (const piece of request) { wire += piece; assert(wire.length <= 32768); }
       checkAdoptedDirectModelRequest(profile, request.headersDistinct, wire, text);
-      if (effectRecovery) {
+      if (effectRecovery || interruptedModel) {
         modelEntered();
         await responseReady;
+      }
+      if (interruptedModel) {
+        response.destroy();
+        return;
       }
       if (finish?.cause === 'lost-response' && report.requests === 1) {
         response.destroy();
@@ -718,9 +764,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     JSON.parse(await child(label,
       ['--input-type=module', '-e', sdkChild, project, phase, document.file, document.format, prior,
         approval?.checkpoint ?? '', approval?.kind ?? '', String(approval?.nextCheckpoint ?? false), String(deadline),
-        selected, key, certificate, settlementFixture, JSON.stringify([resultName, ...additionalResultNames]),
-        effectRecovery?.recoverWith === 'sdk' && effectRecovery.operation !== 'attach'
-          ? 'after-commit' : 'immediate'],
+        selected, key, certificate, settlementFixture, JSON.stringify([resultName, ...additionalResultNames])],
       consumer, phase === 'cut-after-settlement' || phase === 'cut-before-effect-review' ? 77 : 0, signal));
   const lookup = async (label: string): Promise<Lookup> => entry === 'cli'
     ? native(label, 'lookup-submission', ...selection) : sdk('lookup', label);
@@ -842,8 +886,13 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${profile.path}`;
     // A handoff shares the same explicit operator adoption. Use the Runtime
     // selected by its installed CLI, even when the SDK submits first.
-    const adoptionRuntime = entry === 'cli' || crossCheck?.cause === 'saved-response'
-      ? platformPackage : join(localNode, '_build/local-runtime');
+    const adoptionRuntime = entry === 'cli' || crossCheck?.cause === 'saved-response' || effectRecovery?.recoverWith === 'cli'
+      ? await realpath(platformPackage) : join(localNode, '_build/local-runtime');
+    if (crossCheck?.cause === 'saved-response' || effectRecovery?.recoverWith === 'cli') {
+      const runtime = await nativeLocalAdoptionRuntimeForTest(adoptionRuntime);
+      assert(runtime);
+      env.ACTQL_NATIVE_LOCAL_RUNTIME = runtime;
+    }
     await child('adopt', [installer, project, endpoint, sourceSha, 'direct-project', certificate,
       testCase.csv ? 'csv-file-store' : 'file-store',
       adoptionRuntime,
@@ -856,6 +905,127 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
     assert.deepEqual(await readdir(destination), []);
     const issued = entry === 'cli' ? await native('issue', 'new-submission', '--request-id', 'installed-shape') : await sdk('issue');
     await writeFile(refFile, canonicalText(issued), {flag: 'wx'});
+    if (interruptedModel) {
+      assert.equal(entry, 'cli');
+      // Target the Native owner, since killing the launcher leaves its child alive.
+      const runtime = await nativeLocalAdoptionRuntimeForTest(platformPackage);
+      assert(runtime && env.ACTQL_TEST_NATIVE_LOCAL_CLI);
+      report.phase = 'submit-until-model-entry';
+      const owner = runChild(env.ACTQL_TEST_NATIVE_LOCAL_CLI, [...nativeArgs.slice(1), 'run',
+        ...input, ...selection, '--operation-attempt-id', 'installed-shape'], {
+        cwd: project, env: {...env, ACTQL_NATIVE_LOCAL_RUNTIME: runtime}, timeout: deadline,
+        maxBuffer: 2 * 1024 * 1024,
+      });
+      assert(owner.child.pid);
+      report.pids['interrupted-model-owner'] = owner.child.pid;
+      const exited = owner.then(() => undefined, (error: {signal?: string; stdout?: string}) => error);
+      try {
+        await Promise.race([modelRequest, exited.then(error => {
+          assert.ifError(error);
+          assert.fail('Native Run returned before the original Model POST entered');
+        })]);
+        const saved = await lookup('entered-run');
+        assert.equal(lookupPhase(saved), 'ready');
+        assert.deepEqual(saved.submissionRef, issued);
+        const ref = saved.ref;
+        assert(ref);
+        const definition = ref.runDefinitionCid;
+        await retainReference(ref);
+        const entered = readModelResponseCommits(journal, definition);
+        report.runId = entered.runId;
+        const durable = effectRecoveryRunOriginal(journal, definition);
+        const savedMaterials = {
+          task: typeof durable.body.task_materials_cid === 'string',
+          effect: typeof durable.body.effect_material_originals === 'string',
+        };
+        const originalWireSha256 = createHash('sha256').update(durable.wire).digest('hex');
+        const observation: NonNullable<Report['interruptedModel']> = {
+          entered, savedMaterials, originalWireSha256, observed: [],
+        };
+        report.interruptedModel = observation;
+        assert.equal(entered.checkpointId, undefined, 'Allow enters before any Model approval');
+        assert.deepEqual(entered.calls.map(call => [call.slot, call.saved]), [[0, null]]);
+        const counts = journalCounts(journal);
+        assert.deepEqual(counts, {client_runs: 1, public_index: 0, client_model_call_originals: 1,
+          client_model_call_settlements: 0, client_effect_row_receipt: 0});
+        assert.equal(entered.committedResults, 0);
+        assert.equal(report.requests, 1);
+        assert.deepEqual(await readdir(destination), []);
+        const failures: unknown[] = [];
+        async function observeOwner(
+          ownerState: InterruptedModelObservation['owner'],
+          operation: InterruptedModelObservation['operation'],
+          observer: InterruptedModelObservation['entry'],
+        ) {
+          const observed: InterruptedModelObservation = {owner: ownerState, operation, entry: observer};
+          observation.observed.push(observed);
+          const label = ownerState + '-' + operation + '-' + observer;
+          try {
+            const reply = observer === 'cli'
+              ? await native(label, operation, ...(operation === 'status' ? runSelection : ['--ref-file', runFile]),
+                '--json')
+              : await sdk('interrupted-model-' + operation, label, undefined, 'retained-sdk');
+            if (observer === 'sdk' || operation === 'status' || reply.ref !== undefined) {
+              assert.deepEqual(reply.ref, ref);
+            }
+            if (observer === 'cli' && operation === 'status') assert.deepEqual(reply.submissionRef, issued);
+            const state: State = reply.state ?? reply;
+            observed.state = state;
+            observed.requests = report.requests;
+            observed.storage = journalCounts(journal);
+            const current = effectRecoveryRunOriginal(journal, definition);
+            observed.originalWireSha256 = createHash('sha256').update(current.wire).digest('hex');
+            assert.deepEqual([state.run_id, state.control?.revision, state.result_available],
+              [entered.runId, entered.revision, false]);
+            assert.equal(state.status, ownerState === 'live' ? 'running' : 'needs_reconciliation');
+            if (ownerState === 'lost') {
+              assert.equal(state.control?.physical_stop, 'unknown');
+              assert.deepEqual(state.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
+            }
+            assert.equal(current.revision, durable.revision);
+            assert.equal(current.wire, durable.wire);
+            assert.deepEqual(readModelResponseCommits(journal, definition), entered);
+            assert.deepEqual(observed.storage, counts);
+            assert.deepEqual(await readdir(destination), []);
+            assert.equal(report.requests, 1);
+            assert.ifError(peerError);
+          } catch (error) {
+            observed.failure = diagnostic(error);
+            failures.push(error);
+          }
+        }
+        report.phase = 'observe-live-model-owner';
+        await Promise.all([observeOwner('live', 'status', 'cli'), observeOwner('live', 'status', 'sdk')]);
+        assert.equal(owner.child.exitCode, null);
+        assert.equal(owner.child.signalCode, null);
+        assert(owner.child.kill('SIGKILL'));
+        const cut = await exited;
+        assert(cut);
+        assert.equal(cut.signal, 'SIGKILL');
+        assert.equal(cut.stdout, '');
+        observation.killed = 'SIGKILL';
+        allowResponse();
+
+        report.phase = 'observe-interrupted-model-owner';
+        await observeOwner('lost', 'reconcile', 'cli');
+        await observeOwner('lost', 'reconcile', 'sdk');
+        await observeOwner('lost', 'status', 'cli');
+        assert.equal(new Set(Object.values(report.pids)).size, Object.keys(report.pids).length);
+        if (failures.length) throw new AggregateError(failures, 'Observe the live and interrupted Native Model owner');
+        assert.deepEqual(savedMaterials, testCase.store
+          ? {task: false, effect: true}
+          : {task: true, effect: false});
+        report.storage = counts;
+        report.crossCheck = {kind: 'interrupted-model-owner', status: 'needs_reconciliation', stop: 'unknown',
+          sent: 1, entries: 1, settlements: 0, extraSends: 0};
+        report.phase = 'complete';
+        return;
+      } finally {
+        if (owner.child.exitCode === null && owner.child.signalCode === null) owner.child.kill('SIGKILL');
+        await exited;
+        allowResponse();
+      }
+    }
     if (effectRecovery) {
       const recoveryReport: NonNullable<Report['effectRecovery']> = {
         entry: effectRecovery.recoverWith, firstOperation: effectRecovery.operation,
@@ -866,11 +1036,11 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       let observer: Promise<{ref: Ref; state?: State; physicalStarts: number}> | undefined;
       try {
         await Promise.race([modelRequest, original.then(() => assert.fail('Model stopped before the provider entered'))]);
-        const admitted = await sdk('lookup', 'lookup-original-ref');
-        assert.equal(admitted.kind, 'ready');
-        const ref: Ref = admitted.admission.ref;
-        await retainReference(ref);
-        const beforeResponse = readModelResponseCommits(journal, ref.runDefinitionCid);
+        // A separate SDK process can take longer to open than the Model
+        // response deadline. Release the mock reply after the durable Entry
+        // read, then obtain the public reference while the producer is held.
+        const beforeResponse = readModelResponseCommits(journal);
+        const definition = beforeResponse.runDefinitionCid;
         assert.equal(beforeResponse.calls.length, 1);
         const [originalEntry] = beforeResponse.calls;
         assert(originalEntry && originalEntry.slot === 0 && originalEntry.saved === null);
@@ -880,7 +1050,7 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
           // The recovery operation has not been released. Keep the producer's
           // original failure and identify how far its admitted call progressed.
           try {
-            recoveryReport.missingCut = readModelResponseCommits(journal, ref.runDefinitionCid);
+            recoveryReport.missingCut = readModelResponseCommits(journal, definition);
           } catch (readIssue) {
             recoveryReport.missingCutReadIssue = diagnostic(readIssue);
           }
@@ -888,22 +1058,29 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         });
         void durableCut.catch(() => {});
         allowResponse();
+        const committed = join(project, 'checkpointless-settlement-committed');
+        await Promise.race([
+          awaitRecoveryFile(committed, processLifetime.signal),
+          durableCut.then(() => assert.fail('Producer returned before the committed settlement was observed')),
+        ]);
+        const event = JSON.parse(await readFile(committed, 'utf8'));
+        assert.equal(event.boundary, 'infer_model_settlement_committed');
+        assert.equal(event.attemptCid, originalEntry.attempt);
+        assert.equal(event.runDefinitionCid, definition);
+        assert.equal(event.runId, beforeResponse.runId);
+        const held = readModelResponseCommits(journal, definition);
+        assert.equal(held.calls.length, 1);
+        assert(held.calls[0]?.saved && held.calls[0].attempt === originalEntry.attempt);
+        const heldRows = journalCounts(journal);
+        assert.equal(heldRows.public_index, 0);
+        assert.equal(heldRows.client_effect_row_receipt, 0);
+        const admitted = await sdk('lookup', 'lookup-original-ref');
+        assert.equal(admitted.kind, 'ready');
+        assert.deepEqual(admitted.submissionRef, issued);
+        const ref: Ref = admitted.admission.ref;
+        assert.equal(ref.runDefinitionCid, definition);
+        await retainReference(ref);
         if (effectRecovery.recoverWith === 'sdk' && effectRecovery.operation !== 'attach') {
-          const committed = join(project, 'checkpointless-settlement-committed');
-          await Promise.race([
-            awaitRecoveryFile(committed, processLifetime.signal),
-            durableCut.then(() => assert.fail('Producer returned before the observer attached')),
-          ]);
-          const event = JSON.parse(await readFile(committed, 'utf8'));
-          assert.equal(event.boundary, 'infer_model_settlement_committed');
-          assert.equal(event.attemptCid, originalEntry.attempt);
-          assert.equal(event.runDefinitionCid, ref.runDefinitionCid);
-          const held = readModelResponseCommits(journal, ref.runDefinitionCid);
-          assert.equal(held.calls.length, 1);
-          assert(held.calls[0]?.saved && held.calls[0].attempt === originalEntry.attempt);
-          const heldRows = journalCounts(journal);
-          assert.equal(heldRows.public_index, 0);
-          assert.equal(heldRows.client_effect_row_receipt, 0);
           observer = sdk('checkpointless-' + effectRecovery.operation, 'first-recovery',
             undefined, sdkConnection, processLifetime.signal);
           void observer.catch(() => {});
@@ -913,11 +1090,11 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
           ]);
           // This attach can only observe the still-owned producer. The
           // selected recovery operation must run after the original exit.
-          assert.deepEqual(readModelResponseCommits(journal, ref.runDefinitionCid), held);
-          assert.deepEqual(journalCounts(journal), heldRows);
-          assert.equal(report.requests, 1);
-          await writeFile(join(project, 'checkpointless-observer-attached'), '', {flag: 'wx'});
         }
+        assert.deepEqual(readModelResponseCommits(journal, definition), held);
+        assert.deepEqual(journalCounts(journal), heldRows);
+        assert.equal(report.requests, 1);
+        await writeFile(join(project, 'checkpointless-producer-release'), '', {flag: 'wx'});
         const cut = await durableCut;
         assert.equal(cut.boundary, 'infer_model_settlement_committed');
         assert.equal(cut.runDefinitionCid, ref.runDefinitionCid);
@@ -942,9 +1119,28 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         await rename(join(project, 'data', 'events.csv'), join(project, 'data', 'withheld-events.csv'));
         let pending: State | undefined;
         if (effectRecovery.recoverWith === 'cli') {
-          const reply = await native('first-recovery', effectRecovery.operation, '--ref-file', runFile, '--json');
-          if (effectRecovery.operation === 'attach') assert.deepEqual(reply.ref, ref);
-          else pending = reply.state ?? reply;
+          switch (effectRecovery.operation) {
+            case 'attach': {
+              const reply = await native('first-recovery', 'attach', '--ref-file', runFile);
+              assert.deepEqual(reply.ref, ref);
+              break;
+            }
+            case 'status': {
+              const reply = await native('first-recovery', 'status', ...runSelection, '--json');
+              assert.deepEqual(reply.ref, ref);
+              assert.deepEqual(reply.submissionRef, issued);
+              pending = reply.state;
+              break;
+            }
+            case 'wait':
+              pending = await native('first-recovery', 'wait', '--ref-file', runFile);
+              break;
+            case 'reconcile': {
+              const reply = await native('first-recovery', 'reconcile', '--ref-file', runFile, '--json');
+              pending = reply.state ?? reply;
+              break;
+            }
+          }
         } else {
           if (observer) await writeFile(join(project, 'checkpointless-resume'), '', {flag: 'wx'});
           const reply = observer ? await observer : await sdk('checkpointless-attach', 'first-recovery');
@@ -979,9 +1175,10 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
         if (effectRecovery.operation === 'attach') {
           assert.equal(pending, undefined);
           const cold = effectRecovery.recoverWith === 'cli'
-            ? await native('observe-after-attach', 'status', '--ref-file', runFile, '--json')
+            ? await native('observe-after-attach', 'status', ...runSelection, '--json')
             : await sdk('cold', 'observe-after-attach');
           assert.deepEqual(cold.ref, ref);
+          if (effectRecovery.recoverWith === 'cli') assert.deepEqual(cold.submissionRef, issued);
           assert.notEqual(report.pids['observe-after-attach'], report.pids['first-recovery']);
           assert.notEqual(report.pids['observe-after-attach'], report.pids['cut-before-effect-review']);
           pending = cold.state;
@@ -1245,7 +1442,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(report.requests, 1);
       const modelHandoff: NonNullable<Report['modelHandoff']> = {submittedBy: entry, signedAndSettledBy: 'sdk'};
       report.modelHandoff = modelHandoff;
-      assert.equal(journalCounts(journal).public_index, 0);
+      const originalStorage = journalCounts(journal);
+      assert.equal(originalStorage.public_index, 0);
       const before = readOriginalModelCalls(journal, ref.runDefinitionCid, 1);
       assert.equal(before.runId, state.run_id);
       assert(before.calls[0]?.kind === 'saved' && before.calls[0].attemptCid === cut.attemptCid);
@@ -1253,41 +1451,59 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       assert.equal(lease.resolution, cut.resolutionCid);
       assert.deepEqual(lease.settlements, [cut.attemptCid]);
       await rename(join(project, 'data', 'events.csv'), join(project, 'data', 'withheld-events.csv'));
-      if (entry === 'cli' && crossCheck.recoverWith === 'cli') {
+      const operation = crossCheck.operation;
+      const cliRecovery = operation === 'cli-reconcile-first' || operation === 'cli-status-then-reconcile';
+      if (entry === 'cli' && operation === 'cli-status-then-reconcile') {
         const joined = observeModelApproval(journal, ref, checkpoint, report.requests);
         await rejectForeignReconciliation(ref, state.run_id);
         assert.deepEqual(observeModelApproval(journal, ref, checkpoint, report.requests), joined);
         assert.deepEqual(readJoinedModelLease(project, ref), lease);
       }
       await retainReference(ref);
-      const remaining = lease.expires - Date.now();
-      assert(remaining < deadline, 'The original lease must fit the test boundary');
-      if (remaining >= 0) await delay(remaining + 1);
-      assert(Date.now() > lease.expires);
-      const observer = crossCheck.recoverWith === 'cli'
-        ? await native('before-reconcile', 'status', ...runSelection, '--json')
-        : await sdk('cold', 'before-reconcile');
-      assert.deepEqual(observer.ref, ref);
-      assert.equal(observer.state.run_id, state.run_id);
-      assert.equal(observer.state.status, 'resuming');
-      assert.equal(observer.state.result_available, false);
+      const leaseWait = AbortSignal.timeout(deadline);
+      let remaining = lease.expires - Date.now();
+      while (remaining >= 0) {
+        assert(remaining < deadline, 'The original lease must fit the test boundary');
+        await delay(remaining + 1, undefined, {signal: leaseWait});
+        remaining = lease.expires - Date.now();
+      }
+      modelHandoff.recovery = {operation, ref, submissionRef: issued, cutPid: report.pids['cut-after-settlement'],
+        cutAttemptCid: cut.attemptCid, cutResolutionCid: cut.resolutionCid, originalLeaseExpiresAt: lease.expires,
+        original: originalStorage};
+      if (operation === 'cli-status-then-reconcile' || operation === 'sdk-status-then-reconcile') {
+        const observer = cliRecovery
+          ? await native('before-reconcile', 'status', ...runSelection, '--json')
+          : await sdk('cold', 'before-reconcile');
+        assert.deepEqual(observer.ref, ref);
+        assert.equal(observer.state.run_id, state.run_id);
+        assert.equal(observer.state.status, 'resuming');
+        assert.equal(observer.state.result_available, false);
+      }
       assert.deepEqual(readJoinedModelLease(project, ref), lease);
       assert.deepEqual(readOriginalModelCalls(journal, ref.runDefinitionCid, 1), before);
+      assert.deepEqual(journalCounts(journal), originalStorage);
       assert.equal(report.requests, 1);
-      const reconciliation = crossCheck.recoverWith === 'cli'
+      const reconciliation = cliRecovery
         ? await native('reconcile', 'reconcile', '--ref-file', runFile, '--json')
-        : await sdk('reconcile');
+        : await sdk(operation === 'same-submission-resubmit' ? 'resubmit-after-settlement'
+          : operation === 'sdk-attach-then-reconcile' ? 'attach-then-reconcile' : 'reconcile');
+      if (!cliRecovery) assert.deepEqual(reconciliation.ref, ref);
+      const afterRecovery = journalCounts(journal);
+      assert.deepEqual(afterRecovery, {...originalStorage, public_index: 1});
+      modelHandoff.recovery.afterRecovery = afterRecovery;
+      assert.deepEqual(readOriginalModelCalls(journal, ref.runDefinitionCid, 1), before);
+      assert.equal(report.requests, 1);
       const recovered: State = reconciliation.state ?? reconciliation;
       assert.equal(recovered.run_id, state.run_id);
       assert.equal(recovered.status, 'succeeded');
       assert.equal(recovered.control?.physical_stop, 'confirmed');
       assert.equal(recovered.result_available, true);
-      modelHandoff.reconciledBy = crossCheck.recoverWith;
+      if (operation !== 'same-submission-resubmit') modelHandoff.reconciledBy = cliRecovery ? 'cli' : 'sdk';
       const requestsBeforeCold = report.requests;
       assert.equal(requestsBeforeCold, 1);
       let coldState: State;
       let coldRows: unknown;
-      if (crossCheck.recoverWith === 'cli') {
+      if (cliRecovery) {
         const rowsBeforeCold = entry === 'cli' ? await nativeRows('recovered-result', recovered.run_id) : undefined;
         // An authenticated Journal-only status preserves the outcome and
         // leaves current Result availability for a fresh Store observation.
@@ -1315,6 +1531,8 @@ async function runCase(entry: Entry, testCase: Case, report: Report, crossCheck?
       }
       assert.deepEqual(terminal(coldState), terminal(recovered));
       assert.deepEqual(coldRows, testCase.expectedRows);
+      modelHandoff.recovery.rows = coldRows;
+      assert.deepEqual(journalCounts(journal), afterRecovery);
       assert.deepEqual(readOriginalModelCalls(journal, ref.runDefinitionCid, 1), before);
       assert.equal(report.requests, requestsBeforeCold);
       assert.deepEqual(await readdir(destination), []);
@@ -1639,9 +1857,11 @@ if (csvInferStoreSelected) assert.equal(cases.length, 1, 'Expected the original 
 const reports: Report[] = [];
 const failures: Error[] = [];
 async function observeCase(entry: Entry, testCase: Case, crossCheck?: CrossCheck) {
-  const cliReconcile = entry === 'cli' && crossCheck?.cause === 'saved-response' && crossCheck.recoverWith === 'cli';
+  const recovery = crossCheck?.cause === 'saved-response' ? crossCheck.operation : undefined;
+  const recoveryName = recovery === 'cli-status-then-reconcile' ? (entry === 'cli' ? 'cli-reconcile' : undefined)
+    : recovery === 'sdk-status-then-reconcile' ? undefined : recovery;
   const effectRecovery = crossCheck?.cause === 'checkpointless-effect-recovery' ? crossCheck : undefined;
-  const name = [entry, testCase.name, crossCheck?.cause, cliReconcile ? 'cli-reconcile' : undefined,
+  const name = [entry, testCase.name, crossCheck?.cause, recoveryName,
     effectRecovery?.recoverWith, effectRecovery?.operation].filter(Boolean).join('-');
   const report: Report = {name, phase: 'prepare', pids: {}, requests: 0};
   reports.push(report);
@@ -1653,20 +1873,42 @@ async function observeCase(entry: Entry, testCase: Case, crossCheck?: CrossCheck
   }
   return report.crossCheck;
 }
-const checkpointlessEffectSelected = selection === '--checkpointless-effect-recovery' ||
+const cliEffectRecoverySelected = reconcileOnly || selection === '--checkpointless-effect-recovery-cli';
+const checkpointlessEffectSelected = cliEffectRecoverySelected || selection === '--checkpointless-effect-recovery' ||
   selection === '--checkpointless-effect-recovery-sdk';
 if (checkpointlessEffectSelected) {
   const testCase = matrix.cases.find(candidate => candidate.name === 'c-m1-w1');
   assert(testCase?.csv && testCase.store);
-  const entries = selection === '--checkpointless-effect-recovery-sdk' ? ['sdk'] as const : ['cli', 'sdk'] as const;
+  const entries = selection === '--checkpointless-effect-recovery-sdk' ? ['sdk'] as const
+    : cliEffectRecoverySelected ? ['cli'] as const : ['cli', 'sdk'] as const;
+  const operations = reconcileOnly ? ['reconcile'] as const : ['attach', 'status', 'wait', 'reconcile'] as const;
   for (const recoverWith of entries) {
-    for (const operation of ['attach', 'status', 'wait', 'reconcile'] as const) {
+    for (const operation of operations) {
       await observeCase('sdk', testCase, {cause: 'checkpointless-effect-recovery', recoverWith, operation});
     }
   }
-  assert.equal(reports.length, entries.length * 4);
+  assert.equal(reports.length, entries.length * operations.length);
 }
-if (!checkpointlessEffectSelected && selection !== '--terminal-parity' && selection !== '--public-run-naming') {
+if (savedResponseFirstSelected) {
+  const testCase = matrix.cases.find(candidate => candidate.name === 'c-m1-w0');
+  assert(testCase?.csv && !testCase.store && testCase.expectedPosts.length === 1);
+  const operations = ['cli-reconcile-first', 'sdk-attach-then-reconcile',
+    'same-submission-resubmit'] as const;
+  for (const operation of operations) {
+    await observeCase('sdk', testCase, {cause: 'saved-response', operation});
+  }
+  assert.equal(reports.length, operations.length);
+}
+if (interruptedModelSelected) {
+  for (const [name, store] of [['a-m1-w0', false], ['a-m1-w1', true]] as const) {
+    const testCase = matrix.cases.find(candidate => candidate.name === name);
+    assert(testCase && !testCase.csv && testCase.store === store);
+    await observeCase('cli', testCase, {cause: 'interrupted-model-owner'});
+  }
+  assert.equal(reports.length, 2);
+}
+if (!interruptedModelSelected && !checkpointlessEffectSelected && !savedResponseFirstSelected &&
+    selection !== '--terminal-parity' && selection !== '--public-run-naming') {
   const observeEntry = async (entry: Entry) => {
     for (const testCase of cases) await observeCase(entry, testCase);
   };
@@ -1731,9 +1973,9 @@ if (modelImportsSelected || selection === '--terminal-parity') {
   }
   const [result] = programs;
   await Promise.all([
-    observeCase('cli', result, {cause: 'saved-response', recoverWith: 'sdk'}),
-    observeCase('cli', result, {cause: 'saved-response', recoverWith: 'cli'}),
-    observeCase('sdk', result, {cause: 'saved-response', recoverWith: 'cli'}),
+    observeCase('cli', result, {cause: 'saved-response', operation: 'sdk-status-then-reconcile'}),
+    observeCase('cli', result, {cause: 'saved-response', operation: 'cli-status-then-reconcile'}),
+    observeCase('sdk', result, {cause: 'saved-response', operation: 'cli-status-then-reconcile'}),
     observeCase('cli', result, {cause: 'preparation', code: 'ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE'}),
     observeCase('sdk', result, {cause: 'preparation', code: 'ACTQL_E_DISPATCH_PREPARATION_UNAVAILABLE'}),
   ]);

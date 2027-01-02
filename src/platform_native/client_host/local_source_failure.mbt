@@ -1902,6 +1902,10 @@ fn file_effect_terminal_failure(
     NativeLocalDirectFileEffectIssue::SourceCapture(issue)
     | NativeLocalFileEffectModelIssue::Step(_, SourceCapture(issue)) =>
       restored_capture_refusal(issue).map(value => SourceRefused(value))
+    NativeLocalFileEffectModelIssue::Step(_, Model(issue)) if model_fixed_compute_issue(
+        issue,
+      )
+      is @connector.ModelItemLimit => Some(SourceRefused(ModelItemLimit))
     NativeLocalDirectFileEffectIssue::Evidence(
       Content(TerminalContentWorkspaceRefusal(issue)),
     ) =>

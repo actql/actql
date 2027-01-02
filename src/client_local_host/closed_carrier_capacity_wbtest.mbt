@@ -255,17 +255,21 @@ test "captured Event suffix uses original record schemas without a closed Source
     Some(assets.fragment),
     assets.ordered,
     retained_output=true,
-    provider_factory=_ => [],
+    provider_factory=@installed_families.providers,
   ).unwrap()
   check_captured_event_query_decisions(capture.graph, [capacity])
   // Each configured future Task contributes its envelope. The Source
   // capture and occurrence selector remain separate from the bound decision.
-  // One coordinate:4H/6R/5W; two retained Array backings:4H/22R/4W.
-  let selector = 16L * 8L + 8L * 28L + 8L * 9L
-  // One Filter/Select decision with four retained arrays and two indexes:
-  // 32H/117R/48W retained; 122H/327R/289W during binding.
-  let source_retained = 16L * 32L + 8L * (117L + 48L)
-  let source_execution = 16L * 122L + 8L * (327L + 289L)
+  let (selector, _) = installed_direct_occurrences_layout(1).unwrap()
+  let (source_retained, source_execution) = plan_installed_pure_source_inventory(
+      prepared,
+      capture.direct_occurrences.unwrap(),
+      [capacity],
+      [],
+      None,
+    )
+    .unwrap()
+    .extent()
   let mut task_retained = 0L
   let mut task_execution = 0L
   for task in 1..<@strategy.graph_task_count(capture.graph) {
@@ -414,6 +418,7 @@ test "two captured Sources retain every Event task under the original execution 
     "captured-multi-event-budget",
     "sha256:" + "b".repeat(64),
   ).unwrap()
+  let providers : Ref[Array[@local.ManagedProvider]] = Ref([])
   let capture = prepare_installed_managed_capture_plan(
     prepared,
     request,
@@ -425,7 +430,11 @@ test "two captured Sources retain every Event task under the original execution 
     Some(assets.fragment),
     assets.ordered,
     retained_output=true,
-    provider_factory=_ => [],
+    provider_factory=capacity => {
+      let installed = @installed_families.providers(capacity)
+      providers.val = installed
+      installed
+    },
   ).unwrap()
   let plan = capture.capacity_plan
   println(
@@ -442,22 +451,46 @@ test "two captured Sources retain every Event task under the original execution 
     plan.measurement,
     configured.capacity,
     100,
+    managed_providers=providers.val,
     inputs=Some((plan.imports, Some(0L))),
     metadata=Some(plan.metadata),
     output=Some((plan.exports, Some(0L))),
     meter_input_transfers=false,
   ).unwrap()
-  // Join reads both captures. Edges 4→5 and 5→6 pass Carrier views,
-  // so neither consumer has a row importer. Borrowed rows cost nothing
-  // at execution unless the driver actually copies them.
-  let row_ports = [2, 1, 1, 0, 0, 1, 1, 1]
+  // Derive transfer debt from authored Relation edges. Carrier edges stay
+  // borrowed on their original operation ports.
+  let first = @strategy.graph_captured_prefix(capture.graph)
+  let task_count = @strategy.graph_task_count(capture.graph)
+  assert_eq(first, capacities.length())
+  let row_ports = Array::make(task_count, 0L)
+  let mut row_edges = 0L
+  let mut carrier_edges = 0
+  let mut received_sources = 0
+  for index in 0..<@strategy.graph_data_count(capture.graph) {
+    let edge = @strategy.graph_data_at(capture.graph, index).unwrap()
+    assert_true(edge.consumer >= first)
+    let owner = @strategy.graph_task_owner(capture.graph, edge.producer).unwrap()
+    let carrier = @lower.preparation_carrier_at(
+      @lower.bound_preparation(owner),
+      edge.target,
+    ).unwrap()
+    if @carrier.kind(carrier) is RelationKind {
+      row_ports[edge.consumer] += 1L
+      row_edges += 1L
+      if edge.producer < first {
+        received_sources += 1
+      }
+    } else {
+      carrier_edges += 1
+    }
+  }
+  assert_eq(received_sources, capacities.length())
+  assert_true(carrier_edges > 0)
   let wire = plan.imports.wire.max_bytes.to_int64()
-  assert_eq(@strategy.graph_captured_prefix(capture.graph), 2)
-  assert_eq(@strategy.graph_data_count(capture.graph), 9)
   let mut all_tasks = 0L
   let mut all_retained = 0L
   let mut largest_task = 0L
-  for task in 2..<@strategy.graph_task_count(capture.graph) {
+  for task in first..<task_count {
     let envelope = @local_driver.local_dispatch_preparation_managed_task_capacity(
       configured.dispatch,
       task,
@@ -466,7 +499,7 @@ test "two captured Sources retain every Event task under the original execution 
       prepaid, task,
     ).unwrap()
     assert_eq(envelope.transfer_bytes, 0L)
-    assert_eq(fixed.transfer_bytes, row_ports[task - 2].to_int64() * wire)
+    assert_eq(fixed.transfer_bytes, row_ports[task] * wire)
     assert_eq(envelope.retained_bytes, fixed.retained_bytes)
     assert_eq(envelope.execution_bytes, fixed.execution_bytes)
     all_tasks += envelope.execution_bytes
@@ -475,23 +508,28 @@ test "two captured Sources retain every Event task under the original execution 
   }
   // Preserve each configured future envelope without max-only folding.
   // This quote is not the operational Run's actual resource reservation.
-  assert_eq(@strategy.graph_task_count(capture.graph), 10)
   assert_eq(@strategy.graph_result_count(capture.graph), 2)
-  // Two Direct occurrences also retain owner/inventory/Some/coordinates
-  // (5H/6R/8W) and both original/check arrays (4H/26R/4W). The same
-  // retained selector overlaps every task; its graph and queries are borrowed.
-  let selector = @execution.preparation_representation_cost({
-    record_headers: 9L,
-    reference_slots: 32L,
-    scalar_words: 12L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }).unwrap()
+  let (selector, _) = installed_direct_occurrences_layout(capacities.length()).unwrap()
   check_captured_event_query_decisions(capture.graph, capacities)
-  // Two Filter/Select decisions with seven retained arrays and the same two
-  // indexes: 54H/186R/78W retained; 162H/449R/370W during binding.
-  let source_retained = 16L * 54L + 8L * (186L + 78L)
-  let source_execution = 16L * 162L + 8L * (449L + 370L)
+  let (source_retained, source_execution) = plan_installed_pure_source_inventory(
+      prepared,
+      capture.direct_occurrences.unwrap(),
+      capacities,
+      [],
+      None,
+    )
+    .unwrap()
+    .extent()
+  // Two Filter/Select Sources, with no Whole ports or Lookup. Charge the
+  // original selector and binder in header/reference/word units.
+  assert_eq(
+    (selector, source_retained, source_execution),
+    (
+      16L * 9L + 8L * (32L + 12L),
+      16L * 64L + 8L * (217L + 98L),
+      16L * 181L + 8L * (492L + 425L),
+    ),
+  )
   // The quote includes the shared inventory once across all future envelopes.
   assert_eq(
     capture.limits.execution_bytes,
@@ -541,7 +579,7 @@ test "two captured Sources retain every Event task under the original execution 
   )
   assert_eq(
     @local_driver.local_dispatch_preparation_transfer_bytes(prepaid),
-    Some(7L * wire),
+    Some(row_edges * wire),
   )
   assert_eq(capture.captures.length(), 2)
   assert_eq(

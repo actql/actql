@@ -7,6 +7,7 @@ namespace RelationChain
 structure State where
   budget : Nat
   used : Nat
+  completedOperations : Nat
   reported : Nat
   childWork : Nat
   handoffWork : Nat
@@ -18,10 +19,11 @@ structure State where
   deriving Repr, DecidableEq
 
 def initial (budget : Nat) : State :=
-  ⟨budget, 0, 0, 0, 0, 1, 0, false, [0], []⟩
+  ⟨budget, 0, 0, 0, 0, 0, 1, 0, false, [0], []⟩
 
 def Accounted (s : State) : Prop :=
-  s.reported = s.used ∧ s.used = s.childWork + s.handoffWork ∧ s.used ≤ s.budget
+  s.reported = s.childWork + s.handoffWork ∧ s.used ≤ s.budget ∧
+    s.reported ≤ s.completedOperations * s.budget + s.used
 
 def Responsible (s : State) : Prop :=
   ∀ id, id < s.started → id ∈ s.owed ∨ id ∈ s.released
@@ -35,6 +37,11 @@ def charge (s : State) (child control : Nat) : State :=
 
 def childPoll (s : State) (work : Nat) (done : Bool) : State :=
   { (charge s work 0) with computes := s.computes + 1, terminal := done }
+
+-- A nonterminal completion moves to the next operation before any charged
+-- cleanup or input preparation. The accumulated report is unchanged.
+def nextOperation (s : State) : State :=
+  { s with used := 0, completedOperations := s.completedOperations + 1 }
 
 def handoff (s : State) (started : Bool) : State :=
   let charged := charge s 0 1
@@ -56,11 +63,19 @@ def remaining (s : State) : Nat := s.budget - s.used
 -- owner. A stop confirmation cannot call Compute under the pilot premise.
 inductive Step : State → State → Prop
   | poll (s : State) (work quantum : Nat) (done : Bool)
-      (running : s.terminal = false) (positive : 0 < quantum)
-      (bounded : work ≤ quantum) (budget : s.used + work ≤ s.budget) :
+      (running : s.terminal = false) (active : s.started = s.completedOperations + 1)
+      (positive : 0 < quantum) (bounded : work ≤ quantum) (budget : s.used + work ≤ s.budget) :
       Step s (childPoll s work done)
+  | completed (s : State) (work quantum : Nat)
+      (running : s.terminal = false) (active : s.started = s.completedOperations + 1)
+      (positive : 0 < quantum) (bounded : work ≤ quantum) (budget : s.used + work ≤ s.budget) :
+      Step s (nextOperation (childPoll s work false))
+  | control (s : State) (running : s.terminal = false)
+      (pending : s.started = s.completedOperations) (budget : s.used + 1 ≤ s.budget) :
+      Step s (charge s 0 1)
   | edge (s : State) (started : Bool) (running : s.terminal = false)
-      (budget : s.used + 1 ≤ s.budget) : Step s (handoff s started)
+      (pending : s.started = s.completedOperations) (budget : s.used + 1 ≤ s.budget) :
+      Step s (handoff s started)
   | stopped (s : State) : Step s (stop s)
   | reclaim (s : State) (done : Bool) : Step s (cleanup s done)
 
@@ -71,18 +86,32 @@ inductive Run : State → State → Prop
 theorem charge_accounted (s : State) (child control : Nat)
     (h : Accounted s) (room : s.used + child + control ≤ s.budget) :
     Accounted (charge s child control) := by
-  rcases h with ⟨report, sum, _⟩
-  change s.reported + child + control = s.used + child + control ∧
-    s.used + child + control = (s.childWork + child) + (s.handoffWork + control) ∧
-    s.used + child + control ≤ s.budget
-  exact ⟨by omega, by omega, room⟩
+  rcases h with ⟨report, _, total⟩
+  simp only [Accounted, charge]
+  exact ⟨by omega, room, by omega⟩
+
+theorem next_operation_accounted (s : State) (h : Accounted s) :
+    Accounted (nextOperation s) := by
+  rcases h with ⟨report, within, total⟩
+  simp [Accounted, nextOperation, Nat.add_mul]
+  exact ⟨report, by omega⟩
+
+theorem completed_operation_accounted (s : State) (work : Nat)
+    (h : Accounted s) (room : s.used + work ≤ s.budget) :
+    Accounted (nextOperation (childPoll s work false)) := by
+  apply next_operation_accounted
+  simpa [Accounted, childPoll, charge] using charge_accounted s work 0 h (by omega)
 
 theorem step_accounted {s t : State} (step : Step s t) (h : Accounted s) :
     Accounted t := by
   cases step with
-  | poll work quantum done running positive bounded budget =>
+  | poll work quantum done running active positive bounded budget =>
     simpa [Accounted, childPoll, charge] using charge_accounted s work 0 h (by omega)
-  | edge started running budget =>
+  | completed work quantum running active positive bounded budget =>
+    exact completed_operation_accounted s work h budget
+  | control running pending budget =>
+    exact charge_accounted s 0 1 h (by omega)
+  | edge started running pending budget =>
     cases started <;> simpa [handoff, Accounted, charge] using
       charge_accounted s 0 1 h (by omega)
   | stopped => simpa [Accounted, stop] using h
@@ -90,22 +119,27 @@ theorem step_accounted {s t : State} (step : Step s t) (h : Accounted s) :
     cases terminal : s.terminal <;> cases done <;>
       cases owed : s.owed <;> simp_all [cleanup, Accounted] <;> omega
 
+theorem handoff_responsible (s : State) (started : Bool) (h : Responsible s) :
+    Responsible (handoff s started) := by
+  cases started
+  · simpa [Responsible, handoff, charge] using h
+  · intro id before
+    simp only [handoff, ↓reduceIte, charge] at before ⊢
+    by_cases last : id = s.started
+    · left; simp [last]
+    · have old : id < s.started := by omega
+      rcases h id old with owed | released
+      · left; simp [owed]
+      · right; exact released
+
 theorem step_responsible {s t : State} (step : Step s t) (h : Responsible s) :
     Responsible t := by
   cases step with
-  | poll work quantum done running positive bounded budget =>
+  | poll work quantum done running active positive bounded budget =>
     simpa [Responsible, childPoll, charge] using h
-  | edge started running budget =>
-    cases started
-    · simpa [Responsible, handoff, charge] using h
-    · intro id before
-      simp only [handoff, ↓reduceIte, charge] at before ⊢
-      by_cases last : id = s.started
-      · left; simp [last]
-      · have old : id < s.started := by omega
-        rcases h id old with owed | released
-        · left; simp [owed]
-        · right; exact released
+  | completed work quantum running active positive bounded budget => exact h
+  | control running pending budget => exact h
+  | edge started running pending budget => exact handoff_responsible s started h
   | stopped => simpa [Responsible, stop] using h
   | reclaim done =>
     cases terminal : s.terminal <;> cases done
@@ -145,6 +179,8 @@ theorem initial_responsible (budget : Nat) : Responsible (initial budget) := by
 theorem step_budget {s t : State} (step : Step s t) : t.budget = s.budget := by
   cases step with
   | poll => rfl
+  | completed => rfl
+  | control => rfl
   | edge started => cases started <;> rfl
   | stopped => rfl
   | reclaim done =>
@@ -157,18 +193,22 @@ theorem finite_run_budget {s t : State} (run : Run s t) : t.budget = s.budget :=
   | cons step tail ih => exact ih.trans (step_budget step)
 
 theorem chain_accounting (budget : Nat) (t : State) (run : Run (initial budget) t) :
-    t.reported = t.childWork + t.handoffWork ∧ t.reported ≤ budget := by
+    t.reported = t.childWork + t.handoffWork ∧ t.used ≤ budget ∧
+    t.reported ≤ (t.completedOperations + 1) * budget := by
   have h := finite_run_accounted run (initial_accounted budget)
   have sameBudget : t.budget = budget := by
     simpa [initial] using finite_run_budget run
-  rcases h with ⟨report, sum, bounded⟩
-  exact ⟨by omega, by omega⟩
+  rcases h with ⟨report, bounded, total⟩
+  refine ⟨report, by omega, ?_⟩
+  rw [← sameBudget, Nat.add_mul]
+  simp only [Nat.one_mul]
+  omega
 
 theorem chain_responsibility (budget : Nat) (t : State) (run : Run (initial budget) t) :
     ∀ id, id < t.started → id ∈ t.owed ∨ id ∈ t.released :=
   finite_run_responsible run (initial_responsible budget)
 
-theorem handoff_budget_not_reset (s : State) (started : Bool) :
+theorem handoff_charges_next_operation (s : State) (started : Bool) :
     (handoff s started).used = s.used + 1 ∧
     remaining (handoff s started) = s.budget - (s.used + 1) := by
   cases started <;> simp [handoff, charge, remaining]
@@ -192,6 +232,8 @@ theorem terminal_step_no_compute {s t : State} (step : Step s t)
     (terminal : s.terminal = true) : t.computes = s.computes ∧ t.started = s.started := by
   cases step with
   | poll work quantum done running => simp_all
+  | completed work quantum running => simp_all
+  | control running => simp_all
   | edge started running => simp_all
   | stopped => exact ⟨rfl, rfl⟩
   | reclaim done =>
@@ -202,6 +244,8 @@ theorem step_terminal_preserved {s t : State} (step : Step s t)
     (terminal : s.terminal = true) : t.terminal = true := by
   cases step with
   | poll work quantum done running => simp_all
+  | completed work quantum running => simp_all
+  | control running => simp_all
   | edge started running => simp_all
   | stopped => rfl
   | reclaim done =>

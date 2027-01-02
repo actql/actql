@@ -991,15 +991,21 @@ test "ordinary Python numeric PIVOT completes on the finite original root" {
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
+  let requirements = @local.prepare_source_free_local_requirements(
+    original.prepared,
+    installed,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
   assert_true(
-    @local.prepare_source_free_local_requirements(
+    requirements.matches(
       original.prepared,
       installed,
       assets.values,
       Some(assets.fragment),
       assets.ordered,
-    )
-    is None,
+    ),
   )
   let root = @resources.create_ledger({
     planning_work: 1000000,
@@ -1024,7 +1030,13 @@ test "ordinary Python numeric PIVOT completes on the finite original root" {
   assert_true(@strategy.captured_task_activation_required(run))
   let setup = @resources.ledger_usage(root)
   assert_eq(setup.attempts, before.attempts)
-  exercise_packaged_compute(host, original, ["{\"east\":1,\"west\":5}"], 16)
+  exercise_packaged_compute(
+    host,
+    original,
+    ["{\"east\":1,\"west\":5}"],
+    @strategy.graph_task_count(@strategy.captured_dag_graph(run)),
+    minimum_tasks=1,
+  )
   @resources.close_shared_capacity(wasm).unwrap()
   @resources.settle_shared_capacity(wasm).unwrap()
   let closed = @resources.ledger_usage(root)

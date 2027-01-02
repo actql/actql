@@ -48,7 +48,7 @@ import {after as effectAfter, before as effectBefore, definition as effectDefini
 import {fileCreateMockProject} from '../adapters/connectors/salesforce/test/mock-file-create.fixture.mjs';
 import {overlappingResourceMockProject} from '../adapters/host-node/fixtures/mock-multiple-targets.fixture.mjs';
 import {nativeFixtureContractCid} from './fixtures/native-finite-run-policy.mjs';
-import {adoptInstalledModelClient, checkControlledMockModelEffect, checkDirectFileModelEffect, directFileEffectOperation, httpsRealization,
+import {adoptInstalledModelClient, checkControlledFileModelEffect, checkDirectFileModelEffect, directFileEffectOperation, httpsRealization,
   installedModelInputs} from './fixtures/installed-file-model-effect.mjs';
 import {checkProjectFileModelApproval, checkJoinedHttpsSecondLease, checkOrderedFileModelReplyLoss, invokeJoinedModelClient, readJoinedModelLease, retainedDependentModelPrefix,
   type JoinedModelPhase} from './fixtures/installed-dependent-model.fixture.mjs';
@@ -131,7 +131,7 @@ assert(duckdbLibrary && (extra.length === 0 || storeCase !== undefined || largeM
     selection === '--project-file-model-approval' ||
     selection === '--ordered-file-model-reply-loss' ||
     selection === '--ordered-mock-model-effect' || selection === '--ordered-mock-model-effect-three-stage' ||
-    selection === '--pure-project-mock-infer' || selection === '--controlled-mock-model-effect' ||
+    selection === '--pure-project-mock-infer' || selection === '--controlled-file-model-effect' ||
     selection === '--deal-review-result-refusal' ||
     selection === '--read-only-effect' ||
     selection === '--effect-mapping-refusal' ||
@@ -1950,13 +1950,17 @@ async function checkHttpsSourceReplay() {
   const original = await stat(journal);
   const committed = inspectCommittedSourceRun(journal);
   const db = new DatabaseSync(journal, {readOnly: true});
+  let savedCompiledPlanCid: string;
   try {
     const saved = db.prepare(`SELECT json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'),
         '$.compiled_plan_cid') AS plan FROM actql_records WHERE namespace = 'client_runs'
         AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
       .all(ref.runDefinitionCid);
     assert.equal(saved.length, 1);
-    assert.equal(saved[0].plan, compiledPlanCid);
+    const {plan} = saved[0];
+    assert(typeof plan === 'string');
+    assert.equal(plan, compiledPlanCid);
+    savedCompiledPlanCid = plan;
   } finally { db.close(); }
   const manifest = inspectNamedResultManifest(journal, ref.runDefinitionCid);
   const receipt = inspectSourceReceipt(journal);
@@ -1985,7 +1989,10 @@ async function checkHttpsSourceReplay() {
   const evidence = {case: 'duckdb-static-source-explanation', sourceSha,
     explained: ['cli', 'sdk-local', 'https'], compiledPlanCid, providerIo: 0, runsDuringExplain: 0,
     submitPid: submitted.pid, coldPid: restored.pid, coldSourceOpens: 0};
-  report.push({...evidence, choices, run: ref});
+  const sourceReceipts = sources.map(({source_contract_cid, source_evidence_cid, completeness}) =>
+    ({contractCid: source_contract_cid, evidenceCid: source_evidence_cid, completeness}));
+  report.push({...evidence, choices, run: ref, coldRunDefinitionCid: cold.runDefinitionCid,
+    savedCompiledPlanCid, sourceReceipts});
   console.log(JSON.stringify({...evidence, runDefinitionCid: ref.runDefinitionCid,
     choices: choices.map(({acquisition, reason}) => ({acquisition, reason}))}));
 }
@@ -5168,22 +5175,24 @@ async function checkReadOnlyMockEffect(name: 'mock' | 'adopted-mock') {
 const effectMappingQuery = 'SELECT o.id AS id, o.StageName, o.NextStep FROM salesforce.opportunities AS o';
 const effectMappingUpdate = '|> ASSERT UNIQUE BY (id) |> RESULT updates |> EFFECT UPDATE ';
 const defaultEffectMappingTarget = 'salesforce.Opportunity';
+const effectMappingRuleMismatch = {code: 'ACTQL_E_EFFECT_MAPPING_RULE_MISMATCH', classification: 'operation_failed'};
 const effectMappingRefusalCases = [
-  {name: 'text', assignment: "StageName = 'Closed Won'"},
-  {name: 'wrong-type', assignment: 'StageName = 7'},
-  {name: 'null', assignment: 'StageName = NULL'},
-  {name: 'empty', where: 'WHERE FALSE', assignment: "StageName = 'Closed Won'"},
-  {name: 'unknown-field', assignment: "Nope = 'x'"},
-  {name: 'protected-target', target: 'salesforce.NonExistentObject', assignment: "StageName = 'Closed Won'"},
-].map(({name, assignment, target, where}) => {
+  {name: 'text', assignment: "StageName = 'Closed Won'", problem: effectMappingRuleMismatch},
+  {name: 'wrong-type', assignment: 'StageName = 7', problem: effectMappingRuleMismatch},
+  {name: 'null', assignment: 'StageName = NULL', problem: effectMappingRuleMismatch},
+  {name: 'empty', where: 'WHERE FALSE', assignment: "StageName = 'Closed Won'", problem: effectMappingRuleMismatch},
+  {name: 'unknown-field', assignment: "Nope = 'x'",
+    problem: {code: 'ClientProgramUnsupported', classification: 'implementation_limit'}},
+  {name: 'protected-target', target: 'salesforce.NonExistentObject', assignment: "StageName = 'Closed Won'",
+    problem: {code: 'ClientProgramRejected', classification: 'operation_failed'}},
+].map(({name, assignment, target, where, problem}) => {
   const protectedTarget = target !== undefined;
   return {
     name,
     input: [effectMappingQuery, where,
       effectMappingUpdate + `${target ?? defaultEffectMappingTarget} ID id SET (${assignment})`,
     ].filter(Boolean).join(' '),
-    problem: protectedTarget ? {code: 'ClientProgramRejected', classification: 'operation_failed'}
-      : {code: 'ClientProgramUnsupported', classification: 'implementation_limit'},
+    problem,
     runnable: {verdict: 'no', reasons: [{code: protectedTarget ? 'unresolved_protected' : 'implementation_limit'}]},
   };
 });
@@ -7069,7 +7078,11 @@ async function runPhase() {
       assert.equal(table.report.verdict, 'verified', JSON.stringify(table));
       assert.equal(physicalStarts, 0);
     }
-    const checked = await client.check(original, format ? {kind: 'text', format, scope: 'bound_input'} : {kind: 'program', scope: 'bound_input'});
+    // Check structured JSON through the Program contract. The subsequent SDK
+    // submission still uses the same original bytes as the CLI replay.
+    const checked = format === 'json'
+      ? await client.check(JSON.parse(wire), {kind: 'program', scope: 'bound_input'})
+      : await client.check(original, format ? {kind: 'text', format, scope: 'bound_input'} : {kind: 'program', scope: 'bound_input'});
     if (phase === 'check-units') {
       requireAdoptedModelCheck(checked, journal);
       assert.equal(physicalStarts, 0);
@@ -8859,6 +8872,25 @@ async function checkAdoptedCsvExplanation(root: string, origin: string, key: str
   const submissionRef = join(project, 'csv-explanation-submission.json');
   const runRef = join(project, 'csv-explanation-run.json');
   await writeFile(program, "SELECT name FROM local.events WHERE id = 1 |> RESULT answer\n");
+  // The same authored CSV request needs the adopted Project publication.
+  const standalone = join(root, 'csv-explain-environment-only');
+  await mkdir(standalone, {mode: 0o700});
+  const configuration = join(project, 'source');
+  const {version, native: {check_environment}} =
+    JSON.parse(await readFile(join(configuration, 'config.json'), 'utf8'));
+  await writeFile(join(standalone, 'config.json'), canonicalText({version, native: {check_environment}}));
+  await writeFile(join(standalone, check_environment.file),
+    await readFile(join(configuration, check_environment.file)));
+  const refusal = child([cli, '--mode', 'local', '--config-root', standalone, '--config-file', 'config.json',
+    '--input-root', project, 'explain', ...programArgs, '--json'], project, env, 'unadopted-csv-explanation', 1);
+  assert.equal(refusal.stdout.trim(), '');
+  const problem = JSON.parse(refusal.stderr) as {code: string; message: string};
+  assert.equal(problem.code, 'ACTQL_E_PREPARATION_FAILED');
+  assert.match(problem.message, /\[Frontend\]$/u);
+  assertNoAdoptedModelRun(journal);
+  assert.deepEqual((await readdir(standalone)).sort(), ['config.json', check_environment.file].sort());
+  report.push({case: 'unadopted-csv-explanation', sourceSha, code: problem.code, phase: 'Frontend',
+    exit: refusal.status, runs: 0});
   const sdk = async (phase: string, transport: 'local' | 'https') => {
     const command = execFileAsync(process.execPath, ['--input-type=module', '-e', projectModelApprovalClient,
       project, phase, program, journal, '0', 'csv-file-store', '', '',
@@ -8912,14 +8944,39 @@ async function checkAdoptedCsvExplanation(root: string, origin: string, key: str
     const evidence = {case: 'adopted-csv-explanation', sourceSha, providerIo: 0, runsDuringExplain: 0,
       explained: ['cli', 'sdk-local', 'https'], compiledPlanCid,
       submitPid: submitted.child.pid, coldPid, physicalStarts: cold.physicalStarts};
-    report.push({...evidence, choices, run: cold.ref});
+    const sourceReceipts = receipts.map(({source_contract_cid, source_evidence_cid, completeness}) =>
+      ({contractCid: source_contract_cid, evidenceCid: source_evidence_cid, completeness}));
+    report.push({...evidence, choices, run: saved.run_ref, coldRunDefinitionCid: cold.ref.runDefinitionCid,
+      savedCompiledPlanCid: saved.plan_view.compiled_plan_cid, sourceReceipts});
     console.log(JSON.stringify({...evidence, runDefinitionCid: cold.ref.runDefinitionCid,
       choices: choices.map(({acquisition, reason}) => ({acquisition, reason}))}));
   } finally {await rename(csv + '.explain-held', csv);}
 }
 
-async function checkProjectModelHttpParity({checkStaticSources = false} = {}) {
-  const root = join(scratch.path, 'http-check-parity');
+type ProjectModelHttpCheckCase = 'check-http-selected' | 'check-http-unselected' | 'content-before-model';
+
+async function checkProjectModelHttpParity(phase: 'check' | 'explain' = 'check') {
+  if (phase === 'explain') {
+    await checkProjectModelHttpCase(phase);
+    return;
+  }
+  const cases: readonly ProjectModelHttpCheckCase[] = [
+    'check-http-selected', 'check-http-unselected', 'content-before-model',
+  ];
+  const failures: Error[] = [];
+  for (const selected of cases) {
+    try {
+      await checkProjectModelHttpCase(selected);
+    } catch (cause) {
+      report.push({case: selected, sourceSha, status: 'failed'});
+      failures.push(new Error(selected, {cause}));
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, 'Installed Model HTTP Check cases failed');
+}
+
+async function checkProjectModelHttpCase(phase: ProjectModelHttpCheckCase | 'explain') {
+  const root = join(scratch.path, phase === 'explain' ? 'http-static-explanation' : phase);
   await mkdir(root, {mode: 0o700});
   const {key, certificate} = issueProjectModelTestCertificate(root);
   let modelSends = 0, restGets = 0, requests = 0, connections = 0;
@@ -8937,62 +8994,80 @@ async function checkProjectModelHttpParity({checkStaticSources = false} = {}) {
   await listening;
   try {
     const scenario = 'direct-project';
-    const endpoint = `https://localhost:${(provider.address() as AddressInfo).port}${adoptedDirectModelProfile(scenario).path}`;
-    for (const selected of [true, false]) {
-      const projectCheck = await prepareProjectModelHttpCheck(root, endpoint, certificate, selected, scenario);
-      const {project, env, program, journal, native, input} = projectCheck;
-      const checked = JSON.parse((await native('check', ...input)).stdout);
-      requireAdoptedModelCheck(checked, journal, selected);
+    const origin = `https://localhost:${(provider.address() as AddressInfo).port}`;
+    const endpoint = origin + adoptedDirectModelProfile(scenario).path;
+    if (phase === 'explain') {
+      const {project, env, journal, native, input} = await prepareProjectModelHttpCheck(
+        root, endpoint, certificate, true, scenario);
+      const adoptedPlan = JSON.parse((await native('explain', ...input)).stdout);
+      assert.equal(adoptedPlan.provider_io, 0);
+      assert(adoptedPlan.logical_map.steps.some((step: {operator: string}) => step.operator === 'infer'));
+      const source = join(project, 'source');
+      const standalone = join(root, 'model-check-environment-only');
+      await mkdir(standalone, {mode: 0o700});
+      const {version, native: {check_environment}} = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
+      await writeFile(join(standalone, 'config.json'), canonicalText({version, native: {check_environment}}));
+      await writeFile(join(standalone, check_environment.file), await readFile(join(source, check_environment.file)));
+      await assert.rejects(execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root',
+        standalone, '--config-file', 'config.json', '--input-root', project, 'explain', ...input],
+      {cwd: project, env, timeout: 90000}), (error: {code: number; stdout: string; stderr: string}) => {
+        assert.equal(error.code, 1);
+        assert.equal(error.stdout, '');
+        assert.match(error.stderr, /LocalOriginalModelUnavailable/u);
+        return true;
+      });
+      assert.deepEqual((await readdir(standalone)).sort(), ['config.json', check_environment.file].sort());
+      assertNoAdoptedModelRun(journal);
       assert.deepEqual(peerTraffic(), noPeerTraffic);
-      const phase = selected ? 'check-http-selected' : 'check-http-unselected';
-      const sdk = JSON.parse((await execFileAsync(process.execPath,
-        ['--input-type=module', '-e', projectModelApprovalClient, project, phase, program, journal],
-        {cwd: consumer, env, timeout: 30000})).stdout);
-      assert.deepEqual(sdk.runnable, checked.report.runnable);
-      if (checkStaticSources && selected) {
-        const adoptedPlan = JSON.parse((await native('explain', ...input)).stdout);
-        assert.equal(adoptedPlan.provider_io, 0);
-        assert(adoptedPlan.logical_map.steps.some((step: {operator: string}) => step.operator === 'infer'));
-        const source = join(project, 'source');
-        const standalone = join(root, 'model-check-environment-only');
-        await mkdir(standalone, {mode: 0o700});
-        const {version, native: {check_environment}} = JSON.parse(await readFile(join(source, 'config.json'), 'utf8'));
-        await writeFile(join(standalone, 'config.json'), canonicalText({version, native: {check_environment}}));
-        await writeFile(join(standalone, check_environment.file), await readFile(join(source, check_environment.file)));
-        await assert.rejects(execFileAsync(process.execPath, [cli, '--mode', 'local', '--config-root',
-          standalone, '--config-file', 'config.json', '--input-root', project, 'explain', ...input],
-        {cwd: project, env, timeout: 90000}), (error: {code: number; stdout: string; stderr: string}) => {
-          assert.equal(error.code, 1);
-          assert.equal(error.stdout, '');
-          assert.match(error.stderr, /LocalOriginalModelUnavailable/u);
-          return true;
-        });
-        assert.deepEqual((await readdir(standalone)).sort(), ['config.json', check_environment.file].sort());
-        requireAdoptedModelCheck(checked, journal, true);
-      }
-      assert.equal(sdk.physicalStarts, 0);
+      await checkAdoptedCsvExplanation(root, origin, key, certificate);
       assert.deepEqual(peerTraffic(), noPeerTraffic);
-      const evidence = {case: phase, sourceSha,
-        cli: {verdict: checked.report.verdict, runnable: checked.report.runnable},
-        sdk, ...peerTraffic(), runs: 0};
+      return;
+    }
+    const selected = phase !== 'check-http-unselected';
+    const projectCheck = await prepareProjectModelHttpCheck(root, endpoint, certificate, selected, scenario);
+    if (phase === 'content-before-model') {
+      const {project} = projectCheck;
+      const program = join(project, 'content-before-model.json');
+      await writeFile(program, canonicalText(contentBeforeModelCheckProgram));
+      const refused = await checkAndRejectUnavailableModel({...projectCheck, program,
+        input: ['--format', 'json', '--program-file', basename(program), '--json'],
+      }, 'content-before-model-cli');
+      assert.deepEqual(peerTraffic(), noPeerTraffic);
+      const evidence = {case: 'content-before-model', sourceSha, ...refused, ...peerTraffic(), runs: 0};
       report.push(evidence);
       console.log(JSON.stringify(evidence));
-      if (selected) {
-        const program = join(project, 'content-before-model.json');
-        await writeFile(program, canonicalText(contentBeforeModelCheckProgram));
-        const refused = await checkAndRejectUnavailableModel({...projectCheck, program,
-          input: ['--format', 'json', '--program-file', basename(program), '--json'],
-        }, 'content-before-model-cli');
-        assert.deepEqual(peerTraffic(), noPeerTraffic);
-        const evidence = {case: 'content-before-model', sourceSha, ...refused, ...peerTraffic(), runs: 0};
-        report.push(evidence);
-        console.log(JSON.stringify(evidence));
-      }
+      return;
     }
-    if (checkStaticSources) {
-      await checkAdoptedCsvExplanation(root, `https://localhost:${(provider.address() as AddressInfo).port}`, key, certificate);
-      assert.deepEqual(peerTraffic(), noPeerTraffic);
-    }
+    const {project, env, program, journal, native, input} = projectCheck;
+    const readCheckJournal = () => {
+      const database = new DatabaseSync(journal, {readOnly: true});
+      try {
+        const work = database.prepare(`SELECT count(*) AS total FROM actql_records
+          WHERE namespace IN ('client_model_call_scopes', 'client_model_call_originals',
+            'client_model_call_settlements')`).get()!.total;
+        const {uses, claims} = countSourceCredentialJournalEntries(project);
+        return {modelWork: work, credentialUses: uses, credentialClaims: claims};
+      } finally { database.close(); }
+    };
+    const checked = JSON.parse((await native('check', ...input)).stdout);
+    requireAdoptedModelCheck(checked, journal, selected);
+    const noModelWork = {modelWork: 0, credentialUses: 0, credentialClaims: 0};
+    const cliJournal = readCheckJournal();
+    assert.deepEqual(cliJournal, noModelWork);
+    assert.deepEqual(peerTraffic(), noPeerTraffic);
+    const sdk = JSON.parse((await execFileAsync(process.execPath,
+      ['--input-type=module', '-e', projectModelApprovalClient, project, phase, program, journal],
+      {cwd: consumer, env, timeout: 30000})).stdout);
+    assert.deepEqual(sdk.runnable, checked.report.runnable);
+    const sdkJournal = readCheckJournal();
+    assert.deepEqual(sdkJournal, noModelWork);
+    assert.equal(sdk.physicalStarts, 0);
+    assert.deepEqual(peerTraffic(), noPeerTraffic);
+    const evidence = {case: phase, sourceSha,
+      cli: {verdict: checked.report.verdict, runnable: checked.report.runnable},
+      sdk, journal: {cli: cliJournal, sdk: sdkJournal}, ...peerTraffic(), runs: 0};
+    report.push(evidence);
+    console.log(JSON.stringify(evidence));
   } finally {
     provider.closeAllConnections();
     await new Promise<void>((resolve, reject) => provider.close(error => error ? reject(error) : resolve()));
@@ -11556,7 +11631,7 @@ async function checkInstalledSigned64SumDuckDB() {
 async function checkInstalledSourceInterop() {
   const checks = await Promise.allSettled([
     checkDuckDBSources(), checkFileSources(), checkSourceAcquisitionRefusals(), checkInstalledSigned64Csv(), checkInstalledSigned64Sum(),
-    checkCancelledSaveReplay(), checkControlledMockModelEffect(modelContext),
+    checkCancelledSaveReplay(), checkControlledFileModelEffect(modelContext),
     checkHttpsSourceReplay(), checkLocalSourceRegistrationVisibility(), checkAdoptedSourceNamespace(),
     checkLocalProjectFileDiagnostic(), checkLocalProjectStoreStaging(), checkLocalProjectListingCapacity(),
     checkLocalProjectCsvExtent(), checkLargeProjectCsvSourceProgress(), checkProjectCsvRecovery(),
@@ -11594,7 +11669,7 @@ async function checkInstalledSourceInterop() {
   checks.push(...await checkAdoptedDependentModelRecovery());
   checks.push(...await checkAdoptedDependentModelReplyLoss());
   checks.push(...await Promise.allSettled([
-    checkProjectModelHttpParity({checkStaticSources: true}),
+    checkProjectModelHttpParity(), checkProjectModelHttpParity('explain'),
     checkProjectModelApproval('without-large-file'),
     checkProjectCsvModelApproval(),
     checkProjectModelApproval('values-store'),
@@ -11710,8 +11785,8 @@ try {
     await checkDealReviewResultRefusal();
   } else if (selection === '--pure-project-mock-infer') {
     await checkPureProjectMockInfer();
-  } else if (selection === '--controlled-mock-model-effect') {
-    await checkControlledMockModelEffect(modelContext);
+  } else if (selection === '--controlled-file-model-effect') {
+    await checkControlledFileModelEffect(modelContext);
   } else if (selection === '--read-only-effect') {
     const failures: unknown[] = [];
     for (const check of [() => checkReadOnlyMockEffect('mock'), () => checkReadOnlyMockEffect('adopted-mock'),
@@ -11728,14 +11803,20 @@ try {
   } else if (selection === '--duckdb-source-start-order') {
     await checkDuckDbSourceStartOrder();
   } else if (selection === '--static-source-explanation') {
-    await checkLocalSourceRegistrationVisibility();
-    await checkProjectModelHttpParity({checkStaticSources: true});
-    await checkHttpsSourceReplay();
-    await checkInstalledProjectQuery('csv-static-source-explanation',
-      'SELECT o.id AS oid,p.id AS pid,p.amount FROM local.orders o ' +
-      'LEFT JOIN local.payments p ON o.customer_id=p.customer_id AND o.region=p.region ORDER BY oid,pid',
-      projectCsvJoinRows.map(({oid, pid, amount}) => ({oid, pid, amount})),
-      {local: ['orders', 'payments']}, true);
+    const failures: unknown[] = [];
+    for (const check of [
+      checkLocalSourceRegistrationVisibility,
+      () => checkProjectModelHttpParity('explain'),
+      checkHttpsSourceReplay,
+      () => checkInstalledProjectQuery('csv-static-source-explanation',
+        'SELECT o.id AS oid,p.id AS pid,p.amount FROM local.orders o ' +
+        'LEFT JOIN local.payments p ON o.customer_id=p.customer_id AND o.region=p.region ORDER BY oid,pid',
+        projectCsvJoinRows.map(({oid, pid, amount}) => ({oid, pid, amount})),
+        {local: ['orders', 'payments']}, true),
+    ]) {
+      try { await check(); } catch (error) { failures.push(error); }
+    }
+    if (failures.length) throw new AggregateError(failures, 'Installed static Source explanations');
   } else if (selection === '--file-create-from-model') {
     await checkDirectFileEffect('local', 'sdk', undefined, fileCreateMockProject({fromModel: true}));
   } else if (selection === '--signed64-sum') {

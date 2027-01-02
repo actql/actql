@@ -40,107 +40,11 @@ fn assert_local_managed_set_variant(
     None,
   ).unwrap()
 
-  // Each input and the set run as separate selected tasks.
-  let graph = @strategy.captured_dag_graph(run)
-  assert_eq(@strategy.graph_task_count(graph), 6)
-  assert_eq(
-    @strategy.graph_task_interval(graph, 3).map(interval => {
-      (interval.first, interval.end)
-    }),
-    Some((2, 3)),
-  )
-  assert_eq(@local_driver.local_dispatch_rejection(installed, 3), None)
-  let left_live = Ref(true)
-  let (left_ops, left) = run_local_managed_test_task(
-    installed,
-    run,
-    1,
-    [],
-    [],
-    1,
-    left_live,
-  )
-  let right_live = Ref(true)
-  let (right_ops, right) = run_local_managed_test_task(
-    installed,
-    run,
-    2,
-    [],
-    [],
-    2,
-    right_live,
-  )
-  let producer_live = Ref(true)
-  let set_advances = Ref(0)
-  let (producer_ops, produced) = run_local_managed_test_task(
-    installed,
-    run,
-    3,
-    [left, right],
-    [local_managed_test_rows(left_ops), local_managed_test_rows(right_ops)],
-    3,
-    producer_live,
-    execution_quantum=1,
-    execution_advances=Some(set_advances),
-    require_provider=true,
-  )
-  assert_true(set_advances.val > 4)
-  let rows = local_managed_test_rows(producer_ops)
-  assert_eq(rows, expected)
-
-  let first_live = Ref(true)
-  let (first_ops, first) = run_local_managed_test_task(
-    installed,
-    run,
-    4,
-    [produced],
-    [rows],
-    4,
-    first_live,
-  )
-  let second_live = Ref(true)
-  let (second_ops, second) = run_local_managed_test_task(
-    installed,
-    run,
-    5,
-    [produced],
-    [rows],
-    5,
-    second_live,
-  )
-  assert_eq(local_managed_test_rows(first_ops), rows)
-  assert_eq(local_managed_test_rows(second_ops), expected_reordered)
-
-  first_live.val = false
-  @strategy.close_captured_task_output(run, 4)
-  (first_ops.close)()
-  (first_ops.cleanup_refresh)() |> ignore
-  assert_false(@execution.managed_completed_output_available(first))
-  assert_true(@execution.managed_completed_output_available(second))
-  assert_true(@execution.managed_completed_output_available(produced))
-
-  second_live.val = false
-  @strategy.close_captured_task_output(run, 5)
-  (second_ops.close)()
-  (second_ops.cleanup_refresh)() |> ignore
-  producer_live.val = false
-  @strategy.close_captured_task_output(run, 3)
-  (producer_ops.close)()
-  (producer_ops.cleanup_refresh)() |> ignore
-  for pair in [(1, left_live, left_ops), (2, right_live, right_ops)] {
-    let (task, live, ops) = pair
-    live.val = false
-    @strategy.close_captured_task_output(run, task)
-    (ops.close)()
-    (ops.cleanup_refresh)() |> ignore
-  }
-  @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
-  @strategy.refresh_captured_retention(run)
-  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-  assert_eq(usage.reserved_execution_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.held_bytes, 0L)
+  check_local_managed_graph_results(installed, run, [
+    ("set_rows", "r", expected, 4),
+    ("consumer_a", "r", expected, 0),
+    ("consumer_b", "r", expected_reordered, 0),
+  ])
   @mock.close_mock_query_issuer(issuer)
 }
 

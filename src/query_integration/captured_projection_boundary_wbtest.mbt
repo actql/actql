@@ -66,38 +66,14 @@ test "captured projection consumes the acquisition port before publishing its la
     execution_bytes: 134217728L,
   }).unwrap()
   let run = @strategy.open_captured_dag(graph, source, ledger).unwrap()
-  assert_eq(@strategy.graph_task_count(graph), 4)
-  assert_eq(
-    @strategy.graph_task_interval(graph, 0).map(interval => {
-      (interval.first, interval.end)
-    }),
-    Some((0, 2)),
-  )
-  assert_eq(@strategy.graph_task_target(graph, 0), Some(@pipeline.Step(1)))
-  assert_eq(
-    @strategy.graph_task_interval(graph, 1).map(interval => {
-      (interval.first, interval.end)
-    }),
-    Some((2, 3)),
-  )
-  assert_eq(
-    @strategy.graph_task_interval(graph, 2).map(interval => {
-      (interval.first, interval.end)
-    }),
-    Some((3, 4)),
-  )
-  assert_eq(
-    @strategy.graph_stage_target_task(graph, 0, @pipeline.Step(3)),
-    Some(2),
-  )
-  let edge = @strategy.graph_data_at(graph, 0).unwrap()
-  assert_eq(
-    (edge.producer, edge.consumer, edge.target),
-    (0, 1, @pipeline.Step(1)),
-  )
-  assert_eq(@strategy.data_edge_operation_input(edge), Some((2, 0)))
-  assert_true(@strategy.graph_ordered_inputs_complete(graph))
-  let input = @strategy.captured_task_input(run, 1, 100, 10000).unwrap()
+  let (receiver, slot) = assert_captured_boundary_ports(graph, 3)
+  let input = @strategy.captured_task_input(
+    run,
+    receiver,
+    100,
+    10000,
+    input_index=slot,
+  ).unwrap()
   assert_eq(@execution.producer_read_row_count(input), 3)
   assert_true(@execution.producer_read_available(input))
   assert_true(@execution.producer_read_has_cell_access(input))

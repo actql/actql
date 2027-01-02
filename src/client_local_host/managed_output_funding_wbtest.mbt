@@ -176,42 +176,26 @@ test "actual Task accepts exact output backing when a spare page cannot fit" {
 }
 
 ///|
-test "small actual output completes on tight original retention despite large declared maximum" {
+fn small_managed_output_retention(
+  remaining : Int64?,
+) -> (Int64, @local_driver.LocalDispatchIssue?) raise {
   let value = captured_tasks_fixture()
   let before = @resources.ledger_usage(value.ledger)
   let (run, dispatch) = metered_tail_dispatch(value)
   let (startup, _) = @local_driver.local_managed_dispatch_site_capacity(
     dispatch,
   ).unwrap()
-  // Two earlier two-row buffers and the final two-row scratch coexist.
-  // The existing reference-free finalizer also retains 3528 metadata bytes:
-  // twelve growing arrays plus its column/finish/row/receipt controls (width1).
-  // Full-copy occurrence tuples and publication-bridge aliases add the same
-  // bounded 6H/24R/5W control representation before the next row reservation.
-  // Derive its fixture allowance from the unchanged common tariffs. This is
-  // constructor overhead, not declared-row payload or a larger product quota.
-  let original_projection_controls = @execution.preparation_representation_cost({
-      record_headers: 6L,
-      reference_slots: 24L,
-      scalar_words: 5L,
-      owned_utf16_units: 0L,
-      owned_wire_bytes: 0L,
-    },
-  ).unwrap()
+  let held = before.held_bytes + before.reserved_retention_bytes
+  let blocked = match remaining {
+    Some(limit) =>
+      @resources.ledger_limits(value.ledger).retained_bytes - held - limit
+    // Make this run's finalization peak observable over the earlier Source
+    // preparation peak in the original Ledger. The sibling consumes no attempts.
+    None => before.peak_retention_bytes - held + 1L
+  }
+  assert_true(blocked >= 0L)
+  let blocker = @resources.reserve_capacity(value.ledger, blocked, 0L).unwrap()
   let output = 2L * managed_funding_id_row_bytes()
-  let actual = 3L * output + 3528L + original_projection_controls
-  assert_true(
-    startup + actual < value.requirements.maximum_limits().retained_bytes,
-  )
-  let block = @resources.reserve_capacity(
-    value.ledger,
-    @resources.ledger_limits(value.ledger).retained_bytes -
-    before.held_bytes -
-    before.reserved_retention_bytes -
-    startup -
-    actual,
-    0L,
-  ).unwrap()
   let operations = @local_driver.start_local_managed_dispatch_node(dispatch).unwrap()
   let task : LocalValuesTaskExecution = {
     operations,
@@ -227,33 +211,54 @@ test "small actual output completes on tight original retention despite large de
     operations.storage_bytes,
     available,
   ).unwrap()
-  let mut finished = false
+  let mut finalization : Result[Unit, @local_driver.LocalDispatchIssue]? = None
   for _ in 0..<100000 {
-    if (operations.advance_finalization)(1).unwrap().complete {
-      finished = true
-      break
+    match (operations.advance_finalization)(1) {
+      Ok(progress) =>
+        if progress.complete {
+          finalization = Some(Ok(()))
+          break
+        }
+      Err(issue) => {
+        finalization = Some(Err(issue))
+        break
+      }
     }
   }
-  assert_true(finished)
-  let _ = (operations.settle)().unwrap()
-  task.settled = true
-  let completed = (operations.complete)(
-    payload.val.unwrap(),
-    operations.storage_bytes,
-    available,
-  ).unwrap()
-  task.completed = Some(completed)
-  assert_eq(
-    @execution.managed_completed_output_storage_bytes(completed),
-    Some(startup + output),
-  )
-  assert_eq(
-    @resources.ledger_usage(value.ledger).held_bytes - before.held_bytes,
-    startup + output,
-  )
-  assert_true(@strategy.captured_task_completed(run, 1))
-  // The fixture Host drops its actual retained payload after the last use.
-  // A constant-true storage callback cannot acknowledge its destruction.
+  let issue = match finalization.unwrap() {
+    Ok(_) => {
+      assert_true((operations.settle)().unwrap() is InputsReturned)
+      task.settled = true
+      let completed = (operations.complete)(
+        payload.val.unwrap(),
+        operations.storage_bytes,
+        available,
+      ).unwrap()
+      task.completed = Some(completed)
+      assert_eq(
+        @execution.managed_completed_output_storage_bytes(completed),
+        Some(startup + output),
+      )
+      assert_eq(
+        @resources.ledger_usage(value.ledger).held_bytes - before.held_bytes,
+        startup + output,
+      )
+      assert_true(@strategy.captured_task_completed(run, 1))
+      None
+    }
+    Err(issue) => {
+      assert_false(@strategy.captured_task_completed(run, 1))
+      Some(issue)
+    }
+  }
+  let high_water = @resources.ledger_usage(value.ledger).peak_retention_bytes
+  assert_true(high_water > before.peak_retention_bytes)
+  let peak = high_water - held - blocked
+  assert_true(peak < value.requirements.maximum_limits().retained_bytes)
+  if issue is None {
+    assert_true(peak >= startup + output)
+  }
+  // The owning fixture drops its retained payload before acknowledging cleanup.
   payload.val = None
   let mut closed = false
   for _ in 0..<10000 {
@@ -263,13 +268,61 @@ test "small actual output completes on tight original retention despite large de
     }
   }
   assert_true(closed)
-  @resources.settle_capacity(value.ledger, block).unwrap()
+  @resources.settle_capacity(value.ledger, blocker).unwrap()
   let after = @resources.ledger_usage(value.ledger)
   assert_eq(after.attempts, before.attempts + 1)
   assert_eq(after.held_bytes, before.held_bytes)
   assert_eq(after.reserved_retention_bytes, before.reserved_retention_bytes)
   assert_eq(after.reserved_execution_bytes, before.reserved_execution_bytes)
+  assert_true(@row_source_host.row_capture_source(value.capture) is Ok(_))
   captured_tasks_close_source(value)
+  (peak, issue)
+}
+
+///|
+test "small actual output completes on tight original retention despite large declared maximum" {
+  let (normal_peak, baseline_issue) = small_managed_output_retention(None)
+  assert_true(baseline_issue is None)
+  // A constrained ledger can switch to the provider's smaller backing.
+  // Measure that path before using a one-byte deficit as a refusal witness.
+  let (tight_peak, tight_issue) = small_managed_output_retention(
+    Some(normal_peak - 1L),
+  )
+  let peak = match tight_issue {
+    None => {
+      assert_true(tight_peak < normal_peak)
+      tight_peak
+    }
+    Some(
+      @local_driver.ExecutionCapacityRefusal(
+        @resources.RetentionLimit,
+        needed,
+        available,
+        _,
+      ),
+    ) => {
+      assert_eq(needed, available + 1L)
+      normal_peak
+    }
+    Some(_) => fail("expected measured backing or original retention refusal")
+  }
+  let (exact, exact_issue) = small_managed_output_retention(Some(peak))
+  assert_eq(exact, peak)
+  assert_true(exact_issue is None)
+  let (_, short_issue) = small_managed_output_retention(Some(peak - 1L))
+  guard short_issue
+    is Some(
+      @local_driver.ExecutionCapacityRefusal(
+        @resources.RetentionLimit,
+        needed,
+        available,
+        policy,
+      ),
+    ) else {
+    fail("one byte below the actual retention peak must refuse finalization")
+  }
+  assert_eq(needed, available + 1L)
+  assert_true(policy >= available)
 }
 
 ///|

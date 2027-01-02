@@ -960,6 +960,7 @@ pub(all) enum EffectStaticCheckDisposition {
   InvalidContext
   InternalCheckFailure
   Unclassified
+  MappingRuleMismatch
 }
 
 #derive(Eq, @debug.Debug)

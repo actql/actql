@@ -89,8 +89,7 @@ fn select_client_compiler_content_output(
   model : ClientInferPlanGraph?,
   policy : @publication.CapturedEffectDependencyBody?,
 ) -> Result[ClientCompilerContentPlan, ClientSerializationEffectPlanIssue] {
-  let (rows, bytes) = match
-    read_client_content_bounds(owner, model is Some(_)) {
+  let (rows, bytes) = match read_client_content_bounds(owner) {
     Ok(bounds) => bounds
     Err(issue) => return Err(issue)
   }

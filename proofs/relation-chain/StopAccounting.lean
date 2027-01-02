@@ -100,11 +100,15 @@ theorem run_budget {s t : State} (run : Run s t) :
 
 theorem chain_accounting (budget : Nat) (t : State) (run : Run (initial budget) t) :
     reported t = t.productive.childWork + t.productive.handoffWork + t.stopWork ∧
-    t.productive.used ≤ budget := by
+    t.productive.used ≤ budget ∧
+    t.productive.reported ≤ (t.productive.completedOperations + 1) * budget := by
   have h := run_accounted run (RelationChain.initial_accounted budget)
   have sameBudget : t.productive.budget = budget := by simpa [initial] using run_budget run
-  rcases h with ⟨report, sum, bounded⟩
-  exact ⟨by simp only [reported]; omega, by omega⟩
+  rcases h with ⟨report, within, total⟩
+  refine ⟨by simp [reported, report, Nat.add_assoc], by omega, ?_⟩
+  rw [← sameBudget, Nat.add_mul]
+  simp only [Nat.one_mul]
+  omega
 
 theorem stop_poll_reporting (s : State) (work : Nat) (done : Bool) :
     reported (stopPoll s work done) = reported s + work ∧
@@ -158,7 +162,7 @@ theorem exhausted_witness : reported stopped = 3 ∧ stopped.productive.used = 1
 
 theorem exhausted_witness_run : Run (initial 1) stopped := by
   apply Run.cons (Step.productive (initial 1) _ rfl
-    (RelationChain.Step.poll (RelationChain.initial 1) 1 1 false rfl (by decide) (by decide) (by decide)))
+    (RelationChain.Step.poll (RelationChain.initial 1) 1 1 false rfl rfl (by decide) (by decide) (by decide)))
   apply Run.cons (Step.request productiveOne)
   apply Run.cons (Step.stopPoll exhausted 1 1 false rfl rfl (by decide) (by decide) (Or.inr (by decide)))
   apply Run.cons (Step.stopPoll pendingStop 1 1 true rfl rfl (by decide) (by decide) (Or.inl rfl))

@@ -1,5 +1,10 @@
 ///|
 test "ordinary keyed count chain reserves only one cleaned child scratch envelope" {
+  check_ordinary_keyed_count_chain_scratch_capacity()
+}
+
+///|
+fn check_ordinary_keyed_count_chain_scratch_capacity() -> Unit raise {
   let (run, issuer) = captured_graph_fixture(
     count=true,
     count_filter_chain=true,
@@ -27,7 +32,7 @@ test "ordinary keyed count chain reserves only one cleaned child scratch envelop
     limits.guards,
   ).unwrap()
   let mut retained = 0L
-  let mut scratch = 0L
+  let mut peak = 0L
   let count = @execution.generated_sequence_step_count(sequence)
   assert_eq(count, 3)
   for index in 0..<count {
@@ -43,21 +48,19 @@ test "ordinary keyed count chain reserves only one cleaned child scratch envelop
     let child = @local_connector.managed_provider_capacity(
       child_provider, selected,
     ).unwrap()
+    // The active child's execution includes its new output. Only outputs
+    // of already completed children are held in addition to that envelope.
+    peak = Int64::max(peak, retained + child.execution_bytes)
     retained += child.retained_bytes
-    scratch = Int64::max(scratch, child.execution_bytes)
   }
   assert_eq(capacity.retained_bytes, base.retained_bytes)
   // Two fixed preparation handles coexist with child and output custody:
   // input selection and the common read cursor, 256 bytes each.
   assert_eq(
     capacity.execution_bytes,
-    // The generic sequence's execution quote is not an ordering oracle for
-    // this audited chain. Its persistent output floor and the independently
-    // coheld child outputs/scratch/handles are simultaneous obligations.
     Int64::max(
       base.retained_bytes,
-      retained +
-      scratch +
+      peak +
       count.to_int64() * 256L +
       512L +
       capacity_evidence_selection_bytes(),

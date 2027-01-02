@@ -2,7 +2,8 @@
 example (budget : Nat) (s : RelationChainStop.State)
     (run : RelationChainStop.Run (RelationChainStop.initial budget) s) :
     RelationChainStop.reported s = s.productive.childWork + s.productive.handoffWork + s.stopWork ∧
-    s.productive.used ≤ budget := RelationChainStop.chain_accounting budget s run
+    s.productive.used ≤ budget ∧
+    s.productive.reported ≤ (s.productive.completedOperations + 1) * budget := RelationChainStop.chain_accounting budget s run
 
 example (s : RelationChainStop.State) (work : Nat) (done : Bool) :
     RelationChainStop.reported (RelationChainStop.stopPoll s work done) = RelationChainStop.reported s + work ∧

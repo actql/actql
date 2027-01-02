@@ -9,7 +9,7 @@ test('executed early-retirement checker admits 19 added and 36 reused typed/axio
   const result = spawnSync(process.execPath, ['retirement-check.mjs'], {cwd, encoding: 'utf8', timeout: 60000});
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /Checked 55 theorems, expected claim types and axiom dependencies/);
+  assert.match(result.stdout, /Checked 58 theorems, expected claim types and axiom dependencies/);
 });
 for (const [label, name, replacement] of [
   ['original productive budget', 'chain_accounting',

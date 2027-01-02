@@ -229,22 +229,32 @@ test "only an admitted saved computation selects the original approval facility 
     payload_facility_bytes: 2048L,
     limits: { ..read.limits, retained_bytes: 768L, execution_bytes: 1024L, },
   }
-  guard saved.select_request_compute(true) is Some(selected) else {
-    fail("approved preparation lost its Compute selection")
+  let intent = @run_host.prepare_client_submitted_intent(
+    (
+      #|{"input":{"format":"sql","text":"SELECT 1 AS id"},"kind":"aql","parameters":null}
+    ),
+    65536,
+    8192,
+    64,
+  ).unwrap()
+  let replay = SavedComputation(intent)
+  guard saved.select_request_compute(replay) is Some(selected) else {
+    fail("saved computation lost its original Compute facility")
   }
   assert_true(saved.kind == SavedEffectApply)
   assert_true(selected.kind == SourceFreeCompute)
   assert_eq(selected.domain_bytes, saved.domain_bytes)
   assert_eq(selected.payload_facility_bytes, saved.payload_facility_bytes)
   assert_eq(selected.limits, saved.limits)
-  assert_true(saved.select_request_compute(false) is None)
-  assert_true(selected.select_request_compute(true) is None)
-  assert_true(
-    selected.select_request_compute(false)
-    is Some({ kind: SourceFreeCompute, .. }),
-  )
-  assert_true(read.select_request_compute(true) is None)
-  assert_true(read.select_request_compute(false) is None)
+  assert_true(saved.select_request_compute(UnpreparedRequest) is None)
+  assert_true(saved.select_request_compute(PreparedRequest(intent)) is None)
+  for computation in [replay, UnpreparedRequest, PreparedRequest(intent)] {
+    let compute = selected.select_request_compute(computation).unwrap()
+    assert_true(compute.kind == SourceFreeCompute)
+    assert_eq(compute.limits, selected.limits)
+  }
+  assert_true(read.select_request_compute(replay) is None)
+  assert_true(read.select_request_compute(UnpreparedRequest) is None)
 }
 
 ///|

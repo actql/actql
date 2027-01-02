@@ -1146,7 +1146,11 @@ test "File Effect and its Result receiver use one producer and return both alias
         program["results"] is Object(results) else {
         fail("expected the original File Effect")
       }
-      stages.push(
+      // Publish the independent sibling before the terminal Effect. Appending
+      // it after the Effect would implicitly require that Effect's success.
+      let effect_stage = stages.length()
+      stages.insert(
+        effect_stage - 1,
         @json.parse(
           (
             #|{"id":"public_note","inputs":{"rows":{"result":{"stage":"input","result":"rows"}}},"from":"rows","steps":[{"select":["id"],"as":"selected"}],"results":{"note":{"from":"selected","fields":["id"]}}}
@@ -1218,7 +1222,7 @@ test "File Effect and its Result receiver use one producer and return both alias
         ).unwrap()
         let operation = @local.prepare_installed_effect_operation_demand(
           prepared,
-          1,
+          effect_stage,
           "save",
           [extent],
           [extent],
@@ -1413,5 +1417,6 @@ test "File Effect and its Result receiver use one producer and return both alias
         )
       }
     },
+    request_preparation=limits,
   )
 }

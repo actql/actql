@@ -368,7 +368,9 @@ test "installed Content node bound is original-contextual and never a global ref
   let content = installed_effect_content_fixture(keep_content=true)
   let owner = @lower.serialization_owner(content.component.barrier)
   let (contract, nodes, _) = installed_content_schema_node_bound(
-    installed_effect_content_schema_bounds(content), owner, 10000,
+    installed_effect_content_schema_bounds(content),
+    owner,
+    10000,
   ).unwrap()
   assert_eq(nodes, content.reference_nodes)
   assert_true(
@@ -395,9 +397,21 @@ test "installed Content node bound is original-contextual and never a global ref
   )
   let foreign = installed_effect_content_fixture(keep_content=true)
   assert_true(
-    installed_content_schema_node_bound(installed_effect_content_schema_bounds(foreign), owner, 10000) is None,
+    installed_content_schema_node_bound(
+      installed_effect_content_schema_bounds(foreign),
+      owner,
+      10000,
+    )
+    is None,
   )
-  assert_true(installed_content_schema_node_bound(installed_effect_content_schema_bounds(content), owner, 0) is None)
+  assert_true(
+    installed_content_schema_node_bound(
+      installed_effect_content_schema_bounds(content),
+      owner,
+      0,
+    )
+    is None,
+  )
 }
 
 ///|
@@ -419,14 +433,33 @@ fn serialization_fixture_input_rows(
 }
 
 ///|
+fn finish_serialization_prefix_for_test(
+  prefix : ClientSerializationPrefix,
+) -> @execution.CompletedOutput raise {
+  let mut completed = None
+  for _ in 0..<1000 {
+    match advance_client_serialization_prefix(prefix, 256).unwrap() {
+      @local.Complete(output, ..) => {
+        completed = Some(output)
+        break
+      }
+      @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
+      _ => fail("the Serialization producer did not complete")
+    }
+  }
+  completed.unwrap()
+}
+
+///|
 fn start_buffered_effect_content_fixture(
   content : ClientInstalledEffectContentPreparation,
   max_input_rows : Int32,
 ) -> (
   ClientSerializationPrefix,
+  ClientSerializationPrefix,
   Ref[ClientLocalContentStep?],
   @resources.Ledger,
-) {
+) raise {
   let contracts = prepare_installed_sequence_contracts(
     source_query_original_registry,
     source_query_original_values,
@@ -466,24 +499,82 @@ fn start_buffered_effect_content_fixture(
     family=[buffered.provider],
   ).unwrap()
   let capacity = @local.managed_provider_capacity(provider, sequence).unwrap()
-  let ledger = serialization_test_ledger(536870912L, 536870912L)
-  let prefix = start_serialization_prefix_provider(
-    sequence,
-    provider,
-    capacity,
+  let graph = @strategy.checked_effect_computation_graph(
+    @publication_host.prepared_client_effect_computation_graph(content.prepared),
+  )
+  let incoming = []
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if edge.consumer == content.component.task {
+      incoming.push(edge)
+    }
+  }
+  guard incoming is [edge] &&
+    @graph.graph_data_producer_target_matches(graph, edge) &&
+    @strategy.graph_task_input_count(graph, edge.producer) == Some(0) else {
+    fail("the buffered Content requires its original VALUES producer")
+  }
+  let upstream = sequences[edge.producer]
+  let upstream_provider = @local.local_bounded_relation_provider(
+    execution, measurement, upstream,
+  ).unwrap()
+  let upstream_capacity = @local.managed_provider_capacity(
+    upstream_provider, upstream,
+  ).unwrap()
+  let ledger = @resources.create_ledger({
+    planning_work: 0,
+    attempts: 2,
+    holdings: 0,
+    transfer_bytes: 0L,
+    retained_bytes: 536870912L,
+    execution_bytes: 536870912L,
+  }).unwrap()
+  let producer = start_serialization_prefix_provider(
+    upstream,
+    upstream_provider,
+    upstream_capacity,
     [],
     execution,
     measurement,
     ledger,
     None,
   ).unwrap()
-  (prefix, active, ledger)
+  let output = finish_serialization_prefix_for_test(producer)
+  let owner = @execution.generated_sequence_owner(sequence)
+  let issuer = @execution.generated_sequence_owner(upstream)
+  assert_true(
+    @execution.completed_output_matches_port(output, issuer, edge.target),
+  )
+  let binding = match edge.operation_input {
+    Some((step, operand)) =>
+      @execution.bind_completed_operation_input(
+        owner, step, operand, issuer, output,
+      )
+    None => @execution.bind_completed_input(owner, edge.input, issuer, output)
+  }
+  let read = @execution.prepare_producer_read(
+    owner,
+    binding.unwrap(),
+    execution.rows.operation_entries,
+    measurement.max_bytes,
+  ).unwrap()
+  let prefix = start_serialization_prefix_provider(
+    sequence,
+    provider,
+    capacity,
+    [@local.managed_provider_relation_input(read)],
+    execution,
+    measurement,
+    ledger,
+    None,
+  ).unwrap()
+  (prefix, producer, active, ledger)
 }
 
 ///|
 test "buffered Effect measures the completed input inside the original task before holding its Content" {
   let content = installed_effect_content_fixture(keep_content=true)
-  let (prefix, active, ledger) = start_buffered_effect_content_fixture(
+  let (prefix, producer, active, ledger) = start_buffered_effect_content_fixture(
     content,
     content.component.max_rows,
   )
@@ -519,6 +610,7 @@ test "buffered Effect measures the completed input inside the original task befo
   }
   assert_true(stopped)
   assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
+  assert_true(cleanup_client_serialization_prefix(producer).unwrap())
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
 }
 
@@ -530,7 +622,7 @@ test "buffered Effect preserves explicit serialization row and byte refusals and
       keep_content=true,
       max_content_bytes=if byte_limit { 1 } else { 32 },
     )
-    let (prefix, active, ledger) = start_buffered_effect_content_fixture(
+    let (prefix, producer, active, ledger) = start_buffered_effect_content_fixture(
       content, 3,
     )
     let failure = for _ in 0..<1000 {
@@ -551,6 +643,7 @@ test "buffered Effect preserves explicit serialization row and byte refusals and
       client_local_content_step_generation(active.val.unwrap()) is None,
     )
     assert_true(cleanup_client_serialization_prefix(prefix).unwrap())
+    assert_true(cleanup_client_serialization_prefix(producer).unwrap())
     assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
   }
 }

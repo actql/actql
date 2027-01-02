@@ -7,7 +7,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
   let declaration = request_model_module_declaration()
   let (environment, _) = effect_model_plan_source(declaration=Some(declaration))
   let document =
-    #|{"version":"actql/0.1","id":"same-stage-acquired-serialized-model","stages":[{"id":"main","inputs":{"remote":{"connector":"model/source-fixture","resource":"r","view":"records"}},"steps":[{"from":"remote","filter":"id >= 0","as":"scan"},{"select":["id"],"as":"captured"},{"assert_rows":{"unique_by":["id"]},"as":"unique_input"},{"serialize":{"format":"jsonl","fields":["id"],"name":"out.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":1,"max_bytes":128}},"as":"attachment"},{"assert_rows":{"unique_by":["name"]},"as":"unique_attachment"},{"infer":{"contract":"model-task:risk-score.v1","key":"name","input":{"text":{"field":"name"}}},"as":"inferred"}],"results":{"answer":{"from":"inferred","fields":["name","outcome","value"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
+    #|{"version":"actql/0.1","id":"same-stage-acquired-serialized-model","stages":[{"id":"main","inputs":{"remote":{"connector":"model/source-fixture","resource":"r","view":"records"}},"steps":[{"from":"remote","filter":"id >= 0","as":"scan"},{"select":["id"],"as":"captured"},{"assert_rows":{"unique_by":["id"]},"as":"unique_input"},{"infer":{"contract":"model-task:risk-score.v1","key":"id","input":{"text":{"literal":"sample"}}},"as":"inferred"},{"serialize":{"format":"jsonl","fields":["id"],"name":"out.jsonl","order_by":[{"id":"asc"}],"bounds":{"max_rows":1,"max_bytes":128}},"as":"attachment"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
   let ordinary = client_local_preparation_initial_limits(
     client_local_resource_policy(),
   ).unwrap()
@@ -183,18 +183,10 @@ test "same-stage acquired serialized Model preserves original capture module inp
   let contracts = request_program_module_contracts()
   let manifests = request_program_module_manifests()
   let compilation_limits = @publication_host.client_standard_pure_compilation_limits()
-  let component = prepare_request_acquired_serialization_graph(
-    parent,
-    input,
-    0,
-    3,
-    1,
-    128,
-    false,
-    contracts,
-    manifests~,
-    compilation_limits~,
-  )
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(content_task, content_step)] else {
+    fail("the original acquired Program must own one Content occurrence")
+  }
   let (occurrence, execution) = request_model_graph_inputs(prepared)
   let graph = prepare_request_model_graph(
     parent,
@@ -204,7 +196,6 @@ test "same-stage acquired serialized Model preserves original capture module inp
     contracts,
     manifests~,
     compilation_limits~,
-    serialization=Some(component),
   )
   let compilation = prepare_request_model_compilation(
     parent,
@@ -230,30 +221,22 @@ test "same-stage acquired serialized Model preserves original capture module inp
     "sha256:" + "a".repeat(64),
     "same-stage-model",
   ).unwrap()
-  let (_, execution_limits, measurement) = client_local_execution_limits(
-    max_rows=1,
-  )
-  let prefix = prepare_test_model_serialization_prefix(
-    parent,
-    input,
-    request,
-    compiled,
-    definition,
-    execution_limits,
-    measurement,
-    None,
-    None,
-  ).unwrap()
+  // The live capture module borrows the Content component from its compiler.
+  // Opening a stand-alone prefix would try to run the checked Source twice.
   assert_true(
-    physical_equal(prefix.request, request) &&
-    physical_equal(prefix._observed_compiled, compiled) &&
-    physical_equal(prefix._observed_definition, definition),
+    @publication_host.client_compiled_run_serialization(compiled)
+    is Some(original) &&
+    physical_equal(original.owner, prepared) &&
+    (original.task, original.step) == (content_task, content_step),
+  )
+  assert_true(
+    @publication_host.check_client_compiled_run_definition(compiled, definition)
+    is Ok(_),
   )
   let provider = @execution.execution_capacity(7L, 9L).unwrap()
   let dag = @publication_host.prepared_client_graph(prepared)
   let tasks = @strategy.graph_task_count(dag)
   let captures = @strategy.graph_captured_prefix(dag)
-  assert_eq(tasks, 1)
   assert_eq(captures, 1)
   assert_true(parent.phase == ModelPlanReserved)
   let containers = request_model_module_container_bytes(
@@ -263,6 +246,14 @@ test "same-stage acquired serialized Model preserves original capture module inp
     suffix_steps=0L,
   )
   let calls = Ref(0)
+  let ports : ClientTerminalModelContentPorts = {
+    physical: {
+      cancel: () => abort("Content cannot cancel during preparation"),
+      stopped: () => abort("Content cannot stop during preparation"),
+      cleanup: () => abort("Content cannot clean up during preparation"),
+    },
+    retain: (_, _) => abort("Content cannot publish during preparation"),
+  }
   let result = Ok(
     prepare_request_model_capture_module(
       parent,
@@ -292,6 +283,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
         []
       },
       components_factory=model_input_fixture_component,
+      terminal_content=Some(ports),
     ),
   ) catch {
     issue => Err(issue)
@@ -311,7 +303,7 @@ test "same-stage acquired serialized Model preserves original capture module inp
     Err(Installed(Unsupported)) => {
       assert_true(stopped_before_construction && containers is None)
       fail(
-        "same-stage capture module: tasks1/captures1 container refusal BEFORE factory",
+        "same-stage capture module: container refusal before the original factory",
       )
     }
     Err(ModelSource(_)) =>

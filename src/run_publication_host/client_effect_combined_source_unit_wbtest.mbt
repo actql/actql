@@ -530,7 +530,8 @@ fn start_combined_unit_predecessor_at_capacity(
   // original Task reservation under the existing run policy.
   @resources.settle_capacity(ledger, exact).unwrap()
   assert_eq(after_admission.reserved_execution_bytes, limits.execution_bytes)
-  assert_eq(after_admission.attempts, before.attempts + 1)
+  assert_eq(after_admission.attempts, before.attempts)
+  assert_eq(after_admission.reserved_attempts, before.reserved_attempts + 1)
   started
 }
 
@@ -683,7 +684,17 @@ fn open_combined_unit_model_input(
     predecessors.push({ operations, payload_live, })
     assert_eq(operations.inputs.length(), 0)
     assert_eq(operations.retained_inputs.length(), 0)
+    let ledger = @strategy.captured_dag_ledger(dag)
+    let before_execution = @resources.ledger_usage(ledger)
     (operations.execute)().unwrap()
+    if model_boundary is ModelRequest {
+      let executed = @resources.ledger_usage(ledger)
+      assert_eq(executed.attempts, before_execution.attempts + 1)
+      assert_eq(
+        executed.reserved_attempts,
+        before_execution.reserved_attempts - 1,
+      )
+    }
     let current = () => payload_live.val
     (operations.prepare_finalization)(task, operations.storage_bytes, current).unwrap()
     for _ in 0..<10000 {

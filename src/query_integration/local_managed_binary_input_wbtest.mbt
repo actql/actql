@@ -6,6 +6,7 @@ fn run_binary_receiver_input_boundary(
   let (run, issuer) = captured_graph_fixture(
     local_values_cross_external_chain=cross,
     local_values_append_chain=!cross,
+    local_values_append_variant="imported",
     ledger_limits=Some({
       planning_work: 10000,
       attempts: 10,
@@ -80,88 +81,85 @@ fn run_binary_receiver_input_boundary(
     },
     None,
   ).unwrap()
-  let left_live = Ref(true)
-  let (left_ops, left) = run_local_managed_test_task(
-    producer_installed,
-    run,
-    1,
-    [],
-    [],
-    1,
-    left_live,
+  let graph = @strategy.captured_dag_graph(run)
+  let (receiver, _) = local_managed_graph_test_result(
+    graph,
+    if cross {
+      "crossed"
+    } else {
+      "appended"
+    },
+    "r",
   )
-  let right_live = Ref(true)
-  let (right_ops, right) = run_local_managed_test_task(
-    producer_installed,
-    run,
-    2,
-    [],
-    [],
-    2,
-    right_live,
-  )
-  let operations = start_local_managed_test_task_operations(
-    installed,
-    run,
-    3,
-    [left, right],
-    [local_managed_test_rows(left_ops), local_managed_test_rows(right_ops)],
-    require_provider=true,
-  )
-  if cancel_during_scan {
-    let first = (operations.advance)(1).unwrap()
-    assert_false(first.complete)
-    assert_eq(first.progress, 0L)
-    assert_true(first.work <= 1L)
-    assert_true((operations.request_cancel)())
-    assert_true((operations.advance)(1) is Err(_))
-  } else {
-    let mut rejected = false
-    let mut polls = 0
-    while !rejected && polls < 100 {
-      polls += 1
-      match (operations.advance)(1) {
-        Err(
-          @local_driver.Configuration(
-            @connector.Execution(@execution.InputLimit),
-          ),
-        ) => rejected = true
-        Ok(observation) => {
-          assert_false(observation.complete)
-          assert_true(observation.work <= 1L)
-        }
-        _ => fail("binary receiver did not report its input value limit")
-      }
+  let reached = Ref(false)
+  walk_local_managed_test_graph(run, (task, inputs) => {
+    let outputs = inputs.map(input => input.output)
+    let frames = inputs.map(input => input.rows)
+    if task != receiver {
+      let live = Ref(true)
+      let (operations, output) = run_local_managed_test_task(
+        producer_installed, run, task, outputs, frames, task, live,
+      )
+      return Some({
+        operations,
+        output,
+        rows: local_managed_test_rows(operations),
+        live,
+      })
     }
-    assert_true(rejected)
-  }
-  assert_true((operations.execution_stopped)())
-  assert_true((operations.output_row)(0) is Err(_))
-  assert_true(
-    (operations.complete)(3, operations.storage_bytes, fn() { true }) is Err(_),
-  )
-  assert_true((operations.settle)().unwrap() is InputsRetained)
-  (operations.close)()
-  assert_true((operations.cleanup_refresh)())
-  assert_false(@strategy.captured_task_completed(run, 3))
-  assert_true(@execution.managed_completed_output_available(left))
-  assert_true(@execution.managed_completed_output_available(right))
-  left_live.val = false
-  right_live.val = false
-  @strategy.close_captured_task_output(run, 1)
-  @strategy.close_captured_task_output(run, 2)
-  (left_ops.close)()
-  (right_ops.close)()
-  (left_ops.cleanup_refresh)() |> ignore
-  (right_ops.cleanup_refresh)() |> ignore
-  @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
-  @strategy.close_captured_task_output(run, 3)
-  @strategy.refresh_captured_retention(run)
-  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-  assert_eq(usage.reserved_execution_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.held_bytes, 0L)
+    reached.val = true
+    assert_eq(inputs.length(), 2)
+    let operations = start_local_managed_test_task_operations(
+      installed,
+      run,
+      task,
+      outputs,
+      frames,
+      require_provider=true,
+    )
+    if cancel_during_scan {
+      let first = (operations.advance)(1).unwrap()
+      assert_false(first.complete)
+      assert_eq(first.progress, 0L)
+      assert_true(first.work <= 1L)
+      assert_true((operations.request_cancel)())
+      assert_true((operations.advance)(1) is Err(_))
+    } else {
+      let mut rejected = false
+      let mut polls = 0
+      while !rejected && polls < 100 {
+        polls += 1
+        match (operations.advance)(1) {
+          Err(
+            @local_driver.Configuration(
+              @connector.Execution(@execution.InputLimit),
+            ),
+          ) => rejected = true
+          Ok(observation) => {
+            assert_false(observation.complete)
+            assert_true(observation.work <= 1L)
+          }
+          _ => fail("binary receiver did not report its input value limit")
+        }
+      }
+      assert_true(rejected)
+    }
+    assert_true((operations.execution_stopped)())
+    assert_true((operations.output_row)(0) is Err(_))
+    assert_true(
+      (operations.complete)(task, operations.storage_bytes, fn() { true })
+      is Err(_),
+    )
+    assert_true((operations.settle)().unwrap() is InputsRetained)
+    (operations.close)()
+    assert_true((operations.cleanup_refresh)())
+    assert_false(@strategy.captured_task_completed(run, task))
+    for producer in outputs {
+      assert_true(@execution.managed_completed_output_available(producer))
+    }
+    None
+  })
+  assert_true(reached.val)
   @mock.close_mock_query_issuer(issuer)
 }
 

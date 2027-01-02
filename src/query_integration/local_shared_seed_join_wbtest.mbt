@@ -32,63 +32,58 @@ test "product retained shared seed JOIN executes once per task and releases cust
   ).unwrap()
   let graph = @strategy.captured_dag_graph(run)
   let ledger = @strategy.captured_dag_ledger(run)
-  assert_eq(@strategy.graph_task_count(graph), 10)
-  assert_eq(@strategy.captured_compute_first_task(run), 0)
-  // Actual tasks select on the same Run when their live inputs are ready.
+  let task_count = @strategy.graph_task_count(graph)
+  assert_eq(
+    @strategy.next_captured_task(run),
+    Some(@strategy.captured_compute_first_task(run)),
+  )
   assert_true(@strategy.captured_dag_strategy(run) is None)
   assert_eq(@resources.ledger_limits(ledger).execution_bytes, 536870912L)
-  let sources = [[], [0], [1], [2], [3], [2], [5], [4, 6], [7], [8]]
-  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
-  let outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
-  let rows : Array[Array[String]] = []
-  let lives : Array[Ref[Bool]] = []
-  for task, inputs in sources {
-    assert_false(@strategy.captured_task_completed(run, task))
-    assert_eq(@local_driver.local_dispatch_rejection(installed, task), None)
-    let live = Ref(true)
-    let (operation, output) = run_local_managed_test_task(
-      installed,
-      run,
-      task,
-      inputs.map(index => outputs[index]),
-      inputs.map(index => rows[index]),
-      task,
-      live,
-      execution_quantum=1,
-      require_provider=true,
-    )
-    assert_true(@strategy.captured_task_completed(run, task))
-    operations.push(operation)
-    outputs.push(output)
-    rows.push(local_managed_test_rows(operation))
-    lives.push(live)
-    if task == 5 {
-      // Both branches consume this exact retained seed generation.
-      assert_true(@execution.managed_completed_output_available(outputs[2]))
-      assert_eq(rows[2], ["{\"id\":1}"])
+  // The authored positions are the seed SELECT and the first DERIVE of
+  // each branch. Resolve their owners from the checked intervals.
+  let seed_step = 2
+  let tasks_for_step = (step : Int32) => {
+    let owners = []
+    for task in 0..<task_count {
+      if @strategy.graph_task_interval(graph, task) is Some(interval) &&
+        interval.unit == 0 &&
+        interval.first <= step &&
+        step < interval.end {
+        owners.push(task)
+      }
+    }
+    owners
+  }
+  guard tasks_for_step(seed_step) is [seed] else {
+    fail("The authored seed must have exactly one Task owner")
+  }
+  for step in [3, 5] {
+    guard tasks_for_step(step) is [consumer] else {
+      fail("Each authored branch must have exactly one Task owner")
+    }
+    let producers = []
+    for edge_index in 0..<@strategy.graph_data_count(graph) {
+      let edge = @strategy.graph_data_at(graph, edge_index).unwrap()
+      if edge.consumer == consumer &&
+        @strategy.data_edge_operation_input(edge) == Some((step, 0)) {
+        assert_eq(edge.target, @pipeline.Step(seed_step))
+        producers.push(edge.producer)
+      }
+    }
+    if consumer == seed {
+      assert_true(producers.is_empty())
+    } else {
+      assert_eq(producers, [seed])
     }
   }
-  assert_eq(rows[9], ["{\"score\":10}"])
+  let before = @resources.ledger_usage(ledger)
+  // Keep the authored shared seed and JOIN. The checked graph may execute its
+  // branches inside one Task or lend the retained producers to separate Tasks.
+  check_local_managed_graph_results(installed, run, [
+    ("main", "rows", ["{\"score\":10}"], 1),
+  ])
   assert_eq(@strategy.next_captured_task(run), None)
-  assert_eq(@resources.ledger_usage(ledger).attempts, 10)
-  for offset in 0..<10 {
-    let task = 9 - offset
-    lives[task].val = false
-    @strategy.close_captured_task_output(run, task)
-    (operations[task].close)()
-    assert_true((operations[task].cleanup_refresh)())
-    assert_false(@execution.managed_completed_output_available(outputs[task]))
-    if task > 0 {
-      assert_true(
-        @execution.managed_completed_output_available(outputs[task - 1]),
-      )
-    }
-  }
-  @strategy.stop_captured_dag(run)
-  @strategy.refresh_captured_retention(run)
   let usage = @resources.ledger_usage(ledger)
-  assert_eq(usage.held_bytes, 0L)
+  assert_eq(usage.attempts - before.attempts, task_count)
   assert_eq(usage.reserved_transfer_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.reserved_execution_bytes, 0L)
 }

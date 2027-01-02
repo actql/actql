@@ -119,14 +119,9 @@ fn[ScopeIssue] NativeLocalFileEffectWork::seal_received_effect_source(
   let scope = @host.client_request_authority_scope_cid(request)
   let held = ports.with_request(journal, () => {
     try {
-      let original_ledger = direct_source_original(
-        @local.installed_effect_received_source_ledger(
-          run, prepared, request, slot,
-        ).map_err(issue => Installed(issue)),
+      self.first.check_live_file_effect_source_ledger(
+        run, slot, source_original, ledger,
       )
-      guard physical_equal(original_ledger, ledger) else {
-        raise LocalDirectSourceEvidenceStop(Coverage)
-      }
       let held = reserve_file_effect_evidence_on_ledger(ledger, metadata, _ => {
         ()
       })

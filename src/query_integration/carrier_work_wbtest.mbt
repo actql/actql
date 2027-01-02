@@ -76,28 +76,62 @@ test "Carrier work bounds edge control and operation remapping" {
 }
 
 ///|
+// Test-only count for these fixtures: one two-step captured Unit, one
+// source-free Unit, one StageSuccess edge, no input imports or numeric
+// requirements. Intervals and operands are the authored ones under test.
+fn captured_carrier_work(
+  program : @program_check.CheckedProgram,
+  main_steps : Int32,
+  main_operands : Int32,
+  main_task_count : Int32,
+  task_edges : Int32,
+  results : Int32,
+  requirements : Int32,
+) -> Int32 {
+  let units = 2
+  let steps = 2 + main_steps
+  let operands = 2 + main_operands
+  let tasks = 1 + main_task_count
+  let source_occurrences = @program_check.source_execution_count(program)
+  // Stage validations, incoming requirement, gate, predecessor and input
+  // completeness visits, owner snapshot, requirements and Result bindings.
+  let admission = 4 * units + requirements + results
+  let boundary_slots = units + steps
+  let required_cuts = results + source_occurrences
+  let interval_walk = units +
+    steps +
+    (steps - tasks) +
+    steps +
+    operands +
+    (steps - units)
+  let split = main_task_count > 1
+  let mapping = 1 + (if split { main_steps } else { 1 }) + tasks
+  let data_remap = tasks + (if split { main_steps + main_operands } else { 0 })
+  let control_and_operations = 1 + units + requirements
+  let output_index = tasks + task_edges + results
+  admission +
+  boundary_slots +
+  required_cuts +
+  interval_walk +
+  mapping +
+  data_remap +
+  control_and_operations +
+  results +
+  output_index
+}
+
+///|
 test "Carrier work bounds Result remapping and preserves the exact task shape" {
   let program = carrier_work_program()
   let owners = physical_graph_owners(program)
-  // Original graph: two Stage validations, one incoming requirement, one
-  // gate, one predecessor comparison, one input-completeness visit, two
-  // owner snapshots, one Values obligation and two root Result bindings.
-  // These are 11 entries; the former 8 omitted the obligation and bindings.
-  // Classification costs 9: two stages, two Results, two Steps and one
-  // port, plus the intermediate-Result Infer-prefix probe visiting exactly
-  // Values and Select before finding no Infer. The shared Result selection
-  // verifies both Steps and the Select port, adding three more entries.
-  // Mapping costs 5 (two stages and three tasks), edge reconstruction 5
-  // (two stages, two selected Steps and one port), control remapping 1,
-  // operation remapping 3 (two stages and the Values requirement), Results 2.
-  // Total: 39. At 38 the second Result still cannot be remapped.
-  for work in [29, 30, 31, 32, 33, 34, 35, 36, 38] {
+  let work = captured_carrier_work(program, 2, 1, 2, 1, 2, 1)
+  for short in [29, 30, 31, 32, 33, 34, 35, 36, 38, 39, work - 1] {
     assert_true(
-      @strategy.prepare_checked_dag(program, owners, 3, work) is Err(WorkLimit),
+      @strategy.prepare_checked_dag(program, owners, 3, short) is Err(WorkLimit),
     )
   }
   let graph = checkpoint_graph_issue(
-    @strategy.prepare_checked_dag(program, owners, 3, 39),
+    @strategy.prepare_checked_dag(program, owners, 3, work),
   )
   assert_true(physical_equal(@strategy.graph_program(graph), program))
   assert_eq(@strategy.graph_task_count(graph), 3)
@@ -159,14 +193,15 @@ test "Carrier work bounds Result remapping and preserves the exact task shape" {
       _ => fail("unexpected Result name")
     }
   }
-  // Already-owned tasks still ignore a lower task ceiling. Work actually
-  // performed is bounded: exactly three cheap stage-classification visits.
+  // Reuse visits the retained intervals without repartitioning this Program.
+  let reuse_work = @strategy.graph_task_count(graph)
   assert_true(
-    @strategy.expand_internal_carrier_tasks(graph, 0, 2) is Err(WorkLimit),
+    @strategy.expand_internal_carrier_tasks(graph, 0, reuse_work - 1)
+    is Err(WorkLimit),
   )
   assert_true(
     physical_equal(
-      @strategy.expand_internal_carrier_tasks(graph, 0, 3).unwrap(),
+      @strategy.expand_internal_carrier_tasks(graph, 0, reuse_work).unwrap(),
       graph,
     ),
   )

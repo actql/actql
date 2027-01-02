@@ -138,13 +138,10 @@ fn local_native_preparation_diagnostic_kind(
     Computation(Syntax(_)) => ProgramInvalid
     Computation(Binding(_)) => ParameterBinding
     Computation(_) => PreparationFailedComputation
-    EffectComputation(Static(MappingRules(rule))) =>
-      // The original checker already refused the rule. Retain only a closed
-      // diagnostic tag, not the requested or configured fields.
-      match @stage_results.effect_mapping_rule_issue_kind(rule) {
-        Permission(NoMatchingRule) => EffectMappingRuleMismatch
-        _ => PreparationFailedEffectComputation
-      }
+    EffectComputation(Static(issue)) if @stage_results.effect_static_check_disposition(
+        issue,
+      )
+      is MappingRuleMismatch => EffectMappingRuleMismatch
     EffectComputation(_) => PreparationFailedEffectComputation
   }
 }
@@ -228,6 +225,8 @@ fn local_preparation_problem_stop(
   if problem ==
     @local_values.ClientLocalInitialRequirementsRefusal::RuntimeFragmentWork.problem() {
     command_preparation_diagnostic.val = RuntimeFragmentWork
+  } else if problem.0 == @preparation.client_effect_mapping_rule_mismatch_code {
+    command_preparation_diagnostic.val = EffectMappingRuleMismatch
   } else if command_diagnostic_json.val ||
     problem ==
     @local_values.ClientLocalInitialRequirementsRefusal::ValuesLimit.problem() {
@@ -318,7 +317,7 @@ fn local_command_primary_diagnostic(message : String) -> (String, String) {
       )
     EffectMappingRuleMismatch =>
       (
-        "ACTQL_E_EFFECT_MAPPING_RULE_MISMATCH", "No Mapping permission rule matches the Effect operation, selector and exact write field set. For Mock UPDATE, match SET to update_fields (default: writable_fields).",
+        @preparation.client_effect_mapping_rule_mismatch_code, "No Mapping permission rule matches the Effect operation, selector and exact write field set. For Mock UPDATE, match SET to update_fields (default: writable_fields).",
       )
     PreparationFailed =>
       (

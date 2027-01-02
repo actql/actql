@@ -246,6 +246,31 @@ fn managed_import_data_chain(
   let count = @strategy.graph_task_count(plan.graph)
   let source_receivers : Array[@strategy.DataEdge] = []
   let alias_receivers : Array[@strategy.DataEdge] = []
+  let source_task = if mode == RefuseImport || mode == CancelImport {
+    let decisions = plan.graph.bound_source_decisions().unwrap()
+    assert_eq(decisions.occurrences().count(), 1)
+    let original = decisions.at(0).unwrap()
+    match original.delivery {
+      @graph.Completed(port, _) => Some(port.task)
+      @graph.Supply(ports) => {
+        guard ports is [port] else {
+          fail("expected one original supplied Source port")
+        }
+        assert_true(
+          @strategy.captured_source_input_original_matches(
+            dag,
+            port.consumer,
+            port.input,
+            actual_source,
+          ),
+        )
+        Some(port.consumer)
+      }
+      _ => fail("expected the captured Source's actual delivery")
+    }
+  } else {
+    None
+  }
   let alias_task = checked_alias_result.map(name => {
     for index in 0..<@strategy.graph_result_count(plan.graph) {
       if @strategy.graph_result_name(plan.graph, index) == Some(name) {
@@ -256,7 +281,8 @@ fn managed_import_data_chain(
   })
   for index in 0..<@strategy.graph_data_count(plan.graph) {
     let edge = @strategy.graph_data_at(plan.graph, index).unwrap()
-    if edge.producer < @strategy.graph_captured_prefix(plan.graph) {
+    if source_task == Some(edge.producer) {
+      assert_true(@graph.graph_data_producer_target_matches(plan.graph, edge))
       source_receivers.push(edge)
     }
     if alias_task == Some(edge.consumer) {
@@ -285,7 +311,7 @@ fn managed_import_data_chain(
   }
   let source_receiver = if mode == RefuseImport || mode == CancelImport {
     guard source_receivers is [edge] else {
-      fail("expected one received edge from the original captured Source")
+      fail("expected one import of the original Source receiver's completion")
     }
     Some(edge)
   } else {

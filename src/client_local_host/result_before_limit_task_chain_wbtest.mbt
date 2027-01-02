@@ -48,13 +48,26 @@ fn before_limit_standard_prepared(
     parameter_declarations,
     public_primary=true,
   ).unwrap()
-  @publication_host.prepare_parsed_effect_free_client_program(
-    lowered.program.unwrap(),
-    environment,
-    parameter_values,
-    @publication_host.client_standard_program_preparation_limits(),
-    source_catalog=Some(catalog),
-  ).unwrap()
+  let limits = @publication_host.client_standard_program_preparation_limits()
+  match lowered.program {
+    Some(program) =>
+      @publication_host.prepare_parsed_effect_free_client_program(
+        program,
+        environment,
+        parameter_values,
+        limits,
+        source_catalog=Some(catalog),
+      ).unwrap()
+    None =>
+      @publication_host.prepare_effect_free_client_program(
+        lowered.document,
+        lowered.format,
+        environment,
+        parameter_values,
+        limits,
+        source_catalog=Some(catalog),
+      ).unwrap()
+  }
 }
 
 ///|

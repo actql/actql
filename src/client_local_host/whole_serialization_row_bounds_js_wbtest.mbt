@@ -128,24 +128,6 @@ let whole_unpivot_serialization_document : String =
   #|{"version":"actql/0.1","id":"whole-unpivot","stages":[{"id":"main","inputs":{"remote":{"connector":"pure-provider","resource":"records"}},"steps":[{"from":"remote","derive":{"first":{"field":"id"},"second":{"field":"id"}},"as":"selected"},{"unpivot":{"columns":["first","second"],"keep":["id"],"name_column":"metric","value_column":"value"},"as":"reshaped"},{"assert_rows":{"unique_by":["id","metric"]}},{"serialize":{"format":"jsonl","fields":["id","metric","value"],"name":"rows.jsonl","order_by":[{"id":"asc"},{"metric":"asc"}],"bounds":{"max_rows":100,"max_bytes":8192}},"as":"file"}],"results":{"file":{"from":"file","fields":["name","content"]}}}],"results":{"file":{"from":{"stage":"main","result":"file"}}}}
 
 ///|
-fn finish_whole_serialization_prefix_for_test(
-  prefix : ClientSerializationPrefix,
-) -> @execution.CompletedOutput raise {
-  let mut completed = None
-  for _ in 0..<1000 {
-    match advance_client_serialization_prefix(prefix, 256).unwrap() {
-      @local.Complete(output, ..) => {
-        completed = Some(output)
-        break
-      }
-      @local.Continue(..) | @local.Waiting(..) | @local.Settling(_, ..) => ()
-      _ => fail("the Whole UNPIVOT prefix did not complete")
-    }
-  }
-  completed.unwrap()
-}
-
-///|
 async fn assert_whole_unpivot_jsonl(
   input : @publication_host.ClientSerializationInput,
   source_rows : Int32,
@@ -251,7 +233,7 @@ async test "Whole Serialization bounds both sides of the original 100-row UNPIVO
       ledger,
       None,
     ).unwrap()
-    let completion = finish_whole_serialization_prefix_for_test(prefix)
+    let completion = finish_serialization_prefix_for_test(prefix)
     assert_eq(@execution.completed_row_count(completion), expected)
     let encoder = @publication_host.start_client_serialization_encoder(
       component.barrier,
@@ -339,9 +321,16 @@ async fn assert_scheduled_whole_content(
       max_fields: 1,
     },
   ).unwrap()
+  let program_limits = @publication_host.client_standard_program_preparation_limits()
   let (parent, child, _, input) = registration_parent_fixture(
     text~,
     environment=Some(pure_provider_environment(declaration, environment_wire~)),
+    computation_limits=Some(
+      (
+        program_limits,
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ),
   )
   match finish_program_check_preparation(child) {
     @checked.Checked(_) => ()
@@ -355,11 +344,9 @@ async fn assert_scheduled_whole_content(
       )
     }
   }
-  let prepared = compile_program_check_preparation(
-    child,
-    @publication_host.client_standard_program_preparation_limits(),
-  )
+  let prepared = compile_program_check_preparation(child, program_limits)
   continue_request_program_preparation(parent, input).unwrap() |> ignore
+  let compilation_limits = request_program_compilation_limits(parent, input)
   let request = @publication_host.prepare_source_free_client_request_identity(
     prepared,
     "sha256:" + "a".repeat(64),
@@ -394,7 +381,7 @@ async fn assert_scheduled_whole_content(
     component,
     contracts,
     manifests=request_program_module_manifests(),
-    compilation_limits=@publication_host.client_standard_pure_compilation_limits(),
+    compilation_limits~,
   )
   let compiled = @publication_host.issue_client_task_compiled_run(
     prepared,
@@ -487,7 +474,7 @@ async fn assert_scheduled_whole_content(
     contracts,
     installed_row_input_policy(adopted_rows, 8192, 8192, 2, 5000),
     None,
-    serialization=Some(terminal.output_bounds.component),
+    input_only=true,
   ).unwrap()
   let (values, fragment, ordered) = installed_sequence_bodies(contracts)
   prepare_request_installed_capture_inventory(
@@ -507,7 +494,7 @@ async fn assert_scheduled_whole_content(
     terminal_content=Some(terminal),
   )
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
-  let run = begin_request_program_managed_run(parent, request).unwrap()
+  let run = begin_request_capture_managed_run(parent, request).unwrap()
   let (read, original, acquisition, selected_source) = begin_installed_managed_whole_source_read(
     run, prepared, request, declaration,
   ).unwrap()
@@ -551,6 +538,35 @@ async fn assert_scheduled_whole_content(
   assert_true(ready)
   let receipt = capture_installed_whole_source_read(read).unwrap()
   let original_source = @row_source_host.row_capture_source(receipt).unwrap()
+  let export_limits = original_keyed_content_workspace().export_limits
+  let authority = @publication_host.client_request_authority_scope_cid(request)
+  let started_at = "2026-10-31T00:00:00.000Z"
+  let completed_at = "2026-10-31T00:00:01.000Z"
+  let identity = @query.identify_captured_source_relation(
+    original_source,
+    source_rows,
+    export_limits.values,
+    export_limits.payload_wire,
+    export_limits.logical_wire,
+    export_limits.schema,
+    export_limits.max_batch_bytes,
+  ).unwrap()
+  let logical = @publication_host.issue_captured_whole_source_input_logical(
+    @publication_host.prepared_client_graph(prepared),
+    original_source,
+    identity,
+    original,
+  ).unwrap()
+  let facts = @row_source_host.row_input_acquisition_facts(acquisition)
+  let source_evidence = @row_source_host.issue_row_input_source_evidence(
+    acquisition,
+    receipt,
+    identity,
+    logical,
+    authority,
+    facts.source_data_policy_cid,
+    completed_at,
+  ).unwrap()
   let (setup, _, _) = open_installed_managed_capture_host(
     run,
     prepared,
@@ -597,16 +613,40 @@ async fn assert_scheduled_whole_content(
               try {
                 let (step, demand) = content.val.unwrap()
                 assert_eq(demand.generation_rows, 102)
+                let publication_policy = @publication_host.client_compiled_run_publication_policy_cid(
+                  compiled,
+                ).unwrap()
+                let captured = prepare_program_captured_serialization_sources(
+                  run,
+                  prepared,
+                  compiled,
+                  definition,
+                  [original_source],
+                  [identity],
+                  [],
+                  [source_evidence],
+                  [logical],
+                  None,
+                  authority,
+                  publication_policy,
+                  started_at,
+                  completed_at,
+                  demand.limits.contract_bytes,
+                  demand.limits.contract_nodes,
+                  demand.limits.contract_depth,
+                  retained_source_metadata=0L,
+                ).unwrap()
                 settle_terminal_content_for_test(
                   step,
                   demand,
                   compiled,
                   definition,
                   foreign_definition,
-                  @publication_host.client_request_authority_scope_cid(request),
+                  authority,
                   name,
                   expected_rows,
                   expected,
+                  captured=Some(captured),
                 )
                 Ok(())
               } catch {
@@ -1306,7 +1346,7 @@ async test "Whole Serialization keeps three checked upstream results on their or
     plan.execution,
     plan.measurement,
   ).unwrap()
-  let completed = finish_whole_serialization_prefix_for_test(prefix)
+  let completed = finish_serialization_prefix_for_test(prefix)
   let encoder = @publication_host.start_client_serialization_encoder(
     component.barrier,
     max_rows=100,

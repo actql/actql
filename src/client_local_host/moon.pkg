@@ -72,11 +72,11 @@ import {
 
 import {
   "actql/actql/s7_memory_test_bridge" @memory_test,
+  "actql/actql/client_local_host/installed_families",
   "actql/actql/client_infer_host" @infer_host,
   "actql/actql/capacity_host_witness" @binding_host,
   "actql/actql/capacity_witness" @binding_wire,
   "actql/actql/local_veca_provider" @nearest_provider,
-  "actql/actql/client_local_host/installed_families",
   "moonbitlang/core/debug",
   "moonbitlang/core/async",
   "actql/actql/connectors/kintone/host" @kintone_host,
@@ -99,6 +99,8 @@ import {
 
 options(
   targets: {
+    "original_keyed_content_family_wbtest.mbt": [ "js" ],
+    "terminal_content_small_inputs_js_wbtest.mbt": [ "js" ],
     "preparation_request_whole_source_js_wbtest.mbt": [ "js" ],
     "whole_serialization_row_bounds_js_wbtest.mbt": [ "js" ],
     "preparation_text_bound_views_js_wbtest.mbt": [ "js" ],

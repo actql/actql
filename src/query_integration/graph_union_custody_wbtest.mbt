@@ -143,6 +143,7 @@ fn graph_composition_cleanup_fixture(
     }),
     [],
     obligations?=graph_publication_obligations(run, true),
+    expected_input_return=InputsRetained,
   )
   assert_eq(attempts.val, 1)
   let pending = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
@@ -178,6 +179,7 @@ fn graph_composition_cleanup_fixture(
   assert_true(@execution.managed_completed_output_available(values))
   (union_ops.cleanup_refresh)() |> ignore
   assert_eq(attempts.val, 3)
+  assert_true((union_ops.settle)().unwrap() is InputsReturned)
   let cleaned = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
   assert_true(
     cleaned.reserved_execution_bytes < disposed.reserved_execution_bytes,

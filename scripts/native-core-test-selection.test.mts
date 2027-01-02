@@ -75,6 +75,21 @@ test('Journal metadata original Read selects its scoped allocator without changi
   assert.deepEqual(nativeCoreScopedTestEnvironment({source: sibling, name: batch}), {});
 });
 
+test('terminal Source retirement stays in the SQLite-backed scoped selection', () => {
+  const name = 'terminal_source_retirement_physical_scoped_wbtest.mbt';
+  const source = 'src/platform_native/client_host/' + name;
+  const previous = 'src/platform_native/publication_store/' + name;
+  assert.deepEqual(nativeScopedTestFiles.filter(file => basename(file) === name), [source]);
+  assert.equal(nativeCoreScopedAllocationProfile(source), 'scoped-review-values');
+  assert.equal(nativeCoreScopedBackingPages(source), 256);
+  assert.equal(nativeCoreScopedAllocationProfile(previous), 'runtime-values');
+  const tests = readFileSync(new URL('../' + source, import.meta.url), 'utf8')
+    .match(/^test "[^"]+"/gmu);
+  assert.deepEqual(tests, [
+    'test "Native terminal retirement rolls back ciphertext when the final Source body cannot be placed"',
+  ]);
+});
+
 test('Account original Read cases select the existing scoped fixture and preserve ordinary sibling profiles', () => {
   const source = 'src/platform_native/client_host/local_account_construction_original_read_wbtest.mbt';
   assert.equal(nativeScopedTestFiles.filter(file => file === source).length, 1);

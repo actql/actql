@@ -38,7 +38,7 @@ const httpsStoreReview = {
 const sdkStorePhase = String.raw`
 import assert from 'node:assert/strict';
 import {createPrivateKey, sign} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {readFile, writeFile} from 'node:fs/promises';
 import {realpathSync, writeSync} from 'node:fs';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -125,6 +125,7 @@ try {
   } else {
     client = await connect({mode: 'local', durability: 'durable', installation: {directory, authorization: {observe}}});
   }
+  const refusal = {code: 'ClientProgramUnsupported', classification: 'implementation_limit'};
   if (phase === 'submit' || phase === 'refuse') {
     const text = await readFile(input, 'utf8');
     const program = format === 'sql' ? undefined : JSON.parse(text);
@@ -137,8 +138,25 @@ try {
       assert.equal(checked.report.verdict, 'undetermined');
       assert.deepEqual(checked.report.coverage, {limits: [{code: 'implementation_limit'}],
         unresolved: [{boundary: 'source_resolution', reason: 'unresolved_protected'}]});
-      await assert.rejects(client.run(program, {submissionRef}), {code: 'SubmissionUnknown'});
-      answer = {verdict: checked.report.verdict};
+      assert.deepEqual(checked.report.runnable, {verdict: 'no', reasons: [
+        {code: 'implementation_limit'}, {code: 'unresolved_protected'},
+      ]});
+      assert.deepEqual(checked.report.reasons, []);
+      assert.deepEqual(checked.report.requirements, []);
+      let refused;
+      await assert.rejects(client.run(program, {submissionRef}), error => {
+        assert.equal(error.code, 'SubmissionNotAccepted');
+        assert.deepEqual(error.submissionRef, submissionRef);
+        assert.equal(error.outcome.kind, 'not_accepted');
+        assert.deepEqual(error.outcome.problem, refusal);
+        assert.equal(error.outcome.admission, undefined);
+        refused = error.outcome;
+        return true;
+      });
+      assert.deepEqual(await client.lookupSubmission(submissionRef), refused);
+      await writeFile(handoff, JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
+      assert.equal(starts, 0);
+      answer = {kind: refused.kind, problem: refused.problem, starts};
     } else {
       assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked));
       const run = format === 'sql'
@@ -147,6 +165,15 @@ try {
       const state = await run.wait({signal: AbortSignal.timeout(Number(timeout))});
       answer = {ref: run.ref, state, starts, submissionRef};
     }
+  } else if (phase === 'refuse-lookup') {
+    const ref = JSON.parse(await readFile(handoff, 'utf8'));
+    const saved = await client.lookupSubmission(ref);
+    assert.deepEqual(saved.submissionRef, ref);
+    assert.equal(saved.admission, undefined);
+    assert.equal(saved.kind, 'not_accepted');
+    assert.deepEqual(saved.problem, refusal);
+    assert.equal(starts, 0);
+    answer = {kind: saved.kind, problem: saved.problem, starts};
   } else {
     await assert.rejects(readFile(input), {code: 'ENOENT'});
     const {ref, runId, checkpoint, checkpointCid, checkpointKind, conflict, capacityRefusal, submissionRef,
@@ -330,7 +357,7 @@ type FixtureOptions = {
   entry: 'cli' | 'sdk';
   https?: {key: string; certificate: string};
   platformPackage: string;
-  writeAuthorized: boolean;
+  refusedDestination?: 'write-denied' | 'absent';
   sourceFiles?: readonly {path: string; body: string}[];
   delegatedLookupKey?: string;
   delegateEarlierRead?: boolean;
@@ -347,7 +374,7 @@ type FixtureOptions = {
 };
 
 async function prepareInstalledStore(
-  {root, entry, artifact, platformPackage, writeAuthorized, sourceFiles, resultBytes, splitListing, standardStore, wideEnvironment,
+  {root, entry, artifact, platformPackage, refusedDestination, sourceFiles, resultBytes, splitListing, standardStore, wideEnvironment,
     declaredSource, delegatedLookupKey, delegateEarlierRead, https, productStoreDefaults, storeObjects,
     requestMemory = {retainedBytes: projectFileStoreInventoryAcceptance.budgetBytes,
       executionBytes: projectFileStoreInventoryAcceptance.budgetBytes}}: FixtureOptions,
@@ -412,7 +439,7 @@ async function prepareInstalledStore(
   account.entries.push(
     permission('effect-reviewer-run', 'run', 'resolve'),
     permission('effect-host-attestation', 'key/initial-host-attestation', 'sign'),
-    ...projectFileStorePermissions('operator', writeAuthorized),
+    ...projectFileStorePermissions('operator', refusedDestination === undefined),
   );
   if (sourceFiles?.length) {
     if (!declaredSource) account.entries.push(
@@ -463,7 +490,7 @@ async function prepareInstalledStore(
     'account.json': account,
     'actql.config.json': {version: 'actql-config/0.1', connectors: 'connectors.json'},
     'connectors.json': {version: 'actql-connectors/0.1', connections: {
-      destination: {connector: 'local', root: '../destination'},
+      ...(refusedDestination === 'absent' ? {} : {destination: {connector: 'local', root: '../destination'}}),
       ...(sourceFiles?.length || wideEnvironment ? {[sourceConnection]: {connector: 'local',
         root: `../${basename(sourceDirectory)}`, ...(declaredSource || wideEnvironment ? {tables} : {})}} : {}),
     }},
@@ -515,7 +542,6 @@ export async function checkInstalledProjectFileStore(
     : listingCapacityRefusal ? 'listing-64-kib' : undefined;
   const splitListing = selected.kind === 'split-listing';
   const reviewBoundary = selected.kind === 'review-boundary' ? selected.count : undefined;
-  const recordRefusal = reviewBoundary === 136;
   const usesSplitListing = splitListing || reviewBoundary !== undefined;
   const standardStore = usesSplitListing || selected.kind === 'single-listing';
   const recovery = selected.kind === 'recovery' ? selected : undefined;
@@ -536,8 +562,7 @@ export async function checkInstalledProjectFileStore(
     retainedBytes: reviewResource.axis === 'retention' ? 170_000_000 : budget,
     executionBytes: reviewResource.axis === 'execution' ? 290_000_000 : budget,
   };
-  const initialFailureCode = initialRefusal || reviewResource ? 'ACTQL_E_EXECUTION_LIMIT'
-    : recordRefusal ? 'ACTQL_E_UNPUBLISHED_RUN' : undefined;
+  const initialFailureCode = initialRefusal || reviewResource ? 'ACTQL_E_EXECUTION_LIMIT' : undefined;
   const twoSourceReviews = selected.kind === 'lookup-two-source-reviews' ? selected : undefined;
   const https = twoSourceReviews?.https;
   const sourceReviewCapacityRefusal = selected.kind === 'lookup-before-source-review-capacity';
@@ -555,12 +580,14 @@ export async function checkInstalledProjectFileStore(
   const wideEnvironment = 'wideEnvironment' in authored && authored.wideEnvironment;
   const declaredSource = 'declaredSource' in authored ? authored.declaredSource : undefined;
   const conflict = 'conflict' in authored;
-  const refuse = 'refuse' in authored;
+  const refusedDestination = 'refusedDestination' in authored &&
+    (authored.refusedDestination === 'write-denied' || authored.refusedDestination === 'absent')
+    ? authored.refusedDestination : undefined;
   const root = twoSourceReviews
     ? join(options.root, https ? 'https' : entry, twoSourceReviews.secondDecision, authored.name)
     : join(options.root, entry, authored.name);
   const {directory, configuration, destination, sourceDirectory, env, key} =
-    await prepareInstalledStore({...options, root, entry, https, writeAuthorized: !refuse,
+    await prepareInstalledStore({...options, root, entry, https, refusedDestination,
       sourceFiles: authored.inputs, splitListing: usesSplitListing, standardStore, wideEnvironment, declaredSource, requestMemory,
       ...(singleSourceReview ? {productStoreDefaults: selected.productStoreDefaults} : {}),
       ...(sourceReviewCapacityRefusal ? {storeObjects: 8} : {}),
@@ -615,7 +642,7 @@ export async function checkInstalledProjectFileStore(
     assert.equal(saved.controlRevision, String(state.control.revision));
     return {pid: child.pid, state};
   };
-  const sdk = (phase: 'submit' | 'approve-source' | 'approve' | 'cold-source-refusal' | 'cold' | 'refuse' | 'approve-claim-cut' | 'approve-receipt-cut' |
+  const sdk = (phase: 'submit' | 'approve-source' | 'approve' | 'cold-source-refusal' | 'cold' | 'refuse' | 'refuse-lookup' | 'approve-claim-cut' | 'approve-receipt-cut' |
     'reconcile' | 'reconciled-status' | 'waiting-review') =>
     run(phase, [
       ...(splitListing && selected.observeFirstFailure && phase === 'submit'
@@ -623,10 +650,19 @@ export async function checkInstalledProjectFileStore(
       '--input-type=module', '-e', sdkStorePhase, phase, directory, input, handoff, key,
       String(timeout), authored.format, String(authored.expectedWrites),
       ...(https ? [JSON.stringify(https)] : [])], options.consumer);
-  if (refuse) {
-    if (entry === 'sdk') sdk('refuse');
-    else run('refuse', cliArguments('run', basename(input), '--format', 'aql-json',
-      '--stop-before', 'commit'), root, true);
+  if (refusedDestination !== undefined) {
+    if (entry === 'sdk') {
+      const initial = sdk('refuse');
+      const cold = sdk('refuse-lookup');
+      assert.notEqual(initial.pid, cold.pid);
+      const refusal = JSON.parse(initial.stdout);
+      assert.deepEqual(JSON.parse(cold.stdout), refusal);
+      options.report.push({case: authored.name, entry, phase: 'protected-target-refusal',
+        pids: [initial.pid, cold.pid], refusal});
+    } else {
+      run('refuse', cliArguments('run', basename(input), '--format', 'aql-json',
+        '--stop-before', 'commit'), root, true);
+    }
     assertProjectFileStoreNotAccepted(directory);
     assert.deepEqual(await readdir(destination), ['existing.txt']);
     assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
@@ -652,12 +688,11 @@ export async function checkInstalledProjectFileStore(
     const lookup = JSON.parse(cli('lookup', 'lookup-submission', '--submission-ref-file',
       basename(reference)).stdout);
     assert.equal(lookup.phase, 'ready');
-    if (recordRefusal || reviewResource) {
+    if (reviewResource) {
       assert.equal(started.status, 1);
       await writeFile(join(root, runReferenceFile), JSON.stringify(lookup.ref), {flag: 'wx'});
       const {state: saved} = await readRefusedStoreRun('status', lookup.ref);
-      if (reviewResource || started.stdout.trim()) compareSavedStoreState(saved, JSON.parse(started.stdout));
-      else assert.match(started.stderr, /LocalOriginalEffectReviewPersistenceUnavailable/u);
+      compareSavedStoreState(saved, JSON.parse(started.stdout));
       submitted = {ref: lookup.ref, state: saved};
     } else {
       let runId: string;
@@ -678,7 +713,7 @@ export async function checkInstalledProjectFileStore(
       }
       submitted = {ref: lookup.ref, state: JSON.parse(cli('status', 'status', runId, '--json').stdout)};
       assert.equal(submitted.state.run_id, runId);
-      if (reviewBoundary === 135) {
+      if (reviewBoundary !== undefined) {
         const checkpoint = submitted.state.checkpoint;
         assert(checkpoint);
         const match = /^Stored Effect Preview requires ([0-9]+) bytes \(display limit 65536\)\. No changes are shown\.$/mu.exec(started.stdout);
@@ -1024,12 +1059,12 @@ export async function checkInstalledProjectFileStore(
     const submissionRef = reviewResource && entry === 'sdk' ? submitted.submissionRef : undefined;
     if (reviewResource && entry === 'sdk') assert(submissionRef);
     await writeFile(handoff, JSON.stringify({ref, runId: waiting.run_id, capacityRefusal: true, submissionRef}), {flag: 'wx'});
-    if (recordRefusal || reviewResource) {
+    if (reviewResource) {
       for (const file of authored.inputs) {
         await rename(join(sourceDirectory, file.path), join(root, file.path + '.withheld'));
       }
     }
-    if (entry === 'cli' && (recordRefusal || reviewResource)) {
+    if (entry === 'cli' && reviewResource) {
       const cold = await readRefusedStoreRun('cold', ref);
       assert.notEqual(cold.pid, startPid);
       compareSavedStoreState(cold.state, waiting);
@@ -1049,16 +1084,9 @@ export async function checkInstalledProjectFileStore(
     assert.deepEqual(await readdir(destination), ['existing.txt']);
     assert.deepEqual(await observeFile(destination, 'existing.txt'), competitor);
     options.report.push({case: authored.name, entry, runId: waiting.run_id,
-      boundary: reviewResource?.axis ?? (recordRefusal ? 'review-record' : initialRefusal),
+      boundary: reviewResource?.axis ?? initialRefusal,
       ...(reviewResource ? {requestMemory, sourceReceipts} : {}),
       physicalStop: 'confirmed', coldAddedStarts: 0, writes: 0, ref, terminal: waiting});
-    if (recordRefusal) {
-      console.log('ACTQL_FILE_STORE_REVIEW_BOUNDARY ' + JSON.stringify({
-        entry, rows: reviewBoundary, phase: 'cold', status: waiting.status,
-        physicalStop: waiting.control?.physical_stop, reason: waiting.terminal_error?.code,
-        writes: pending.applied, publishedResults: pending.publications, additionalStarts: 0,
-      }));
-    }
     return;
   }
   assert.equal(waiting.status, 'waiting_checkpoint');
@@ -1135,7 +1163,7 @@ export async function checkInstalledProjectFileStore(
   for (const file of authored.inputs) {
     await rename(join(sourceDirectory, file.path), join(root, file.path + '.withheld'));
   }
-  if (reviewBoundary === 135) {
+  if (reviewBoundary !== undefined) {
     const reopened = sdk('waiting-review');
     assert.notEqual(reopened.pid, startPid);
     const observation = JSON.parse(reopened.stdout);
@@ -1362,7 +1390,7 @@ export async function checkInstalledProjectFileStore(
     assert.equal(terminal.control?.physical_stop, authored.expectedPhysicalStop);
   } else if ('expectedTerminalStop' in authored) {
     assert.equal(terminal.control?.physical_stop, authored.expectedTerminalStop);
-  } else if (splitListing || reviewBoundary === 135 || recovery || capacityBoundary === 'exact') {
+  } else if (usesSplitListing || recovery || capacityBoundary === 'exact') {
     assert.equal(terminal.control?.physical_stop, 'confirmed');
   }
   if (capacityBoundary === 'exact') {
@@ -1474,7 +1502,7 @@ export async function checkInstalledProjectFileStore(
   options.report.push({case: authored.name, entry, ref, runId: terminal.run_id,
     ...(originalBodylessSourceReceipts ? {sourceReceipts: originalBodylessSourceReceipts} : {}),
     ...(capacityBoundary ? {publicationCapacityCase: capacityBoundary, resultBytes} : {}),
-    ...(splitListing || reviewBoundary === 135 ? {resultRows: rows?.length} : {}),
+    ...(usesSplitListing ? {resultRows: rows?.length} : {}),
     ...('expectedPhysicalStop' in authored || 'expectedTerminalStop' in authored ? {physicalStop: terminal.control?.physical_stop, startPid,
       approvePid: approved.pid, coldPid: cold.pid, rows} : {}),
     ...(recovery ? {recoveryCut: recovery.cut, reconcileEntry: resumeEntry,
@@ -1482,7 +1510,7 @@ export async function checkInstalledProjectFileStore(
       terminal, reconcileWrites: receiptCut ? 0 : ledger.successfulStores} : {}),
     ...(originalSources ? {sourceEvidenceCids: originalSources.map(evidence => evidence.source_evidence_cid)} : {}),
     successfulStores: ledger.successfulStores, additionalWrites: 0, additionalAttempts});
-  if (reviewBoundary === 135) {
+  if (reviewBoundary !== undefined) {
     console.log('ACTQL_FILE_STORE_REVIEW_BOUNDARY ' + JSON.stringify({
       entry, rows: rows?.length, phase: 'cold', status: terminal.status,
       physicalStop: terminal.control?.physical_stop,

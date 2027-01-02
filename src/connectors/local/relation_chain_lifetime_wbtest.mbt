@@ -323,17 +323,24 @@ fn chain_lifetime_fixture(
       check_limits,
     ).unwrap(),
   )
+  let source_sequence = chain_lifetime_generated(source_owner)
+  let source_step = @pipeline.Step(
+    @execution.generated_sequence_step_index_at(
+      source_sequence,
+      @execution.generated_sequence_step_count(source_sequence) - 1,
+    ).unwrap(),
+  )
   let source = @execution.completed_output(
     @execution.execute_generated_sequence(
-      chain_lifetime_generated(source_owner),
+      source_sequence,
       [],
       chain_lifetime_limits(),
     ).unwrap(),
-    @pipeline.Step(0),
+    source_step,
   ).unwrap()
   let producer = @pipeline.produced_input(
     @lower.pipeline(@lower.bound_preparation(source_owner)),
-    @pipeline.Step(0),
+    source_step,
   ).unwrap()
   let checked = match
     @pipeline.check_with_evidence(

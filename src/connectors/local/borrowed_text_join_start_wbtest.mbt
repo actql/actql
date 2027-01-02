@@ -273,7 +273,7 @@ test "prepaid Relation demand counts a forwarded closed object without discounti
       #|[{"from":"source","sort":[{"field":"id","dir":"asc","nulls":"first"}]},{"select":["neighbor"]}]
     ),
     source_steps=(
-      #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"neighbor":{"type":"object","nullable":false,"additional_properties":false,"fields":{"rank":{"type":"number","nullable":false},"label":{"type":"string","nullable":true}}}},"rows":[{"id":2,"neighbor":{"rank":2,"label":"b"}},{"id":1,"neighbor":{"rank":1,"label":null}}]},"as":"seed"}]
+      #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"neighbor":{"type":"object","nullable":false,"fields":{"rank":{"type":"number","nullable":false},"label":{"type":"string","nullable":true}}}},"rows":[{"id":2,"neighbor":{"rank":2,"label":"b"}},{"id":1,"neighbor":{"rank":1,"label":null}}]},"as":"seed"}]
     ),
   )
   let original = chain_lifetime_limits().rows.output_values

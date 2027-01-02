@@ -381,13 +381,15 @@ async function adoptCalendarWithDatabase({directory, scratch, runtime, profile, 
 
 async function openCalendarClients(transport: 'local' | 'https', fixture: {
   scratch: {path: string}; account: Buffer; directory: string;
-}, subject = {principal: 'operator', connection: 'cli'}) {
+}, subject: {principal: string; connection: string; observe?: (event: string) => void} =
+  {principal: 'operator', connection: 'cli'}) {
   const {scratch, account, directory} = fixture;
   const {connect} = await connectInstalled();
   if (transport === 'local') {
     const {openLocalHost}: typeof import('@actql/local-node') =
       await import(pathToFileURL(resolveInstalled('@actql/local-node')).href);
-    return openLocalHost({mode: 'local', owner: 'local', durability: 'durable', installation: {directory}});
+    const installation = subject.observe === undefined ? {directory} : {directory, authorization: {observe: subject.observe}};
+    return openLocalHost({mode: 'local', owner: 'local', durability: 'durable', installation});
   }
 
   const {openInstalledRemoteHttpHost}: typeof import('@actql/local-node/http-host') =
@@ -1534,8 +1536,14 @@ if (process.argv[2] === modelColdMode) {
     const cliExplanation: Awaited<ReturnType<Client['explain']>> = JSON.parse((await native(
       'explain', 'list.json', '--format', 'aql-json', '--explanation-json')).stdout);
     assert(cliExplanation.plan.version === 'actql-plan-view/0.1');
+    let sdkPhysicalStartsDuringExplain = 0;
     for (const transport of ['local', 'https'] as const) {
-      const host = await openCalendarClients(transport, fixture);
+      const host = await openCalendarClients(transport, fixture, {
+        principal: 'operator', connection: 'cli',
+        observe(event) {
+          if (event === 'physical_start_reserved') sdkPhysicalStartsDuringExplain++;
+        },
+      });
       try {
         await using client = await host.connect();
         const explained: Awaited<ReturnType<Client['explain']>> =
@@ -1547,6 +1555,7 @@ if (process.argv[2] === modelColdMode) {
         assert.deepEqual(explained.context.items.filter(item => item.kind === 'source'),
           cliExplanation.context.items.filter(item => item.kind === 'source'));
       } finally { await host.close(); }
+      assert.equal(sdkPhysicalStartsDuringExplain, 0, transport);
     }
     assertUnobservedSourcePlan(cliExplanation.plan);
     const [source, extra] = cliExplanation.context.items.filter(item => item.kind === 'source');
@@ -1630,9 +1639,15 @@ if (process.argv[2] === modelColdMode) {
     assert.equal(observed.run_id, sdkState.run_id);
     assert.deepEqual(requests(), allRequests, 'Cold Native adds zero HTTP requests');
     t.diagnostic(JSON.stringify({case: 'calendar-static-source-explanation',
-      explained: ['cli', 'sdk-local', 'https'], compiledPlanCid: savedPlan.plan_view.compiled_plan_cid,
-      runDefinitionCid: ref.runDefinitionCid, acquisition: source.acquisition_method,
-      reason: source.not_delegated_reason, providerIo: 0, runsDuringExplain: 0, coldAdditional: 0}));
+      explained: ['cli', 'sdk-local', 'https'], compiledPlanCid: cliExplanation.plan.compiled_plan_cid,
+      savedCompiledPlanCid: savedPlan.plan_view.compiled_plan_cid,
+      runDefinitionCid: ref.runDefinitionCid, runId: nativeState.run_id, coldRunId: child.runId,
+      submitPid: producerPid, coldPid: child.pid,
+      sourceViewContractCid: source.source_view?.contract_cid,
+      sourceReceipts: receipts.map(({source_contract_cid, source_evidence_cid, completeness}) =>
+        ({contractCid: source_contract_cid, evidenceCid: source_evidence_cid, completeness})),
+      acquisition: source.acquisition_method, reason: source.not_delegated_reason,
+      providerIo: 0, runsDuringExplain: 0, sdkPhysicalStartsDuringExplain, coldAdditional: 0}));
     scratch.passed();
 
     async function readNative(originalRef: RunReference, submissionRef: SubmissionReference, label: string) {

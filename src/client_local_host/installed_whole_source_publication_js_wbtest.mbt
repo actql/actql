@@ -318,6 +318,34 @@ async fn check_whole_source_publication_fixture(
 ) -> Unit {
   let declaration = if ordered {
     ordered_source_test_declaration()
+  } else if original_query {
+    let schema =
+      #|{"id":{"nullable":false,"type":"number"}}
+
+    @row_source_host.generate_relation_row_declaration(
+      "pure-provider",
+      "fixture",
+      "fixture/0.1",
+      [
+        {
+          resource: "records",
+          resource_kind: "record",
+          schema_wire: schema,
+          schema_cid: "sha256:" + @sha.text_hex(schema).unwrap(),
+          facts_wire: None,
+          acquisition_wire: None,
+          request_schema_wire: None,
+        },
+      ],
+      {
+        max_bytes: 1000000,
+        max_nodes: 100000,
+        max_depth: 100,
+        max_views: 1,
+        max_fields: 1,
+      },
+      pushdown=Some([[Filter, Projection]]),
+    ).unwrap()
   } else {
     pure_provider_declaration()
   }
@@ -402,15 +430,10 @@ async fn check_whole_source_publication_fixture(
     3,
   ).unwrap()
   let selected = test_select_installed_source_input(prepared, request, 0, 0)
-  let original = match selected {
-    @sourceviews.QueryRoute(query) if original_query =>
-      @sourceviews.derive_source_acquisition(
-        @sourceviews.query_acquisition_owner(query),
-        @sourceviews.query_acquisition_source_index(query),
-        10000,
-      ).unwrap()
-    @sourceviews.WholeInputRoute(original) if !original_query => original
-    _ => fail("fixture did not select the expected original Source route")
+  // At this public root the installed selector chooses Whole. The
+  // underlying checked occurrence can still have offered a Query capture.
+  guard selected is @sourceviews.WholeInputRoute(original) else {
+    fail("the existing publication must select its Whole Source")
   }
   assert_eq(
     @strategy.graph_captured_prefix(

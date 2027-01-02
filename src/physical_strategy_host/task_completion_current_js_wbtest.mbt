@@ -1531,10 +1531,20 @@ test "ready and active operations prove model lineage from the exact DAG ports" 
 ///|
 test "one completed Unit Result authenticates both joined ports within its full task inventory" {
   let program =
-    #|{"version":"actql/0.1","id":"boundary.unit-result-lineage","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"a"},{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"b"},{"from":"a","select":["n"],"as":"left_rows"},{"from":"b","select":["n"],"as":"right_rows"},{"from":"left_rows","join":{"kind":"inner","with":"right_rows","on":[{"left":"n","right":"n"}],"select":{"left_n":"left.n","right_n":"right.n"}},"as":"joined"},{"from":"joined","select":["left_n","right_n"],"as":"answer_rows"}],"results":{"rows":{"from":"answer_rows","fields":["left_n","right_n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}}}}
+    #|{"version":"actql/0.1","id":"boundary.unit-result-lineage","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"a"},{"values":{"schema":{"n":{"type":"number","nullable":false}},"rows":[{"n":2}]},"as":"b"},{"from":"a","select":["n"],"as":"left_rows"},{"from":"b","select":["n"],"as":"right_rows"},{"from":"left_rows","join":{"kind":"inner","with":"right_rows","on":[{"left":"n","right":"n"}],"select":{"left_n":"left.n","right_n":"right.n"}},"as":"joined"},{"from":"joined","select":["left_n","right_n"],"as":"answer_rows"}],"results":{"rows":{"from":"answer_rows","fields":["left_n","right_n"]}}},{"id":"later","inputs":{"joined":{"result":{"stage":"main","result":"rows"}}},"steps":[{"from":"joined","select":["left_n","right_n"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["left_n","right_n"]}}}],"results":{"answer":{"from":{"stage":"main","result":"rows"}},"later_answer":{"from":{"stage":"later","result":"rows"}}}}
   let load = task_completion_fixture_require(task_completion_fixture_url())
-  let graph = task_completion_fixture_graph(program~, tasks=Some(6))
-  assert_eq(graph_task_count(graph), 6)
+  let graph = task_completion_fixture_graph(program~, stages=2, tasks=Some(7))
+  assert_eq(graph_task_count(graph), 7)
+  // The public builder emits the later unpartitioned consumer's Result
+  // import before the individual receiver edges in the split joined Unit.
+  let first_edge = @graph.graph_data_at(graph, 0).unwrap()
+  let last_edge = @graph.graph_data_at(
+    graph,
+    @graph.graph_data_count(graph) - 1,
+  ).unwrap()
+  assert_eq(graph_task_unit_index(graph, first_edge.consumer), Some(1))
+  assert_eq(graph_task_unit_index(graph, last_edge.consumer), Some(0))
+  assert_true(first_edge.consumer > last_edge.consumer)
   let ledger = @resources.create_ledger({
     planning_work: 10000,
     attempts: 6,
@@ -1607,6 +1617,7 @@ test "one completed Unit Result authenticates both joined ports within its full 
     }
     commit(task, output)
   }
+  assert_false(captured_task_completed(run, first_edge.consumer))
   let slots = captured_model_unit_result_proof_task_slots(run, 0).unwrap()
   assert_eq(slots, 6)
   assert_true(

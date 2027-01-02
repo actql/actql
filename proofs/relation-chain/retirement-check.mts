@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const cwd = fileURLToPath(new URL('.', import.meta.url));
 const modules = ([
   ['BoundedSession', '../bounded-session/Session.lean', 14],
-  ['RelationChain', 'Chain.lean', 22],
+  ['RelationChain', 'Chain.lean', 25],
   ['RelationChainRetirement', 'Retirement.lean', 19],
 ] as const).map(([namespace, path, count]) => ({namespace, count,
   source: readFileSync(new URL(path, import.meta.url), 'utf8')}));

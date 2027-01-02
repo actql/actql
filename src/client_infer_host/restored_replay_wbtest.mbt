@@ -63,13 +63,32 @@ test "settled Model recovery uses the checked original slot without a new Entry"
   }
   fn recover(document : String) raise {
     let calls = Ref(0)
-    let (active, installation, profile, read, ledger, _, _) = original_mock_fixture(
+    let entries = Ref(0)
+    let (active, installation, profile, read, ledger, account, now) = original_mock_fixture(
       calls,
       document~,
       restored_input=true,
       deferred_answers=true,
       saved_inventory=inventory,
     )
+    let binding = active.run_binding.unwrap()
+    let prepared = prepared_call_set(active).unwrap()
+    let admission = @publication_host.issue_client_infer_dispatch_admission(
+      binding.compiled,
+      binding.definition,
+      account.val,
+      "fixture-principal",
+      now.val,
+      model_scope=@model.prepared_model_scope(prepared),
+      observe_clock=() => now.val,
+      observe_current=() => Ok((account.val, now.val)),
+    ).unwrap()
+    // Recovery registers the durable entry port without an immediate
+    // dispatch callback. An already settled slot must never enter this port.
+    bind_model_entry_persistence(active, prepared, admission, entry => {
+      entries.val += 1
+      @model.model_call_entry_persistence(entry, prepared, () => @model.Unknown)
+    }).unwrap()
     fn close() -> Unit raise {
       restored_host_output_fixture_close(
         active, ledger, read, installation, profile,
@@ -77,8 +96,10 @@ test "settled Model recovery uses the checked original slot without a new Entry"
       assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
       assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
       assert_eq(calls.val, 0)
+      assert_eq(entries.val, 0)
     }
     assert_eq(calls.val, 0)
+    assert_eq(entries.val, 0)
     (active, ledger, close)
   }
   for
@@ -134,7 +155,10 @@ test "settled Model recovery uses the checked original slot without a new Entry"
   assert_true(@publication.release_model_capture_bundle_read(altered))
   assert_true(
     fixture_finish(changed, initial_work=changed.work)
-    is Failed(Model(@model.OutputIdentity), ..),
+    is Failed(
+      Model(@model.InvocationEvidence(@publication.RunEvidenceIdentityMismatch)),
+      ..
+    ),
   )
   assert_true(acquire_output(changed) is None)
   assert_true(acquire_capture(changed) is None)

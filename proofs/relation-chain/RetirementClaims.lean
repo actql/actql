@@ -82,5 +82,6 @@ example (s t : RelationChainRetirement.State) (run : RelationChainRetirement.Run
 
 example (budget : Nat) (t : RelationChainRetirement.State)
     (run : RelationChainRetirement.Run (RelationChainRetirement.initial budget) t) :
-    t.core.reported = t.core.childWork + t.core.handoffWork ∧ t.core.reported ≤ budget :=
+    t.core.reported = t.core.childWork + t.core.handoffWork ∧ t.core.used ≤ budget ∧
+    t.core.reported ≤ (t.core.completedOperations + 1) * budget :=
   RelationChainRetirement.chain_accounting budget t run

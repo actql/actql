@@ -297,22 +297,6 @@ fn run_local_managed_unary_case(
       None
     },
   )
-  if bounded_top_k_chain {
-    let graph = @strategy.captured_dag_graph(run)
-    assert_eq(@strategy.graph_task_count(graph), 6)
-    assert_eq(
-      @strategy.graph_task_interval(graph, 2).map(interval => {
-        (interval.first, interval.end)
-      }),
-      Some((0, 1)),
-    )
-    assert_eq(
-      @strategy.graph_task_interval(graph, 3).map(interval => {
-        (interval.first, interval.end)
-      }),
-      Some((1, 2)),
-    )
-  }
   if publication {
     assert_true(
       @strategy.configure_captured_managed_identity_policy(
@@ -378,6 +362,63 @@ fn run_local_managed_unary_case(
   )
   configure_local_managed_test_output(installed, limits)
 
+  let bounded_unary = kind == "json_pick" ||
+    kind == "select" ||
+    kind == "derive_map" ||
+    kind == "derive_long_text" ||
+    kind == "filter_long_text" ||
+    kind == "derive_empty" ||
+    kind == "derive_ordered" ||
+    kind == "assert_where" ||
+    kind == "assert_unique" ||
+    kind == "rename" ||
+    kind == "rename_swap" ||
+    kind == "rename_empty" ||
+    kind == "drop" ||
+    kind == "drop_empty" ||
+    kind == "drop_repeated" ||
+    kind == "filter_text" ||
+    kind == "filter_nested" ||
+    kind == "filter_structured" ||
+    kind == "filter_null" ||
+    kind == "sort" ||
+    kind == "sort_compound" ||
+    kind == "take" ||
+    kind == "take_parameter" ||
+    kind == "top_k" ||
+    kind == "top_k_parameter" ||
+    kind == "top_k_compound" ||
+    kind == "top_k_by" ||
+    kind == "top_k_by_parameter" ||
+    kind == "top_k_by_nullable" ||
+    kind == "dedupe_rows" ||
+    kind == "dedupe_compound_nullable" ||
+    kind == "unnest" ||
+    kind == "unnest_inner" ||
+    kind == "unpivot" ||
+    kind == "unpivot_unused_payload" ||
+    kind == "unpivot_empty" ||
+    kind == "pivot" ||
+    kind == "pivot_min_fill" ||
+    kind == "pivot_empty_axis" ||
+    kind == "pivot_numeric" ||
+    kind == "pivot_decimal_sum" ||
+    kind == "pivot_parameter_fill" ||
+    kind == "pivot_max" ||
+    kind == "pivot_first"
+  if !publication && finalization_failure is None {
+    let expected = local_managed_unary_expected(kind)
+    let consumer = local_managed_unary_consumer_expected(kind)
+    check_local_managed_graph_results(installed, run, [
+      ("compute_a", "r", local_managed_unary_input_expected(kind), 0),
+      ("compute_b", "r", expected, if bounded_unary { 4 } else { 0 }),
+      ("compute_c", "r", consumer, 0),
+      ("compute_d", "r", consumer, 0),
+    ])
+    @mock.close_mock_query_issuer(issuer)
+    return
+  }
+
   let values_live = Ref(true)
   let values_obligations = if publication {
     Some(@strategy.captured_next_managed_obligations(run, 10).unwrap())
@@ -440,50 +481,6 @@ fn run_local_managed_unary_case(
   } else {
     None
   }
-  let bounded_unary = kind == "json_pick" ||
-    kind == "select" ||
-    kind == "derive_map" ||
-    kind == "derive_long_text" ||
-    kind == "filter_long_text" ||
-    kind == "derive_empty" ||
-    kind == "derive_ordered" ||
-    kind == "assert_where" ||
-    kind == "assert_unique" ||
-    kind == "rename" ||
-    kind == "rename_swap" ||
-    kind == "rename_empty" ||
-    kind == "drop" ||
-    kind == "drop_empty" ||
-    kind == "drop_repeated" ||
-    kind == "filter_text" ||
-    kind == "filter_nested" ||
-    kind == "filter_structured" ||
-    kind == "filter_null" ||
-    kind == "sort" ||
-    kind == "sort_compound" ||
-    kind == "take" ||
-    kind == "take_parameter" ||
-    kind == "top_k" ||
-    kind == "top_k_parameter" ||
-    kind == "top_k_compound" ||
-    kind == "top_k_by" ||
-    kind == "top_k_by_parameter" ||
-    kind == "top_k_by_nullable" ||
-    kind == "dedupe_rows" ||
-    kind == "dedupe_compound_nullable" ||
-    kind == "unnest" ||
-    kind == "unnest_inner" ||
-    kind == "unpivot" ||
-    kind == "unpivot_unused_payload" ||
-    kind == "unpivot_empty" ||
-    kind == "pivot" ||
-    kind == "pivot_min_fill" ||
-    kind == "pivot_empty_axis" ||
-    kind == "pivot_numeric" ||
-    kind == "pivot_decimal_sum" ||
-    kind == "pivot_parameter_fill" ||
-    kind == "pivot_max" ||
-    kind == "pivot_first"
   let bounded_advances = Ref(0)
   let (unary_ops, unary) = run_local_managed_test_task(
     installed,
@@ -667,7 +664,7 @@ test "standard Host cancels pivot after bounded work" {
 ///|
 fn run_local_managed_nested_input_cancel(
   kind : String,
-  before_cancel~ : Int32 = 100,
+  before_cancel~ : Int32 = 40,
 ) -> Unit raise {
   let (run, issuer) = if kind == "row_window_nested" {
     captured_graph_fixture(
@@ -732,6 +729,8 @@ fn run_local_managed_nested_input_cancel(
     assert_false(next.complete)
     assert_eq(next.work, 1L)
   }
+  assert_false(@strategy.captured_task_completed(run, 2))
+  assert_true(@execution.managed_completed_output_available(values))
   assert_true((operations.request_cancel)())
   assert_true((operations.advance)(1) is Err(_))
   assert_true((operations.execution_stopped)())
@@ -1236,72 +1235,7 @@ test "ordinary keyed count chain enforces explicit workspace and one-short physi
 
 ///|
 test "ordinary keyed count chain reserves overlapping child capacity" {
-  let (run, issuer) = captured_graph_fixture(
-    count=true,
-    count_filter_chain=true,
-    keyed_count_filter_chain=true,
-  )
-  let sequence = dispatch_test_generated(run)[0]
-  let limits = dispatch_test_limits()
-  let registry = search_registry()
-  let installed = @local_connector.prepare_local_compute_module(
-    registry,
-    @connector.capability_registration_at(registry, 0).unwrap(),
-    [sequence],
-    limits.local_execution,
-    limits.guards,
-    limits.candidate_work,
-    1,
-  ).unwrap()
-  let provider = @local_connector.local_module_managed_provider(
-    installed, 0, sequence,
-  ).unwrap()
-  let capacity = @local_connector.managed_provider_capacity(provider, sequence).unwrap()
-  let base = @execution.generated_sequence_capacity(
-    sequence,
-    limits.local_execution,
-    limits.guards,
-  ).unwrap()
-  let mut retained = 0L
-  let mut scratch = 0L
-  let count = @execution.generated_sequence_step_count(sequence)
-  assert_eq(count, 3)
-  for index in 0..<count {
-    let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
-    let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
-    // Select the original built-in child's actual recipe. A keyed aggregate
-    // can retain the generic envelope even beside bounded leaf children.
-    let child_provider = @local_connector.local_bounded_relation_provider(
-      limits.local_execution,
-      limits.guards,
-      selected,
-    ).unwrap()
-    let child = @local_connector.managed_provider_capacity(
-      child_provider, selected,
-    ).unwrap()
-    retained += child.retained_bytes
-    scratch = Int64::max(scratch, child.execution_bytes)
-  }
-  // Completed outputs still overlap. Confirmed child cleanup bounds scratch
-  // to one live execution; the independent lifetime fixtures certify retirement.
-  // Input-selection and common-read cursors coexist in two 256-byte handles.
-  assert_eq(capacity.retained_bytes, base.retained_bytes)
-  assert_eq(
-    capacity.execution_bytes,
-    // The generic sequence's execution quote is not an ordering oracle for
-    // this audited chain. Its persistent output floor and the independently
-    // coheld child outputs/scratch/handles are simultaneous obligations.
-    Int64::max(
-      base.retained_bytes,
-      retained +
-      scratch +
-      count.to_int64() * 256L +
-      512L +
-      capacity_evidence_selection_bytes(),
-    ),
-  )
-  @strategy.stop_captured_dag(run)
-  @mock.close_mock_query_issuer(issuer)
+  check_ordinary_keyed_count_chain_scratch_capacity()
 }
 
 ///|

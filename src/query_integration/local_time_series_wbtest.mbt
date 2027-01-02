@@ -448,6 +448,7 @@ test "standard Host runs time series with two retained consumers" {
     1,
     series_live,
     obligations=series_obligations,
+    expected_input_return=InputsRetained,
   )
   let rows = local_managed_test_rows(series_ops)
   assert_eq(cleanup_attempts.val, 1)
@@ -521,6 +522,7 @@ test "standard Host runs time series with two retained consumers" {
   (series_ops.close)()
   assert_true((series_ops.cleanup_refresh)())
   assert_eq(cleanup_attempts.val, 2)
+  assert_true((series_ops.settle)().unwrap() is InputsReturned)
   @strategy.stop_captured_dag(run)
   @strategy.close_captured_task_output(run, 0)
   @strategy.refresh_captured_retention(run)

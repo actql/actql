@@ -138,7 +138,8 @@ fn client_local_schema_proof_inventory(
     guard graph is Some(original) &&
       @strategy.graph_task_owner(original, component.task) is Some(owner) &&
       physical_equal(owner, @lower.serialization_owner(component.barrier)) &&
-      @strategy.graph_task_target(original, component.task) == Some(@pipeline.Step(component.step)) else {
+      @strategy.graph_task_target(original, component.task) ==
+      Some(@pipeline.Step(component.step)) else {
       return None
     }
   }

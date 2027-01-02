@@ -124,16 +124,17 @@ test "checked compiler refusals exclude unknown replies and lost ownership" {
 test "a checked Effect keeps definite Mapping refusals separate from capacity failures" {
   let document =
     #|{"version":"actql/0.1","id":"missing-effect-permission","stages":[{"id":"source","inputs":{},"steps":[{"as":"selected","values":{"rows":[{"value":"original"}],"schema":{"value":{"nullable":false,"type":"string"}}}}],"results":{"out":{"from":"selected","fields":["value"]}},"effects":{"save":{"update":{"from":{"result":"out"},"mapping":"mapping:crm.account.v1","target":"connector://crm/account","id":"value","set":{"Name":{"literal":"next"}}}}}}],"results":{"published":{"from":{"stage":"source","result":"out"}}}}
-  let expected = Some(("ClientProgramUnsupported", "implementation_limit"))
   for
-    (input, expected_issue) in [
+    (input, expected_issue, expected_problem) in [
       (
         document,
         @stage_results.EffectMappingRuleIssueKind::Permission(NoMatchingRule),
+        ("ACTQL_E_EFFECT_MAPPING_RULE_MISMATCH", "operation_failed"),
       ),
       (
         document.replace(old="\"Name\"", new="\"Nope\""),
         Permission(InvalidRequest),
+        ("ClientProgramUnsupported", "implementation_limit"),
       ),
       (
         document.replace(
@@ -141,6 +142,7 @@ test "a checked Effect keeps definite Mapping refusals separate from capacity fa
           new="\"Nope\":{\"field\":\"value\"}",
         ),
         UnknownTargetField("Nope"),
+        ("ClientProgramUnsupported", "implementation_limit"),
       ),
     ] {
     let intent = @host.prepare_client_submitted_intent(
@@ -164,7 +166,7 @@ test "a checked Effect keeps definite Mapping refusals separate from capacity fa
       @stage_results.effect_mapping_rule_issue_kind(original),
       expected_issue,
     )
-    assert_eq(issue.checked_plan_refusal(), expected)
+    assert_eq(issue.checked_plan_refusal(), Some(expected_problem))
   }
   for
     issue in [

@@ -148,16 +148,17 @@ fn LocalCommandPreparationOriginal::construct_business_intent(
     business.request_parent is Some(_) else {
     stop("LocalBusinessOriginalUnavailable")
   }
-  if input.retained_intent is Some(intent) {
-    return intent
+  match input.computation {
+    PreparedRequest(intent) | SavedComputation(intent) => intent
+    UnpreparedRequest =>
+      construct_local_business_intent(
+        input.operation,
+        input.arguments,
+        native_owned_program_maximum,
+        (file, json) => self.business_input_text(input, file, json),
+        units => self.reserve_business_intake(units),
+      )
   }
-  construct_local_business_intent(
-    input.operation,
-    input.arguments,
-    native_owned_program_maximum,
-    (file, json) => self.business_input_text(input, file, json),
-    units => self.reserve_business_intake(units),
-  )
 }
 
 ///|

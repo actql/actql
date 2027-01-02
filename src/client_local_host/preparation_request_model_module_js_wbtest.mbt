@@ -694,133 +694,124 @@ test "original source-free Model Host preserves the guard-distinct graph and off
   ).unwrap()
   let captured = run.source_free_captured.unwrap()
   let actual_graph = @strategy.captured_dag_graph(captured)
-  let same_graph = physical_equal(actual_graph, selected.graph)
-  let same_offset = @strategy.captured_compute_first_task(captured) ==
-    selected.capacity_plan.graph_offset
-  let provider = component.val.unwrap()
-  let prefix = original_prefix.val.unwrap()
-  assert_true(@local.managed_provider_accepts(provider, original.sequences[0]))
-  assert_true(
-    @local.managed_provider_capacity(provider, original.sequences[0]) is Some(_),
+  assert_true(physical_equal(actual_graph, selected.graph))
+  let offset = selected.capacity_plan.graph_offset
+  assert_eq(@strategy.captured_compute_first_task(captured), offset)
+  let (model_task, unit, infer_step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
   )
-  assert_eq(@execution.generated_sequence_step_count(prefix), 12)
+  assert_eq(infer_step, 12)
+  let (_, operand) = @publication_host.client_infer_occurrence_operand_edge(
+    occurrence, actual_graph,
+  ).unwrap()
+  assert_eq(operand.consumer, model_task)
   assert_eq(
-    @publication_host.client_infer_occurrence_coordinates(occurrence).2,
-    12,
+    @strategy.graph_task_input_origin_at(
+      actual_graph,
+      model_task,
+      operand.input,
+    ),
+    Some(@execution.OperationOperand(infer_step, 0)),
   )
+  let model_slot = model_task - offset
+  let model = original.sequences[model_slot]
+  assert_true(physical_equal(original_prefix.val.unwrap(), model))
+  assert_eq(
+    @execution.generated_sequence_infer_boundary(model),
+    Some(infer_step),
+  )
+  let provider = component.val.unwrap()
+  assert_true(@local.managed_provider_accepts(provider, model))
+  assert_true(@local.managed_provider_capacity(provider, model) is Some(_))
   let registration = @connector.capability_registration_at(selected.registry, 0).unwrap()
-  let module_for = fn(candidate) {
-    @local.prepare_local_compute_module(
-      selected.registry,
-      registration,
-      original.sequences,
-      selected.capacity_plan.execution,
-      selected.capacity_plan.measurement,
-      1000,
-      1,
-      managed_capacity=selected.capacity,
-      managed_providers=[candidate],
-    ).unwrap()
+  let original_module = @local.prepare_local_compute_module(
+    selected.registry,
+    registration,
+    original.sequences,
+    selected.capacity_plan.execution,
+    selected.capacity_plan.measurement,
+    1000,
+    original.sequences.length(),
+    managed_capacity=selected.capacity,
+    managed_providers=[provider],
+  ).unwrap()
+  let slot_for_step = step => {
+    @strategy.graph_stage_operation_task(actual_graph, unit, step).unwrap() -
+    offset
   }
-  let original_module = module_for(provider)
-  // Independent original Source coordinates: two Values roots, UNION ALL,
-  // then its guard; no success oracle is obtained from a returned Result.
+  // Preserve authored Values, UNION ALL and guard coordinates under their
+  // actual task owners. The receiving Model has no authority over them.
   assert_true(
-    @local.local_module_bounded_values_obligation(original_module, 0, 0),
+    @local.local_module_bounded_values_obligation(
+      original_module,
+      slot_for_step(0),
+      0,
+    ),
   )
   assert_true(
-    @local.local_module_bounded_values_obligation(original_module, 0, 3),
+    @local.local_module_bounded_values_obligation(
+      original_module,
+      slot_for_step(3),
+      3,
+    ),
   )
+  let append_slot = slot_for_step(6)
+  let assert_slot = slot_for_step(7)
   assert_true(
-    @local.local_module_bounded_append_obligation(original_module, 0, 6),
+    @local.local_module_bounded_append_obligation(
+      original_module, append_slot, 6,
+    ),
   )
   assert_true(
     @local.local_module_bounded_relation_obligation(
       original_module,
-      0,
+      assert_slot,
       7,
       @local.Assertion,
     ),
   )
   assert_false(
-    @local.local_module_bounded_set_obligation(original_module, 0, 6),
+    @local.local_module_bounded_set_obligation(original_module, append_slot, 6),
   )
   assert_false(
-    @local.local_module_bounded_cross_join_obligation(original_module, 0, 6),
-  )
-  assert_false(
-    @local.local_module_bounded_append_obligation(original_module, 0, 7),
-  )
-  let unproven_provider = @local.managed_provider_with_inputs(
-    actual => @local.managed_provider_accepts(provider, actual),
-    actual => @local.managed_provider_capacity(provider, actual),
-    (actual, inputs, rows, bytes, execution) => {
-      @local.start_managed_provider_with_inputs_and_execution(
-        provider, actual, inputs, rows, bytes, execution,
-      )
-    },
+    @local.local_module_bounded_cross_join_obligation(
+      original_module, append_slot, 6,
+    ),
   )
   assert_false(
     @local.local_module_bounded_append_obligation(
-      module_for(unproven_provider),
-      0,
-      6,
+      original_module, assert_slot, 7,
     ),
   )
-  let (foreign_parent, foreign_input, foreign_prepared, _) = request_model_guard_distinct_input()
+  assert_false(
+    @local.local_module_bounded_append_obligation(
+      original_module, model_slot, 6,
+    ),
+  )
+  let (foreign_parent, _, foreign_prepared, _) = request_model_guard_distinct_input()
   let foreign_occurrence = @publication_host.prepared_client_composed_infer_occurrence(
     foreign_prepared,
   ).unwrap()
-  let foreign_prefix = select_installed_model_component(
-      prepare_client_local_sequences(
-        foreign_prepared,
-        contracts,
-        assets.values,
-        Some(assets.fragment),
-        assets.ordered,
-      ).unwrap()[@publication_host.client_infer_occurrence_coordinates(
-        foreign_occurrence,
-      ).0],
-      foreign_occurrence,
-    ).unwrap().0
-  assert_eq(@execution.generated_sequence_step_count(foreign_prefix), 12)
-  assert_false(
-    physical_equal(
-      @execution.generated_sequence_owner(foreign_prefix),
-      @execution.generated_sequence_owner(prefix),
-    ),
+  let (foreign_task, _, foreign_step) = @publication_host.client_infer_occurrence_coordinates(
+    foreign_occurrence,
   )
-  for
-    candidate in [
-      @local.managed_provider_with_infer_relation_prefix(
-        unproven_provider,
-        foreign_prefix,
-        12,
-        provider_limits.input,
-        provider_limits.measurement,
-      ),
-      @local.managed_provider_with_infer_relation_prefix(
-        unproven_provider,
-        prefix,
-        13,
-        provider_limits.input,
-        provider_limits.measurement,
-      ),
-      @local.managed_provider_with_infer_relation_prefix(
-        unproven_provider,
-        @execution.select_generated_sequence_step(prefix, 0).unwrap(),
-        12,
-        provider_limits.input,
-        provider_limits.measurement,
-      ),
-    ] {
-    assert_false(
-      @local.local_module_bounded_append_obligation(module_for(candidate), 0, 6),
-    )
-  }
+  let foreign_sequences = prepare_client_local_sequences(
+    foreign_prepared,
+    contracts,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  let foreign_model = foreign_sequences[foreign_task]
+  assert_eq(foreign_step, infer_step)
+  assert_eq(
+    @execution.generated_sequence_infer_boundary(foreign_model),
+    Some(infer_step),
+  )
+  assert_false(@local.managed_provider_accepts(provider, foreign_model))
+  assert_true(@local.managed_provider_capacity(provider, foreign_model) is None)
   abort_request_preparation_after_cleanup(foreign_parent).unwrap()
   assert_eq(@resources.ledger_usage(foreign_parent.ledger).live_reservations, 0)
-  ignore(foreign_input)
   @strategy.stop_captured_dag(captured)
   @strategy.refresh_captured_retention(captured)
   assert_true(
@@ -831,9 +822,8 @@ test "original source-free Model Host preserves the guard-distinct graph and off
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
   assert_eq(model_open_calls.val, 0)
-  assert_true(same_graph && same_offset)
   assert_true(
     opened is Some(_),
-    msg="the original bounded Model prefix must configure its Host",
+    msg="the original checked Model must configure its Host",
   )
 }

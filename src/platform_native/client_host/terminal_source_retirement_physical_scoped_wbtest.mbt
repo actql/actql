@@ -1,17 +1,67 @@
 ///|
+fn terminal_retirement_originals() -> (
+  @publication.PublicationContract,
+  @publication.PublicationContract,
+) raise {
+  let root = @filesystem.open_root(
+    @env.current_dir().unwrap() + "/adapters/host-common/fixtures",
+  ).unwrap()
+  defer root.close().unwrap()
+  let reader = root
+    .observe_file("publication-global-golden.json")
+    .unwrap()
+    .open_reader_with_custody()
+    .unwrap()
+  defer reader.close().unwrap()
+  let chunk = reader.next(65536).unwrap()
+  let eof = reader.next(1).unwrap()
+  assert_true(eof.eof && eof.bytes.is_empty())
+  reader.finish().unwrap()
+  guard @json.parse(@utf8.decode_lossy(chunk.bytes)) is Object(golden) &&
+    golden.get("contracts") is Some(Array(contracts)) else {
+    fail("expected the existing golden publication evidence")
+  }
+  let mut run = None
+  let mut capture = None
+  for entry in contracts {
+    guard entry is Object(fields) &&
+      fields.get("name") is Some(String(name)) &&
+      fields.get("wire") is Some(String(wire)) else {
+      fail("expected a named golden publication contract")
+    }
+    match name {
+      "run_definition" | "captured_run" => {
+        let original = @publication.admit_publication_contract(
+          name, wire, 65536, 4096, 32,
+        ).unwrap()
+        if name == "run_definition" {
+          assert_true(run is None)
+          run = Some(original)
+        } else {
+          assert_true(capture is None)
+          capture = Some(original)
+        }
+      }
+      _ => ()
+    }
+  }
+  (run.unwrap(), capture.unwrap())
+}
+
+///|
 test "Native terminal retirement rolls back ciphertext when the final Source body cannot be placed" {
   let mib = 1048576L
-  let (seed, authority, _, path) = native_payload_fixture(
-    "terminal-source-retirement", mib,
-  ).unwrap()
-  let fixture = native_commit_fixture(
-    seed, authority, "terminal-source-retirement",
-  )
-  assert_true(seed.close().unwrap())
-  let parent = @filesystem.open_root(path).unwrap()
+  let (run, capture) = terminal_retirement_originals()
+  let (root_path, root, _, _) = borrowed_publication_test_root()
+  defer root.close().unwrap()
+  let label = "terminal-source-retirement-" + @env.now().to_string()
+  root.create_directory(label).unwrap() |> ignore
+  let path = root_path + "/" + label
+  let parent = root.open_child(label).unwrap()
+  let authority = "sha256:" + "c".repeat(64)
   defer parent.close().unwrap()
   let results = parent.create_directory("results").unwrap()
-  let filename = @run_host.client_local_journal_database_filename()
+  let filename = @host.client_local_journal_database_filename()
   let generation = parent
     .create_writer("journal-stage", 0L)
     .unwrap()
@@ -23,16 +73,14 @@ test "Native terminal retirement rolls back ciphertext when the final Source bod
     mib,
   ).unwrap()
   defer database.close_checked().unwrap()
-  database.begin_immediate().unwrap()
-  database.initialize_local_journal_catalog().unwrap()
-  database.commit().unwrap()
-  let store = open_original_local_store_with_custody(
+  initialize_test_pinned_journal_catalog(database)
+  let store = @publication_store.open_original_local_store_with_custody(
     CombinedJournal(
       (
         database,
         parent,
         { device: generation.device, inode: generation.inode, },
-        @run_host.ClientPublicationClockConfirmation::new(),
+        @host.ClientPublicationClockConfirmation::new(),
       ),
     ),
     None,
@@ -44,13 +92,9 @@ test "Native terminal retirement rolls back ciphertext when the final Source bod
     existing=false,
     root_ownership=Some(results),
   ).unwrap()
-  let crypto = @signature.load_library(
-    @env.get_env_var("ACTQL_TEST_NATIVE_CRYPTO_LIBRARY").unwrap(),
-  ).unwrap()
+  let crypto = epoch_test_crypto()
   defer crypto.close_checked().unwrap()
   let key = Bytes::make(32, 17)
-  let run = fixture.run_definition
-  let capture = fixture.captured_run
   let run_cid = @publication.publication_contract_identity(run)
   let capture_key = @publication.effect_computation_record_holding_cid(
     run, authority,
@@ -59,10 +103,7 @@ test "Native terminal retirement rolls back ciphertext when the final Source bod
   let preview = "{\"review\":\"original\"}"
   let preview_cid = "sha256:" + @sha.hex(@utf8.encode(preview))
   let continuation = "{\"preview_wire_cid\":\"" + preview_cid + "\"}"
-  let original = private_result_test_checkpoint(
-      run,
-      @publication.run_definition_run_id(run).unwrap(),
-    ).checkpoint
+  let original = checkpoint_test_artifact(run).checkpoint
   let checkpoint = @checkpoint.seal_checkpoint(
     {
       ..original,
@@ -88,53 +129,78 @@ test "Native terminal retirement rolls back ciphertext when the final Source bod
   )
   .unwrap()
   |> ignore
-  for
-    (holding, role, identity, body, namespace_name, prefix) in [
-      (
-        capture_key,
-        "effect_capture",
-        @publication.publication_contract_identity(capture),
-        @publication.publication_contract_json(capture),
-        "effect_capture_custody",
-        "effect-capture",
-      ),
-      (
-        preview_key, "effect_preview", semantic, preview, "effect_preview_custody",
-        "effect-preview",
-      ),
-    ] {
-    let custody = prepare_private_effect_custody(
-      store, holding, role, identity, body, namespace_name, prefix, "retired", crypto,
-      key,
-    ).unwrap()
-    custody.persist(write).unwrap()
-  }
   let sources = [
-    prepare_native_model_waiting_source_capture(b"first Source body").unwrap(),
-    prepare_native_model_waiting_source_capture(Bytes::make(300000, b'x')).unwrap(),
+    @publication_store.prepare_native_model_waiting_source_capture(
+      b"first Source body",
+    ).unwrap(),
+    @publication_store.prepare_native_model_waiting_source_capture(
+      Bytes::make(300000, b'x'),
+    ).unwrap(),
   ]
   let progress = "[[0,0,null,\"received\",\"" +
     sources[0].cid +
     "\",\"2\"],[0,1,null,\"received\",\"" +
     sources[1].cid +
     "\",\"4\"]]"
-  let (review_target, review_reservation, role, cid) = checkpoint_review_holding_original(
-    checkpoint_cid,
-  )
   database.begin_immediate().unwrap()
-  store
-  .stage_model_waiting_envelope(
-    write,
-    review_target,
-    review_reservation,
-    crypto,
-    key,
-    @publication.private_evidence_aad(role, cid).unwrap(),
-    @utf8.encode(checkpoint.checkpoint.checkpoint_id + "\nsealed Public Review"),
-    @publication.EvidenceLeaf,
-  )
-  .unwrap()
-  |> ignore
+  // Seed the three encrypted rows checked by retirement. Checkpoint and
+  // Source bodies are written through their existing Store entry points.
+  for
+    (table, holding, prefix, role, identity, body) in [
+      (
+        "effect_capture_custody",
+        capture_key,
+        "effect-capture",
+        "effect_capture",
+        @publication.publication_contract_identity(capture),
+        @publication.publication_contract_json(capture),
+      ),
+      (
+        "effect_preview_custody", preview_key, "effect-preview", "effect_preview",
+        semantic, preview,
+      ),
+      (
+        "effect_review_custody",
+        checkpoint_cid,
+        "effect-review",
+        "review_projection",
+        checkpoint_cid,
+        checkpoint.checkpoint.checkpoint_id + "\nsealed Public Review",
+      ),
+    ] {
+    let plain = @utf8.encode(body)
+    let extent : @publication.PrivateEvidenceExtent = if role ==
+      "review_projection" {
+      EvidenceLeaf
+    } else {
+      StoreRecord(mib.to_int())
+    }
+    let aad = @publication.private_evidence_aad(role, identity).unwrap()
+    let encrypted = crypto
+      .original_private_evidence_cipher(key, aad, plain, extent.limit(), true)
+      .unwrap()
+    let envelope = @publication.encode_private_evidence_envelope(
+      encrypted,
+      extent~,
+    ).unwrap()
+    let amount = envelope.length().to_int64()
+    assert_true(
+      write
+      .reserve_capacity_in_transaction(
+        "publication_payload",
+        prefix + ":" + holding,
+        amount,
+        1L,
+        mib,
+        8L,
+      )
+      .unwrap(),
+    )
+    assert_eq(
+      write.insert_with_body_extent(table, holding, envelope, amount).unwrap(),
+      0L,
+    )
+  }
   for ordinal, source in sources {
     store
     .stage_captured_model_source_in_journal_write(
@@ -151,21 +217,28 @@ test "Native terminal retirement rolls back ciphertext when the final Source bod
   }
   database.commit().unwrap()
   let source_rows = sources.mapi((ordinal, _) => {
-    let (target, _, _) = store
-      .captured_model_source_target(run, ordinal)
-      .unwrap()
-    (target.namespace_name, target.key)
+    let holding = @publication.model_private_holding_cid(
+      run, authority, "source_evidence", ordinal,
+    ).unwrap()
+    ("model_evidence_custody", holding)
   })
   let ciphertext = [
     ("effect_capture_custody", capture_key),
     ("effect_preview_custody", preview_key),
     ("effect_checkpoint_custody", checkpoint_cid),
     ("effect_continuation_custody", checkpoint_cid),
-    (review_target.namespace_name, review_target.key),
+    ("effect_review_custody", checkpoint_cid),
   ]
   let selected = ciphertext + source_rows
   let originals = selected.map(pair => database.read(pair.0, pair.1).unwrap())
   let before = store.capacity_usage().unwrap()
+  assert_eq(before.reserved_objects, originals.length().to_int64())
+  assert_eq(
+    before.reserved_bytes,
+    originals
+    .iter()
+    .fold(init=0L, (total, row) => total + row.body.length().to_int64()),
+  )
   let final_body_quote = 7L *
     originals[originals.length() - 1].body.length().to_int64() +
     512L
@@ -281,7 +354,7 @@ test "Native terminal retirement rolls back ciphertext when the final Source bod
       (_, _, _) => true,
     )
     if short {
-      assert_true(outcome is Err(InvalidConfiguration))
+      assert_true(outcome is Err(@publication_store.InvalidConfiguration))
       assert_eq(refused_quote.val, Some(final_body_quote))
       assert_true(
         database.read(source_rows[0].0, source_rows[0].1)

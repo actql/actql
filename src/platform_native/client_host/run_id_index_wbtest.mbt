@@ -381,9 +381,7 @@ test "reconciliation reports an unobserved physical start without changing the R
     ),
   )
   assert_false(
-    { ..run, publication_binding: None, }.unobserved_compute_start(
-      submission,
-    ),
+    { ..run, publication_binding: None, }.unobserved_compute_start(submission),
   )
   assert_false(
     run.unobserved_compute_start({
@@ -398,12 +396,16 @@ test "reconciliation reports an unobserved physical start without changing the R
   assert_true(reconciled.wire().contains("\"reason\":\"execution_unknown\""))
   assert_true(reconciled.wire().contains("\"result_available\":false"))
   assert_eq(reconciled.control_revision(), start.observed_revision)
-  for retained in [
-    { ..run, task_materials_cid: Some("retained"), },
-    { ..run, effect_material_originals: Some("retained"), },
-  ] {
+  for
+    retained in [
+      { ..run, task_materials_cid: Some("retained"), },
+      { ..run, effect_material_originals: Some("retained"), },
+    ] {
     assert_true(retained.unobserved_compute_start(submission))
-    assert_eq(observe_with(ObserveSavedStart, _ => retained).wire(), status.wire())
+    assert_eq(
+      observe_with(ObserveSavedStart, _ => retained).wire(),
+      status.wire(),
+    )
     assert_eq(
       observe_with(ConfirmUnownedStart, _ => retained).wire(),
       reconciled.wire(),

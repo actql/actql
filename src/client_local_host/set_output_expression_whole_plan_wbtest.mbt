@@ -107,9 +107,62 @@ test "set output expression Whole Source preparation retains its original graph"
     None,
     complete_input_rows=None,
   ).unwrap()
-  assert_eq(@strategy.graph_task_count(graph), 12)
+  let decision = graph.direct_source_decision(0).unwrap()
+  assert_true(decision.matches_whole_read(source.original))
+  guard decision.delivery is @graph.Supply(ports) else {
+    fail("the Whole acquisition must supply its checked consumers")
+  }
+  let expected_ports = @graph.graph_whole_source_ports(graph, source.original).collect()
+  assert_false(ports.is_empty())
+  assert_eq(ports.length(), expected_ports.length())
+  let receiving_slots = Set([])
+  for index, port in ports {
+    let expected = expected_ports[index]
+    assert_eq((port.consumer, port.input), (expected.consumer, expected.input))
+    assert_eq(
+      @strategy.graph_task_input_origin_at(graph, port.consumer, port.input),
+      Some(@strategy.local_input_slot_origin(expected)),
+    )
+    assert_false(receiving_slots.contains((port.consumer, port.input)))
+    receiving_slots.insert((port.consumer, port.input))
+  }
   assert_eq(@strategy.graph_captured_prefix(graph), 0)
-  assert_eq(sequences.length(), 12)
+  assert_eq(sequences.length(), @strategy.graph_task_count(graph))
+  let operations = Set([])
+  for task, sequence in sequences {
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    let owner = @strategy.graph_task_owner(graph, task).unwrap()
+    assert_true(
+      physical_equal(@execution.generated_sequence_owner(sequence), owner),
+    )
+    assert_eq(
+      @execution.generated_sequence_step_count(sequence),
+      interval.end - interval.first,
+    )
+    for step in interval.first..<interval.end {
+      assert_eq(
+        @strategy.graph_stage_operation_task(graph, interval.unit, step),
+        Some(task),
+      )
+      assert_eq(
+        @execution.generated_sequence_step_index_at(
+          sequence,
+          step - interval.first,
+        ),
+        Some(step),
+      )
+      assert_false(operations.contains((interval.unit, step)))
+      operations.insert((interval.unit, step))
+    }
+  }
+  let result = @strategy.graph_result_task(graph, 0).unwrap()
+  assert_eq(@strategy.graph_result_count(graph), 1)
+  assert_true(
+    @strategy.graph_task_output_ports(graph, result)
+    .unwrap()
+    .iter()
+    .any(port => port is @graph.TaskNamedOutput(_)),
+  )
   let first = @strategy.graph_captured_prefix(graph)
   let tail = sequences[first:sequences.length()].to_owned()
   let max_rows = Int32::max(
@@ -126,16 +179,67 @@ test "set output expression Whole Source preparation retains its original graph"
   let inputs = Array::makei(tail.length(), index => {
     @strategy.graph_task_input_count(graph, first + index).unwrap()
   })
+  let simultaneous = client_local_sequence_capacity_original(
+    tail,
+    @strategy.graph_task_count(graph),
+    capacity_plan=Some(capacity_plan),
+    retained_inputs=Some(inputs),
+    max_rows~,
+    simultaneous_graph=Some(graph),
+  ).unwrap()
+  let (required_retention, required_execution) = simultaneous.simultaneous.unwrap()
+  assert_true(required_retention <= simultaneous.limits.retained_bytes)
+  assert_true(required_execution > simultaneous.limits.execution_bytes)
+  let finite = @resources.create_ledger(simultaneous.limits).unwrap()
+  let before = @resources.ledger_usage(finite)
   assert_true(
-    client_local_sequence_capacity_original(
-      tail,
-      @strategy.graph_task_count(graph),
-      capacity_plan=Some(capacity_plan),
-      retained_inputs=Some(inputs),
-      max_rows~,
-      simultaneous_graph=Some(graph),
+    @resources.reserve_capacity(finite, required_retention, required_execution)
+    is Err(ExecutionLimit),
+  )
+  assert_eq(@resources.ledger_usage(finite), before)
+  // Quote-only ledgers exercise the exact aggregate on both axes. The
+  // installed limit above remains the original finite ceiling.
+  let exact_limits = {
+    ..simultaneous.limits,
+    retained_bytes: required_retention,
+    execution_bytes: required_execution,
+  }
+  for (retained_short, execution_short) in [(1L, 0L), (0L, 1L)] {
+    let short = @resources.create_ledger({
+      ..exact_limits,
+      retained_bytes: required_retention - retained_short,
+      execution_bytes: required_execution - execution_short,
+    }).unwrap()
+    let before = @resources.ledger_usage(short)
+    let reservation = @resources.reserve_capacity(
+      short, required_retention, required_execution,
     )
-    is None,
+    if retained_short > 0L {
+      assert_true(reservation is Err(RetentionLimit))
+    } else {
+      assert_true(reservation is Err(ExecutionLimit))
+    }
+    assert_eq(@resources.ledger_usage(short), before)
+  }
+  let exact = @resources.create_ledger(exact_limits).unwrap()
+  let token = @resources.reserve_capacity(
+    exact, required_retention, required_execution,
+  ).unwrap()
+  assert_true(
+    @resources.capacity_reservation_matches(
+      exact, token, required_retention, required_execution,
+    ),
+  )
+  @resources.settle_capacity(exact, token).unwrap()
+  let returned = @resources.ledger_usage(exact)
+  assert_eq(
+    (
+      returned.live_reservations,
+      returned.held_bytes,
+      returned.reserved_retention_bytes,
+      returned.reserved_execution_bytes,
+    ),
+    (0, 0L, 0L, 0L),
   )
   let runtime_capacity = client_local_sequence_capacity_original(
     tail,
@@ -152,18 +256,8 @@ test "set output expression Whole Source preparation retains its original graph"
     runtime_capacity.limits.execution_bytes,
     client_local_execution_byte_ceiling(),
   )
-  let mut full_retained = 0L
-  for sequence in tail {
-    let quote = @execution.generated_sequence_capacity(
-      sequence,
-      capacity_plan.execution,
-      capacity_plan.measurement,
-    ).unwrap()
-    full_retained += @execution.execution_capacity_retained_bytes(quote)
-  }
-  assert_true(full_retained > client_local_retained_byte_ceiling())
-  // The simultaneous inventory above cannot fit. Installed runs always
-  // meter the actual transfers against the original finite Ledger.
+  // The simultaneous execution inventory above cannot fit. Installed runs
+  // meter each actual transfer with the original finite Ledger.
   let rows = installed_capture_rows(prepared, graph, [], [source])
   assert_eq(rows.metered, Some(max_rows))
   let runtime = prepare_installed_compute_preparation(

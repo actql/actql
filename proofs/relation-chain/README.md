@@ -18,7 +18,7 @@ these baseline references are not substitutes for that evidence.
 
 ## Contract and proof boundaries
 
-`Chain.lean` has 22 model theorems. The checker also imports and audits the 14
+`Chain.lean` has 25 model theorems. The checker also imports and audits the 14
 existing Session theorems. `Claims.lean` fixes the consumer-side propositions.
 A weakened theorem with the same name is rejected by a separate negative test.
 Only `propext` and `Quot.sound` may occur in audited axiom dependencies.
@@ -26,15 +26,15 @@ Only `propext` and `Quot.sound` may occur in audited axiom dependencies.
 | Obligation | Model evidence | Real-code evidence |
 | --- | --- | --- |
 | Child deltas telescope | `session_child_cost`, `finite_children_cost`, existing Session theorem | Independently drain each actual selected child |
-| Child work plus handoff charges | `chain_accounting`, arbitrary finite `Run` | Compare real chain against independent children at the same remaining limits |
-| Budget is not refreshed | `handoff_budget_not_reset`, `finite_run_budget` | Short, exact physical-cost, surplus and large limits; quantums 1, 2, 7 |
+| Child work plus handoff charges | `chain_accounting`, arbitrary finite `Run` | Compare real chain against independent children at the same per-operation limits |
+| A new operation gets the original limit and pays its own handoff | `completed_operation_accounted`, `handoff_charges_next_operation`, `chain_accounting` | Exact and one-short operation budgets, cumulative deltas and quantums 1, 2, 7 |
 | Every started child retains cleanup responsibility | `chain_responsibility`, `failed_handoff_keeps_responsibility` | Failure after output binding; pending and error cleanup retries preserve output |
 | Cleanup cannot restart Compute | `cleanup_does_not_compute`, `terminal_run_no_compute` | Start/advance/cleanup probes and all cancellation prefixes |
 | Terminal observation is not reclamation | `terminal_is_not_reclaimed` | Terminal true while cleanup returns false or error |
 
 The model begins after the first child successfully starts. A `Step` represents
-an accepted child poll, attempted one-unit handoff, prompt stop confirmation, or
-cleanup callback. It is a contract abstraction, not a translation of every
+an accepted child poll, a nonterminal completion, charged handoff control,
+prompt stop confirmation or cleanup callback. It is a contract abstraction, not a translation of every
 production branch. A failed handoff is charged even when the next child never
 starts. Cleanup false and callback error both retain the obligation; only a true
 completion callback may discharge it. Stop/reclaim liveness is not assumed.
@@ -168,9 +168,10 @@ child work `[1, 1, 1]`, cumulative chain/driver work 3, one Compute entry, retai
 limit failure, and cleanup retry. These remain finite runtime regressions rather
 than a correspondence proof for arbitrary delayed-stop providers.
 
-`Chain.lean` and `Claims.lean` retain their conditional `reported <= budget`
-propositions. Their cancellation premise adds no work and confirms stop on the
-next advance. They are not stop-inclusive hard caps for the delayed-stop branch.
+`Chain.lean` and `Claims.lean` require the current operation to stay within its
+original allowance. Productive reported work is bounded by the allowance times
+the number of entered operation allowances, including pending handoff. The
+prompt-stop premise confirms stop on the next advance with no additional work.
 The source/artifact snapshot changes require fresh evidence; old certificates
 must not be reused for this revision. Delayed-stop liveness, arbitrary child
 behavior and capacity soundness remain explicit residuals. No stop calls are
@@ -180,12 +181,13 @@ cut short and no work is hidden to make the model fit. See the
 ### Stop-inclusive model and executable connection
 
 `StopAccounting.lean` wraps the existing productive `RelationChain.State` rather
-than replacing its 22 laws. Fourteen additive laws reuse its checked step,
+than replacing its 25 laws. Additive laws reuse its checked step,
 accounting, responsibility and cleanup properties for finite stop traces:
 
 ```
 reported = productive child work + attempted control work + accepted stop work
-productive used <= original budget
+current operation used <= original budget
+productive report <= (completed operations + 1) * original budget
 ```
 
 Request does not confirm physical stop or release a child. A bounded accepted
@@ -197,7 +199,7 @@ and used work 1, one Compute entry and a stopped but still owed child. No theore
 claims that total reported work is bounded by productive `max_work`.
 
 `StopClaims.lean` independently fixes the application types. The existing
-checker executes all 14 Session, 22 prompt-chain and 18 stop-inclusive laws and
+checker executes all 14 Session, 25 prompt-chain and 18 stop-inclusive laws and
 audits their axioms. Weakening terminal-work accounting, productive budget,
 request/stop separation or stopping no-Compute conclusions fails real Lean
 admission. Natural counters model accepted representable reports; overflow and
@@ -291,18 +293,16 @@ faults, physical capacity and eventual stopping remain separate obligations.
 The existing built-in-only chain can reclaim a completed intermediate execution
 before starting its successor. `Retirement.lean` supplies 19 conditional lifetime
 laws over the existing `RelationChain.State`. It reuses that model's accepted
-child/control accounting and responsibility proofs. The original 54-law checker
-and all prompt/stop/pause claims remain unchanged. The additional checker audits
-55 laws: 36 existing Session/chain laws and 19 new retirement laws; that is not
-55 additional guarantees.
+child/control accounting and responsibility proofs. The additional checker
+audits 58 laws: 39 Session/chain laws and 19 retirement laws.
 
 Pending in this model means an accepted, already stopped intermediate child. It
 is not an arbitrary cancel request. False/error cleanup keeps execution custody;
 success transfers the one owed child to released exactly once. The parent's
 completed-output references survive that transfer. A successor can start only
 with no owed execution, a pending checked handoff and a running parent. Metadata
-preparation may charge additional control work without starting that successor.
-Finite admitted traces preserve the original productive budget, each started
+preparation and finite retirement polls may charge the next operation before
+starting its child. Finite admitted traces preserve the per-operation budget, each started
 child's responsibility and at most one owed child execution. This count does not
 include retained outputs, cursors, closures or other live allocations. Pending
 cancellation keeps custody and forbids new Compute; active-child cancellation

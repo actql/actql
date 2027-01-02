@@ -301,16 +301,11 @@ fn start_bounded_relation_step(
   inputs : Array[ManagedProviderInput],
   execution : @execution.SequenceExecutionLimits,
   max_value_bytes : Int32,
-  remaining_work : Int32,
   numeric : @execution.NumericAggregateExecution?,
   child : LocalRelationStepProvider,
 ) -> Result[ManagedProviderExecution, @connector.FixedComputeIssue] {
-  guard remaining_work > 0 else {
+  guard execution.max_work > 0 else {
     return Err(@connector.Execution(@execution.InputSet))
-  }
-  let limited : @execution.SequenceExecutionLimits = {
-    ..execution,
-    max_work: remaining_work,
   }
   start_managed_provider_with_inputs_and_execution(
     child.provider,
@@ -318,7 +313,7 @@ fn start_bounded_relation_step(
     inputs,
     execution.rows.max_rows,
     max_value_bytes,
-    limited,
+    execution,
     numeric~,
   )
 }
@@ -702,7 +697,6 @@ fn selected_relation_chain_execution_state(
       first_inputs,
       execution,
       max_value_bytes,
-      execution.max_work,
       numeric,
       selected_children[0],
     ) {
@@ -712,8 +706,8 @@ fn selected_relation_chain_execution_state(
   state.children = [initial]
   state.current = Some(initial)
   let used = Ref(0L)
-  // Productive admission only. The existing ManagedProviderExecution owner
-  // separately sums all reported deltas, including mandatory stop work.
+  // Productive work belongs to the current operation, including the work
+  // preparing its inputs. The provider owner reports all deltas cumulatively.
   let cancelled = Ref(false)
   let terminal = Ref(false)
   let reclaimed = Ref(false)
@@ -732,8 +726,7 @@ fn selected_relation_chain_execution_state(
       is Some(selected) else {
       return Err(@connector.Execution(@execution.InputSet))
     }
-    let remaining = execution.max_work.to_int64() - used.val
-    if remaining < 1L {
+    if used.val >= execution.max_work.to_int64() {
       return Err(@connector.Execution(@execution.InputLimit))
     }
     let next = match
@@ -742,7 +735,6 @@ fn selected_relation_chain_execution_state(
         next_inputs,
         execution,
         max_value_bytes,
-        remaining.to_int(),
         numeric,
         selected_children[state.position],
       ) {
@@ -978,6 +970,9 @@ fn selected_relation_chain_execution_state(
             }
             state.completed[state.position] = Some(output)
             state.position += 1
+            // Any charged reclamation of the stopped child and input handoff
+            // now prepare the next operation. Neither changes its child limit.
+            used.val = 0L
             state.pending = true
             let reclaims_scratch = state.position <= reclaimed_prefix
             if reclaims_scratch {
@@ -1114,6 +1109,7 @@ fn selected_relation_chain_execution_state(
       },
     ),
   ).map(active => {
+    active.operation_work = Some(used)
     active.cleanup_continuation = Some(fn() {
       // Only the existing reverse cleanup cursor selects a stopped child.
       // An active/pending input or an uninstrumented family remains blocked.

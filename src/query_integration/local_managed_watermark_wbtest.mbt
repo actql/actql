@@ -90,36 +90,6 @@ fn run_local_managed_watermark_case(variant : String) -> Unit raise {
     None,
   ).unwrap()
 
-  let producer_live = Ref(true)
-  let (values_ops, values) = run_local_managed_test_task(
-    installed,
-    run,
-    1,
-    [],
-    [],
-    1,
-    producer_live,
-  )
-  let input_rows = local_managed_test_rows(values_ops)
-  assert_eq(input_rows, [
-    "{\"id\":1,\"time\":100}", "{\"id\":2,\"time\":80}", "{\"id\":3,\"time\":95}",
-  ])
-  let watermark_live = Ref(true)
-  let advances = Ref(0)
-  let (producer_ops, producer) = run_local_managed_test_task(
-    installed,
-    run,
-    2,
-    [values],
-    [input_rows],
-    2,
-    watermark_live,
-    execution_quantum=1,
-    execution_advances=Some(advances),
-    require_provider=true,
-  )
-  assert_true(advances.val > 4)
-  let rows = local_managed_test_rows(producer_ops)
   let expected = if variant == "fixed_mark" {
     [
       "{\"id\":1,\"time\":100,\"watermark_decision\":\"keep\"," +
@@ -137,18 +107,6 @@ fn run_local_managed_watermark_case(variant : String) -> Unit raise {
       "\"watermark_late\":false,\"watermark_ms\":90}",
     ]
   }
-  assert_eq(rows, expected)
-
-  let first_live = Ref(true)
-  let (first_ops, first) = run_local_managed_test_task(
-    installed,
-    run,
-    3,
-    [producer],
-    [rows],
-    3,
-    first_live,
-  )
   let authored = if variant == "fixed_mark" {
     [
       "{\"id\":1,\"time\":100,\"watermark_ms\":90," +
@@ -166,46 +124,22 @@ fn run_local_managed_watermark_case(variant : String) -> Unit raise {
       "\"watermark_late\":false,\"watermark_decision\":\"keep\"}",
     ]
   }
-  assert_eq(local_managed_test_rows(first_ops), authored)
-  let second_live = Ref(true)
-  let (second_ops, second) = run_local_managed_test_task(
-    installed,
-    run,
-    4,
-    [producer],
-    [rows],
-    4,
-    second_live,
+  let reordered = [
+    "{\"watermark_decision\":\"keep\",\"watermark_late\":false,\"watermark_ms\":90,\"time\":100,\"id\":1}",
+  ]
+  if variant == "fixed_mark" {
+    reordered.push(
+      "{\"watermark_decision\":\"mark\",\"watermark_late\":true,\"watermark_ms\":90,\"time\":80,\"id\":2}",
+    )
+  }
+  reordered.push(
+    "{\"watermark_decision\":\"keep\",\"watermark_late\":false,\"watermark_ms\":90,\"time\":95,\"id\":3}",
   )
-  assert_eq(local_managed_test_rows(second_ops).length(), expected.length())
-
-  first_live.val = false
-  @strategy.close_captured_task_output(run, 3)
-  (first_ops.close)()
-  (first_ops.cleanup_refresh)() |> ignore
-  assert_false(@execution.managed_completed_output_available(first))
-  assert_true(@execution.managed_completed_output_available(second))
-  assert_true(@execution.managed_completed_output_available(producer))
-
-  second_live.val = false
-  @strategy.close_captured_task_output(run, 4)
-  (second_ops.close)()
-  (second_ops.cleanup_refresh)() |> ignore
-  watermark_live.val = false
-  @strategy.close_captured_task_output(run, 2)
-  (producer_ops.close)()
-  (producer_ops.cleanup_refresh)() |> ignore
-  producer_live.val = false
-  @strategy.close_captured_task_output(run, 1)
-  (values_ops.close)()
-  (values_ops.cleanup_refresh)() |> ignore
-  @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
-  @strategy.refresh_captured_retention(run)
-  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-  assert_eq(usage.reserved_execution_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.held_bytes, 0L)
+  check_local_managed_graph_results(installed, run, [
+    ("watermarked", "r", expected, 4),
+    ("consumer_a", "r", authored, 0),
+    ("consumer_b", "r", reordered, 0),
+  ])
   @mock.close_mock_query_issuer(issuer)
 }
 

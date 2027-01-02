@@ -160,7 +160,14 @@ test "ordinary direct forty UNION branches retain original normalization through
     Pure,
   )
   let original = parent.compiled_program.unwrap()
-  assert_eq(@publication_host.prepared_client_values_max_rows(original), 40)
+  assert_eq(
+    @publication_host.prepared_client_values_max_rows(original),
+    client_local_default_row_profile(),
+  )
+  let (demand, _, _) = @publication_host.prepared_client_normalization_audit_data(
+    original,
+  )
+  assert_eq(demand.authored_literal_rows, statements.length())
   let normalization = prepare_request_program_normalization(parent, input)
   let selected = parent.program_normalization.unwrap()
   assert_true(physical_equal(selected.original, original))
@@ -179,7 +186,16 @@ test "ordinary direct forty UNION branches retain original normalization through
     audit,
   )
   assert_true(work > 0)
-  assert_eq(charged, work.to_int64())
+  let (_, _, inspected) = @publication_host.client_local_normalization_retained_extent(
+    audit,
+  ).unwrap()
+  let construction = selected.construction.unwrap()
+  let measured = construction.body.bytes.to_int64() +
+    construction.body.nodes.to_int64() +
+    construction.complete.bytes.to_int64() +
+    construction.complete.nodes.to_int64()
+  let emitted = 4L * construction.body.bytes.to_int64()
+  assert_eq(charged, work.to_int64() + inspected + measured + emitted)
   assert_eq(charged, spent)
   let (short, _) = @publication_host.observe_prepare_client_local_normalization(
     original,

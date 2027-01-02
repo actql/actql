@@ -245,6 +245,11 @@ budget, even if the unknown call actually exceeded its usage limit. Use
 `ON FAILURE FAIL` (`on_non_success: fail`) to stop before sending further
 inputs in this case.
 
+In v0.0.3, when a Program passes the rows of one `INFER` into another
+`INFER` and a row in the first step has a failed outcome, the second `INFER` sends
+no requests. No Result is published, and no write is applied. This
+limitation also applies to the default `outcomes` policy.
+
 ## Limits and cost
 
 Before the first call, ActQL counts the distinct keys it would send. If that

@@ -1282,31 +1282,42 @@ test "window reductions retain constructing aggregate backing before row funding
 ///|
 test "analytic startup meters nonprimitive outputs and keeps injected providers fully prepaid" {
   for
-    (contract, literal, function_name) in [
-      ("{\"type\":\"string\",\"nullable\":false}", "\"text\"", "row_number"),
+    (contract, literal, function_name, expected_borrowing) in [
+      (
+        "{\"type\":\"string\",\"nullable\":false}", "\"text\"", "row_number", true,
+      ),
       (
         "{\"type\":\"array\",\"nullable\":false,\"items\":{\"type\":\"number\",\"nullable\":false}}",
-        "[1,2]", "row_number",
+        "[1,2]", "row_number", false,
       ),
       (
         "{\"type\":\"object\",\"nullable\":false,\"fields\":{\"x\":{\"type\":\"number\",\"nullable\":false}}}",
-        "{\"x\":1}", "row_number",
+        "{\"x\":1}", "row_number", false,
       ),
-      ("{\"type\":\"number\",\"nullable\":false}", "1", "rank"),
+      ("{\"type\":\"number\",\"nullable\":false}", "1", "rank", true),
     ] {
-    let (whole, _, _) = chain_lifetime_fixture(
-      "[{\"values\":{\"schema\":{\"id\":{\"type\":\"number\",\"nullable\":false},\"payload\":" +
+    let values = (
+        #|{"values":{"schema":{"id":{"type":"number","nullable":false},"payload":
+      ) +
       contract +
-      "},\"rows\":[{\"id\":1,\"payload\":" +
+      (
+        #|},"rows":[{"id":1,"payload":
+      ) +
       literal +
-      "}]},\"as\":\"value\"},{\"from\":\"value\",\"analytic\":{\"partition_by\":[],\"order_by\":[{\"field\":\"id\",\"dir\":\"asc\",\"nulls\":\"first\"}],\"functions\":{\"n\":{\"fn\":\"" +
+      (
+        #|}]},"as":"value"}
+      )
+    let analytic = (
+        #|"analytic":{"partition_by":[],"order_by":[{"field":"id","dir":"asc","nulls":"first"}],"functions":{"n":{"fn":"
+      ) +
       function_name +
-      "\"}}}}]",
+      (
+        #|"}}}
+      )
+    let (sequence, read, source) = chain_lifetime_fixture(
+      "[{\"from\":\"source\"," + analytic + "}]",
+      source_steps="[" + values + "]",
     )
-    let sequence = @execution.select_generated_sequence_step(
-      whole,
-      @execution.generated_sequence_step_index_at(whole, 1).unwrap(),
-    ).unwrap()
     let registry = @connector.prepare_capability_registry(
       [
         {
@@ -1344,15 +1355,91 @@ test "analytic startup meters nonprimitive outputs and keeps injected providers 
         }
       })
       .unwrap_or(false)
-    assert_eq(full.retained_bytes, generic.retained_bytes)
+    assert_eq(borrowed, expected_borrowing)
+    if borrowed {
+      // Three result fields and one receiving root. ROW_NUMBER and RANK
+      // borrow their inputs and hold no staged arguments between polls.
+      let limits = chain_lifetime_limits()
+      let roots = 4L
+      let output_nodes = limits.rows.output_values.max_nodes.to_int64()
+      let output_text = limits.rows.output_values.max_text_bytes.to_int64()
+      let retained = (roots + output_nodes) * 256L + output_text * 8L
+      let execution = (
+          limits.rows.operation_entries.to_int64() +
+          roots +
+          limits.max_frames.to_int64() +
+          chain_lifetime_measurement().max_depth.to_int64() +
+          output_nodes
+        ) *
+        256L +
+        output_text * 8L
+      assert_eq(full.retained_bytes, retained)
+      assert_eq(full.execution_bytes, execution)
+      assert_true(full.retained_bytes < generic.retained_bytes)
+      assert_true(full.execution_bytes < generic.execution_bytes)
+      // Meter the child from zero prepaid operation slots. Its own quote
+      // still funds the fixed roots, frame and depth reservations.
+      let peak = Ref(0L)
+      let funded = @execution.bind_generated_workspace_growth(
+        sequence,
+        limits,
+        generic.execution_bytes,
+        requested => {
+          peak.val = Int64::max(peak.val, requested)
+          Ok(())
+        },
+        meter_retained_outputs=true,
+        prepaid_operation_slots=Some(0),
+      ).unwrap()
+      let provider = local_module_managed_provider(original, 0, sequence).unwrap()
+      let active = start_managed_provider_with_execution(
+        provider,
+        funded,
+        [read],
+        limits.rows.max_rows,
+        10000,
+        limits,
+      ).unwrap()
+      let mut output = None
+      for _ in 0..<1000 {
+        match advance_managed_provider(active, 16).unwrap() {
+          Continue(..) => ()
+          Complete(value, ..) => {
+            output = Some(value)
+            break
+          }
+          _ => fail("the selected analytic operation must complete")
+        }
+      }
+      let expected = "{\"id\":1,\"n\":1,\"payload\":" + literal + "}"
+      assert_eq(
+        @json.parse(
+          @execution.completed_output_row_wire(
+            output.unwrap(),
+            0,
+            1000,
+            100,
+            10,
+          ).unwrap(),
+        ),
+        @json.parse(expected),
+      )
+      let fixed = (
+          roots +
+          limits.max_frames.to_int64() +
+          chain_lifetime_measurement().max_depth.to_int64()
+        ) *
+        256L
+      assert_true(peak.val > 0L && fixed + peak.val <= full.execution_bytes)
+      assert_true(cleanup_managed_provider(active).unwrap())
+      assert_true(@execution.completed_output_available(source))
+    } else {
+      assert_eq(full.retained_bytes, generic.retained_bytes)
+      assert_eq(full.execution_bytes, generic.execution_bytes)
+    }
     let startup = local_module_metered_output_start_capacity(
       original, 0, sequence,
     )
-    if borrowed {
-      assert_true(full.execution_bytes <= generic.execution_bytes)
-    } else {
-      assert_eq(full.execution_bytes, generic.execution_bytes)
-    }
     let value = startup.unwrap()
     assert_true(value.retained_bytes < full.retained_bytes)
     assert_true(value.execution_bytes < full.execution_bytes)

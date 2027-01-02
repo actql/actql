@@ -266,6 +266,32 @@ test "File and Effect Model item limits preserve the reason without admitting an
     model_fixed_compute_issue(@infer.Input(@local.Local(Execution(InputSet))))
     is @connector.Execution(InputSet),
   )
+  let expected = (
+    "ACTQL_E_EXECUTION_LIMIT", "Model input exceeded its item limit",
+  )
+  let item_limits : Array[@infer.Issue] = [
+    Input(@local.Mapping(@execution.ItemLimit)),
+    Model(@model.ItemLimit),
+  ]
+  for issue in item_limits {
+    let cause = NativeLocalFileEffectModelIssue::Step(
+      "LocalOriginalModelExecutionUnavailable",
+      Model(issue),
+    )
+    assert_eq(
+      file_effect_terminal_failure(cause).unwrap().diagnostic(),
+      expected,
+    )
+  }
+  assert_true(
+    file_effect_terminal_failure(
+      NativeLocalFileEffectModelIssue::Step(
+        "LocalOriginalModelExecutionUnavailable",
+        Model(InvalidAdvance),
+      ),
+    )
+    is None,
+  )
   let executions : Array[@local.LocalValuesExecutionIssue] = [
     Driver(Configuration(leaf)),
     Driver(Execution(@strategy.Compute(leaf))),
@@ -274,9 +300,6 @@ test "File and Effect Model item limits preserve the reason without admitting an
     let cause = NativeLocalDirectFileEffectIssue::Execution(execution)
     let request_issue : NativeClientSourceWorkIssue = LocalExecution(execution)
     let refusal = original_source_compute_refusal(request_issue).unwrap()
-    let expected = (
-      "ACTQL_E_EXECUTION_LIMIT", "Model input exceeded its item limit",
-    )
     assert_eq(refusal.diagnostic(), expected)
     assert_eq(request_issue.response_diagnostic(), Some(expected))
     assert_true(request_issue.is_restored_execution_capacity_refusal())

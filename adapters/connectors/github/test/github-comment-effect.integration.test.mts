@@ -19,7 +19,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import type {AddressInfo} from 'node:net';
-import {readOriginalModelCalls} from '../../../../scripts/fixtures/committed-model-settlement.fixture.mjs';
+import {readOriginalModelCalls, readRunSourceCustody} from '../../../../scripts/fixtures/committed-model-settlement.fixture.mjs';
 import {nativeJoinedFileInput} from '../../../../scripts/fixtures/native-joined-model-run.mjs';
 import {projectListingPolicy} from '../../../../scripts/fixtures/native-file-model-effect-policy.mjs';
 import {configureModelTask} from '../../../../scripts/native-cli-model-scenario.mjs';
@@ -1301,6 +1301,18 @@ function assertModelStoreCapacityFailure(state: Awaited<ReturnType<Execution['st
     message: 'Result publication exceeded the Store capacity.'});
 }
 
+function readCommentSourceCapacity(directory: string, runDefinitionCid: string) {
+  const db = new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
+  try {
+    const sources = readRunSourceCustody(db, runDefinitionCid);
+    assert.deepEqual(sources.map(source => source.slot), [0, 1]);
+    const usage = db.prepare(`SELECT COALESCE(sum(reserved_objects), 0) AS objects
+      FROM actql_capacity WHERE namespace IN
+      ('publication_payload', 'model_evidence_custody', 'client_local_read_evidence')`).get();
+    return {sources, objects: usage?.objects};
+  } finally {db.close();}
+}
+
 for (const adoptedTransport of ['local', 'https'] as const) {
   test(`a settled Model keeps the original Store capacity failure over ${adoptedTransport}`, async t => {
     const setup = await installation(t, {valuesModel: true, adoptedTransport, storeObjects: 8});
@@ -2348,14 +2360,17 @@ for (const adoptedTransport of ['local', 'https'] as const) {
     assert.equal(setup.api.seen().length, requestCount);
   });
 
-  for (const [modelInput, commit] of [
-    ['file', 'delegate'], ['values', 'delegate'], ['values', 'allow'], ['values', 'deny'],
+  for (const [modelInput, commit, storeObjects] of [
+    ['file', 'delegate', 18], ['file', 'delegate', 16],
+    ['values', 'delegate', undefined], ['values', 'allow', undefined], ['values', 'deny', undefined],
   ] as const) {
     const inputs = modelInput === 'values' ? ' from values' : '';
     const decision = commit === 'delegate' ? '' : ` with Account ${commit}`;
-    test(`a Model Result feeds the registered GitHub comment${inputs} in the same Run over ${adoptedTransport}${decision}`, async t => {
+    const capacity = storeObjects === 16 ? ' with one Store object short' : '';
+    test(`a Model Result feeds the registered GitHub comment${inputs} in the same Run over ${adoptedTransport}${decision}${capacity}`, async t => {
       const fromFile = modelInput === 'file';
       const setup = await installation(t, {adoptedTransport, commit,
+        ...(storeObjects === undefined ? {} : {storeObjects}),
         ...(fromFile ? {fileInput: 'model'} : {valuesModel: true})});
       assert.ok(setup.model);
       const {source} = nativeJoinedFileInput();
@@ -2410,6 +2425,47 @@ for (const adoptedTransport of ['local', 'https'] as const) {
         return state.status === 'running' ? undefined : state;
       });
       assert.equal(setup.model.calls(), 1);
+      const terminalSources = () => {
+        const {sources} = readCommentSourceCapacity(setup.hostRoot, run.ref.runDefinitionCid);
+        assert(sources.every(({holding, capacity}) => holding === undefined && capacity === undefined));
+        return sources;
+      };
+      if (storeObjects === 16 || commit === 'deny') {
+        assert.equal(waiting.status, 'failed', JSON.stringify(waiting));
+        assert.equal(waiting.control?.physical_stop, 'confirmed');
+        assert.equal(waiting.checkpoint, undefined);
+        if (storeObjects === 16) {
+          assert.equal(waiting.result_available, false);
+          assert.deepEqual(waiting.terminal_error, {code: 'ACTQL_E_UNPUBLISHED_RUN',
+            message: 'Saving the Effect review exceeded the Store capacity.'});
+        } else {
+          assert.equal(waiting.terminal_error?.code, 'ACTQL_E_ACCOUNT_DENIED');
+        }
+        assert.deepEqual(commentSends(setup.api), []);
+        const retired = storeObjects === 16 ? terminalSources() : undefined;
+        await host.close();
+        const requests = setup.api.seen().length;
+        const cold = await readColdSaved({...setup.coldInput(run.ref, false), submissionRef, expectedState: waiting});
+        assert.notEqual(cold.pid, process.pid);
+        assert.equal(cold.runId, waiting.run_id);
+        assert.equal(setup.api.seen().length, requests);
+        assert.equal(setup.model.calls(), 1);
+        if (retired) assert.deepEqual(terminalSources(), retired);
+        return;
+      }
+      // The Review retains 17 objects. Publication adds the exact Result payload.
+      const beforeApproval = storeObjects === 18
+        ? readCommentSourceCapacity(setup.hostRoot, run.ref.runDefinitionCid) : undefined;
+      if (beforeApproval) {
+        assert.equal(beforeApproval.objects, 17);
+        for (const {holding, capacity} of beforeApproval.sources) {
+          assert(typeof holding?.bytes === 'number' && holding.bytes > 0);
+          assert.equal(holding.revision, 0);
+          assert(capacity);
+          assert.equal(capacity.objects, 1);
+          assert.equal(capacity.bytes, holding.bytes);
+        }
+      }
       if (commit === 'delegate') {
         const preview = requireGithubCommentPreview(waiting);
         assert.deepEqual(commentSends(setup.api), []);
@@ -2418,19 +2474,6 @@ for (const adoptedTransport of ['local', 'https'] as const) {
       } else {
         assert.equal(waiting.checkpoint, undefined);
         assert.equal(waiting.control?.physical_stop, 'confirmed');
-        if (commit === 'deny') {
-          assert.equal(waiting.status, 'failed', JSON.stringify(waiting));
-          assert.equal(waiting.terminal_error?.code, 'ACTQL_E_ACCOUNT_DENIED');
-          assert.deepEqual(commentSends(setup.api), []);
-          await host.close();
-          const before = setup.api.seen().length;
-          const cold = await readColdSaved({...setup.coldInput(run.ref, false), submissionRef, expectedState: waiting});
-          assert.notEqual(cold.pid, process.pid);
-          assert.equal(cold.runId, waiting.run_id);
-          assert.equal(setup.api.seen().length, before);
-          assert.equal(setup.model.calls(), 1);
-          return;
-        }
       }
       const completed = commit === 'allow' ? waiting : await appliedCommentState(setup, run);
       assert.equal(completed.status, 'succeeded', JSON.stringify(completed));
@@ -2439,6 +2482,11 @@ for (const adoptedTransport of ['local', 'https'] as const) {
       assert.deepEqual(await run.result('answer').all(), rows);
       assert.deepEqual(commentSends(setup.api).map(receipt => [receipt.variables.subjectId,
         logicalCommentBody(receipt.variables.body)]), [['I_7', 'high']]);
+      const retired = beforeApproval?.sources.map(source => ({...source, holding: undefined, capacity: undefined}));
+      if (retired) {
+        assert.equal(completed.control?.physical_stop, 'confirmed');
+        assert.deepEqual(terminalSources(), retired);
+      }
       await host.close();
       const beforeColdRead = setup.api.seen().length;
       const saved = await setup.coldSaved(run.ref, true);
@@ -2447,6 +2495,7 @@ for (const adoptedTransport of ['local', 'https'] as const) {
       assert.deepEqual(saved.rows, rows);
       assert.equal(setup.api.seen().length, beforeColdRead);
       assert.equal(setup.model.calls(), 1);
+      if (retired) assert.deepEqual(terminalSources(), retired);
     });
   }
 }

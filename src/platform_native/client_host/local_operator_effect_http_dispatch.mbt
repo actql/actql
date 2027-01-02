@@ -1697,19 +1697,21 @@ async fn NativeLocalEffectResumeOriginal::drive_saved_registered_http_row(
         ) {
         Ok(@effect.Acquired((dispatch, EffectHttpResponseSaved(_)))) =>
           Ok(Some(dispatch))
-        Ok(
-          @effect.Acquired(
-            (
-              _,
-              EffectHttpUncertain(
-                BodyByteLimit
-                | BodyTransport(
-                  CredentialExchangePhysical(RegisteredExchangePhysical),
-                ),
-              ),
-            ),
-          ),
-        ) => Ok(None)
+        Ok(@effect.Acquired((_, EffectHttpUncertain(issue)))) =>
+          match issue {
+            BodyByteLimit
+            | BodyTransport(
+              CredentialExchangePhysical(RegisteredExchangePhysical),
+            ) => Ok(None)
+            // The credential owner records the received outcome and checks
+            // return authority before rejecting the response.
+            BodyTransport(CredentialExchangeOwner(ResourceRejected(status))) if @connector_io.classify_credential_http_outcome(
+                row.operation.verb.connector_method(),
+                Received(status),
+              )
+              is Unknown(Some(_)) => Ok(None)
+            _ => Err(HostAttestationUnavailable)
+          }
         Ok(
           @effect.Acquired(
             (

@@ -34,163 +34,46 @@ fn run_local_managed_cross_join(singleton : Bool) -> Unit raise {
     },
     None,
   ).unwrap()
-  let left_values_live = Ref(true)
-  let (left_values_ops, left_values) = run_local_managed_test_task(
-    installed,
-    run,
-    1,
-    [],
-    [],
-    1,
-    left_values_live,
-    execution_quantum=1,
-    require_provider=true,
-  )
-  let left_values_rows = local_managed_test_rows(left_values_ops)
-  assert_eq(left_values_rows, ["{\"id\":1}", "{\"id\":2}"])
-  let left_live = Ref(true)
-  let (left_ops, left) = run_local_managed_test_task(
-    installed,
-    run,
-    2,
-    [left_values],
-    [left_values_rows],
-    2,
-    left_live,
-    execution_quantum=1,
-    require_provider=true,
-  )
-  let left_rows = local_managed_test_rows(left_ops)
-  assert_eq(left_rows, left_values_rows)
-  let right_values_live = Ref(true)
-  let (right_values_ops, right_values) = run_local_managed_test_task(
-    installed,
-    run,
-    3,
-    [],
-    [],
-    3,
-    right_values_live,
-    execution_quantum=1,
-    require_provider=true,
-  )
-  let right_values_rows = local_managed_test_rows(right_values_ops)
-  assert_eq(
-    right_values_rows,
-    if singleton {
-      ["{\"tag\":\"a\"}"]
-    } else {
-      ["{\"tag\":\"a\"}", "{\"tag\":\"b\"}"]
-    },
-  )
-  let right_live = Ref(true)
-  let (right_ops, right) = run_local_managed_test_task(
-    installed,
-    run,
-    4,
-    [right_values],
-    [right_values_rows],
-    4,
-    right_live,
-    execution_quantum=1,
-    require_provider=true,
-  )
-  let right_rows = local_managed_test_rows(right_ops)
-  assert_eq(right_rows, right_values_rows)
-  assert_eq(@local_driver.local_dispatch_rejection(installed, 5), None)
-  let producer_live = Ref(true)
-  let (producer_ops, producer) = run_local_managed_test_task(
-    installed,
-    run,
-    5,
-    [left, right],
-    [left_rows, right_rows],
-    5,
-    producer_live,
-    execution_quantum=1,
-    require_provider=true,
-  )
-  let rows = local_managed_test_rows(producer_ops)
-  assert_eq(
-    rows,
-    if singleton {
-      ["{\"id\":1,\"tag\":\"a\"}", "{\"id\":2,\"tag\":\"a\"}"]
-    } else {
-      [
-        "{\"id\":1,\"tag\":\"a\"}", "{\"id\":1,\"tag\":\"b\"}", "{\"id\":2,\"tag\":\"a\"}",
-        "{\"id\":2,\"tag\":\"b\"}",
-      ]
-    },
-  )
-  let first_live = Ref(true)
-  let (first_ops, first) = run_local_managed_test_task(
-    installed,
-    run,
-    6,
-    [producer],
-    [rows],
-    6,
-    first_live,
-  )
-  let second_live = Ref(true)
-  let (second_ops, second) = run_local_managed_test_task(
-    installed,
-    run,
-    7,
-    [producer],
-    [rows],
-    7,
-    second_live,
-  )
-  assert_eq(local_managed_test_rows(first_ops), rows)
-  assert_eq(
-    local_managed_test_rows(second_ops),
-    if singleton {
-      ["{\"tag\":\"a\",\"id\":1}", "{\"tag\":\"a\",\"id\":2}"]
-    } else {
-      [
-        "{\"tag\":\"a\",\"id\":1}", "{\"tag\":\"b\",\"id\":1}", "{\"tag\":\"a\",\"id\":2}",
-        "{\"tag\":\"b\",\"id\":2}",
-      ]
-    },
-  )
-  first_live.val = false
-  @strategy.close_captured_task_output(run, 6)
-  (first_ops.close)()
-  (first_ops.cleanup_refresh)() |> ignore
-  assert_false(@execution.managed_completed_output_available(first))
-  assert_true(@execution.managed_completed_output_available(second))
-  assert_true(@execution.managed_completed_output_available(producer))
-  second_live.val = false
-  @strategy.close_captured_task_output(run, 7)
-  (second_ops.close)()
-  (second_ops.cleanup_refresh)() |> ignore
-  producer_live.val = false
-  @strategy.close_captured_task_output(run, 5)
-  (producer_ops.close)()
-  (producer_ops.cleanup_refresh)() |> ignore
-  left_live.val = false
-  right_live.val = false
-  left_values_live.val = false
-  right_values_live.val = false
-  for task in 1..<5 {
-    @strategy.close_captured_task_output(run, task)
+  let crossed = if singleton {
+    ["{\"id\":1,\"tag\":\"a\"}", "{\"id\":2,\"tag\":\"a\"}"]
+  } else {
+    [
+      "{\"id\":1,\"tag\":\"a\"}", "{\"id\":1,\"tag\":\"b\"}", "{\"id\":2,\"tag\":\"a\"}",
+      "{\"id\":2,\"tag\":\"b\"}",
+    ]
   }
-  (left_ops.close)()
-  (right_ops.close)()
-  (left_values_ops.close)()
-  (right_values_ops.close)()
-  (left_ops.cleanup_refresh)() |> ignore
-  (right_ops.cleanup_refresh)() |> ignore
-  (left_values_ops.cleanup_refresh)() |> ignore
-  (right_values_ops.cleanup_refresh)() |> ignore
-  @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
-  @strategy.refresh_captured_retention(run)
-  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-  assert_eq(usage.reserved_execution_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.held_bytes, 0L)
+  let reordered = if singleton {
+    ["{\"tag\":\"a\",\"id\":1}", "{\"tag\":\"a\",\"id\":2}"]
+  } else {
+    [
+      "{\"tag\":\"a\",\"id\":1}", "{\"tag\":\"b\",\"id\":1}", "{\"tag\":\"a\",\"id\":2}",
+      "{\"tag\":\"b\",\"id\":2}",
+    ]
+  }
+  let graph = @strategy.captured_dag_graph(run)
+  let (producer, target) = local_managed_graph_test_result(
+    graph, "crossed", "r",
+  )
+  let (first, _) = local_managed_graph_test_result(graph, "consumer_a", "r")
+  let (second, _) = local_managed_graph_test_result(graph, "consumer_b", "r")
+  assert_true(first != second)
+  for consumer in [first, second] {
+    let mut edges = 0
+    for index in 0..<@strategy.graph_data_count(graph) {
+      let edge = @strategy.graph_data_at(graph, index).unwrap()
+      if @strategy.data_edge_consumer(edge) == consumer {
+        assert_eq(@strategy.data_edge_producer(edge), producer)
+        assert_eq(@strategy.data_edge_target(edge), target)
+        edges += 1
+      }
+    }
+    assert_eq(edges, 1)
+  }
+  check_local_managed_graph_results(installed, run, [
+    ("crossed", "r", crossed, 1),
+    ("consumer_a", "r", crossed, 0),
+    ("consumer_b", "r", reordered, 0),
+  ])
   @mock.close_mock_query_issuer(issuer)
 }
 
@@ -247,139 +130,45 @@ fn run_bounded_cross_join_two_consumer(direct : Bool) -> Unit raise {
     },
     None,
   ).unwrap()
-  let left_live = Ref(true)
-  let (left_ops, left) = run_local_managed_test_task(
-    installed,
-    run,
-    1,
-    [],
-    [],
-    1,
-    left_live,
-  )
-  let left_rows = local_managed_test_rows(left_ops)
-  assert_eq(left_rows, ["{\"id\":1}", "{\"id\":2}"])
-  let right_live = Ref(true)
-  let (right_ops, right) = run_local_managed_test_task(
-    installed,
-    run,
-    2,
-    [],
-    [],
-    2,
-    right_live,
-  )
-  let right_rows = local_managed_test_rows(right_ops)
-  assert_eq(
-    right_rows,
-    if direct {
-      ["{\"tag\":\"a\"}", "{\"tag\":\"b\"}"]
-    } else {
-      ["{\"tag\":\"a\"}", "{\"tag\":\"b\"}", "{\"tag\":\"c\"}"]
-    },
-  )
-  let setup = @local_driver.prepare_local_managed_dispatch(
-      installed,
-      [left, right],
-      @strategy.captured_next_managed_obligations(run, 10).unwrap(),
-      0L,
+  let rows = if direct {
+    [
+      "{\"id\":1,\"tag\":\"a\"}", "{\"id\":1,\"tag\":\"b\"}", "{\"id\":2,\"tag\":\"a\"}",
+      "{\"id\":2,\"tag\":\"b\"}",
+    ]
+  } else {
+    [
+      "{\"id\":1,\"tag\":\"a\"}", "{\"id\":1,\"tag\":\"b\"}", "{\"id\":1,\"tag\":\"c\"}",
+      "{\"id\":2,\"tag\":\"a\"}", "{\"id\":2,\"tag\":\"b\"}", "{\"id\":2,\"tag\":\"c\"}",
+    ]
+  }
+  let reversed = if direct {
+    [
+      "{\"tag\":\"a\",\"id\":1}", "{\"tag\":\"b\",\"id\":1}", "{\"tag\":\"a\",\"id\":2}",
+      "{\"tag\":\"b\",\"id\":2}",
+    ]
+  } else {
+    [
+      "{\"tag\":\"a\",\"id\":1}", "{\"tag\":\"b\",\"id\":1}", "{\"tag\":\"c\",\"id\":1}",
+      "{\"tag\":\"a\",\"id\":2}", "{\"tag\":\"b\",\"id\":2}", "{\"tag\":\"c\",\"id\":2}",
+    ]
+  }
+  let results = [
+    ("crossed", "r", rows, 10),
+    ("consumer_a", "r", rows, 0),
+    ("consumer_b", "r", reversed, 0),
+  ]
+  if !direct {
+    results.push(("left_values", "r", ["{\"id\":1}", "{\"id\":2}"], 0))
+    results.push(
+      (
+        "right_values",
+        "r",
+        ["{\"tag\":\"a\"}", "{\"tag\":\"b\"}", "{\"tag\":\"c\"}"],
+        0,
+      ),
     )
-    .unwrap()
-    .unwrap()
-  assert_true(@local_driver.local_managed_dispatch_uses_provider(setup))
-  let crossed_live = Ref(true)
-  let advances = Ref(0)
-  let (crossed_ops, crossed) = run_local_managed_test_task(
-    installed,
-    run,
-    3,
-    [left, right],
-    [left_rows, right_rows],
-    3,
-    crossed_live,
-    execution_quantum=1,
-    execution_advances=Some(advances),
-  )
-  assert_true(advances.val > 10)
-  let crossed_rows = local_managed_test_rows(crossed_ops)
-  assert_eq(
-    crossed_rows,
-    if direct {
-      [
-        "{\"id\":1,\"tag\":\"a\"}", "{\"id\":1,\"tag\":\"b\"}", "{\"id\":2,\"tag\":\"a\"}",
-        "{\"id\":2,\"tag\":\"b\"}",
-      ]
-    } else {
-      [
-        "{\"id\":1,\"tag\":\"a\"}", "{\"id\":1,\"tag\":\"b\"}", "{\"id\":1,\"tag\":\"c\"}",
-        "{\"id\":2,\"tag\":\"a\"}", "{\"id\":2,\"tag\":\"b\"}", "{\"id\":2,\"tag\":\"c\"}",
-      ]
-    },
-  )
-  let first_live = Ref(true)
-  let (first_ops, _) = run_local_managed_test_task(
-    installed,
-    run,
-    4,
-    [crossed],
-    [crossed_rows],
-    4,
-    first_live,
-  )
-  let second_live = Ref(true)
-  let (second_ops, second) = run_local_managed_test_task(
-    installed,
-    run,
-    5,
-    [crossed],
-    [crossed_rows],
-    5,
-    second_live,
-  )
-  assert_eq(local_managed_test_rows(first_ops), crossed_rows)
-  assert_eq(
-    local_managed_test_rows(second_ops),
-    if direct {
-      [
-        "{\"tag\":\"a\",\"id\":1}", "{\"tag\":\"b\",\"id\":1}", "{\"tag\":\"a\",\"id\":2}",
-        "{\"tag\":\"b\",\"id\":2}",
-      ]
-    } else {
-      [
-        "{\"tag\":\"a\",\"id\":1}", "{\"tag\":\"b\",\"id\":1}", "{\"tag\":\"c\",\"id\":1}",
-        "{\"tag\":\"a\",\"id\":2}", "{\"tag\":\"b\",\"id\":2}", "{\"tag\":\"c\",\"id\":2}",
-      ]
-    },
-  )
-  first_live.val = false
-  @strategy.close_captured_task_output(run, 4)
-  (first_ops.close)()
-  (first_ops.cleanup_refresh)() |> ignore
-  assert_true(@execution.managed_completed_output_available(second))
-  assert_true(@execution.managed_completed_output_available(crossed))
-  second_live.val = false
-  @strategy.close_captured_task_output(run, 5)
-  (second_ops.close)()
-  (second_ops.cleanup_refresh)() |> ignore
-  crossed_live.val = false
-  @strategy.close_captured_task_output(run, 3)
-  (crossed_ops.close)()
-  (crossed_ops.cleanup_refresh)() |> ignore
-  left_live.val = false
-  right_live.val = false
-  @strategy.close_captured_task_output(run, 1)
-  @strategy.close_captured_task_output(run, 2)
-  (left_ops.close)()
-  (right_ops.close)()
-  (left_ops.cleanup_refresh)() |> ignore
-  (right_ops.cleanup_refresh)() |> ignore
-  @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
-  @strategy.refresh_captured_retention(run)
-  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-  assert_eq(usage.reserved_execution_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.held_bytes, 0L)
+  }
+  check_local_managed_graph_results(installed, run, results[:])
   @mock.close_mock_query_issuer(issuer)
 }
 
@@ -649,9 +438,18 @@ test "captured cross join retains the authored output restriction" {
     local_values_cross_chain=true,
     local_values_cross_output_guard=Some(2),
   )
-  assert_eq(@strategy.captured_task_join_output_limit(run, 5, 4), Some(2L))
+  let graph = @strategy.captured_dag_graph(run)
+  let (task, target) = local_managed_graph_test_result(graph, "crossed", "r")
+  guard target is @pipeline.Step(step) else {
+    fail("Cross JOIN Result lost its operation")
+  }
+  assert_eq(@strategy.captured_task_join_output_count(run, task), Some(1))
+  assert_eq(
+    @strategy.captured_task_join_output_limit(run, task, step),
+    Some(2L),
+  )
   @strategy.stop_captured_dag(run)
-  for task in 0..<8 {
+  for task in 0..<@strategy.graph_task_count(graph) {
     @strategy.close_captured_task_output(run, task)
   }
   @mock.close_mock_query_issuer(issuer)

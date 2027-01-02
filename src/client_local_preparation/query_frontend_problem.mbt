@@ -249,6 +249,9 @@ pub fn client_static_effect_submission_problem(
 }
 
 ///|
+pub let client_effect_mapping_rule_mismatch_code : String = "ACTQL_E_EFFECT_MAPPING_RULE_MISMATCH"
+
+///|
 pub fn client_write_target_submission_problem(
   issue : @frontend.Issue,
 ) -> (String, String)? {
@@ -266,6 +269,8 @@ fn effect_check_submission_problem(
       Some(("ClientProgramRejected", "operation_failed"))
     UnsupportedProgram =>
       Some(("ClientProgramUnsupported", "implementation_limit"))
+    MappingRuleMismatch =>
+      Some((client_effect_mapping_rule_mismatch_code, "operation_failed"))
     ProtectedContextFailure
     | AnalysisBudget
     | InvalidContext

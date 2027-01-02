@@ -2987,7 +2987,8 @@ fn check_effect_disposition(
 ) -> CheckStop? {
   match disposition {
     InvalidProgram => findings.push(Violation("query_invalid"))
-    UnsupportedProgram => findings.push(Limit("implementation_limit"))
+    UnsupportedProgram | MappingRuleMismatch =>
+      findings.push(Limit("implementation_limit"))
     ProtectedTarget | ProtectedContextFailure =>
       findings.push(Unresolved("source_resolution"))
     AnalysisBudget => findings.push(Limit("analysis_budget_exhausted"))

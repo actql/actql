@@ -400,6 +400,11 @@ fn run_current_host_graph_relation_path(
     3,
     projected_live,
     carrier_inputs=[(construction, construction_material)],
+    expected_input_return=if cleanup_attempts is Some(_) {
+      InputsRetained
+    } else {
+      InputsReturned
+    },
     obligations?=graph_publication_obligations(run, true),
   )
   let projected_rows = local_managed_test_rows(projected_ops)
@@ -860,6 +865,7 @@ fn retry_graph_host_match_cleanup(
   let work = (operations.cumulative_provider_work)().unwrap()
   (operations.cleanup_refresh)() |> ignore
   assert_eq(attempts.val, 3)
+  assert_true((operations.settle)().unwrap() is InputsReturned)
   let cleaned = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
   assert_true(
     cleaned.reserved_execution_bytes < pending.reserved_execution_bytes,

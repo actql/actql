@@ -14,19 +14,27 @@ test "captured Relation with independent Values roots selects its bounded analyt
   let graph = @strategy.captured_dag_graph(run)
   let mut selected_analytics = 0
   for task in 0..<@strategy.graph_task_count(graph) {
-    if @strategy.checked_task_independent_operation(graph, task)
-      is Some(interval) {
-      let step = interval.first
-      let owner = @strategy.graph_task_owner(graph, task).unwrap()
-      let node = @lower.node_at(@lower.bound_preparation(owner), step).unwrap()
-      if @lower.payload(node) is @lower.Analytic(_) {
-        selected_analytics += 1
-        assert_eq(
-          @strategy.captured_task_analytic_envelope_count(run, task),
-          Some(1),
-        )
+    let interval = @strategy.graph_task_interval(graph, task).unwrap()
+    let owner = @strategy.graph_task_owner(graph, task).unwrap()
+    let bound = @lower.bound_preparation(owner)
+    let mut analytics = 0
+    for step in interval.first..<interval.end {
+      if @strategy.graph_stage_operation_task(graph, interval.unit, step) ==
+        Some(task) &&
+        @lower.node_at(bound, step) is Some(node) &&
+        @lower.payload(node) is @lower.Analytic(_) {
+        let envelope = @strategy.captured_task_analytic_envelope_at(
+          run, task, analytics,
+        ).unwrap()
+        assert_eq(@connector.analytic_envelope_step(envelope), step)
+        analytics += 1
       }
     }
+    assert_eq(
+      @strategy.captured_task_analytic_envelope_count(run, task),
+      Some(analytics),
+    )
+    selected_analytics += analytics
   }
   assert_eq(selected_analytics, 1)
   @strategy.stop_captured_dag(run)

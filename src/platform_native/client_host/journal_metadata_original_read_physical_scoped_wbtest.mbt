@@ -222,6 +222,7 @@ fn JournalMetadataOriginalReadFixture::queries(
     publication_read: @publication_store.standalone_publication_read_entry(),
     stamped_write: None,
     failure: None,
+    optional_placement: false,
     invalidate_snapshot: _ => (),
   }
 }

@@ -164,6 +164,7 @@ struct ManagedProviderExecution {
   // True confirms that cleanup is complete. False keeps cleanup pending.
   cleanup : () -> Result[Bool, @connector.FixedComputeIssue]
   mut reported_work : Result[Int64, ManagedProviderWorkIssue]
+  mut operation_work : Ref[Int64]?
   mut child_work_issue : () -> ManagedProviderWorkIssue?
   mut retained_completion : (() -> Bool)?
   mut cleanup_continuation : (() -> Int64)?
@@ -461,6 +462,7 @@ pub fn managed_provider_execution(
     stopped,
     cleanup,
     reported_work: Ok(0L),
+    operation_work: None,
     child_work_issue: fn() { None },
     retained_completion: None,
     cleanup_continuation: None,
@@ -747,6 +749,23 @@ pub fn managed_provider_cumulative_work(
   execution : ManagedProviderExecution,
 ) -> Result[Int64, ManagedProviderWorkIssue] {
   execution.reported_work
+}
+
+///|
+/// The existing snapshot draws from the operation that produced its output.
+/// An ordinary provider has one work counter. A Relation chain records the
+/// last operation separately while the same provider reports every delta.
+pub fn managed_provider_snapshot_remaining_work(
+  execution : ManagedProviderExecution,
+  limit : Int32,
+) -> Int64? {
+  guard execution.reported_work is Ok(total) else { return None }
+  let used = execution.operation_work.map(work => work.val).unwrap_or(total)
+  if used < 0L || used > limit.to_int64() {
+    None
+  } else {
+    Some(limit.to_int64() - used)
+  }
 }
 
 ///|

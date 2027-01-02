@@ -162,13 +162,16 @@ fn[I] select_funded_request_source_routes(
   }
   owner.phase = Selecting
   reserve_request_domain_graph_construction(owner, input, prepared, additional)
-  let (direct, demand) = match phase {
-    ContentPlanReserved => {
-      let component = match owner.program_domain_compilation_inputs {
-        Some(RequestSerializationGraph(_, _, _, component))
-        | Some(RequestSerializationCompilation(_, _, _, component)) => component
-        _ => raise Preparation(ForeignOriginal)
-      }
+  // Opening terminal Content moves the Request to ProgramPlanReserved but
+  // retains the same compiled component and its checked Direct occurrences.
+  let (direct, demand) = match
+    (phase, owner.program_domain_compilation_inputs) {
+    (ContentPlanReserved, Some(RequestSerializationGraph(_, _, _, component)))
+    | (
+      ContentPlanReserved
+      | ProgramPlanReserved,
+      Some(RequestSerializationCompilation(_, _, _, component)),
+    ) => {
       guard @publication_host.client_serialization_plan_direct_occurrences(
           component, prepared,
         )
@@ -180,6 +183,7 @@ fn[I] select_funded_request_source_routes(
         installed_serialization_source_requirement(prepared, component, direct),
       )
     }
+    (ContentPlanReserved, _) => raise Preparation(ForeignOriginal)
     _ => {
       let selected = if phase == ModelPlanReserved {
         request_model_direct_occurrences_owned(owner, input)

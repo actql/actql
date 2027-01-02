@@ -14,7 +14,7 @@ import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import type {HostDecider, HostDecisionView} from '@actql/local-node';
-import type {WireRunExecutionAttempt} from '@actql/client-wire';
+import type {WireLogicalStep, WireRunExecutionAttempt} from '@actql/client-wire';
 import {connect, type RunReference} from '@actql/node';
 import {explainEffectUncertainty, formatEffectUncertainty, getSubmissionOutcome,
   signCheckpointAnswer, type RunState, type SignedCheckpointAnswer,
@@ -53,23 +53,43 @@ async function effectComputeAttempts(run: UpdateRun,
     origin: 'source' | 'values' = 'source'): Promise<readonly WireRunExecutionAttempt[]> {
   const explanation = await run.explain();
   assert.deepEqual(explanation.run_ref, run.ref);
-  const attempts = explanation.execution_attempts;
-  assert.ok(attempts);
-  assert.equal(attempts.length, 1);
-  const [attempt] = attempts;
-  assert.ok(attempt);
-  const computeTask = origin === 'source' ? 1 : 0;
-  assert.equal(attempt.task, computeTask);
-  assert.equal(attempt.attempt, 1);
-  assert.equal(attempt.site, 'local');
-  assert.deepEqual(attempt.candidates.filter(candidate => candidate.state === 'selected'),
-    [{registration: 'local', state: 'selected'}]);
-  const {plan_view} = await run.explain();
-  assert(plan_view);
-  const computeSteps = plan_view.logical_map.steps.filter(step =>
-    step.key.stage_ordinal === computeTask && step.key.occurrence.kind === 'operation');
-  assert.deepEqual(computeSteps.map(step => step.operator), origin === 'source' ? ['derive', 'select'] : ['values']);
-  assert.deepEqual(attempt.logical_step_ids, computeSteps.map(step => step.step_id));
+  const {execution_attempts: attempts, plan_view: plan} = explanation;
+  assert(attempts);
+  assert(plan);
+  const stages = origin === 'source'
+    ? [{operators: ['filter', 'select'], registration: 'salesforce'},
+      {operators: ['derive', 'select'], registration: 'local'}]
+    : [{operators: ['values'], registration: 'local'}];
+  const remainingSteps = new Map<string, string>();
+  for (const [stage, {operators, registration}] of stages.entries()) {
+    const steps: readonly WireLogicalStep[] = plan.logical_map.steps.filter(step =>
+      step.key.stage_ordinal === stage && step.key.occurrence.kind === 'operation');
+    assert.deepEqual(steps.map(step => step.operator), operators);
+    for (const step of steps) {
+      assert(!remainingSteps.has(step.step_id), 'the checked plan repeats an operation');
+      remainingSteps.set(step.step_id, registration);
+    }
+  }
+
+  const tasks = new Set<number>();
+  for (const attempt of attempts) {
+    assert(!tasks.has(attempt.task), 'a checked Task was recorded more than once');
+    tasks.add(attempt.task);
+    assert.equal(attempt.attempt, 1);
+    assert.equal(attempt.site, 'local');
+    const [firstStep] = attempt.logical_step_ids;
+    assert(firstStep);
+    const registration = remainingSteps.get(firstStep);
+    assert(registration, 'the attempt has no outstanding checked operation');
+    assert.deepEqual(attempt.candidates.filter(candidate => candidate.state === 'selected'),
+      [{registration, state: 'selected'}]);
+    for (const step of attempt.logical_step_ids) {
+      assert.equal(remainingSteps.get(step), registration,
+        'the attempt repeats an operation or records a step of another provider');
+      remainingSteps.delete(step);
+    }
+  }
+  assert.deepEqual([...remainingSteps.keys()], [], 'all checked operations have one execution attempt');
   return attempts;
 }
 
@@ -353,7 +373,7 @@ type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: 
   {status: 'cancelled'; result: 'answer' | 'updates'} |
   {status: 'needs_reconciliation'; result?: 'answer' | 'updates';
     unresolvedEffect?: {submissionRef: SubmissionReference; recordedState: RunState; effectNames: readonly string[]}} |
-  {status: 'running'; result: 'updates'; submissionRef: SubmissionReference; document: string;
+  {status: 'needs_reconciliation'; result: 'updates'; submissionRef: SubmissionReference; document: string;
     recordedState: RunState; observation: RunState} |
   {status: 'failed'; result: 'answer' | 'updates'; code: string | undefined;
     terminalError?: RunState['terminal_error'];
@@ -361,7 +381,7 @@ type ColdUpdate = Readonly<{host: UpdateHost; ref: RunReference; expectedRunId: 
 )>;
 
 async function verifyColdUpdate(input: ColdUpdate) {
-  const options = input.status === 'needs_reconciliation' && input.unresolvedEffect !== undefined
+  const options = 'unresolvedEffect' in input && input.unresolvedEffect !== undefined
     ? {timeout: 30_000} : undefined;
   const child = fork(fileURLToPath(import.meta.url), ['read-committed-source-update'], options);
   const closed = once(child, 'close');
@@ -526,7 +546,7 @@ if (process.argv[2] === 'read-committed-source-update') {
       assert.equal(await originalUpdateReview(client, state), input.review);
       await assert.rejects(run.result('answer').all(), {code: 'ResultUnavailable', rowsYielded: 0});
     } else {
-      if (input.status === 'running') {
+      if ('observation' in input) {
         const found = await client.lookupSubmission(input.submissionRef);
         assert.equal(found.kind, 'ready');
         assert.deepEqual(found.submissionRef, input.submissionRef);
@@ -550,7 +570,7 @@ if (process.argv[2] === 'read-committed-source-update') {
           assert.deepEqual(await unrelated.result('answer').all(), rows);
         }
       }
-      if (input.status === 'needs_reconciliation' && input.unresolvedEffect !== undefined) {
+      if ('unresolvedEffect' in input && input.unresolvedEffect !== undefined) {
         const {submissionRef, recordedState, effectNames} = input.unresolvedEffect;
         const found = await client.lookupSubmission(submissionRef);
         assert.equal(found.kind, 'ready');
@@ -561,9 +581,9 @@ if (process.argv[2] === 'read-committed-source-update') {
         verifyUnresolvedEffectPresentation(ref, state, reconciled, effectNames);
         assert.deepEqual(await run.status(), state);
       } else {
-        assert.deepEqual(await run.reconcile(), input.status === 'running' ? input.observation : state);
+        assert.deepEqual(await run.reconcile(), 'observation' in input ? input.observation : state);
       }
-      if (input.status === 'running') {
+      if ('observation' in input) {
         assert.deepEqual(await run.status(), input.recordedState);
         assert.deepEqual((await run.explain()).execution_attempts, input.executionAttempts);
       }
@@ -3526,13 +3546,15 @@ export function registerSalesforceAuthorizationTests() {
       });
       const interruptedFiles = await capturedPayloadFiles(hostInput.directory);
       assert.ok(interruptedFiles.length > 0);
+      const trafficAfterCut = org.seen.length;
 
       const cold = await open('https');
       const found = await cold.client.lookupSubmission(submissionRef);
       assert.equal(found.kind, 'ready');
       const run = await cold.client.attach(found.admission.ref);
       const status = await run.status();
-      assert.equal(status.status, 'running');
+      assert.equal(status.status, 'needs_reconciliation');
+      assert.deepEqual(status.next_action, {kind: 'reconcile_run', reason: 'execution_unknown'});
       assert.equal(status.control?.physical_stop, 'unknown');
       assert.equal(status.result_available, false);
       const executionAttempts = await effectComputeAttempts(run);
@@ -3552,10 +3574,12 @@ export function registerSalesforceAuthorizationTests() {
       await assert.rejects(run.result('updates').all(), {code: 'ResultUnavailable', rowsYielded: 0});
       assert.deepEqual((await run.explain()).execution_attempts, executionAttempts);
       await cold.close();
-      await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: status.run_id, transport: 'https',
-        status: 'running', result: 'updates', physicalStop: 'unknown', recordedState: status, observation,
+      const coldPid = await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: status.run_id, transport: 'https',
+        status: 'needs_reconciliation', result: 'updates', physicalStop: 'unknown', recordedState: status, observation,
         submissionRef, document, executionAttempts});
+      assert.notEqual(coldPid, process.pid);
       assert.deepEqual(await capturedPayloadFiles(hostInput.directory), interruptedFiles);
+      assert.equal(org.seen.length, trafficAfterCut);
 
       const requests = org.seen.slice(providerRequestsBefore);
       assert.equal(requests.filter(item => item.path?.startsWith('/services/data/v62.0/query?')).length, 1);

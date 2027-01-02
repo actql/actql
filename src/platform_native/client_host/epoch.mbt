@@ -493,7 +493,20 @@ fn NativeClientEpochAuthority::clock_in_current_transaction(
   operations : NativeClientJournalOperationAccess,
 ) -> Result[(Bytes, Double, Int64), NativeClientEpochIssue] {
   let reads = Some(operations.reads)
-  match self.custody(reads) {
+  let custody = match self.observed_custody {
+    Some((key, retained, _)) if self.operation.may_reuse() && now > retained =>
+      // Another connection can advance the watermark after our previous
+      // COMMIT. Use the current transaction's row as the basis for this update.
+      read_epoch_custody(self.database, reads~).bind(current => {
+        if current.0 == key {
+          Ok(current)
+        } else {
+          Err(CustodyLost)
+        }
+      })
+    _ => self.custody(reads)
+  }
+  match custody {
     Err(issue) => Err(issue)
     Ok((key, retained, revision)) => {
       let clock = if now > retained { now } else { retained }

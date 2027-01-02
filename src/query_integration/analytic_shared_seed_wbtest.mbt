@@ -1,7 +1,7 @@
 ///|
 fn analytic_shared_seed_document(join : Bool) -> String {
-  // Independent machine Program. Both branches consume the same Values task;
-  // the binary operation owns two distinct ports before analytic step 6.
+  // Independent machine Program. Both branches consume the same Values operation;
+  // the binary operation receives two distinct operands before the analytic.
   let binary = if join {
     (
       #|{"from":"left","join":{"kind":"inner","with":"right","on":[{"left":"id","right":"id"}],"select":{"id":"left.id","amount":"left.amount","branch":"right.branch"},"max_output_rows":2},"as":"combined"}
@@ -64,53 +64,53 @@ fn analytic_shared_seed_prepared(
 fn check_analytic_shared_seed_graph(join : Bool) -> Unit raise {
   let prepared = analytic_shared_seed_prepared(join)
   let graph = @publication_host.prepared_client_graph(prepared)
-  assert_eq(@strategy.graph_task_count(graph), 8)
-  assert_eq(@strategy.graph_data_count(graph), 8)
+  let task_count = @strategy.graph_task_count(graph)
   assert_eq(@strategy.graph_captured_prefix(graph), 0)
-  let owner = @strategy.graph_task_owner(graph, 0).unwrap()
-  for task, inputs in [0, 1, 1, 1, 1, 2, 1, 1] {
-    assert_eq(
-      @strategy.graph_task_target(graph, task),
-      Some(@pipeline.Step(task)),
-    )
-    assert_eq(
-      @strategy.graph_task_interval(graph, task).map(interval => {
-        (interval.first, interval.end)
-      }),
-      Some((task, task + 1)),
-    )
-    assert_eq(@strategy.graph_task_unit_index(graph, task), Some(0))
-    assert_eq(@strategy.graph_task_input_count(graph, task), Some(inputs))
+  assert_true(@strategy.graph_ordered_inputs_complete(graph))
+  let seed_task = @strategy.graph_stage_operation_task(graph, 0, 0).unwrap()
+  let owner = @strategy.graph_task_owner(graph, seed_task).unwrap()
+  let bound = @lower.bound_preparation(owner)
+  let expected_operands = [[], [0], [1], [0], [3], [2, 4], [5], [6]]
+  assert_eq(@lower.node_count(bound), expected_operands.length())
+  let mut inter_task_edges = 0
+  for step, inputs in expected_operands {
+    let task = @strategy.graph_stage_operation_task(graph, 0, step).unwrap()
     assert_true(
       physical_equal(owner, @strategy.graph_task_owner(graph, task).unwrap()),
     )
+    let node = @lower.node_at(bound, step).unwrap()
+    assert_eq(@lower.node_input_count(node), inputs.length())
+    for operand, input in inputs {
+      assert_eq(
+        @lower.node_input_target(node, operand),
+        Some(@pipeline.Step(input)),
+      )
+      let producer = @strategy.graph_stage_operation_task(graph, 0, input).unwrap()
+      if producer == task {
+        continue
+      }
+      let mut matches = 0
+      for index in 0..<@strategy.graph_data_count(graph) {
+        let edge = @strategy.graph_data_at(graph, index).unwrap()
+        if edge.producer == producer &&
+          edge.consumer == task &&
+          edge.target == @pipeline.Step(input) &&
+          @strategy.data_edge_operation_input(edge) == Some((step, operand)) {
+          matches += 1
+        }
+      }
+      assert_eq(matches, 1)
+      inter_task_edges += 1
+    }
   }
-  let expected_edges = [
-    (0, 1, 0),
-    (1, 2, 0),
-    (0, 3, 0),
-    (3, 4, 0),
-    (2, 5, 0),
-    (4, 5, 1),
-    (5, 6, 0),
-    (6, 7, 0),
-  ]
-  for index, expected in expected_edges {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
-    assert_eq((edge.producer, edge.consumer, edge.input), expected)
-    assert_eq(edge.target, @pipeline.Step(expected.0))
-    assert_eq(
-      @strategy.data_edge_operation_input(edge),
-      Some((expected.1, expected.2)),
-    )
-  }
-  assert_true(
-    @lower.payload(@lower.node_at(@lower.bound_preparation(owner), 6).unwrap())
-    is @lower.Analytic(_),
-  )
+  assert_eq(@strategy.graph_data_count(graph), inter_task_edges)
+  let _ = analytic_shared_seed_owner(graph)
   assert_eq(@strategy.graph_result_count(graph), 1)
   assert_eq(@strategy.graph_result_name(graph, 0), Some("answer"))
-  assert_eq(@strategy.graph_result_task(graph, 0), Some(7))
+  let (result_task, target) = local_managed_graph_test_result(
+    graph, "main", "rows",
+  )
+  assert_eq(@strategy.graph_result_task(graph, 0), Some(result_task))
   let occurrence = @strategy.graph_result_occurrence(graph, 0).unwrap()
   assert_true(
     physical_equal(
@@ -122,7 +122,7 @@ fn check_analytic_shared_seed_graph(join : Bool) -> Unit raise {
     @relation_results.port_target(
       @execution.managed_result_occurrence_port(occurrence),
     ),
-    @pipeline.Step(7),
+    target,
   )
   assert_eq(
     @strategy.graph_program_definition_cid(graph),
@@ -134,7 +134,7 @@ fn check_analytic_shared_seed_graph(join : Bool) -> Unit raise {
       Json,
       analytic_shared_seed_environment(),
       None,
-      { ..analytic_shared_seed_limits(), max_tasks: 7, },
+      { ..analytic_shared_seed_limits(), max_tasks: task_count - 1, },
     )
     is Err(Graph(TaskLimit)),
   )
@@ -177,6 +177,28 @@ test "analytic shared Values JOIN owns exact selected tasks and publication" {
 }
 
 ///|
+// The ordinary graph may fuse the checked analytic with its predecessors.
+fn analytic_shared_seed_owner(
+  graph : @strategy.CheckedDAG,
+) -> (Int32, Int32, @lower.PreparedNode) raise {
+  let seed = @strategy.graph_stage_operation_task(graph, 0, 0).unwrap()
+  let bound = @lower.bound_preparation(
+    @strategy.graph_task_owner(graph, seed).unwrap(),
+  )
+  let steps = []
+  for step in 0..<@lower.node_count(bound) {
+    if @lower.payload(@lower.node_at(bound, step).unwrap())
+      is @lower.Analytic(_) {
+      steps.push(step)
+    }
+  }
+  assert_eq(steps.length(), 1)
+  let step = steps[0]
+  let task = @strategy.graph_stage_operation_task(graph, 0, step).unwrap()
+  (task, step, @lower.node_at(bound, step).unwrap())
+}
+
+///|
 fn run_analytic_shared_seed(
   join : Bool,
   expected : Array[String],
@@ -202,38 +224,46 @@ fn run_analytic_shared_seed(
     @builtin.configured_host_modules(setup),
   ).unwrap()
   let ledger = @strategy.captured_dag_ledger(run)
-  assert_eq(@strategy.graph_task_count(@strategy.captured_dag_graph(run)), 8)
+  let graph = @strategy.captured_dag_graph(run)
+  let task_count = @strategy.graph_task_count(graph)
+  let (analytic_task, analytic_step, _) = analytic_shared_seed_owner(graph)
+  let (result_task, result_target) = local_managed_graph_test_result(
+    graph, "main", "rows",
+  )
   assert_eq(@resources.ledger_limits(ledger).execution_bytes, 536870912L)
-  // Actual tasks select on the same Run when their live inputs are ready.
   assert_true(@strategy.captured_dag_strategy(run) is None)
-  // The selected analytic task owns the unchanged declared policy envelope.
-  for task in 0..<8 {
+  for task in 0..<task_count {
     assert_eq(
       @strategy.captured_task_analytic_envelope_count(run, task),
-      Some(if task == 6 { 1 } else { 0 }),
+      Some(if task == analytic_task { 1 } else { 0 }),
     )
   }
-  let envelope = @strategy.captured_task_analytic_envelope_at(run, 6, 0).unwrap()
-  assert_eq(@connector.analytic_envelope_step(envelope), 6)
+  let envelope = @strategy.captured_task_analytic_envelope_at(
+    run, analytic_task, 0,
+  ).unwrap()
+  assert_eq(@connector.analytic_envelope_step(envelope), analytic_step)
   assert_eq(@connector.analytic_envelope_input_wire_bytes(envelope), 10000L)
   assert_eq(@connector.analytic_envelope_output_wire_bytes(envelope), 10000L)
   assert_eq(@connector.analytic_envelope_partition_wire_bytes(envelope), 10000L)
   assert_eq(@connector.analytic_envelope_frame_memberships(envelope), 10000L)
-  let sources = [[], [0], [1], [0], [3], [2, 4], [5], [6]]
-  let operations : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
-  let outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
-  let rows : Array[Array[String]] = []
-  let lives : Array[Ref[Bool]] = []
-  for task, inputs in sources {
+  let before = @resources.ledger_usage(ledger).attempts
+  let entered = Ref(0)
+  let checked_result = Ref(false)
+  walk_local_managed_test_graph(run, (task, inputs) => {
     assert_eq(@local_driver.local_dispatch_rejection(installed, task), None)
-    if cancel && task == 6 {
+    let available = inputs.map(input => input.output)
+    let original_rows = inputs.map(input => input.rows)
+    let independent = @strategy.checked_task_independent_operation(graph, task)
+      is Some(_)
+    entered.val += 1
+    if cancel && task == analytic_task {
       let operation = start_local_managed_test_task_operations(
         installed,
         run,
         task,
-        [outputs[5]],
-        [rows[5]],
-        require_provider=true,
+        available,
+        original_rows,
+        require_provider=independent,
       )
       for _ in 0..<3 {
         let next = (operation.advance)(1).unwrap()
@@ -250,60 +280,49 @@ fn run_analytic_shared_seed(
       )
       assert_true((operation.settle)().unwrap() is InputsRetained)
       assert_true((operation.cleanup_refresh)())
-      assert_false(@strategy.captured_task_completed(run, 6))
-      assert_false(@strategy.captured_task_completed(run, 7))
-      assert_true(@execution.managed_completed_output_available(outputs[0]))
-      assert_true(@execution.managed_completed_output_available(outputs[5]))
-      break
+      assert_false(@strategy.captured_task_completed(run, analytic_task))
+      assert_false(@strategy.captured_task_completed(run, result_task))
+      for input in available {
+        assert_true(@execution.managed_completed_output_available(input))
+      }
+      return None
     }
     let live = Ref(true)
     let advances = Ref(0)
-    let (operation, output) = run_local_managed_test_task(
+    let (operations, output) = run_local_managed_test_task(
       installed,
       run,
       task,
-      inputs.map(index => outputs[index]),
-      inputs.map(index => rows[index]),
+      available,
+      original_rows,
       task,
       live,
       execution_quantum=1,
       execution_advances=Some(advances),
-      require_provider=true,
+      require_provider=independent,
     )
     assert_true(@strategy.captured_task_completed(run, task))
-    if task == 6 {
+    if task == analytic_task {
       assert_true(advances.val > 4)
     }
-    operations.push(operation)
-    outputs.push(output)
-    rows.push(local_managed_test_rows(operation))
-    lives.push(live)
-    if task == 3 {
-      assert_true(@execution.managed_completed_output_available(outputs[0]))
-      assert_eq(rows[0], [
-        "{\"amount\":30,\"id\":3}", "{\"amount\":10,\"id\":1}",
-      ])
+    let rows = local_managed_test_rows(operations)
+    if task == result_task {
+      assert_true(
+        @strategy.captured_managed_task_output_matches(
+          run, task, result_target, output,
+        ),
+      )
+      assert_eq(rows, expected)
+      checked_result.val = true
     }
-  }
-  if !cancel {
-    assert_eq(rows[7], expected)
-    assert_eq(@strategy.next_captured_task(run), None)
-    assert_eq(@resources.ledger_usage(ledger).attempts, 8)
-  }
-  for offset in 0..<outputs.length() {
-    let task = outputs.length() - 1 - offset
-    lives[task].val = false
-    @strategy.close_captured_task_output(run, task)
-    (operations[task].close)()
-    assert_true((operations[task].cleanup_refresh)())
-    assert_false(@execution.managed_completed_output_available(outputs[task]))
-  }
-  @strategy.stop_captured_dag(run)
-  for task in 0..<8 {
-    @strategy.close_captured_task_output(run, task)
-  }
-  @strategy.refresh_captured_retention(run)
+    Some({ operations, output, rows, live, })
+  })
+  assert_eq(checked_result.val, !cancel)
   let usage = @resources.ledger_usage(ledger)
+  assert_eq(usage.attempts - before, entered.val)
+  if !cancel {
+    assert_eq(entered.val, task_count)
+  }
   assert_eq(usage.held_bytes, 0L)
   assert_eq(usage.reserved_transfer_bytes, 0L)
   assert_eq(usage.reserved_retention_bytes, 0L)
@@ -363,11 +382,12 @@ test "analytic shared Values retains the numeric profile admission owner" {
     analytic_shared_seed_limits(),
   ).unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
-  assert_eq(@strategy.graph_task_count(graph), 8)
+  let (analytic_task, analytic_step, _) = analytic_shared_seed_owner(graph)
   let sequence = prepared_sequence(
-    @strategy.graph_task_owner(graph, 6).unwrap(),
+    @strategy.graph_task_owner(graph, analytic_task).unwrap(),
   )
-  guard @lower.sequence_step(sequence, 6) is Some(@lower.RowStep(kernel)) else {
+  guard @lower.sequence_step(sequence, analytic_step)
+    is Some(@lower.RowStep(kernel)) else {
     fail("the selected analytic occurrence must remain a row kernel")
   }
   let analytic = @lower.kernel_analytic(kernel).unwrap()

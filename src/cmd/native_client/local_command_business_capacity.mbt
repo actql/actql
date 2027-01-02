@@ -1,13 +1,14 @@
 ///|
-/// An approval keeps the saved application as its command profile. Only
-/// the admitted continuation selects Compute for the original Request.
+/// Saved work uses the original intent selected in the current Journal Read.
+/// The facility selection does not admit a Run or authorize its execution.
 fn LocalCommandBusinessProfile::select_request_compute(
   self : Self,
-  saved_computation : Bool,
+  computation : LocalCommandComputation,
 ) -> Self? {
-  match (saved_computation, self.kind) {
-    (false, SourceFreeCompute) => Some(self)
-    (true, SavedEffectApply) => Some({ ..self, kind: SourceFreeCompute, })
+  match (self.kind, computation) {
+    (SourceFreeCompute, _) => Some(self)
+    (SavedEffectApply, SavedComputation(_)) =>
+      Some({ ..self, kind: SourceFreeCompute, })
     _ => None
   }
 }
@@ -21,13 +22,11 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity(
   capture : @local_host.NativeLocalJournalCapture,
   input : LocalCommandBusinessInput,
   installation~ : LocalRunInstallation? = None,
-  saved_computation~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   self.prepare_business_request_capacity_read(
     CommandJournalRead(capture),
     input,
     installation~,
-    saved_computation~,
   )
 }
 
@@ -37,7 +36,6 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity_read(
   boundary : LocalCommandRequestRead,
   input : LocalCommandBusinessInput,
   installation~ : LocalRunInstallation? = None,
-  saved_computation~ : Bool = false,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.host is Some(host) &&
     boundary.is_current(self) &&
@@ -55,7 +53,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request_capacity_read(
   let maximum = business.profile.limits
   // This is the pre-existing installer ceiling, not inferred Program demand.
   // The SAME Request reservation grows within it before each constructor.
-  guard business.profile.select_request_compute(saved_computation)
+  guard business.profile.select_request_compute(input.computation)
     is Some(selected_profile) else {
     return Err(CommandUnavailable)
   }

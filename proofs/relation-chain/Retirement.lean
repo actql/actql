@@ -20,7 +20,7 @@ def retire (s : State) (done : Bool) : State :=
 
 def complete (s : State) (work : Nat) : State :=
   { s with
-    core := RelationChain.childPoll s.core work false
+    core := RelationChain.nextOperation (RelationChain.childPoll s.core work false)
     pending := true
     outputs := s.outputs ++ [s.core.started - 1] }
 
@@ -52,7 +52,7 @@ inductive Step : State → State → Prop
       (positive : 0 < quantum) (bounded : work ≤ quantum)
       (room : s.core.used + work ≤ s.core.budget) : Step s (complete s work)
   | control (s : State) (room : s.core.used + 1 ≤ s.core.budget)
-      (admitted : CanHandoff s) :
+      (pending : s.pending = true) (running : s.core.terminal = false) :
       Step s { s with core := RelationChain.charge s.core 0 1 }
   | edge (s : State) (room : s.core.used + 1 ≤ s.core.budget)
       (admitted : CanHandoff s) : Step s (handoff s)
@@ -125,17 +125,17 @@ theorem step_accounted {s t : State} (step : Step s t)
     (h : RelationChain.Accounted s.core) : RelationChain.Accounted t.core := by
   cases step with
   | poll work quantum running productive positive bounded room =>
-    exact RelationChain.step_accounted
-      (RelationChain.Step.poll s.core work quantum false running positive bounded room) h
+    simpa [RelationChain.Accounted, RelationChain.childPoll, RelationChain.charge] using
+      RelationChain.charge_accounted s.core work 0 h (by omega)
   | completed work quantum running productive positive bounded room =>
-    exact RelationChain.step_accounted
-      (RelationChain.Step.poll s.core work quantum false running positive bounded room) h
+    exact RelationChain.completed_operation_accounted s.core work h room
   | finished work quantum running productive positive bounded room =>
-    exact RelationChain.step_accounted
-      (RelationChain.Step.poll s.core work quantum true running positive bounded room) h
-  | control room admitted => simpa using RelationChain.charge_accounted s.core 0 1 h room
+    simpa [RelationChain.Accounted, RelationChain.childPoll, RelationChain.charge] using
+      RelationChain.charge_accounted s.core work 0 h (by omega)
+  | control room pending running => exact RelationChain.charge_accounted s.core 0 1 h (by omega)
   | edge room admitted =>
-    exact RelationChain.step_accounted (RelationChain.Step.edge s.core true admitted.2.2 room) h
+    simpa [handoff, RelationChain.handoff, RelationChain.Accounted, RelationChain.charge] using
+      RelationChain.charge_accounted s.core 0 1 h (by omega)
   | cancelled completed => simpa [cancelPending, RelationChain.Accounted, RelationChain.stop] using h
   | reclaimed done =>
     cases pending : s.pending
@@ -148,18 +148,11 @@ theorem step_accounted {s t : State} (step : Step s t)
 theorem step_responsible {s t : State} (step : Step s t)
     (h : RelationChain.Responsible s.core) : RelationChain.Responsible t.core := by
   cases step with
-  | poll work quantum running productive positive bounded room =>
-    exact RelationChain.step_responsible
-      (RelationChain.Step.poll s.core work quantum false running positive bounded room) h
-  | completed work quantum running productive positive bounded room =>
-    exact RelationChain.step_responsible
-      (RelationChain.Step.poll s.core work quantum false running positive bounded room) h
-  | finished work quantum running productive positive bounded room =>
-    exact RelationChain.step_responsible
-      (RelationChain.Step.poll s.core work quantum true running positive bounded room) h
-  | control room admitted => exact h
-  | edge room admitted =>
-    exact RelationChain.step_responsible (RelationChain.Step.edge s.core true admitted.2.2 room) h
+  | poll => exact h
+  | completed => exact h
+  | finished => exact h
+  | control => exact h
+  | edge room admitted => exact RelationChain.handoff_responsible s.core true h
   | cancelled completed => exact h
   | reclaimed done =>
     cases pending : s.pending
@@ -217,12 +210,16 @@ theorem finite_run_budget {s t : State} (run : Run s t) : t.core.budget = s.core
   | cons step tail ih => exact ih.trans (step_budget step)
 
 theorem chain_accounting (budget : Nat) (t : State) (run : Run (initial budget) t) :
-    t.core.reported = t.core.childWork + t.core.handoffWork ∧ t.core.reported ≤ budget := by
+    t.core.reported = t.core.childWork + t.core.handoffWork ∧ t.core.used ≤ budget ∧
+    t.core.reported ≤ (t.core.completedOperations + 1) * budget := by
   have h := (finite_run_invariant run (initial_invariant budget)).1
   have sameBudget : t.core.budget = budget := by
     simpa [initial, RelationChain.initial] using finite_run_budget run
-  rcases h with ⟨report, sum, bounded⟩
-  exact ⟨by omega, by omega⟩
+  rcases h with ⟨report, within, total⟩
+  refine ⟨report, by omega, ?_⟩
+  rw [← sameBudget, Nat.add_mul]
+  simp only [Nat.one_mul]
+  omega
 
 theorem step_terminal_no_compute {s t : State} (step : Step s t)
     (terminal : s.core.terminal = true) :
@@ -231,7 +228,7 @@ theorem step_terminal_no_compute {s t : State} (step : Step s t)
   | poll work quantum running => simp_all
   | completed work quantum running => simp_all
   | finished work quantum running => simp_all
-  | control room admitted => simp_all [CanHandoff]
+  | control room pending running => simp_all
   | edge room admitted => simp_all [CanHandoff]
   | cancelled => exact ⟨rfl, rfl, rfl⟩
   | reclaimed done =>

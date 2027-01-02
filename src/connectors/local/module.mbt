@@ -900,7 +900,19 @@ fn local_module_obligation_step(
   }
   if provider.infer_relation_prefix is Some(original) &&
     step < original.boundary {
+    // The recipe belongs to a combined task. A receiving Model boundary
+    // cannot discharge obligations from another task of the same preparation.
     guard original.boundary > 0 &&
+      @execution.generated_sequence_step_index_at(sequence, 0) is Some(first) &&
+      step >= first &&
+      @execution.generated_sequence_step_index_at(sequence, step - first) ==
+      Some(step) &&
+      @execution.generated_sequence_step_index_at(
+        sequence,
+        original.boundary - first,
+      )
+      is Some(boundary) &&
+      boundary == original.boundary &&
       physical_equal(
         @execution.generated_sequence_owner(original.prefix),
         @execution.generated_sequence_owner(sequence),

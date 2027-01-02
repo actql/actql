@@ -238,29 +238,25 @@ fn chain_evidence_reference(
 }
 
 ///|
-/// Execute children independently using the contract's remaining budget. This
+/// Execute children independently with separate operation budgets. This
 /// oracle preserves each kernel's logical limits, without using the chain
 /// owner's state fields or advance/cleanup implementation.
 fn chain_evidence_limited_reference(
   sequence : @execution.GeneratedSequence,
   budget : Int32,
   quantum : Int32,
-) -> (Bool, Int64) raise {
+) -> (Bool, Int64, Int64) raise {
   let probe = chain_evidence_probe()
   let family = chain_evidence_family(sequence, probe)
   let children = []
   let mut previous = None
-  let mut charged = 0L
+  let mut total = 0L
   let mut completed = false
+  let mut last_operation_work = 0L
   for index in 0..<@execution.generated_sequence_step_count(sequence) {
-    if index > 0 {
-      if charged == budget.to_int64() {
-        break
-      }
-      charged += 1L
-    }
-    let remaining = budget.to_int64() - charged
-    if remaining == 0L {
+    let mut charged = if index == 0 { 0L } else { 1L }
+    total += charged
+    if charged >= budget.to_int64() {
       break
     }
     let selected = @execution.select_generated_sequence_step(
@@ -268,10 +264,7 @@ fn chain_evidence_limited_reference(
       @execution.generated_sequence_step_index_at(sequence, index).unwrap(),
     ).unwrap()
     let provider = chain_evidence_provider(selected, family)
-    let limits = {
-      ..dispatch_test_limits().local_execution,
-      max_work: remaining.to_int(),
-    }
+    let limits = { ..dispatch_test_limits().local_execution, max_work: budget, }
     let active = match
       @local_connector.start_managed_provider_with_execution(
         provider,
@@ -298,15 +291,20 @@ fn chain_evidence_limited_reference(
       } else {
         let q = Int32::min(quantum, (budget.to_int64() - charged).to_int())
         match @local_connector.advance_managed_provider(active, q).unwrap() {
-          @local_connector.Continue(work~, ..) => charged += work
+          @local_connector.Continue(work~, ..) => {
+            charged += work
+            total += work
+          }
           @local_connector.Complete(output, work~, ..) => {
             charged += work
+            total += work
             previous = Some(output)
             child_completed = true
             terminal = true
           }
           @local_connector.Failed(_, work~, ..) => {
             charged += work
+            total += work
             terminal = true
           }
           _ => fail("unexpected independent child outcome")
@@ -317,6 +315,7 @@ fn chain_evidence_limited_reference(
       break
     }
     completed = index == @execution.generated_sequence_step_count(sequence) - 1
+    last_operation_work = charged
   }
   let mut index = children.length() - 1
   while index >= 0 {
@@ -325,7 +324,7 @@ fn chain_evidence_limited_reference(
     )
     index -= 1
   }
-  (completed, charged)
+  (completed, total, last_operation_work)
 }
 
 ///|
@@ -342,22 +341,30 @@ test "chain evidence real children stop on the next advance without Compute work
 }
 
 ///|
-test "chain evidence work composes across child boundaries with remaining budgets" {
+test "chain evidence keeps exact operation budgets and cumulative work" {
   for count in [2, 3, 4] {
     let sequence = chain_evidence_sequence(count, select_last=count > 2)
     let expected = chain_evidence_reference(sequence) + (count - 1).to_int64()
+    // The kernel can reject its logical work independently of its reported
+    // poll work. Find the exact admission threshold in the individual children.
     for quantum in [1, 2, 7] {
-      for
-        budget in [
-          4,
-          5,
-          6,
-          expected.to_int() - 1,
-          expected.to_int(),
-          expected.to_int() + 1,
-          10000,
-        ] {
-        let reference = chain_evidence_limited_reference(
+      let mut short = 0
+      let mut exact = 10000
+      let (complete, total, _) = chain_evidence_limited_reference(
+        sequence, exact, quantum,
+      )
+      assert_true(complete)
+      assert_eq(total, expected)
+      while exact - short > 1 {
+        let middle = short + (exact - short) / 2
+        if chain_evidence_limited_reference(sequence, middle, quantum).0 {
+          exact = middle
+        } else {
+          short = middle
+        }
+      }
+      for budget in [short, exact, exact + 1, 10000] {
+        let (reference_complete, reference_total, last_work) = chain_evidence_limited_reference(
           sequence, budget, quantum,
         )
         let probe = chain_evidence_probe()
@@ -400,20 +407,23 @@ test "chain evidence work composes across child boundaries with remaining budget
               }
               _ => fail("unexpected chain observation")
             }
-            assert_true(total <= budget.to_int64())
+            assert_true(total <= count.to_int64() * budget.to_int64())
           }
         }
         assert_true(terminal)
-        assert_eq((completed, total), reference)
-        // Physical work bounds are necessary, not sufficient: each child also
-        // checks its own logical work charges against the remaining limit.
-        if budget.to_int64() < expected {
-          assert_false(completed)
-        }
-        if budget == 10000 {
-          assert_true(completed)
-        }
+        assert_eq((completed, total), (reference_complete, reference_total))
+        assert_eq(completed, budget >= exact)
+        assert_eq(
+          @local_connector.managed_provider_cumulative_work(active),
+          Ok(total),
+        )
         if completed {
+          assert_eq(
+            @local_connector.managed_provider_snapshot_remaining_work(
+              active, budget,
+            ),
+            Some(budget.to_int64() - last_work),
+          )
           assert_eq(total, expected)
           assert_eq(probe.work, 4L)
         }
@@ -432,7 +442,7 @@ test "chain evidence work composes across child boundaries with remaining budget
 }
 
 ///|
-test "chain evidence handoff failure retains output and retryable cleanup responsibility" {
+test "chain evidence successor failure retains output and retryable cleanup responsibility" {
   let sequence = chain_evidence_sequence(3, select_last=true)
   let probe = chain_evidence_probe(delay_cleanup=true)
   let provider = chain_evidence_provider(
@@ -460,10 +470,16 @@ test "chain evidence handoff failure retains output and retryable cleanup respon
     @local_connector.cleanup_managed_provider(active).unwrap() == false,
   )
   assert_eq(probe.cleanup_calls, 0)
-  assert_true(
-    @local_connector.advance_managed_provider(active, 1).unwrap()
-    is @local_connector.Failed(_, work=1L, ..),
-  )
+  for _ in 0..<10 {
+    match @local_connector.advance_managed_provider(active, 1).unwrap() {
+      @local_connector.Continue(..) => ()
+      @local_connector.Failed(_, ..) => break
+      _ =>
+        fail("a successor with insufficient work must fail without publication")
+    }
+  } nobreak {
+    fail("the exhausted successor must stop")
+  }
   let advances = probe.advances
   assert_true(@local_connector.managed_provider_stopped(active))
   assert_false(@local_connector.cleanup_managed_provider(active).unwrap())

@@ -1055,7 +1055,12 @@ test "Effect refusal preserves its typed Preview cause and closed diagnostic" {
 test "Effect Mapping rule refusal describes the exact-set fix without retaining values" {
   local_command_diagnostic_reset()
   defer local_command_diagnostic_reset()
-  command_preparation_diagnostic.val = EffectMappingRuleMismatch
+  let ClientStop(code) = local_preparation_problem_stop(
+    "ACTQL_E_EFFECT_MAPPING_RULE_MISMATCH",
+    "operation_failed",
+    describe_plain=true,
+  )
+  assert_eq(code, "ACTQL_E_EFFECT_MAPPING_RULE_MISMATCH")
   let wire = local_command_failure_text("PRIVATE_MAPPING_PAYLOAD", true)
   assert_true(wire.contains("ACTQL_E_EFFECT_MAPPING_RULE_MISMATCH"))
   assert_true(wire.contains("match SET to update_fields"))

@@ -69,7 +69,20 @@ test "Content family advances actual generation inside the original Relation cha
         preserve~,
         rows=input_rows,
       )
-      let serialization_step = if preserve { 4 } else { 3 }
+      let graph = @strategy.checked_effect_computation_graph(
+        @publication_host.prepared_client_effect_computation_graph(prepared),
+      )
+      let occurrences = @publication_host.prepared_client_effect_serialization_occurrences(
+        prepared,
+      )
+      assert_eq(occurrences.length(), 1)
+      let (task, serialization_step) = occurrences[0]
+      assert_eq(serialization_step, if preserve { 4 } else { 3 })
+      let content_edge = effect_content_fixture_edge(graph, task)
+      let source_edge = effect_content_fixture_edge(
+        graph,
+        content_edge.producer,
+      )
       let (registry, values, fragment, ordered) = acquired_serialization_contracts()
       let sequences = @client_local_host.prepare_client_effect_local_sequences(
         prepared, registry, values, fragment, ordered,
@@ -165,19 +178,19 @@ test "Content family advances actual generation inside the original Relation cha
         @local_connector.local_bounded_relation_provider(
           dispatch.local_execution,
           dispatch.guards,
-          sequences[1],
+          sequences[task],
         )
         is None,
       )
       let provider = @local_connector.local_bounded_relation_provider(
         dispatch.local_execution,
         dispatch.guards,
-        sequences[1],
+        sequences[task],
         family=[@client_local_host.installed_effect_content_provider(content)],
       ).unwrap()
       let capacity = @local_connector.managed_provider_capacity(
         provider,
-        sequences[1],
+        sequences[task],
       ).unwrap()
       let retained = @execution.execution_capacity_retained_bytes(capacity)
       let executing = @execution.execution_capacity_execution_bytes(capacity)
@@ -223,8 +236,9 @@ test "Content family advances actual generation inside the original Relation cha
       let inventory = @client_local_host.prepared_installed_effect_managed_requirements(
         plan,
       )
-      assert_eq(inventory[1], 2L)
-      assert_eq(inventory[2], 2L)
+      let planned_tasks = @strategy.graph_task_count(graph).to_int64()
+      assert_eq(inventory[1], planned_tasks)
+      assert_eq(inventory[2], planned_tasks)
       assert_true(inventory[4] > retained)
       assert_true(inventory[5] >= executing)
       assert_true(prepare_plan(prepared, None) is Err(Unsupported))
@@ -262,39 +276,39 @@ test "Content family advances actual generation inside the original Relation cha
       let reservation = @resources.reserve_attempt(
         ledger, 0L, retained, executing,
       ).unwrap()
-      let source_provider = @local_connector.local_bounded_relation_provider(
-        dispatch.local_execution,
-        dispatch.guards,
-        sequences[0],
-      ).unwrap()
-      let source = @local_connector.start_managed_provider_with_execution(
-        source_provider,
-        sequences[0],
+      let source = effect_content_fixture_start_relation(
+        sequences[source_edge.producer],
         [],
-        100,
-        10000,
-        dispatch.local_execution,
-      ).unwrap()
+      )
       let original = effect_prefix_complete(source, quantum)
-      let receiver = @execution.generated_sequence_owner(sequences[1])
-      let binding = @execution.bind_completed_input(
-        receiver,
-        0,
-        @execution.generated_sequence_owner(sequences[0]),
-        original,
-      ).unwrap()
-      let read = @execution.prepare_producer_read(
-        receiver, binding, 10000, 10000,
-      ).unwrap()
+      let source_read = effect_content_fixture_read(
+        graph, source_edge, original,
+      )
+      let relation = effect_content_fixture_start_relation(
+        sequences[content_edge.producer],
+        [source_read],
+      )
+      let before_content = effect_prefix_complete(relation, quantum)
+      let read = effect_content_fixture_read(
+        graph, content_edge, before_content,
+      )
       let barrier = @publication_host.prepare_client_effect_serialization(
         prepared,
-        1,
+        task,
         serialization_step,
         max_work=10000,
       ).unwrap()
       assert_true(
-        !@execution.producer_read_matches_operation_input(
+        @execution.producer_read_matches_operation_input(
           read,
+          @lower.serialization_owner(barrier),
+          serialization_step,
+          0,
+        ),
+      )
+      assert_false(
+        @execution.producer_read_matches_operation_input(
+          source_read,
           @lower.serialization_owner(barrier),
           serialization_step,
           0,
@@ -317,7 +331,7 @@ test "Content family advances actual generation inside the original Relation cha
       // check above stay fixed while measured writer work grows on that owner.
       let funded_execution = Ref(executing)
       let funded = @execution.bind_generated_workspace_growth(
-        sequences[1],
+        sequences[task],
         dispatch.local_execution,
         inventory[5],
         extra => {
@@ -339,6 +353,7 @@ test "Content family advances actual generation inside the original Relation cha
           }
         },
       ).unwrap()
+      assert_eq(selected.length(), 0)
       let active = @local_connector.start_managed_provider_with_execution(
         provider,
         funded,
@@ -347,9 +362,11 @@ test "Content family advances actual generation inside the original Relation cha
         10000,
         dispatch.local_execution,
       ).unwrap()
-      assert_eq(selected.length(), 0)
-      assert_eq(@resources.ledger_usage(ledger).attempts, 0)
-      assert_eq(@resources.ledger_usage(ledger).reserved_attempts, 1)
+      // With the predecessor already complete, start hands off the checked
+      // Content task immediately. The prior quote and reserve spent no attempt.
+      assert_eq(selected.length(), 1)
+      assert_eq(@resources.ledger_usage(ledger).attempts, 1)
+      assert_eq(@resources.ledger_usage(ledger).reserved_attempts, 0)
       if input_rows > 2 {
         let mut refused = false
         for _ in 0..<10000 {
@@ -387,6 +404,9 @@ test "Content family advances actual generation inside the original Relation cha
         @resources.settle_reservation(ledger, reservation).unwrap() |> ignore
         assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)
         assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
+        assert_true(
+          @local_connector.cleanup_managed_provider(relation).unwrap(),
+        )
         assert_true(@local_connector.cleanup_managed_provider(source).unwrap())
         continue
       }
@@ -662,6 +682,7 @@ test "Content family advances actual generation inside the original Relation cha
       assert_eq(@resources.ledger_usage(ledger).reserved_execution_bytes, 0L)
       assert_eq(@resources.ledger_usage(ledger).attempts, 1)
       assert_true(@execution.producer_read_available(read))
+      assert_true(@local_connector.cleanup_managed_provider(relation).unwrap())
       assert_true(@local_connector.cleanup_managed_provider(source).unwrap())
     }
     assert_eq(totals[0], totals[1])

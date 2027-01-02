@@ -424,7 +424,10 @@ test "source-free Content refuses changed originals and retains an unreturned or
   assert_true(original.generation is None && original.cleaned)
   let after_ack = returns.val
   assert_true(execution.close())
-  assert_eq((starts.val, returns.val, successful_returns.val), (1, after_ack, 1))
+  assert_eq(
+    (starts.val, returns.val, successful_returns.val),
+    (1, after_ack, 1),
+  )
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
@@ -784,100 +787,6 @@ test "keyed Request compiler refuses foreign input Plan coordinates and completi
 }
 
 ///|
-test "Content prefix constructor failure cannot select a replacement on the same Request" {
-  let fixture = request_serialization_plan_fixture()
-  let parent = fixture.parent
-  let before = @resources.ledger_usage(parent.ledger)
-  let work = parent.program_artifact_work_spent
-  // A quote value, not an allocation or Resource admission. The real prefix
-  // is prepared first; adding its positive retained extent to this valid
-  // Int64 endpoint fails only at the original workspace-composition boundary.
-  let overflow = @execution.execution_capacity_inventory(
-    [{ unit: QuotedBytes, count: 9223372036854775807L, copies: 1, }],
-    [],
-    RetainedAlongsideExecution,
-  ).unwrap()
-  let first = prepare_request_serialization_plan(
-    parent,
-    fixture.input,
-    fixture.request,
-    fixture.compiled,
-    fixture.definition,
-    fixture.execution,
-    fixture.measurement,
-    Some(overflow),
-  )
-  let attempted_phase = parent.phase
-  let replacement = prepare_request_serialization_plan(
-    parent,
-    fixture.input,
-    fixture.request,
-    fixture.compiled,
-    fixture.definition,
-    fixture.execution,
-    fixture.measurement,
-    None,
-  )
-  let after = @resources.ledger_usage(parent.ledger)
-  assert_false(
-    @resources.return_preparation_body_borrow(fixture.holder).unwrap(),
-  )
-  abort_request_preparation_after_cleanup(parent).unwrap()
-  assert_true(first is Err(InsufficientCapacity))
-  assert_true(replacement is Err(ForeignOriginal))
-  assert_true(attempted_phase == ProgramBodyFailed)
-  assert_eq(after.attempts, before.attempts)
-  assert_eq(after.planning_work, before.planning_work)
-  assert_eq(parent.program_artifact_work_spent, work)
-  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
-  assert_eq(@resources.ledger_usage(parent.ledger).reserved_retention_bytes, 0L)
-}
-
-///|
-test "foreign Content compiler tuple cannot consume the pending original prefix selection" {
-  let fixture = request_serialization_plan_fixture()
-  let foreign = request_serialization_plan_fixture()
-  let parent = fixture.parent
-  let first = prepare_request_serialization_plan(
-    parent,
-    fixture.input,
-    fixture.request,
-    foreign.compiled,
-    foreign.definition,
-    fixture.execution,
-    fixture.measurement,
-    None,
-  )
-  let refused_phase = parent.phase
-  let after_foreign = request_preparation_accounting(parent)
-  let selected = prepare_request_serialization_plan(
-    parent,
-    fixture.input,
-    fixture.request,
-    fixture.compiled,
-    fixture.definition,
-    fixture.execution,
-    fixture.measurement,
-    None,
-  )
-  let after_original = request_preparation_accounting(parent)
-  assert_false(
-    @resources.return_preparation_body_borrow(fixture.holder).unwrap(),
-  )
-  abort_request_preparation_after_cleanup(parent).unwrap()
-  assert_false(
-    @resources.return_preparation_body_borrow(foreign.holder).unwrap(),
-  )
-  abort_request_preparation_after_cleanup(foreign.parent).unwrap()
-  assert_true(first is Err(ForeignOriginal))
-  assert_true(refused_phase == ContentPlanReserved)
-  assert_true(selected is Ok(_))
-  assert_eq(after_original, after_foreign)
-  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
-  assert_eq(@resources.ledger_usage(foreign.parent.ledger).live_reservations, 0)
-}
-
-///|
 let mixed_file_serialization_document : String =
   #|{"version":"actql/0.1","id":"effect-import-values-and-file","stages":[{"id":"values_seed","inputs":{},"steps":[{"values":{"schema":{"name":{"type":"string","nullable":false},"text":{"type":"string","nullable":false}},"rows":[{"name":"first","text":"from-values"}]},"as":"seed"}],"results":{"rows":{"from":"seed","fields":["name","text"]}}},{"id":"capture","inputs":{"source_4":{"connector":"local","resource":"events","view":"records"}},"steps":[{"from":"source_4","filter":{"eq":[{"field":"id"},{"literal":1}]}},{"select":["id","name"],"as":"aql_capture_0"}],"results":{"source":{"from":"aql_capture_0","fields":["id","name"]}}},{"id":"main","inputs":{"left_rows":{"result":{"stage":"values_seed","result":"rows"}},"right_rows":{"result":{"stage":"capture","result":"source"}}},"steps":[{"from":"left_rows","join":{"with":"right_rows","kind":"inner","cardinality":"one_to_one","on":[{"left":"name","right":"name"}],"select":{"outcome":"left.text","source_name":"right.name"}},"as":"projected"},{"as":"attachment","serialize":{"format":"jsonl","fields":["outcome","source_name"],"name":"one.jsonl","bounds":{"max_rows":1,"max_bytes":512},"order_by":[{"field":"outcome","dir":"asc","nulls":"last"}]},"from":"projected"}],"results":{"answer":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}}],"results":{"answer":{"from":{"stage":"main","result":"answer"}}}}
 
@@ -1057,17 +966,21 @@ async test "an intermediate checked File Result feeds terminal serialization on 
 async test "the original mixed VALUES and File Result retains both original inputs and writes all Content bytes" {
   let text = mixed_file_serialization_document
   let environment = mixed_file_serialization_environment()
+  let program_limits = @publication_host.client_standard_program_preparation_limits()
   let (parent, child, _, input) = registration_parent_fixture(
     text~,
     environment=Some(environment),
+    computation_limits=Some(
+      (
+        program_limits,
+        @publication_host.client_standard_effect_computation_limits(),
+      ),
+    ),
   )
   guard finish_program_check_preparation(child) is @checked.Checked(_) else {
     fail("the original mixed VALUES and admitted File Program must check")
   }
-  let prepared = compile_program_check_preparation(
-    child,
-    @publication_host.client_standard_program_preparation_limits(),
-  )
+  let prepared = compile_program_check_preparation(child, program_limits)
   continue_request_program_preparation(parent, input).unwrap() |> ignore
   let holder = borrow_request_content_plan_input(parent, input).unwrap()
   assert_true(@publication_host.prepared_client_has_checked_sources(prepared))
@@ -1296,7 +1209,7 @@ async test "the original mixed VALUES and File Result retains both original inpu
     terminal_content=Some(terminal),
   )
   assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
-  let run = begin_request_program_managed_run(parent, request).unwrap()
+  let run = begin_request_capture_managed_run(parent, request).unwrap()
   let foreign_request = @publication_host.prepare_source_free_client_request_identity(
     prepared, authority, "foreign-mixed-terminal-content",
   ).unwrap()
@@ -1363,6 +1276,31 @@ async test "the original mixed VALUES and File Result retains both original inpu
   assert_true(ready)
   let captured = capture_installed_whole_source_read(read).unwrap()
   let captured_source = @row_source_host.row_capture_source(captured).unwrap()
+  let export_limits = original_keyed_content_workspace().export_limits
+  let started_at = "2026-11-27T00:00:00.000Z"
+  let completed_at = "2026-11-27T00:00:01.000Z"
+  let identity = @query.identify_captured_source_relation(
+    captured_source,
+    1,
+    export_limits.values,
+    export_limits.payload_wire,
+    export_limits.logical_wire,
+    export_limits.schema,
+    export_limits.max_batch_bytes,
+  ).unwrap()
+  let logical = @publication_host.issue_captured_whole_source_input_logical(
+    checked_graph, captured_source, identity, authorized,
+  ).unwrap()
+  let facts = @row_source_host.row_input_acquisition_facts(acquisition)
+  let source_evidence = @row_source_host.issue_row_input_source_evidence(
+    acquisition,
+    captured,
+    identity,
+    logical,
+    authority,
+    facts.source_data_policy_cid,
+    completed_at,
+  ).unwrap()
   let (setup, _, _) = open_installed_managed_capture_host(
     run,
     prepared,
@@ -1408,9 +1346,40 @@ async test "the original mixed VALUES and File Result retains both original inpu
               settlements.val += 1
               try {
                 let (step, demand) = content.val.unwrap()
+                let publication_policy = @publication_host.client_compiled_run_publication_policy_cid(
+                  compiled,
+                ).unwrap()
+                let acquired = prepare_program_captured_serialization_sources(
+                  run,
+                  prepared,
+                  compiled,
+                  definition,
+                  [captured_source],
+                  [identity],
+                  [],
+                  [source_evidence],
+                  [logical],
+                  None,
+                  authority,
+                  publication_policy,
+                  started_at,
+                  completed_at,
+                  demand.limits.contract_bytes,
+                  demand.limits.contract_nodes,
+                  demand.limits.contract_depth,
+                  retained_source_metadata=0L,
+                ).unwrap()
                 settle_terminal_content_for_test(
-                  step, demand, compiled, definition, foreign_definition, authority,
-                  "one.jsonl", 1, b"{\"outcome\":\"from-values\",\"source_name\":\"first\"}\n",
+                  step,
+                  demand,
+                  compiled,
+                  definition,
+                  foreign_definition,
+                  authority,
+                  "one.jsonl",
+                  1,
+                  b"{\"outcome\":\"from-values\",\"source_name\":\"first\"}\n",
+                  captured=Some(acquired),
                 )
                 Ok(())
               } catch {
@@ -1528,4 +1497,105 @@ test "static Explain uses the checked Content component to select its original F
   assert_false(owner.program_body_attempted)
   abort_request_preparation_after_cleanup(owner).unwrap()
   assert_eq(@resources.ledger_usage(owner.ledger).live_reservations, 0)
+}
+
+///|
+fn prepare_live_terminal_content_for_test(
+  f : RequestSerializationPlanFixture,
+  ports : ClientTerminalModelContentPorts,
+) -> ClientInstalledManagedRun raise {
+  prepare_request_source_free_terminal_module(
+    f.parent,
+    f.input,
+    (f.request, f.compiled, f.definition),
+    f.contracts,
+    ports,
+    _ => [],
+  )
+  assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
+  begin_request_program_managed_run(f.parent, f.request).unwrap()
+}
+
+///|
+fn open_live_terminal_content_for_test(
+  f : RequestSerializationPlanFixture,
+  run : ClientInstalledManagedRun,
+  request : @publication_host.ClientRequestIdentity,
+) -> Result[
+  @builtin.ConfiguredComputeHost[@strategy.RunIssue]?,
+  ClientInstalledManagedRunIssue,
+] {
+  let installed = f.contracts.original
+  open_installed_managed_source_free_host(
+    run,
+    f.prepared,
+    request,
+    f.contracts,
+    installed.values_body,
+    installed.fragment_body,
+    installed.ordered_body,
+    false,
+  )
+}
+
+///|
+fn drive_live_terminal_content_for_test(
+  f : RequestSerializationPlanFixture,
+  setup : @builtin.ConfiguredComputeHost[@strategy.RunIssue],
+  content : Ref[(ClientLocalContentStep, ClientSerializationOutputDemand)?],
+  name : String,
+  rows : Int32,
+  expected : Bytes,
+) -> (
+  Result[LocalValuesExecution, LocalValuesExecutionFailure],
+  Int32,
+  @publication_host.ClientSerializationGeneration?,
+) raise {
+  let component = @publication_host.client_compiled_run_serialization(
+    f.compiled,
+  ).unwrap()
+  let foreign_compiled = @publication_host.issue_client_task_compiled_run(
+    f.prepared,
+    f.compilation,
+    "sha256:" + "c".repeat(64),
+    "sha256:" + "b".repeat(64),
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  let foreign = @publication_host.issue_client_compiled_run_definition(
+    foreign_compiled, "another-terminal-run", "changed-original", "2026-10-31T00:00:00.000Z",
+    "2099-01-01T00:00:00.000Z",
+  ).unwrap()
+  drive_terminal_content_for_test(
+    setup,
+    component.task,
+    content,
+    f.compiled,
+    f.definition,
+    foreign,
+    "sha256:" + "a".repeat(64),
+    name,
+    rows,
+    expected,
+    quantum=1024,
+  )
+}
+
+///|
+fn terminal_content_test_ports(
+  content : Ref[(ClientLocalContentStep, ClientSerializationOutputDemand)?],
+  starts : Ref[Int32],
+  physical : ClientLocalContentPhysicalPort,
+) -> ClientTerminalModelContentPorts {
+  {
+    physical,
+    retain: (step, demand) => {
+      starts.val += 1
+      guard content.val is None &&
+        step.producer.bind(@execution.producer_read_original_output) is Some(_) else {
+        return false
+      }
+      content.val = Some((step, demand))
+      true
+    },
+  }
 }

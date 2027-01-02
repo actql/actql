@@ -37,20 +37,17 @@ fn carrier_analytic_shape_document(variant : String) -> String {
 fn check_carrier_analytic_shape(
   variant : String,
   expected_operations : Array[Int32],
-  expected_edges : Array[(Int32, Int32, Int32)],
-  expected_work : Int32,
+  original_operands : Array[(Int32, Int32, Int32)],
+  main_extents : Array[(Int32, Int32)],
+  old_refusal : Int32,
 ) -> Unit raise {
   let program = query_checked_program_fixture(
     program_text=Some(carrier_analytic_shape_document(variant)),
     local_values_analytic_chain=true,
+    local_carrier_graph_chain=variant == "late_carrier",
   )
   let owners = physical_graph_owners(program)
-  // Literal Values owns one obligation, ROW_NUMBER owns four, Append owns
-  // four, and Select owns none. There are no imported producer occurrences.
-  let mut requirements = 0
-  for count in expected_operations {
-    requirements += count
-  }
+  let requirements = expected_operations.fold((total, n) => total + n, init=0)
   assert_eq(
     @context.operation_closure_count(
       @context.stage_requirement_operations(
@@ -59,72 +56,58 @@ fn check_carrier_analytic_shape(
     ),
     requirements,
   )
-  // For N selected nodes and P internal ports: admission 9 + R;
-  // classification 3 + 3 * (N + P), including exactly one full shape scan;
-  // task mapping 3 + N; edges 2 + N + P; control 1; operations 2 + R;
-  // final Result 1. The Content-fusion probe visits all N Steps (none
-  // Serialize), adding N to the former 21 + 5N + 4P + 2R calculation.
-  // Thus the independent current bound is 21 + 6N + 4P + 2R.
-  // The shape scan alone is respectively 7, 8, and 10 visits below.
-  assert_eq(
-    expected_work,
-    21 +
-    6 * expected_operations.length() +
-    4 * expected_edges.length() +
-    2 * requirements,
+  let step_count = expected_operations.length()
+  let external_ports = if main_extents.length() == 1 { 0 } else { 2 }
+  let work = captured_carrier_work(
+    program,
+    step_count,
+    original_operands.length(),
+    main_extents.length(),
+    external_ports,
+    1,
+    requirements,
   )
-  // Retain the exact former bound as a refusal, not a weaker graph oracle.
-  assert_true(
-    @strategy.prepare_checked_dag(
-      program,
-      owners,
-      10,
-      expected_work - expected_operations.length(),
+  for short in [old_refusal, work - 1] {
+    assert_true(
+      @strategy.prepare_checked_dag(program, owners, 10, short)
+      is Err(WorkLimit),
     )
-    is Err(WorkLimit),
-  )
-  assert_true(
-    @strategy.prepare_checked_dag(program, owners, 10, expected_work - 1)
-    is Err(WorkLimit),
-  )
+  }
   let graph = checkpoint_graph_issue(
-    @strategy.prepare_checked_dag(program, owners, 10, expected_work),
+    @strategy.prepare_checked_dag(program, owners, 10, work),
   )
-  assert_eq(@strategy.graph_task_count(graph), expected_operations.length() + 1)
-  assert_eq(
-    @strategy.graph_task_interval(graph, 0).map(interval => {
-      (interval.first, interval.end)
-    }),
-    Some(
-      (
-        0,
-        @lower.node_count(
-          @lower.bound_preparation(
-            @strategy.graph_task_owner(graph, 0).unwrap(),
-          ),
-        ),
-      ),
+  assert_eq(@strategy.graph_task_count(graph), main_extents.length() + 1)
+  let acquire = @strategy.graph_stage_target_task(graph, 0, @pipeline.Step(1)).unwrap()
+  assert_eq(@strategy.graph_task_operation_count(graph, acquire), Some(0))
+  assert_true(
+    physical_equal(
+      @strategy.graph_task_owner(graph, acquire).unwrap(),
+      owners[0],
     ),
   )
-  assert_eq(@strategy.graph_task_operation_count(graph, 0), Some(0))
-  assert_true(
-    physical_equal(@strategy.graph_task_owner(graph, 0).unwrap(), owners[0]),
-  )
-  for step, operation_count in expected_operations {
-    let task = step + 1
+  for (first, end) in main_extents {
+    let task = @strategy.graph_stage_target_task(
+      graph,
+      1,
+      @pipeline.Step(end - 1),
+    ).unwrap()
     assert_eq(
       @strategy.graph_task_interval(graph, task).map(interval => {
         (interval.first, interval.end)
       }),
-      Some((step, step + 1)),
+      Some((first, end)),
     )
     assert_eq(
       @strategy.graph_task_target(graph, task),
-      Some(@pipeline.Step(step)),
+      Some(@pipeline.Step(end - 1)),
     )
+    let mut operations = 0
+    for step in first..<end {
+      operations += expected_operations[step]
+    }
     assert_eq(
       @strategy.graph_task_operation_count(graph, task),
-      Some(operation_count),
+      Some(operations),
     )
     assert_true(
       physical_equal(
@@ -133,26 +116,38 @@ fn check_carrier_analytic_shape(
       ),
     )
   }
-  assert_eq(@strategy.graph_data_count(graph), expected_edges.length())
-  for index, (producer, consumer, input) in expected_edges {
-    let edge = @strategy.graph_data_at(graph, index).unwrap()
+  let original = @lower.bound_preparation(owners[1])
+  for (producer, receiver, operand) in original_operands {
+    let node = @lower.node_at(original, receiver).unwrap()
     assert_eq(
-      (edge.producer, edge.consumer, edge.input),
-      (producer + 1, consumer + 1, input),
+      @lower.node_input_target(node, operand),
+      Some(@pipeline.Step(producer)),
     )
-    assert_eq(edge.target, @pipeline.Step(producer))
-    assert_eq(
-      @strategy.data_edge_operation_input(edge),
-      Some((consumer, input)),
-    )
+    let producer_task = @strategy.graph_stage_operation_task(graph, 1, producer).unwrap()
+    let receiver_task = @strategy.graph_stage_operation_task(graph, 1, receiver).unwrap()
+    let mut matches = 0
+    for index in 0..<@strategy.graph_data_count(graph) {
+      let edge = @strategy.graph_data_at(graph, index).unwrap()
+      if edge.consumer == receiver_task &&
+        @strategy.data_edge_operation_input(edge) == Some((receiver, operand)) {
+        assert_eq(
+          (edge.producer, edge.target),
+          (producer_task, @pipeline.Step(producer)),
+        )
+        matches += 1
+      }
+    }
+    assert_eq(matches, if producer_task == receiver_task { 0 } else { 1 })
   }
+  assert_eq(@strategy.graph_data_count(graph), external_ports)
   assert_eq(@strategy.graph_control_count(graph), 1)
   let control = @strategy.graph_control_at(graph, 0).unwrap()
-  assert_eq((control.predecessor, control.consumer), (0, 1))
+  let first = @strategy.graph_stage_operation_task(graph, 1, 0).unwrap()
+  assert_eq((control.predecessor, control.consumer), (acquire, first))
   assert_eq(@strategy.graph_result_count(graph), 1)
   assert_eq(
     @strategy.graph_result_task(graph, 0),
-    Some(expected_operations.length()),
+    @strategy.graph_stage_target_task(graph, 1, @pipeline.Step(step_count - 1)),
   )
   assert_true(@strategy.graph_ordered_inputs_complete(graph))
 }
@@ -163,6 +158,7 @@ test "later analytic classification sees a Values root after the analytic" {
     "late_values",
     [1, 4, 1, 4],
     [(0, 1, 0), (1, 3, 0), (2, 3, 1)],
+    [(0, 4)],
     77,
   )
 }
@@ -173,6 +169,7 @@ test "later analytic classification sees a binary consumer after the analytic" {
     "late_binary",
     [1, 4, 0, 4],
     [(0, 1, 0), (1, 2, 0), (2, 3, 0), (0, 3, 1)],
+    [(0, 4)],
     79,
   )
 }
@@ -183,63 +180,18 @@ test "later analytic classification charges the complete shape only once" {
     "repeated_analytic",
     [1, 4, 4, 0, 4],
     [(0, 1, 0), (1, 2, 0), (2, 3, 0), (3, 4, 0), (0, 4, 1)],
-    97,
+    [(0, 5)],
+    92,
   )
 }
 
 ///|
 test "later analytic classification sees a Carrier output after the analytic" {
-  let program = query_checked_program_fixture(
-    program_text=Some(carrier_analytic_shape_document("late_carrier")),
-    local_values_analytic_chain=true,
-    local_carrier_graph_chain=true,
-  )
-  let owners = physical_graph_owners(program)
-  // Two Values + one ROW_NUMBER + Append + constructor + predicate MATCH:
-  // 2 + 4 + 4 + 5 + 5 = 20 independent contextual obligations.
-  assert_eq(
-    @context.operation_closure_count(
-      @context.stage_requirement_operations(
-        @program_check.requirements(program),
-      ),
-    ),
-    20,
-  )
-  // Admission 29; classification: two stage visits, one Result, two selected
-  // inquiries, the complete six-node/five-port shape scan, one suffix visit.
-  // A Relation prefix must not hide the later Graph output. No remap occurs.
-  // Content-fusion scans all six Steps before that classification: 46 + 6
-  // = 52. None of the six operations is Serialize.
-  for work in [45, 46, 51] {
-    assert_true(
-      @strategy.prepare_checked_dag(program, owners, 10, work) is Err(WorkLimit),
-    )
-  }
-  let graph = checkpoint_graph_issue(
-    @strategy.prepare_checked_dag(program, owners, 10, 52),
-  )
-  assert_eq(@strategy.graph_task_count(graph), 2)
-  assert_eq(
-    @strategy.graph_task_interval(graph, 1).map(interval => {
-      (interval.first, interval.end)
-    }),
-    Some(
-      (
-        0,
-        @lower.node_count(
-          @lower.bound_preparation(
-            @strategy.graph_task_owner(graph, 1).unwrap(),
-          ),
-        ),
-      ),
-    ),
-  )
-  assert_eq(@strategy.graph_task_operation_count(graph, 1), Some(20))
-  assert_eq(@strategy.graph_task_target(graph, 1), Some(@pipeline.Step(5)))
-  assert_eq(@strategy.graph_result_task(graph, 0), Some(1))
-  assert_eq(@strategy.graph_data_count(graph), 0)
-  assert_eq(@strategy.graph_control_count(graph), 1)
-  assert_true(
-    physical_equal(@strategy.graph_task_owner(graph, 1).unwrap(), owners[1]),
+  check_carrier_analytic_shape(
+    "late_carrier",
+    [1, 4, 1, 4, 5, 5],
+    [(0, 1, 0), (1, 3, 0), (2, 3, 1), (3, 4, 0), (4, 5, 0)],
+    [(0, 4), (4, 5), (5, 6)],
+    52,
   )
 }

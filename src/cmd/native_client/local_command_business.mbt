@@ -26,13 +26,20 @@ priv enum LocalRunReceiptObservation {
 }
 
 ///|
+priv enum LocalCommandComputation {
+  UnpreparedRequest
+  PreparedRequest(@run_host.ClientSubmittedIntent)
+  SavedComputation(@run_host.ClientSubmittedIntent)
+}
+
+///|
 // The actual immutable input producer selection, before file payload exists.
 // DATA in the existing business carrier, not a permission or Resource owner.
 priv struct LocalCommandBusinessInput {
   root : String
   operation : String
   arguments : @argparse.Matches
-  retained_intent : @run_host.ClientSubmittedIntent?
+  computation : LocalCommandComputation
 }
 
 ///|

@@ -3935,12 +3935,14 @@ pub fn[T] start_local_managed_dispatch(
         emitted_bytes.val = total
         Ok(())
       }
-      let remaining = Ref(0L)
-      match @local.managed_provider_cumulative_work(active) {
-        Ok(work) if work >= 0L && work <= setup.execution.max_work.to_int64() =>
-          remaining.val = setup.execution.max_work.to_int64() - work
-        _ => return Err(Configuration(InvalidLimits))
+      guard @local.managed_provider_snapshot_remaining_work(
+          active,
+          setup.execution.max_work,
+        )
+        is Some(snapshot_work) else {
+        return Err(Configuration(InvalidLimits))
       }
+      let remaining = Ref(snapshot_work)
       let save_output : Ref[String?] = Ref(None)
       let save_work = Ref(0L)
       let save_issue : Ref[LocalDispatchIssue?] = Ref(None)
@@ -4469,12 +4471,14 @@ pub fn[T] start_local_managed_dispatch(
         return Err(Configuration(InvalidLimits))
       }
       let owner = @execution.generated_sequence_owner(setup.sequence)
-      let remaining = Ref(0L)
-      match @local.managed_provider_cumulative_work(active) {
-        Ok(work) if work >= 0L && work <= setup.execution.max_work.to_int64() =>
-          remaining.val = setup.execution.max_work.to_int64() - work
-        _ => return Err(Configuration(InvalidLimits))
+      guard @local.managed_provider_snapshot_remaining_work(
+          active,
+          setup.execution.max_work,
+        )
+        is Some(snapshot_work) else {
+        return Err(Configuration(InvalidLimits))
       }
+      let remaining = Ref(snapshot_work)
       let phase = Ref(SnapshotPhase::Saving)
       let save_work = Ref(0L)
       let reload_work = Ref(0L)

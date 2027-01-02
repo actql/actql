@@ -34,6 +34,7 @@ pub(all) enum EffectStaticCheckDisposition {
   InvalidContext
   InternalCheckFailure
   Unclassified
+  MappingRuleMismatch
 }
 
 ///|
@@ -76,7 +77,8 @@ pub fn effect_static_check_disposition(
         | MissingResultField(_)
         | UnknownTargetField(_)
         | TupleSelectorMismatch
-        | Permission(InvalidRequest | NoMatchingRule) => UnsupportedProgram
+        | Permission(InvalidRequest) => UnsupportedProgram
+        Permission(NoMatchingRule) => MappingRuleMismatch
         IncompatibleSourceType(_) | IncompatibleNullBehavior(_) =>
           InvalidProgram
         // The Mapping's row fields and conversions are installed data.

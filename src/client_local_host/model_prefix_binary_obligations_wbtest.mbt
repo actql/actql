@@ -168,18 +168,25 @@ test "bounded binary obligations stay on the original checked Model predecessors
     foreign_occurrence,
   )
   assert_eq(foreign_step, infer_step)
-  let foreign = sequences_for(foreign_prepared)[foreign_task]
-  assert_false(@local.managed_provider_accepts(provider, foreign))
+  let foreign_sequences = sequences_for(foreign_prepared)
+  let foreign_model = foreign_sequences[foreign_task]
+  assert_false(@local.managed_provider_accepts(provider, foreign_model))
   let prefix = sequences[append_task]
   assert_false(@local.managed_provider_accepts(provider, prefix))
+  let foreign_graph = @publication_host.prepared_client_graph(foreign_prepared)
+  let foreign_append = @strategy.graph_stage_operation_task(
+    foreign_graph, unit, append_step,
+  ).unwrap()
+  let foreign_prefix = foreign_sequences[foreign_append]
   for
-    (candidate, boundary) in [
-      (prefix, infer_step),
-      (prefix, infer_step + 1),
-      (foreign, infer_step),
+    (candidate, boundary, label) in [
+      (prefix, infer_step, "separate predecessor"),
+      (prefix, infer_step + 1, "different boundary"),
+      (foreign_prefix, infer_step, "different preparation"),
       (
         @execution.select_generated_sequence_step(prefix, append_step).unwrap(),
         infer_step,
+        "partial predecessor",
       ),
     ] {
     let misbound = @local.managed_provider_with_infer_relation_prefix(
@@ -194,6 +201,7 @@ test "bounded binary obligations stay on the original checked Model predecessors
       @local.local_module_bounded_append_obligation(
         installed, model_task, append_step,
       ),
+      msg=label,
     )
     assert_true(
       @local.local_module_bounded_append_obligation(

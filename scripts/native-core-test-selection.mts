@@ -150,7 +150,7 @@ const nativeJournalMetadataOriginalReadTestFile =
   'src/platform_native/client_host/journal_metadata_original_read_physical_scoped_wbtest.mbt';
 
 const nativeTerminalSourceRetirementTestFile =
-  'src/platform_native/publication_store/terminal_source_retirement_physical_scoped_wbtest.mbt';
+  'src/platform_native/client_host/terminal_source_retirement_physical_scoped_wbtest.mbt';
 
 const nativeJournalStampedPointTestName =
   'Native scoped Journal reuses the whole manifest point and retires it after a direct write';

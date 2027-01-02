@@ -16,12 +16,31 @@ fn check_retained_temporal_offer(
     local_values_asof_chain=kind is AsOf,
     local_relation_family_suffix=suffix,
   )
-  let task = if kind is Series { 1 } else { 3 }
   let registry = search_registry()
   let limits = dispatch_test_limits()
   let generated = dispatch_test_generated(run)
+  let mut occurrence = None
+  for slot, sequence in generated {
+    for position in 0..<@execution.generated_sequence_step_count(sequence) {
+      let matches = match
+        (@execution.generated_sequence_step_at(sequence, position), kind) {
+        (Some(@lower.TimeSeriesStep(_)), Series)
+        | (Some(@lower.IntervalJoinStep(_)), Interval)
+        | (Some(@lower.AsOfJoinStep(_)), AsOf) => true
+        _ => false
+      }
+      if matches {
+        assert_true(occurrence is None)
+        occurrence = Some((slot, position))
+      }
+    }
+  }
+  let (slot, position) = occurrence.unwrap()
+  let task = @strategy.captured_compute_first_task(run) + slot
+  let sequence = generated[slot]
+  let step = @execution.generated_sequence_step_index_at(sequence, position).unwrap()
   let capacity = @execution.generated_sequence_capacity(
-    generated[task - 1],
+    sequence,
     limits.local_execution,
     limits.guards,
   ).unwrap()
@@ -43,7 +62,7 @@ fn check_retained_temporal_offer(
       )
   }
   for registered in [false, true] {
-    let installed = @local_driver.prepare_local_dispatch_module(
+    let prepared = @local_driver.prepare_local_dispatch_module(
       @host_driver.open_dispatch_driver(run),
       registry,
       @connector.capability_registration_at(registry, 0).unwrap(),
@@ -52,38 +71,7 @@ fn check_retained_temporal_offer(
       limits.guards,
       limits.candidate_work,
       managed_providers=if registered { [provider] } else { [] },
-    ).unwrap()
-    let wire = {
-      ..retained_attempt_wire_limits(),
-      max_bytes: 10000,
-      max_columns: 10,
-    }
-    @local_driver.configure_local_retained_inputs(
-      installed,
-      {
-        max_rows: 100,
-        values: limits.local_execution.rows.input_values,
-        wire,
-        row: {
-          max_bytes: 10000,
-          max_nodes: 1000,
-          max_depth: 10,
-          max_text_bytes: 1000,
-        },
-        max_batch_bytes: 1024,
-      },
-      None,
-    ).unwrap()
-    @local_driver.configure_local_retained_output(
-      installed,
-      {
-        max_rows: 100,
-        values: limits.local_execution.rows.output_values,
-        wire,
-        max_batch_bytes: 1024,
-      },
-      None,
-    ).unwrap()
+    )
     let implementation = @local_connector.prepare_local_compute_module(
       registry,
       @connector.capability_registration_at(registry, 0).unwrap(),
@@ -94,15 +82,8 @@ fn check_retained_temporal_offer(
       generated.length(),
       managed_providers=if registered { [provider] } else { [] },
     ).unwrap()
-    let step = @execution.generated_sequence_step_index_at(
-      generated[task - 1],
-      0,
-    ).unwrap()
     if registered && suffix {
-      let selected = @execution.select_generated_sequence_step(
-        generated[task - 1],
-        step,
-      ).unwrap()
+      let selected = @execution.select_generated_sequence_step(sequence, step).unwrap()
       assert_true(@local_connector.managed_provider_accepts(provider, selected))
       assert_true(
         @local_connector.managed_provider_capacity(provider, selected)
@@ -110,8 +91,7 @@ fn check_retained_temporal_offer(
       )
       assert_true(
         @local_connector.local_module_managed_sequence_supported(
-          implementation,
-          task - 1,
+          implementation, slot,
         ),
       )
     }
@@ -128,36 +108,65 @@ fn check_retained_temporal_offer(
     assert_false(
       @local_connector.local_module_bounded_temporal_relation_obligation(
         implementation,
-        task - 1,
+        slot,
         step + 1,
         check,
       ),
     )
     assert_false(
       @local_connector.local_module_bounded_temporal_relation_obligation(
-        implementation,
-        task - 1,
-        step,
-        wrong_check,
+        implementation, slot, step, wrong_check,
       ),
     )
     assert_eq(
       @local_connector.local_module_bounded_temporal_relation_obligation(
-        implementation,
-        task - 1,
-        step,
-        check,
+        implementation, slot, step, check,
       ),
       registered,
     )
-    assert_eq(
-      @local_driver.local_dispatch_rejection(installed, task),
-      if registered {
-        None
-      } else {
-        Some("unsupported_execution_obligation")
-      },
-    )
+    if registered {
+      let installed = prepared.unwrap()
+      let wire = {
+        ..retained_attempt_wire_limits(),
+        max_bytes: 10000,
+        max_columns: 10,
+      }
+      @local_driver.configure_local_retained_inputs(
+        installed,
+        {
+          max_rows: 100,
+          values: limits.local_execution.rows.input_values,
+          wire,
+          row: {
+            max_bytes: 10000,
+            max_nodes: 1000,
+            max_depth: 10,
+            max_text_bytes: 1000,
+          },
+          max_batch_bytes: 1024,
+        },
+        None,
+      ).unwrap()
+      @local_driver.configure_local_retained_output(
+        installed,
+        {
+          max_rows: 100,
+          values: limits.local_execution.rows.output_values,
+          wire,
+          max_batch_bytes: 1024,
+        },
+        None,
+      ).unwrap()
+      assert_eq(@local_driver.local_dispatch_rejection(installed, task), None)
+    } else {
+      match prepared {
+        Err(UnsupportedManagedTask(refused_task, refused_step)) => {
+          assert_eq(refused_task, task)
+          assert_eq(refused_step, step)
+        }
+        _ => fail("The temporal Task must refuse an unregistered provider")
+      }
+    }
   }
   @strategy.stop_captured_dag(run)
   @mock.close_mock_query_issuer(issuer)

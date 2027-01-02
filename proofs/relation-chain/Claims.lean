@@ -2,7 +2,8 @@
 -- scope and premises; a theorem name or a weakened signature is insufficient.
 example (budget : Nat) (t : RelationChain.State)
     (trace : RelationChain.Run (RelationChain.initial budget) t) :
-    t.reported = t.childWork + t.handoffWork ∧ t.reported ≤ budget :=
+    t.reported = t.childWork + t.handoffWork ∧ t.used ≤ budget ∧
+    t.reported ≤ (t.completedOperations + 1) * budget :=
   RelationChain.chain_accounting budget t trace
 
 example (budget : Nat) (t : RelationChain.State)
@@ -10,10 +11,15 @@ example (budget : Nat) (t : RelationChain.State)
     ∀ id, id < t.started → id ∈ t.owed ∨ id ∈ t.released :=
   RelationChain.chain_responsibility budget t trace
 
+example (s : RelationChain.State) (work : Nat)
+    (h : RelationChain.Accounted s) (room : s.used + work ≤ s.budget) :
+    RelationChain.Accounted (RelationChain.nextOperation (RelationChain.childPoll s work false)) :=
+  RelationChain.completed_operation_accounted s work h room
+
 example (s : RelationChain.State) (started : Bool) :
     (RelationChain.handoff s started).used = s.used + 1 ∧
     RelationChain.remaining (RelationChain.handoff s started) = s.budget - (s.used + 1) :=
-  RelationChain.handoff_budget_not_reset s started
+  RelationChain.handoff_charges_next_operation s started
 
 example (s : RelationChain.State) :
     (RelationChain.handoff s false).owed = s.owed ∧

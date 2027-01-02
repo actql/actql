@@ -619,6 +619,151 @@ fn local_managed_test_rows(
 }
 
 ///|
+priv struct LocalManagedGraphTestOutput {
+  operations : @local_driver.LocalManagedDispatchOperations[Int32]
+  output : @execution.ManagedCompletedOutput[Int32]
+  rows : Array[String]
+  live : Ref[Bool]
+}
+
+///|
+fn local_managed_graph_test_result(
+  graph : @strategy.CheckedDAG,
+  stage : String,
+  name : String,
+) -> (Int32, @pipeline.Target) {
+  let program = @strategy.graph_program(graph)
+  let stages = @syntax.stages(@program_check.checked_source_program(program))
+  let unit = stages.search_by(entry => entry.id == stage).unwrap()
+  let stage_results = @program_check.checked_stage_results(program)
+  let declared = @stage_results.stage_at(stage_results, unit).unwrap()
+  let target = @relation_results.target(
+    @relation_results.lookup(declared, name).unwrap(),
+  )
+  (@strategy.graph_stage_target_task(graph, unit, target).unwrap(), target)
+}
+
+///|
+// The named expectations use authored Result positions. Task placement,
+// readiness and the order of every receiving slot come from the live DAG.
+fn check_local_managed_graph_results(
+  installed : @local_driver.LocalDispatchModule,
+  run : @strategy.CapturedDAG,
+  expectations : ArrayView[(String, String, Array[String], Int32)],
+) -> Unit raise {
+  let graph = @strategy.captured_dag_graph(run)
+  let results = expectations.map(expectation => {
+    let (stage, name, rows, minimum_advances) = expectation
+    let (task, target) = local_managed_graph_test_result(graph, stage, name)
+    (task, target, rows, minimum_advances)
+  })
+  let checked_results = Ref(0)
+  walk_local_managed_test_graph(run, (task, inputs) => {
+    let live = Ref(true)
+    let advances = Ref(0)
+    let requires_bounded_provider = results
+      .iter()
+      .any(result => result.0 == task && result.3 > 0)
+    let (operations, output) = run_local_managed_test_task(
+      installed,
+      run,
+      task,
+      inputs.map(input => input.output),
+      inputs.map(input => input.rows),
+      task,
+      live,
+      execution_quantum=1,
+      execution_advances=Some(advances),
+      require_provider=requires_bounded_provider,
+    )
+    let rows = local_managed_test_rows(operations)
+    for result in results {
+      let (producer, target, expected, minimum_advances) = result
+      if producer == task {
+        assert_true(
+          @strategy.captured_managed_task_output_matches(
+            run, task, target, output,
+          ),
+        )
+        checked_results.val += 1
+        assert_eq(rows, expected)
+        assert_true(advances.val > minimum_advances)
+      }
+    }
+    Some({ operations, output, rows, live, })
+  })
+  assert_eq(checked_results.val, results.length())
+}
+
+///|
+// Each callback either completes one Task or exercises its terminal refusal.
+// The walker continues to own every exact predecessor and its physical close.
+fn walk_local_managed_test_graph(
+  run : @strategy.CapturedDAG,
+  execute : (Int32, Array[LocalManagedGraphTestOutput]) -> LocalManagedGraphTestOutput? raise,
+) -> Unit raise {
+  let graph = @strategy.captured_dag_graph(run)
+  let completed : Map[Int32, LocalManagedGraphTestOutput] = Map([])
+  let execution_order = []
+  let mut deliberately_stopped = false
+  while @strategy.next_captured_task(run) is Some(task) {
+    let producers = @strategy.captured_next_managed_producers(run)
+    assert_eq(
+      Some(producers.length()),
+      @strategy.graph_task_input_count(graph, task),
+    )
+    // Supplied slots are lent directly from the Run. Keep each remaining
+    // receiving slot, including distinct slots that refer to one producer.
+    let inputs = producers
+      .iter()
+      .filter(producer => producer != -1)
+      .map(producer => completed.get(producer).unwrap())
+      .collect()
+    match execute(task, inputs) {
+      Some(output) => {
+        completed[task] = output
+        execution_order.push(task)
+      }
+      None => {
+        deliberately_stopped = true
+        break
+      }
+    }
+  }
+  if !deliberately_stopped {
+    for task in 0..<@strategy.graph_task_count(graph) {
+      assert_true(@strategy.captured_task_completed(run, task))
+    }
+  }
+  for offset in 0..<execution_order.length() {
+    let task = execution_order[execution_order.length() - 1 - offset]
+    let entry = completed.get(task).unwrap()
+    close_retained_host_consumer(
+      run,
+      task,
+      entry.operations,
+      entry.live,
+      entry.output,
+    )
+    completed.remove(task)
+    for _, remaining in completed {
+      assert_true(
+        @execution.managed_completed_output_available(remaining.output),
+      )
+    }
+  }
+  @strategy.stop_captured_dag(run)
+  for task in 0..<@strategy.graph_task_count(graph) {
+    @strategy.close_captured_task_output(run, task)
+  }
+  @strategy.refresh_captured_retention(run)
+  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
+  assert_eq(usage.reserved_execution_bytes, 0L)
+  assert_eq(usage.reserved_retention_bytes, 0L)
+  assert_eq(usage.held_bytes, 0L)
+}
+
+///|
 fn run_local_managed_carrier_test_task(
   installed : @local_driver.LocalDispatchModule,
   run : @strategy.CapturedDAG,
@@ -762,51 +907,37 @@ fn run_local_managed_group_case(
       group_tasks.push(task)
     }
   }
-  assert_eq(group_tasks.length(), if split { 2 } else { 1 })
-  let first_task = @strategy.graph_stage_target_task(
-    graph,
-    group_stage + 1,
-    @pipeline.Step(0),
-  ).unwrap()
-  let second_task = @strategy.graph_stage_target_task(
-    graph,
-    group_stage + 2,
-    @pipeline.Step(0),
-  ).unwrap()
   if variant == "numeric" ||
     variant == "numeric_filter" ||
     variant == "numeric_regroup" {
     let numeric_steps : Array[Int32] = []
     let generated_steps : Array[Int32] = []
+    let generated = dispatch_test_generated(run)
+    let first_compute = @strategy.graph_captured_prefix(graph)
     for task in group_tasks {
       let count = @strategy.graph_task_numeric_observation_count(graph, task).unwrap()
-      assert_eq(
-        count,
-        if variant == "numeric_filter" && task == group_tasks[1] {
-          0
-        } else {
-          2
-        },
-      )
-      if count > 0 {
-        let first = @strategy.graph_task_numeric_observation_at(graph, task, 0).unwrap()
-        let second = @strategy.graph_task_numeric_observation_at(graph, task, 1).unwrap()
-        let step = if variant == "numeric_regroup" && task == group_tasks[1] {
-          1
-        } else {
-          0
-        }
-        assert_eq(@strategy.task_numeric_observation_step(first), step)
-        assert_eq(@strategy.task_numeric_observation_step(second), step)
-        assert_eq(@strategy.task_numeric_observation_name(first), "mean")
-        assert_eq(@strategy.task_numeric_observation_name(second), "total")
+      assert_eq(count % 2, 0)
+      for index in 0..<(count / 2) {
+        let mean = @strategy.graph_task_numeric_observation_at(
+          graph,
+          task,
+          index * 2,
+        ).unwrap()
+        let total = @strategy.graph_task_numeric_observation_at(
+          graph,
+          task,
+          index * 2 + 1,
+        ).unwrap()
+        let step = @strategy.task_numeric_observation_step(mean)
+        assert_eq(@strategy.task_numeric_observation_step(total), step)
+        assert_eq(@strategy.task_numeric_observation_name(mean), "mean")
+        assert_eq(@strategy.task_numeric_observation_name(total), "total")
         numeric_steps.push(step)
       }
-      // Generated sequences retain the source-stage kernels; selection is
-      // carried by each task. Inspect that shared sequence only once.
+      // All Tasks in the group stage borrow the same authored sequence.
       if task == group_tasks[0] {
         @execution.generated_sequence_all_steps(
-          dispatch_test_generated(run)[task - 1],
+          generated[task - first_compute],
           fn(step) {
             match step {
               @lower.RowStep(kernel) =>
@@ -919,38 +1050,6 @@ fn run_local_managed_group_case(
   )
   configure_local_managed_test_output(installed, limits)
 
-  if activation {
-    let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-    assert_true(local_managed_start_refused(installed, run, 1))
-    assert_eq(
-      @resources.ledger_usage(@strategy.captured_dag_ledger(run)),
-      usage,
-    )
-    assert_false(@strategy.captured_task_completed(run, 1))
-    // A grant is exact to the next ready task and is single-use.
-    assert_true(
-      @strategy.authorize_captured_task_activation(
-        run,
-        2,
-        @strategy.task_activation_covered(),
-      )
-      is Err(NotReady),
-    )
-  }
-  let value_live = Ref(true)
-  let (value_ops, values) = run_local_managed_test_task(
-    installed,
-    run,
-    1,
-    [],
-    [],
-    1,
-    value_live,
-    grant?,
-  )
-  let value_rows = local_managed_test_rows(value_ops)
-  assert_eq(value_rows, input_expected)
-
   let bounded_global = variant == "empty_global" ||
     variant == "global_counts" ||
     variant == "global_count_if" ||
@@ -973,23 +1072,98 @@ fn run_local_managed_group_case(
     variant == "numeric" ||
     variant == "numeric_filter" ||
     variant == "numeric_regroup"
+  if !activation && !close_private_intermediates && !retain_result_export {
+    let expectations = []
+    if !same_stage {
+      expectations.push(("compute_a", "r", input_expected, 0))
+    }
+    expectations.push(
+      ("compute_b", "r", group_expected, if bounded_global { 1 } else { 0 }),
+    )
+    expectations.push(("compute_c", "r", group_expected, 0))
+    expectations.push(("compute_d", "r", second_expected, 0))
+    check_local_managed_graph_results(installed, run, expectations[:])
+    @mock.close_mock_query_issuer(issuer)
+    return
+  }
+  assert_eq(group_tasks.length(), if split { 2 } else { 1 })
+  let first_task = @strategy.graph_stage_target_task(
+    graph,
+    group_stage + 1,
+    @pipeline.Step(0),
+  ).unwrap()
+  let second_task = @strategy.graph_stage_target_task(
+    graph,
+    group_stage + 2,
+    @pipeline.Step(0),
+  ).unwrap()
+  let initial_task = @strategy.next_captured_task(run).unwrap()
+  if activation {
+    let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
+    assert_true(local_managed_start_refused(installed, run, initial_task))
+    assert_eq(
+      @resources.ledger_usage(@strategy.captured_dag_ledger(run)),
+      usage,
+    )
+    assert_false(@strategy.captured_task_completed(run, initial_task))
+    // A descendant cannot use the grant for the actual ready Task.
+    assert_true(
+      @strategy.authorize_captured_task_activation(
+        run,
+        first_task,
+        @strategy.task_activation_covered(),
+      )
+      is Err(NotReady),
+    )
+  }
+  let values = if group_tasks.contains(initial_task) {
+    None
+  } else {
+    let live = Ref(true)
+    let (ops, output) = run_local_managed_test_task(
+      installed,
+      run,
+      initial_task,
+      [],
+      [],
+      initial_task,
+      live,
+      grant?,
+    )
+    let rows = local_managed_test_rows(ops)
+    assert_eq(rows, input_expected)
+    Some((initial_task, ops, live, output, rows))
+  }
+
   // Execute every selected task owned by the GROUP stage. Its assertion,
   // aggregate, filter, and second aggregate may now have independent owners.
   let intermediates : Array[
     (Int32, @local_driver.LocalManagedDispatchOperations[Int32], Ref[Bool]),
   ] = []
-  let mut groups = values
-  let mut group_rows = value_rows
+  let mut previous_task = values.map(value => value.0)
+  let mut previous_output = values.map(value => value.3)
+  let mut group_rows = values.map(value => value.4).unwrap_or([])
   let mut closed_intermediates = 0
   for task in group_tasks {
     let live = Ref(true)
     let execution_advances = Ref(0)
+    let producers = @strategy.captured_next_managed_producers(run)
+    let (inputs, rows) = match (previous_task, previous_output) {
+      (Some(producer), Some(output)) => {
+        assert_eq(producers, [producer])
+        ([output], [group_rows])
+      }
+      _ => {
+        assert_true(producers.is_empty())
+        ([], [])
+      }
+    }
     let (ops, output) = run_local_managed_test_task(
       installed,
       run,
       task,
-      [groups],
-      [group_rows],
+      inputs,
+      rows,
       task,
       live,
       execution_quantum=if bounded_global { 1 } else { 0 },
@@ -1012,19 +1186,23 @@ fn run_local_managed_group_case(
       @strategy.close_captured_task_output(run, prior_task)
       (prior_ops.close)()
       (prior_ops.cleanup_refresh)() |> ignore
-      assert_false(@execution.managed_completed_output_available(groups))
+      assert_false(
+        @execution.managed_completed_output_available(previous_output.unwrap()),
+      )
       assert_true(@execution.managed_completed_output_available(output))
       assert_eq(@resources.ledger_usage(ledger).held_bytes, held)
       closed_intermediates += 1
     }
     intermediates.push((task, ops, live))
-    groups = output
+    previous_task = Some(task)
+    previous_output = Some(output)
     group_rows = local_managed_test_rows(ops)
   }
   if close_private_intermediates {
     assert_eq(closed_intermediates, 1)
   }
   assert_eq(group_rows, group_expected)
+  let groups = previous_output.unwrap()
 
   let retained = if retain_result_export {
     guard intermediates.last() is Some((producer_task, ops, _)) else {
@@ -1406,10 +1584,12 @@ fn run_local_managed_group_case(
       (ops.cleanup_refresh)() |> ignore
     }
   }
-  value_live.val = false
-  @strategy.close_captured_task_output(run, 1)
-  (value_ops.close)()
-  (value_ops.cleanup_refresh)() |> ignore
+  if values is Some((task, operations, live, _, _)) {
+    live.val = false
+    @strategy.close_captured_task_output(run, task)
+    (operations.close)()
+    (operations.cleanup_refresh)() |> ignore
+  }
   @strategy.stop_captured_dag(run)
   @strategy.close_captured_task_output(run, 0)
   @strategy.refresh_captured_retention(run)

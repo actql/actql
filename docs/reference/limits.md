@@ -90,9 +90,12 @@ read a saved Run under its original settings.
 
 Set `native.run.source_free.max_work` to a positive signed 32-bit integer
 to select finite source-free Local Compute work. When omitted, the counter uses its
-signed 32-bit representation bound. The setting bounds each applicable cumulative
-fragment/sequence counter across polls, not the per-poll yield quantum or total
-Run/Host lifetime work. The same selection also bounds the runtime Fragment's
+signed 32-bit representation bound. In a Relation chain the limit applies to
+each original operation across polls, including the charged handoff that
+prepares its inputs. Grouping operations into one Task preserves those limits.
+The setting also bounds the existing cumulative Fragment counters. The per-poll
+yield quantum and the total Run/Host work remain independent. The same
+selection bounds the runtime Fragment's
 Root/Demand preparation; it does not issue a second preparation allowance.
 Program parsing and checking retain their separate compiler limits. It does not
 increase acquired Source/Model/Effect budgets or the independent retained/workspace

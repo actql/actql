@@ -39,113 +39,35 @@ fn run_local_managed_append_case(
     None,
   ).unwrap()
 
-  let producer_ops : Array[@local_driver.LocalManagedDispatchOperations[Int32]] = []
-  let producer_outputs : Array[@execution.ManagedCompletedOutput[Int32]] = []
-  let producer_lives : Array[Ref[Bool]] = []
-  assert_eq(@strategy.captured_task_join_output_count(run, 3), Some(0))
-  for task in [1, 2] {
-    let live = Ref(true)
-    let (ops, output) = run_local_managed_test_task(
-      installed,
-      run,
-      task,
-      [],
-      [],
-      task,
-      live,
-      require_provider=true,
+  let graph = @strategy.captured_dag_graph(run)
+  for task in 0..<@strategy.graph_task_count(graph) {
+    assert_eq(@strategy.captured_task_join_output_count(run, task), Some(0))
+  }
+  if variant == "imported_self" {
+    let (producer, _) = local_managed_graph_test_result(
+      graph, "append_left", "r",
     )
-    producer_ops.push(ops)
-    producer_outputs.push(output)
-    producer_lives.push(live)
+    let (receiver, _) = local_managed_graph_test_result(graph, "appended", "r")
+    let slots = []
+    for index in 0..<@strategy.graph_data_count(graph) {
+      let edge = @strategy.graph_data_at(graph, index).unwrap()
+      if @strategy.data_edge_consumer(edge) == receiver {
+        assert_eq(@strategy.data_edge_producer(edge), producer)
+        slots.push(@strategy.data_edge_input(edge))
+      }
+    }
+    assert_eq(slots.length(), 2)
+    assert_true(slots[0] != slots[1])
+    assert_true(
+      @strategy.graph_task_input_origin_at(graph, receiver, slots[0]) !=
+      @strategy.graph_task_input_origin_at(graph, receiver, slots[1]),
+    )
   }
-  let append_task = 3
-  let consumer_a = 4
-  let consumer_b = 5
-  assert_eq(
-    @local_driver.local_dispatch_rejection(installed, append_task),
-    None,
-  )
-  let append_inputs = if variant == "self" {
-    [producer_outputs[0], producer_outputs[0]]
-  } else {
-    producer_outputs
-  }
-  let append_rows = if variant == "self" {
-    [
-      local_managed_test_rows(producer_ops[0]),
-      local_managed_test_rows(producer_ops[0]),
-    ]
-  } else {
-    producer_ops.map(local_managed_test_rows)
-  }
-  let append_live = Ref(true)
-  let (append_ops, appended) = run_local_managed_test_task(
-    installed,
-    run,
-    append_task,
-    append_inputs,
-    append_rows,
-    append_task,
-    append_live,
-    require_provider=true,
-    execution_quantum=1,
-  )
-  let rows = local_managed_test_rows(append_ops)
-  assert_eq(rows, expected)
-
-  let first_live = Ref(true)
-  let (first_ops, first) = run_local_managed_test_task(
-    installed,
-    run,
-    consumer_a,
-    [appended],
-    [rows],
-    consumer_a,
-    first_live,
-  )
-  let second_live = Ref(true)
-  let (second_ops, second) = run_local_managed_test_task(
-    installed,
-    run,
-    consumer_b,
-    [appended],
-    [rows],
-    consumer_b,
-    second_live,
-  )
-  assert_eq(local_managed_test_rows(first_ops), rows)
-  assert_eq(local_managed_test_rows(second_ops), rows)
-
-  first_live.val = false
-  @strategy.close_captured_task_output(run, consumer_a)
-  (first_ops.close)()
-  (first_ops.cleanup_refresh)() |> ignore
-  assert_false(@execution.managed_completed_output_available(first))
-  assert_true(@execution.managed_completed_output_available(second))
-  assert_true(@execution.managed_completed_output_available(appended))
-
-  second_live.val = false
-  @strategy.close_captured_task_output(run, consumer_b)
-  (second_ops.close)()
-  (second_ops.cleanup_refresh)() |> ignore
-  append_live.val = false
-  @strategy.close_captured_task_output(run, append_task)
-  (append_ops.close)()
-  (append_ops.cleanup_refresh)() |> ignore
-  for index, ops in producer_ops {
-    producer_lives[index].val = false
-    @strategy.close_captured_task_output(run, index + 1)
-    (ops.close)()
-    (ops.cleanup_refresh)() |> ignore
-  }
-  @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
-  @strategy.refresh_captured_retention(run)
-  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-  assert_eq(usage.reserved_execution_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.held_bytes, 0L)
+  check_local_managed_graph_results(installed, run, [
+    ("appended", "r", expected, 0),
+    ("append_consumer_a", "r", expected, 0),
+    ("append_consumer_b", "r", expected, 0),
+  ])
   @mock.close_mock_query_issuer(issuer)
 }
 
@@ -157,6 +79,7 @@ test "Local managed append joins distinct local producers" {
 ///|
 test "Local managed append retains both self occurrences" {
   run_local_managed_append_case("self", ["{\"id\":1}", "{\"id\":1}"])
+  run_local_managed_append_case("imported_self", ["{\"id\":1}", "{\"id\":1}"])
 }
 
 ///|
@@ -222,7 +145,7 @@ test "ordinary append filter chain retains both outputs with one scratch envelop
     limits.guards,
   ).unwrap()
   let mut retained_children = 0L
-  let mut peak_scratch = 0L
+  let mut peak = 0L
   let mut summed_scratch = 0L
   for index in 0..<2 {
     let step = @execution.generated_sequence_step_index_at(sequence, index).unwrap()
@@ -237,30 +160,21 @@ test "ordinary append filter chain retains both outputs with one scratch envelop
     let child = @local_connector.managed_provider_capacity(
       child_provider, selected,
     ).unwrap()
+    peak = Int64::max(peak, retained_children + child.execution_bytes)
     retained_children += child.retained_bytes
-    peak_scratch = Int64::max(peak_scratch, child.execution_bytes)
     summed_scratch += child.execution_bytes
   }
-  // Both private output generations stay held for their downstream consumers.
-  // Audited Append cleanup retires its scratch before the next child starts;
-  // the separate built-in chain lifetime fixtures observe that ordering and
-  // retain cleanup responsibility on false/error, retry and cancellation.
-  // Both children are audited bounded leaves; the generic sequence scratch
-  // is not constructed. Keep its output retention floor, both child handle
-  // allowances, and the two preparation metadata handles.
-  // These are reservation envelopes, not a measured physical-memory bound.
+  // Append returns its scratch before Filter starts. Filter's quote covers
+  // its own output and overlaps the already retained Append output.
+  // The persistent floor and both pairs of control handles still apply.
   assert_true(retained_children > 0L)
-  assert_true(peak_scratch < summed_scratch)
+  assert_true(peak < summed_scratch)
   assert_eq(capacity.retained_bytes, base.retained_bytes)
   assert_eq(
     capacity.execution_bytes,
     Int64::max(
       base.retained_bytes,
-      retained_children +
-      peak_scratch +
-      512L +
-      512L +
-      capacity_evidence_selection_bytes(),
+      peak + 512L + 512L + capacity_evidence_selection_bytes(),
     ),
   )
   assert_true(

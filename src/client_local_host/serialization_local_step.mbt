@@ -212,13 +212,20 @@ fn client_content_local_provider_owned(
       ),
     )
   }
+  let content_rows = workspace.export_limits.max_rows
   let sort = if @pipeline.serialization_sort(
       @lower.serialization_checked(barrier),
     )
     is Some(_) {
+    let sort_execution = {
+      ..execution,
+      rows: { ..execution.rows, max_rows: content_rows, },
+    }
     guard @execution.select_generated_sequence_step(prefix, step)
       is Some(sequence) &&
-      @local.local_bounded_relation_provider(execution, measurement, sequence)
+      @local.local_bounded_relation_provider(
+        sort_execution, measurement, sequence,
+      )
       is Some(provider) &&
       @local.managed_provider_capacity(provider, sequence) is Some(capacity) else {
       return None
@@ -263,14 +270,6 @@ fn client_content_local_provider_owned(
           max_rows < 1 {
           return Err(@connector.ComputeUnsupported)
         }
-        // The dispatch ceiling may be narrowed by the checked input shape.
-        // Its intersection with the Content ceiling bounds the same encoder
-        // and export; the existing provider reservation still covers both.
-        let max_rows = Int32::min(max_rows, workspace.export_limits.max_rows)
-        let workspace = {
-          ..workspace,
-          export_limits: { ..workspace.export_limits, max_rows, },
-        }
         guard inputs is [@local.RelationInput(read)] &&
           @execution.producer_read_matches_operation_input(
             read,
@@ -280,10 +279,18 @@ fn client_content_local_provider_owned(
           ) else {
           return Err(@connector.Execution(@execution.InputSet))
         }
+        // Dispatch can impose a narrower input ceiling on this original
+        // Reader. The row-preserving sort and Content share the prepared
+        // Content ceiling once that Reader has been admitted.
+        let received_rows = @execution.producer_read_row_count(read)
+        if received_rows > max_rows ||
+          (sort is Some(_) && received_rows > content_rows) {
+          return Err(@connector.SerializationRowLimit)
+        }
         let encoder = match
           @publication_host.start_client_serialization_encoder(
             barrier,
-            max_rows~,
+            max_rows=content_rows,
             max_bytes=workspace.generation_bytes,
             max_value_nodes=workspace.generation_nodes,
             max_value_depth=workspace.generation_depth,
@@ -293,14 +300,19 @@ fn client_content_local_provider_owned(
           Err(_) => return Err(@connector.Execution(@execution.InputLimit))
         }
         let (child, borrowed) = match sort {
-          Some((sequence, provider, _)) =>
+          Some((sequence, provider, _)) => {
+            let sort_execution = {
+              ..limits,
+              rows: { ..limits.rows, max_rows: content_rows, },
+            }
             match
               @local.start_managed_provider_with_inputs_and_execution(
-                provider, sequence, inputs, max_rows, max_value_bytes, limits,
+                provider, sequence, inputs, content_rows, max_value_bytes, sort_execution,
               ) {
               Ok(value) => (Some(value), None)
               Err(issue) => return Err(issue)
             }
+          }
           None => {
             guard @execution.borrow_serialization_input_read(
                 barrier, read, sequence,

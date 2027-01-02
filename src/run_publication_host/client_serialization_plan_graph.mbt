@@ -53,35 +53,25 @@ priv struct ClientSerializationUpstreamBinding {
 pub fn prepared_client_terminal_serialization_ceilings(
   owner : PreparedClientProgram,
 ) -> (Int32, Int32)? {
-  read_client_content_bounds(owner, true).to_option()
+  read_client_content_bounds(owner).to_option()
 }
 
 ///|
-// Use the sealed scalar policy already admitted by Check. Its closed
-// inventory is bounded independently of the Content constructor. Terminal
-// Model generation retains its existing rows-from-bytes fallback.
+// Each serialized record emits at least a newline. When the installed policy
+// omits its row ceiling, the byte ceiling also bounds the row reservation.
 fn read_client_content_bounds(
   owner : PreparedClientProgram,
-  rows_from_bytes : Bool,
 ) -> Result[(Int32, Int32), ClientSerializationEffectPlanIssue] {
   let policy = @checked.checked_host_capacity_policy(
     @strategy.graph_program(owner.graph),
   )
   let rows = "max_artifact_rows"
   let bytes = "max_artifact_bytes"
-  if rows_from_bytes {
-    read_client_content_ceiling(policy, bytes, None).bind(byte_limit => {
-      read_client_content_ceiling(policy, rows, Some(byte_limit)).map(row_limit => {
-        (row_limit, byte_limit)
-      })
+  read_client_content_ceiling(policy, bytes, None).bind(byte_limit => {
+    read_client_content_ceiling(policy, rows, Some(byte_limit)).map(row_limit => {
+      (row_limit, byte_limit)
     })
-  } else {
-    read_client_content_ceiling(policy, rows, None).bind(row_limit => {
-      read_client_content_ceiling(policy, bytes, None).map(byte_limit => {
-        (row_limit, byte_limit)
-      })
-    })
-  }
+  })
 }
 
 ///|

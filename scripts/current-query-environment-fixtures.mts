@@ -195,9 +195,8 @@ const namedBindings = [{
   owner: 'src/client_local_host/resident_source_query_regression_wbtest.mbt',
   name: 'source_query_original_environment',
   consumers: ['src/client_local_host/single_installed_capture_wbtest.mbt'],
-  selectorConsumers: ['src/client_local_host/original_serialization_prefix_wbtest.mbt'],
 }];
-for (const binding of namedBindings) for (const path of [binding.owner, ...binding.consumers, ...(binding.selectorConsumers ?? [])]) {
+for (const binding of namedBindings) for (const path of [binding.owner, ...binding.consumers]) {
   if (!consumers.includes(path)) consumers.push(path);
 }
 const texts = new Map(consumers.map(path => [path, readFileSync(path, 'utf8')]));
@@ -284,15 +283,6 @@ for (const binding of namedBindings) {
     const matches = [...text.matchAll(pattern)];
     assert(matches.length > 0, path + ': exact environment argument');
     text = text.replace(pattern, (_, prefix: string, _prior: string, suffix: string) => prefix + cid + suffix);
-    texts.set(path, text);
-  }
-  for (const path of binding.selectorConsumers ?? []) {
-    let text = texts.get(path)!;
-    assert(text.includes(binding.name), path + ': original source environment selector');
-    const pattern = /else if source \{\s*"(sha256:[a-f0-9]{64})"/g;
-    const matches = [...text.matchAll(pattern)];
-    assert.equal(matches.length, 1, path + ': original source CID selector');
-    text = text.replaceAll(matches[0][1], cid);
     texts.set(path, text);
   }
 }

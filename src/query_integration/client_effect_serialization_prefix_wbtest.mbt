@@ -23,7 +23,7 @@ fn effect_serialization_prefix_fixture(
       _ => "[{\"value\":3},{\"value\":2},{\"value\":1}]"
     },
   )
-  match
+  let prepare = limits => {
     @publication_host.prepare_client_effect_computation(
       Unsubmitted,
       document,
@@ -32,7 +32,15 @@ fn effect_serialization_prefix_fixture(
       None,
       [],
       limits,
-    ) {
+    )
+  }
+  // The generic mapping fixture permits a Task per authored Unit. This
+  // Program also owns the pre-Content and Content Tasks inside the save Unit.
+  assert_true(prepare(limits) is Err(Graph(TaskLimit)))
+  let units = 2
+  let content_boundaries = 2
+  let program = { ..limits.program, max_tasks: units + content_boundaries, }
+  match prepare({ ..limits, program, }) {
     Ok(value) => value
     Err(Candidate(Computation(issue))) => raise issue
     Err(Syntax(_)) => fail("Effect serialization fixture syntax failed")
@@ -76,198 +84,72 @@ fn effect_prefix_complete(
 }
 
 ///|
-test "Effect Content prefix consumes the original DAG input and ordered completion without another Program" {
-  let prepared = effect_serialization_prefix_fixture()
-  let (registry, values, fragment, ordered) = acquired_serialization_contracts()
-  let graph = @strategy.checked_effect_computation_graph(
-    @publication_host.prepared_client_effect_computation_graph(prepared),
-  )
-  assert_eq(@strategy.graph_task_count(graph), 2)
-  assert_eq(
-    @publication_host.prepared_client_effect_serialization_occurrences(prepared),
-    [(1, 3)],
-  )
-  let full = @client_local_host.prepare_client_effect_local_sequences(
-    prepared, registry, values, fragment, ordered,
-  ).unwrap()
-  let prefix = @client_local_host.prepare_client_effect_serialization_prefix(
-    prepared, 1, 3, registry, values, fragment, ordered,
-  ).unwrap()
-  let owner = @strategy.graph_task_owner(graph, 1).unwrap()
+fn effect_content_fixture_edge(
+  graph : @strategy.CheckedDAG,
+  receiver : Int32,
+) -> @strategy.DataEdge raise {
+  let mut selected = None
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    if edge.consumer == receiver {
+      assert_true(selected is None)
+      let operation = @strategy.data_edge_operation_input(edge).unwrap()
+      assert_eq(
+        @strategy.graph_task_input_origin_at(graph, receiver, edge.input),
+        Some(@execution.OperationOperand(operation.0, operation.1)),
+      )
+      selected = Some(edge)
+    }
+  }
+  selected.unwrap()
+}
+
+///|
+fn effect_content_fixture_read(
+  graph : @strategy.CheckedDAG,
+  edge : @strategy.DataEdge,
+  output : @execution.CompletedOutput,
+) -> @execution.ProducerRead raise {
+  let receiver = @strategy.graph_task_owner(graph, edge.consumer).unwrap()
+  let producer = @strategy.graph_task_owner(graph, edge.producer).unwrap()
+  let (step, operand) = @strategy.data_edge_operation_input(edge).unwrap()
   assert_true(
-    physical_equal(@execution.generated_sequence_owner(prefix), owner),
+    @execution.completed_output_matches_port(output, producer, edge.target),
   )
-  assert_true(
-    physical_equal(@execution.generated_sequence_owner(full[1]), owner),
-  )
-  assert_true(
-    @execution.generated_sequence_step_at(full[1], 3)
-    is Some(@lower.SerializationBoundary(3)),
-  )
-  let barrier = @publication_host.prepare_client_effect_serialization(
-    prepared,
-    1,
-    3,
-    max_work=10000,
-  ).unwrap()
-  assert_true(physical_equal(@lower.serialization_owner(barrier), owner))
+  let bound = match edge.source_input {
+    Some(input) => {
+      let node = @lower.node_at(@lower.bound_preparation(receiver), step).unwrap()
+      assert_eq(
+        @lower.node_input_target(node, operand),
+        Some(@pipeline.Input(input)),
+      )
+      @execution.bind_completed_input(receiver, input, producer, output)
+    }
+    None =>
+      @execution.bind_completed_operation_input(
+        receiver, step, operand, producer, output,
+      )
+  }
+  @execution.prepare_producer_read(receiver, bound.unwrap(), 10000, 10000).unwrap()
+}
+
+///|
+fn effect_content_fixture_start_relation(
+  sequence : @execution.GeneratedSequence,
+  reads : Array[@execution.ProducerRead],
+) -> @local_connector.ManagedProviderExecution {
   let dispatch = dispatch_test_limits()
-  assert_true(
-    @local_connector.local_bounded_relation_provider(
-      dispatch.local_execution,
-      dispatch.guards,
-      full[1],
-    )
-    is None,
-  )
-  let source_provider = @local_connector.local_bounded_relation_provider(
-    dispatch.local_execution,
-    dispatch.guards,
-    full[0],
-  ).unwrap()
-  let source = @local_connector.start_managed_provider_with_execution(
-    source_provider,
-    full[0],
-    [],
-    100,
-    10000,
-    dispatch.local_execution,
-  ).unwrap()
-  let input_live = Ref(true)
-  let original = @execution.restrict_completed_output(
-    effect_prefix_complete(source, 1),
-    () => input_live.val,
-  )
-  let bound = @execution.bind_completed_input(
-    owner,
-    0,
-    @execution.generated_sequence_owner(full[0]),
-    original,
-  ).unwrap()
-  let read = @execution.prepare_producer_read(owner, bound, 10000, 10000).unwrap()
   let provider = @local_connector.local_bounded_relation_provider(
     dispatch.local_execution,
     dispatch.guards,
-    prefix,
+    sequence,
   ).unwrap()
-  assert_true(
-    @local_connector.managed_provider_capacity(provider, prefix) is Some(_),
-  )
-  let child = @local_connector.start_managed_provider_with_execution(
+  @local_connector.start_managed_provider_with_execution(
     provider,
-    prefix,
-    [read],
+    sequence,
+    reads,
     100,
     10000,
     dispatch.local_execution,
   ).unwrap()
-  let output = effect_prefix_complete(child, 1)
-  // A compiler-owned private sort is not the Content metadata output. Its
-  // existing sort witness verifies the exact original owner and coordinate;
-  // ordinary Stage port/provenance APIs must not promote it to public output.
-  assert_false(
-    @execution.completed_output_matches_port(output, owner, @pipeline.Step(3)),
-  )
-  let foreign_prepared = effect_serialization_prefix_fixture()
-  let foreign = @strategy.graph_task_owner(
-    @strategy.checked_effect_computation_graph(
-      @publication_host.prepared_client_effect_computation_graph(
-        foreign_prepared,
-      ),
-    ),
-    1,
-  ).unwrap()
-  assert_false(
-    @execution.completed_output_matches_port(output, foreign, @pipeline.Step(3)),
-  )
-  assert_true(
-    @execution.bind_completed_input(owner, 0, foreign, original) is Err(_),
-  )
-  assert_false(
-    @execution.completed_output_matches_serialization_sort(
-      output,
-      @publication_host.prepare_client_effect_serialization(
-        foreign_prepared,
-        1,
-        3,
-        max_work=10000,
-      ).unwrap(),
-    ),
-  )
-  assert_true(
-    @execution.completed_output_matches_serialization_sort(output, barrier),
-  )
-  assert_eq(
-    @execution.completed_output_row_wire(output, 0, 1000, 100, 10).unwrap(),
-    "{\"value\":1}",
-  )
-  assert_eq(
-    @execution.completed_output_row_wire(output, 1, 1000, 100, 10).unwrap(),
-    "{\"value\":2}",
-  )
-  assert_true(
-    @local_connector.managed_provider_cumulative_work(child).unwrap() > 0L,
-  )
-  assert_true(@local_connector.cleanup_managed_provider(child).unwrap())
-  // Prefix cleanup never reclaims the borrowed original producer.
-  assert_true(@execution.completed_output_available(original))
-  assert_true(@execution.producer_read_available(read))
-  // A separate diagnostic attempt stops after positive work. It borrows the
-  // same live producer rather than creating or acquiring another Source.
-  let cancelled = @local_connector.start_managed_provider_with_execution(
-    provider,
-    prefix,
-    [read],
-    100,
-    10000,
-    dispatch.local_execution,
-  ).unwrap()
-  assert_true(
-    @local_connector.advance_managed_provider(cancelled, 1).unwrap()
-    is Continue(..),
-  )
-  let work_before_stop = @local_connector.managed_provider_cumulative_work(
-    cancelled,
-  ).unwrap()
-  assert_true(work_before_stop > 0L)
-  assert_true(@local_connector.cancel_managed_provider(cancelled))
-  let mut stopped = false
-  for _ in 0..<10000 {
-    match @local_connector.advance_managed_provider(cancelled, 1).unwrap() {
-      Stopped(..) => {
-        stopped = true
-        break
-      }
-      Continue(..) => ()
-      _ =>
-        fail(
-          "Cancelled Effect prefix published a result or lost stop responsibility",
-        )
-    }
-  }
-  assert_true(stopped)
-  assert_true(
-    @local_connector.managed_provider_cumulative_work(cancelled).unwrap() >=
-    work_before_stop,
-  )
-  assert_true(@local_connector.cleanup_managed_provider(cancelled).unwrap())
-  assert_true(@local_connector.cleanup_managed_provider(cancelled).unwrap())
-  assert_true(@execution.producer_read_available(read))
-  assert_true(@local_connector.cleanup_managed_provider(source).unwrap())
-  // Source scratch cleanup does not revoke transferred output custody.
-  assert_true(@execution.producer_read_available(read))
-  input_live.val = false
-  assert_false(@execution.producer_read_available(read))
-  assert_true(
-    @client_local_host.prepare_client_effect_serialization_prefix(
-      prepared, 0, 3, registry, values, fragment, ordered,
-    )
-    is None,
-  )
-  assert_true(
-    @client_local_host.prepare_client_effect_serialization_prefix(
-      prepared, 1, 2, registry, values, fragment, ordered,
-    )
-    is None,
-  )
 }

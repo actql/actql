@@ -748,15 +748,23 @@ test "plural Effect Scopes bind and adopt complete order on the same finite Requ
 ///|
 test "computed Effect Unit uses the original definition before publication starts" {
   let (environment, base_document) = effect_model_plan_source(plural=true)
-  let original_results =
-    #|],"results":{"rows":{"from":{"stage":"combine","result":"rows"}}}}
-  let public_ancestor =
-    #|,{"id":"public_seed","inputs":{"rows":{"result":{"stage":"input","result":"rows"}}},"from":"rows","steps":[{"select":["id","text"],"as":"selected"}],"results":{"note":{"from":"selected","fields":["id","text"]}}}],"results":{"rows":{"from":{"stage":"combine","result":"rows"}},"note":{"from":{"stage":"public_seed","result":"note"}}}}
-  assert_true(base_document.contains(original_results))
-  let document = base_document.replace(
-    old=original_results,
-    new=public_ancestor,
+  let authored = @json.parse(base_document)
+  guard authored is Object(program) &&
+    program["stages"] is Array(stages) &&
+    program["results"] is Object(results) &&
+    stages.get(3) is Some(Object(effect)) &&
+    effect["id"] == Json::string("combine") else {
+    fail("Expected the original plural Model Effect Program")
+  }
+  let public_seed =
+    #|{"id":"public_seed","inputs":{"rows":{"result":{"stage":"input","result":"rows"}}},"steps":[{"from":"rows","select":["id","text"],"as":"selected"}],"results":{"note":{"from":"selected","fields":["id","text"]}}}
+  stages.insert(3, @json.parse(public_seed))
+  results["note"] = @json.parse(
+    (
+      #|{"from":{"stage":"public_seed","result":"note"}}
+    ),
   )
+  let document = authored.stringify()
   let (parent, input, prepared) = original_keyed_effect_request_parent(
     document, environment,
   )
@@ -779,7 +787,7 @@ test "computed Effect Unit uses the original definition before publication start
   ).unwrap()
   let operation = prepare_installed_effect_operation_demand(
     prepared,
-    3,
+    4,
     "save",
     [extent],
     [extent],
@@ -869,43 +877,24 @@ test "computed Effect Unit uses the original definition before publication start
   let inputs = borrow_installed_effect_model_unit_results(
     run, plan, request, captured, 0, pins, selected,
   ).unwrap()
+  let result = @strategy.captured_effect_local_unit_result_at(inputs, 0).unwrap()
+  let producer = @strategy.captured_effect_local_result_task(result)
+  let read = tasks.committed_effect_result_read(captured, producer).unwrap()
+  let managed = read
+    .prepare_effect_model_result_export(run, plan, request, captured, inputs, 0)
+    .unwrap()
+  let exported = managed.captured_export().unwrap()
   let limits = installed_effect_unit_publication_limits(run, plan, request).unwrap()
-  let exported = @strategy.start_captured_effect_local_unit_result_export(
+  let (_, receipt) = finish_installed_effect_model_unit_result_export(
+    run,
+    plan,
+    request,
     inputs,
-    0,
-    {
-      max_fields: limits.max_result_fields,
-      max_mapping_work: limits.max_result_mapping_work,
-      max_order_work: limits.max_result_order_work,
-      max_workspace_entries: limits.max_result_workspace_entries,
-    },
-    limits.max_rows,
-    limits.values,
-    limits.payload_wire,
-    limits.logical_wire,
-    limits.schema,
-    limits.max_batch_bytes,
-  ).unwrap()
-  let export_preparation = @strategy.captured_effect_local_result_export_preparation(
     exported,
-  )
-  let mut complete = false
-  for _ in 0..<100 {
-    if @execution.advance_completed_result_relation_export(
-        export_preparation, 64,
-      ).unwrap().0 {
-      complete = true
-      break
-    }
-  }
-  assert_true(complete)
-  let stream = @execution.finish_completed_result_relation_export_preparation(
-    export_preparation,
+    64,
+    limits.payload_wire,
+    10000,
   ).unwrap()
-  while @execution.next_completed_output_export(stream).unwrap() is Some(_) {
-    ()
-  }
-  let (receipt, _) = @execution.finish_completed_relation_export(stream).unwrap()
   let results = [(exported, receipt)]
   let retention = original_composed_keyed_metadata_retention()
   let other_definition = @publication_host.issue_client_effect_run_definition(
@@ -962,11 +951,27 @@ test "computed Effect Unit uses the original definition before publication start
   assert_false(@strategy.captured_task_completed(dag, model_task))
   assert_true(run.publication_definition is None)
   @execution.cancel_completed_relation_export_receipt(receipt)
+  managed.close()
   assert_true(@strategy.release_captured_effect_local_unit_inputs(inputs))
   assert_true(@strategy.release_captured_completed_unit_results(pins))
   assert_true(close_retained_effect_task_scope(tasks))
+  assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
+  for index, scope in scopes {
+    let returned = @publication_host.finish_client_model_read_scope(
+      scope,
+      model.compiled,
+      model.definition,
+      components[index].graph,
+      true,
+    ).unwrap()
+    assert_eq(returned, index == scopes.length() - 1)
+  }
   retire_installed_managed_run(run).unwrap()
-  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+  let usage = @resources.ledger_usage(parent.ledger)
+  assert_eq(usage.live_reservations, 0)
+  assert_eq(usage.held_bytes, 0L)
+  assert_eq(usage.reserved_retention_bytes, 0L)
+  assert_eq(usage.reserved_execution_bytes, 0L)
 }
 
 ///|

@@ -240,6 +240,7 @@ fn effect_model_plan_for_graph(
   graph : @publication_host.ClientInferPlanGraph,
   acquired~ : Bool = false,
   infers~ : Array[@publication_host.ClientInferPlanGraph] = [],
+  content_policy~ : @publication.CapturedEffectDependencyBody? = None,
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientRequestIdentity,
@@ -265,7 +266,7 @@ fn effect_model_plan_for_graph(
     100,
     infer=if infers.is_empty() { Some(graph) } else { None },
     infers~,
-    source_free_policy=None,
+    source_free_policy=content_policy,
   ).unwrap()
   let allowed = @publication_host.issue_client_effect_allowed_run(
     compilation,
@@ -467,15 +468,7 @@ fn effect_model_plan_fixture(
     content~,
     provider_factory=capacity => {
       factory_calls.val += 1
-      [
-        @local.managed_provider_with_inputs(_ => true, _ => Some(capacity), (
-          _,
-          _,
-          _,
-          _,
-          _,
-        ) => Err(@connector.ComputeUnsupported)),
-      ]
+      [original_keyed_fixture_model_provider(model, capacity)]
     },
   ).unwrap()
 }

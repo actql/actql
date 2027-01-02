@@ -47,7 +47,8 @@ import {assertSalesforceSourceRead, observePackedCliModelApproval, mixedApproval
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {writeNativeDuckDbSources, type AdoptedDuckDbSources} from './fixtures/native-duckdb-query-adoption.mjs';
 import {assertModelCallHistory, assertOriginalModelScopeIndex, committedEffectApprovalExit, readApprovalWork,
-  readCommittedEffectReceipts, targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
+  readCommittedEffectReceipts, readModelApprovalSourceReservations,
+  targetResumeEvidence} from './fixtures/committed-effect-approval.fixture.mjs';
 import {residentSourceFixturePermission, writeFiniteValuesOperatorFixture} from './test-native-local-source-result.mjs';
 
 type RequestTrace = {method: string | undefined; path: string; body?: string};
@@ -2799,14 +2800,15 @@ try {
       [siteResponse, ...(file?.source_response_policy_cids ?? [])]);
   }
 
-  function modelApprovalSourceKeys(directory: string, checkpointCid: string, original?: DatabaseSync) {
-    const database = original ?? new DatabaseSync(join(directory, 'state', 'client.sqlite3'), {readOnly: true});
-    try {
-      return database.prepare("SELECT record_key FROM actql_records WHERE namespace = 'model_evidence_custody' " +
-        'AND record_key GLOB ? ORDER BY record_key').all(checkpointCid + '/source/*').map(row => row.record_key);
-    } finally {
-      if (original === undefined) database.close();
-    }
+  function retainedModelApprovalSource(directory: string, runDefinitionCid: string) {
+    const originals = readModelApprovalSourceReservations(directory, runDefinitionCid);
+    assert.equal(originals.length, 1);
+    const [original] = originals;
+    assert.equal(original.slot, 0);
+    assert(typeof original.heldBytes === 'number' && original.heldBytes > 0);
+    assert.equal(original.reservedBytes, original.heldBytes);
+    assert.equal(original.reservedObjects, 1);
+    return original;
   }
 
   let cliModelAdoption: PackedCliAdoption | undefined;
@@ -3890,8 +3892,7 @@ try {
         assert.equal(server.modelRequests(), modelsBefore);
         assert.equal(writes(), initialWrites);
         const checkpoint = JSON.parse(await readFile(join(root, 'model-approval-checkpoint.json'), 'utf8'));
-        const saved = modelApprovalSourceKeys(direct.ACTQL_LOCAL_STATE_DIR, checkpoint.checkpointCid);
-        assert.deepEqual(saved, [checkpoint.checkpointCid + '/source/0']);
+        retainedModelApprovalSource(direct.ACTQL_LOCAL_STATE_DIR, checkpoint.subject.runDefinitionCid);
       }
       assert.equal((await runChild('effect-run.mjs', direct,
         [modelApproval ? 'model-answer' : 'source-answer'], 77)).trim(), 'approved');
@@ -4211,6 +4212,7 @@ try {
         selectionCid: string; inferExecutionContractCid?: string; inferExecutionContractCids?: string[]}[] = [];
       let retainedContracts: string | undefined;
       let priorWork: ReturnType<typeof readApprovalWork> | undefined;
+      let firstModelSource: ReturnType<typeof retainedModelApprovalSource> | undefined;
       let sourceObservations;
       let applied: {state: Record<string, unknown>;
         receipts: ReturnType<typeof readCommittedEffectReceipts>; requests: number; starts: number} | undefined;
@@ -4296,8 +4298,10 @@ try {
           }
           if (siteModelApprovalSdkOnly && (index === 0 || phase.step === 'model-next')) {
             const checkpoint = JSON.parse(await readFile(join(root, 'model-approval-checkpoint.json'), 'utf8'));
-            assert.deepEqual(modelApprovalSourceKeys(directory, checkpoint.checkpointCid, database),
-              [checkpoint.checkpointCid + '/source/0']);
+            assert.equal(checkpoint.subject.runDefinitionCid, ref.runDefinitionCid);
+            const retainedSource = retainedModelApprovalSource(directory, ref.runDefinitionCid);
+            if (index === 0) firstModelSource = retainedSource;
+            else assert.deepEqual(retainedSource, firstModelSource);
           }
           const definition = JSON.parse(retained.run_definition);
           const request = JSON.parse(retained.request);
@@ -4405,6 +4409,33 @@ try {
         } finally {db.close();}
       }
       if (sourceApprovalChain) {
+        function sourceProgress(directory: string, runId: string): unknown[][] {
+          const {stateDirectory: relativeDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+          const db = new DatabaseSync(join(directory, relativeDirectory, journalDatabaseFile), {readOnly: true});
+          try {
+            const runs = db.prepare(`SELECT CAST(body AS TEXT) AS wire FROM actql_records
+              WHERE namespace = 'client_runs'
+              AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_id') = ?`)
+              .all(runId);
+            assert.equal(runs.length, 1);
+            assert.equal(typeof runs[0].wire, 'string');
+            const {source_progress: wire} = JSON.parse(String(runs[0].wire));
+            assert.equal(typeof wire, 'string');
+            const progress = JSON.parse(wire);
+            assert(Array.isArray(progress) && progress.every(Array.isArray));
+            return progress;
+          } finally {db.close();}
+        }
+        function assertSourceParked(directory: string, runId: string, firstId: string, firstCid: string) {
+          assert.deepEqual(sourceProgress(directory, runId),
+            [[0, 0, null, 'not_started', firstId, firstCid], [1, 0, null, 'not_started']]);
+        }
+        function assertSourceReceipts(directory: string, runId: string) {
+          const progress = sourceProgress(directory, runId);
+          assert.deepEqual(progress.map(receipt => receipt.slice(0, 4)),
+            [[0, 0, null, 'received'], [1, 0, null, 'received']]);
+          for (const receipt of progress) assert.match(String(receipt.at(-1)), /^[1-9][0-9]*$/);
+        }
         const traces = async (name: string) => (await readFile(join(root, name), 'utf8'))
           .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
         async function cliSourceChain(chain: 'distinct' | 'repeat' | 'cancel' | 'revoke') {
@@ -4449,9 +4480,8 @@ try {
           assert.equal(firstApproved.status, 'waiting_checkpoint');
           assert.equal(second.kind, 'read_access');
           assert.notEqual(second.checkpoint_cid, first.checkpoint_cid);
-          const held = sourceCustody(second.checkpoint_cid, directory);
-          assert.deepEqual(held.bodies.map(body => body.key), [second.checkpoint_cid + '/source/0']);
-          assert.equal(held.reservations[0]?.objects, 1);
+          assertSourceParked(directory, issued.run_id, first.checkpoint_id, first.checkpoint_cid);
+          assert.deepEqual(sourceCustody(second.checkpoint_cid, directory), {bodies: [], reservations: []});
           assert.deepEqual(writes(), []);
           if (chain === 'cancel') {
             await cli(['cancel', issued.run_id, '--json']);
@@ -4460,6 +4490,8 @@ try {
             assert.equal(cancelled.status, 'cancelled');
             assert.equal(cancelled.control.physical_stop, 'confirmed');
             assert.equal(cancelled.result_available, false);
+            assert.deepEqual(sourceProgress(directory, issued.run_id).map(source => source.slice(0, 4)),
+              [[0, 0, null, 'not_started'], [1, 0, null, 'not_started']]);
           } else if (chain === 'revoke') {
             const path = join(configuration, 'account.json');
             const original = await readFile(path);
@@ -4477,13 +4509,15 @@ try {
               await writeFile(path, original);
             }
             assert.deepEqual(readTwoSourceJournal(directory), journal);
-            assert.deepEqual(sourceCustody(second.checkpoint_cid, directory), held);
+            assertSourceParked(directory, issued.run_id, first.checkpoint_id, first.checkpoint_cid);
+            assert.deepEqual(sourceCustody(second.checkpoint_cid, directory), {bodies: [], reservations: []});
             assert.deepEqual((await status(issued.run_id)).checkpoint, second);
           } else {
             const secondApproved = await approve(second.checkpoint_id);
             assert.equal(secondApproved.run_id, issued.run_id);
             assert.equal(secondApproved.status, 'waiting_checkpoint');
             assert.equal(secondApproved.checkpoint.kind, 'effect_set');
+            assertSourceReceipts(directory, issued.run_id);
             assert.deepEqual(writes(), []);
             assert.deepEqual(sourceCustody(second.checkpoint_cid, directory), {bodies: [], reservations: []});
             const applied = await approve(secondApproved.checkpoint.checkpoint_id);
@@ -4532,7 +4566,7 @@ try {
             assert.equal(calls[0].sourceReadSessions, opened.length, args.join(' '));
             assert.deepEqual(calls[0].sourceProviderOpens, opened, args.join(' '));
             assert.deepEqual([...new Set(calls[0].sourceReadCommands.map(item => item.database))],
-              opened, args.join(' '));
+              [...new Set(opened)], args.join(' '));
             phases.push(args.join(' '));
             return result;
           };
@@ -4554,28 +4588,31 @@ try {
             console.log('packed entered Source reconciliation ' + JSON.stringify({transport, ...cold, phases}));
             continue;
           }
-          assert.equal(await child(['source-resume', 'next-source'], 77, [databases.left]), 'held');
+          assert.equal(await child(['source-resume', 'next-source'], 77), 'held');
           const second = await checkpoint();
           assert.notEqual(second.checkpointCid, first.checkpointCid);
           assert.equal(second.subject.runId, first.subject.runId);
           assert.equal(second.subject.runDefinitionCid, first.subject.runDefinitionCid);
-          const held = sourceCustody(second.checkpointCid, directory);
-          assert.deepEqual(held.bodies.map(body => body.key), [second.checkpointCid + '/source/0']);
-          assert.equal(held.reservations[0]?.objects, 1);
-          assert.equal(held.reservations.length, 1);
+          assertSourceParked(directory, first.subject.runId, first.checkpointId, first.checkpointCid);
+          assert.deepEqual(sourceCustody(second.checkpointCid, directory), {bodies: [], reservations: []});
           if (chain === 'cancel') {
             const live = JSON.parse(await child(['source-chain-cancel'], 0));
             const cold = JSON.parse(await child(['source-chain-cold-cancel'], 0));
             assert.notEqual(cold.pid, live.pid);
             assert.deepEqual(cold, {...live, pid: cold.pid});
             assert.equal(cold.runId, first.subject.runId);
+            assert.deepEqual(sourceProgress(directory, first.subject.runId).map(source => source.slice(0, 4)),
+              [[0, 0, null, 'not_started'], [1, 0, null, 'not_started']]);
           } else if (chain === 'revoke') {
             assert.equal(await child(['source-chain-revoke'], 0), 'revoked');
-            assert.deepEqual(sourceCustody(second.checkpointCid, directory), held);
+            assertSourceParked(directory, first.subject.runId, first.checkpointId, first.checkpointCid);
+            assert.deepEqual(sourceCustody(second.checkpointCid, directory), {bodies: [], reservations: []});
           } else {
             assert.equal(await child(['source-answer'], 77), 'approved');
-            assert.deepEqual(sourceCustody(second.checkpointCid, directory), held);
-            assert.equal(await child(['source-resume'], 77, [databases.right]), 'held');
+            assert.deepEqual(sourceCustody(second.checkpointCid, directory), {bodies: [], reservations: []});
+            assert.equal(await child(['source-resume'], 77,
+              [databases.left, chain === 'repeat' ? databases.left : databases.right]), 'held');
+            assertSourceReceipts(directory, first.subject.runId);
             assert.deepEqual(sourceCustody(second.checkpointCid, directory), {bodies: [], reservations: []});
             assert.deepEqual(writes(), []);
             assert.equal(await child(['answer'], 77), 'approved');

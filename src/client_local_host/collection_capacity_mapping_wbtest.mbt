@@ -127,15 +127,40 @@ test "collection Append startup fits the original Local execution authority" {
       installed, index, sequence,
     ).unwrap_or(full)
     let execution = start.execution_bytes + start.retained_bytes
-    let retained = start.retained_bytes +
-      original.capacity_plan.metadata.retained_bytes
-    if @execution.generated_sequence_step_at(sequence, 0)
-      is Some(@lower.AppendStep(_)) &&
-      @execution.generated_sequence_step_count(sequence) == 1 {
-      matched += 1
+    let steps = @execution.generated_sequence_step_count(sequence)
+    for position in 0..<steps {
+      guard @execution.generated_sequence_step_at(sequence, position)
+        is Some(@lower.AppendStep(append)) else {
+        continue
+      }
       assert_true(execution < client_local_execution_byte_ceiling())
-      assert_eq(retained, 144648L)
+      let selected = @execution.select_generated_sequence_step(
+        sequence,
+        @lower.append_kernel_step(append),
+      ).unwrap()
+      // Price the original checked Append separately as well as its enclosing
+      // Task. A fused segment keeps the other operations' startup custody.
+      let child = @local.prepare_local_compute_module(
+        configuration.registry,
+        registration,
+        [selected],
+        original.capacity_plan.execution,
+        original.capacity_plan.measurement,
+        100,
+        1,
+        managed_capacity=configuration.capacity,
+      ).unwrap()
+      let child_start = @local.local_module_metered_output_start_capacity(
+        child, 0, selected,
+      ).unwrap()
+      let metadata = original.capacity_plan.metadata.retained_bytes
+      assert_eq(child_start.retained_bytes + metadata, 144648L)
+      assert_true(child_start.retained_bytes <= start.retained_bytes)
+      assert_true(
+        child_start.execution_bytes + child_start.retained_bytes <= execution,
+      )
+      matched += 1
     }
   }
-  assert_true(matched > 0)
+  assert_eq(matched, digits.length() - 1)
 }

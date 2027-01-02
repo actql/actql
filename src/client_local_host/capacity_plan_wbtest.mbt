@@ -292,6 +292,12 @@ test "scalar wire capacity byte proof bounds empty rows and checked arithmetic" 
 ///|
 test "capacity plan derives task inventory from charged graph work beyond thirty two" {
   let assets = @publication_host.client_local_product_assets()
+  let contracts = prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
   for terms in [6, 7, 8, 9, 17] {
     let prepared = single_installed_task_inventory_prepared(
       managed_union_stages(terms),
@@ -300,18 +306,13 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
     let admitted_rows = @publication_host.prepared_client_values_max_rows(
       prepared,
     )
-    assert_eq(admitted_rows, terms)
+    assert_eq(admitted_rows, client_local_default_row_profile())
     let tasks = @strategy.graph_task_count(
       @publication_host.prepared_client_graph(prepared),
     )
     let sequences = prepare_client_local_sequences_owned(
         Pure(prepared),
-        prepare_installed_sequence_contracts(
-          assets.registry,
-          assets.values,
-          Some(assets.fragment),
-          assets.ordered,
-        ).unwrap(),
+        contracts,
         assets.values,
         Some(assets.fragment),
         assets.ordered,
@@ -324,15 +325,18 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
       graph=Some(@publication_host.prepared_client_graph(prepared)),
     ).unwrap()
     assert_eq(inventory.original_count, tasks)
-    assert_eq(inventory.closed_rows, Some(terms))
+    // The staged fixture deliberately uses declared Result imports. Preserve
+    // the separate ordinary input ceiling instead of using upstream literals
+    // as a per-owner bound. A single Values operation below proves a closed row inventory over the same literals.
+    assert_eq(inventory.closed_rows, None)
     let plan = client_local_capacity_plan(
       sequences,
       admitted_rows,
       scalar_values=true,
       graph=Some(@publication_host.prepared_client_graph(prepared)),
     )
-    assert_eq(plan.admitted_rows, terms)
-    assert_eq(plan.execution.rows.max_rows, terms)
+    assert_eq(plan.admitted_rows, admitted_rows)
+    assert_eq(plan.execution.rows.max_rows, admitted_rows)
     assert_true(plan.dispatch_entries >= 2)
     assert_true(plan.dispatch_name_bytes >= inventory.names)
     let wider = { ..inventory, fields: 101, names: 303, }
@@ -343,8 +347,39 @@ test "capacity plan derives task inventory from charged graph work beyond thirty
       ),
       (20604, 30906),
     )
-    assert_true(client_local_capacity_plan_matches(plan, sequences, terms))
-    assert_false(client_local_capacity_plan_matches(plan, sequences, terms - 1))
+    assert_true(
+      client_local_capacity_plan_matches(plan, sequences, admitted_rows),
+    )
+    assert_false(
+      client_local_capacity_plan_matches(plan, sequences, admitted_rows - 1),
+    )
+    let literals = Array::makei(terms, i => "{\"x\":\{i}}")
+    let closed_document =
+      #|{"version":"actql/0.1","id":"closed-capacity","stages":[{"id":"main","inputs":{},"steps":[{"values":{"schema":{"x":{"type":"number","nullable":false}},"rows":[__VALUES__]},"as":"literal"}],"results":{"out":{"from":"literal","fields":["x"]}}}],"results":{"out":{"from":{"stage":"main","result":"out"}}}}
+    let closed = single_installed_prepared(
+      document=closed_document.replace(old="__VALUES__", new=literals.join(",")),
+    )
+    let closed_graph = @publication_host.prepared_client_graph(closed)
+    let closed_sequences = prepare_client_local_sequences_owned(
+      Pure(closed),
+      contracts,
+      assets.values,
+      Some(assets.fragment),
+      assets.ordered,
+      complete_input_rows=None,
+    ).unwrap()
+    let closed_inventory = client_local_schema_proof_inventory(
+      closed_sequences,
+      graph=Some(closed_graph),
+    ).unwrap()
+    assert_eq(closed_inventory.closed_rows, Some(terms))
+    let closed_plan = client_local_capacity_plan(
+      closed_sequences,
+      admitted_rows,
+      scalar_values=true,
+      graph=Some(closed_graph),
+    )
+    assert_eq(closed_plan.execution.rows.max_rows, terms)
     let owners : Array[@lower.BoundPrepared] = []
     for sequence in sequences {
       let owner = @execution.generated_sequence_owner(sequence)

@@ -456,18 +456,13 @@ fn NativeLocalEffectCompilation::append_file_effect_source_receipt(
     is Some((_, _, task)) else {
     raise LocalDirectSourceEvidenceStop(Coverage)
   }
-  if receipt is LiveEffectSource(_, _, _) {
-    let original = direct_source_original(
-      @local.installed_effect_received_source_ledger(
-        run,
-        first.materials.prepared,
-        first.request,
-        index,
-      ).map_err(issue => Installed(issue)),
+  if receipt is LiveEffectSource(_, original, _) {
+    first.check_live_file_effect_source_ledger(
+      run,
+      index,
+      original,
+      held.ledger,
     )
-    guard physical_equal(held.ledger, original) else {
-      raise LocalDirectSourceEvidenceStop(Coverage)
-    }
   }
   held.retain_effect_source_evidence(
     plan,
@@ -480,6 +475,32 @@ fn NativeLocalEffectCompilation::append_file_effect_source_receipt(
     restored_limits,
   )
   held.slots.push(index)
+}
+
+///|
+// The installed Row ledger belongs to a Row-owned receipt. The registered
+// Query carries its own original Read, checked by retain_live_effect_source_evidence.
+fn NativeLocalEffectCompilation::check_live_file_effect_source_ledger(
+  self : Self,
+  run : @local.ClientInstalledManagedRun,
+  slot : Int32,
+  original : NativeLocalFileEffectSourceOriginal,
+  ledger : @resources.Ledger,
+) -> Unit raise LocalDirectSourceEvidenceStop {
+  if original is BorrowedQueryEffectInput(_, _) {
+    return
+  }
+  let row_ledger = direct_source_original(
+    @local.installed_effect_received_source_ledger(
+      run,
+      self.materials.prepared,
+      self.request,
+      slot,
+    ).map_err(issue => Installed(issue)),
+  )
+  guard physical_equal(ledger, row_ledger) else {
+    raise LocalDirectSourceEvidenceStop(Coverage)
+  }
 }
 
 ///|

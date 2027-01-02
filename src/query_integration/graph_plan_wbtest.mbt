@@ -221,7 +221,7 @@ test "external Relation-selected subgraph keeps both checked input ports" {
 }
 
 ///|
-test "retained external Relation selector keeps its fused task and original producer ports" {
+test "retained external Relation selector keeps its original producer and receiving ports" {
   let (_, environment, limits) = local_effect_export_fixture(graph=true)
   let document =
     #|{"version":"actql/0.1","id":"external-constructor-subgraph","stages":[
@@ -254,122 +254,266 @@ test "retained external Relation selector keeps its fused task and original prod
   }
   let prepared = preparation.unwrap()
   let graph = @publication_host.prepared_client_graph(prepared)
-  assert_eq(@strategy.graph_task_count(graph), 6)
   let program = @strategy.graph_program(graph)
-  let owners = [
-    @strategy.graph_task_owner(graph, 0).unwrap(),
-    @strategy.graph_task_owner(graph, 2).unwrap(),
-    @strategy.graph_task_owner(graph, 3).unwrap(),
-  ]
+  let owners = Array::makei(3, stage => {
+    let task = @strategy.graph_stage_operation_task(graph, stage, 0).unwrap()
+    @strategy.graph_task_owner(graph, task).unwrap()
+  })
   let requirement_inventory = @context.stage_requirement_operations(
     @program_check.requirements(program),
   )
   assert_eq(@context.operation_closure_count(requirement_inventory), 55)
-  // Initial DAG admission still costs 99, including 55 contextual obligations
-  // and the root Result. Private Result classification visits the producer
-  // edges, then remaps each Values requirement to its own task. The earlier
-  // 216-work plan did not map both private Results to exact task outputs.
-  // Keep all earlier refusal cutpoints and check the new one-work boundary.
-  for work in [0, 43, 66, 70, 99, 122, 126, 152, 153, 208, 209, 215, 216, 226] {
-    assert_true(
-      @strategy.prepare_checked_dag(
-        program,
-        owners,
-        20,
-        work,
-        source_free_root=true,
-      )
-      is Err(WorkLimit),
+
+  let task_count = @strategy.graph_task_count(graph)
+  let plan_at = (max_tasks, max_work) => {
+    @strategy.prepare_checked_dag(
+      program,
+      owners,
+      max_tasks,
+      max_work,
+      source_free_root=true,
     )
   }
-  assert_true(
-    @strategy.prepare_checked_dag(
-      program,
-      owners,
-      5,
-      227,
-      source_free_root=true,
-    )
-    is Err(TaskLimit),
-  )
-  let bounded = checkpoint_graph_issue(
-    @strategy.prepare_checked_dag(
-      program,
-      owners,
-      6,
-      227,
-      source_free_root=true,
-    ),
-  )
-  // Both plans bind separate Values producers, keep the selector fused and
-  // give each step of the subsequent Carrier consumer its own task.
-  let task_intervals = [
-    (0, 1),
-    (1, 2),
-    (0, @lower.node_count(@lower.bound_preparation(owners[1]))),
-    (0, 1),
-    (1, 2),
-    (2, 3),
-  ]
-  let task_stages = [0, 0, 1, 2, 2, 2]
-  let task_operations = [1, 1, 10, 5, 11, 5]
-  let ports = [
-    (1, 2, 1, 1),
-    (0, 2, 0, 0),
-    (0, 3, 0, 0),
-    (1, 3, 1, 1),
-    (3, 4, 0, 0),
-    (2, 4, 1, 1),
-    (4, 5, 0, 1),
+  // Keep the original work-refusal cutpoints. Find the exact budget for the
+  // checked partition so the adjacent boundary remains covered.
+  for work in [0, 43, 66, 70, 99, 122, 126, 152, 153, 208, 209, 215, 216, 226] {
+    assert_true(plan_at(task_count, work) is Err(WorkLimit))
+  }
+  let mut short = 226
+  // The checked graph first admitted work 255 on the linked baseline.
+  let mut exact = 256
+  while short + 1 < exact {
+    let trial = short + (exact - short) / 2
+    match plan_at(task_count, trial) {
+      Ok(_) => exact = trial
+      Err(WorkLimit) => short = trial
+      Err(_) =>
+        fail("the original graph must fail only on the candidate work budget")
+    }
+  }
+  assert_true(plan_at(task_count, exact - 1) is Err(WorkLimit))
+  assert_true(plan_at(task_count - 1, exact) is Err(TaskLimit))
+  let bounded = checkpoint_graph_issue(plan_at(task_count, exact))
+
+  // Each tuple uses the original Unit and operation coordinates. Consumer
+  // operands identify nodes, edges, and the retained selector independently
+  // of the assigned Task number or its actual input slot.
+  let dependencies = [
+    (0, 0, 1, 0, 0), // rows/nodes -> selections/Graph nodes
+    (0, 1, 1, 0, 1), // rows/edges -> selections/Graph edges
+    (1, 0, 1, 1, 0), // selections/Graph -> MATCH
+    (0, 0, 2, 0, 0), // rows/nodes -> query/Graph nodes
+    (0, 1, 2, 0, 1), // rows/edges -> query/Graph edges
+    (2, 0, 2, 1, 0), // query/Graph -> SUBGRAPH
+    (1, 1, 2, 1, 1), // selections/r -> SUBGRAPH selector
+    (2, 1, 2, 2, 0), // query/SUBGRAPH -> MATCH
   ]
   for selected in [graph, bounded] {
     assert_true(physical_equal(@strategy.graph_program(selected), program))
-    assert_eq(@strategy.graph_task_count(selected), 6)
-    for task, interval in task_intervals {
-      assert_eq(
-        @strategy.graph_task_interval(selected, task).map(value => {
-          (value.first, value.end)
-        }),
-        Some(interval),
-      )
-      assert_eq(
-        @strategy.graph_task_unit_index(selected, task),
-        Some(task_stages[task]),
-      )
+    let covered = Set([])
+    let operations_per_stage = [0, 0, 0]
+    for task in 0..<@strategy.graph_task_count(selected) {
+      let interval = @strategy.graph_task_interval(selected, task).unwrap()
+      let owner = owners[interval.unit]
       assert_true(
         physical_equal(
           @strategy.graph_task_owner(selected, task).unwrap(),
-          owners[task_stages[task]],
+          owner,
         ),
       )
-      assert_eq(
-        @strategy.graph_task_operation_count(selected, task),
-        Some(task_operations[task]),
-      )
+      for step in interval.first..<interval.end {
+        assert_eq(
+          @strategy.graph_stage_operation_task(selected, interval.unit, step),
+          Some(task),
+        )
+        assert_false(covered.contains((interval.unit, step)))
+        covered.insert((interval.unit, step))
+      }
+      operations_per_stage[interval.unit] += @strategy.graph_task_operation_count(
+        selected, task,
+      ).unwrap()
       assert_eq(
         @strategy.graph_task_numeric_observation_count(selected, task),
         Some(0),
       )
     }
-    assert_eq(
-      @strategy.graph_stage_target_task(selected, 0, @pipeline.Step(0)),
-      Some(0),
-    )
-    assert_eq(
-      @strategy.graph_stage_target_task(selected, 0, @pipeline.Step(1)),
-      Some(1),
-    )
-    assert_eq(@strategy.graph_task_input_count(selected, 4), Some(2))
-    assert_eq(@strategy.graph_data_count(selected), ports.length())
-    for index, (producer, consumer, input, step) in ports {
+    for stage, steps in [2, 2, 3] {
+      for step in 0..<steps {
+        assert_true(covered.contains((stage, step)))
+      }
+    }
+    assert_eq(covered.length(), 7)
+    assert_eq(operations_per_stage, [2, 10, 21])
+
+    let seen = Set([])
+    for index in 0..<@strategy.graph_data_count(selected) {
       let edge = @strategy.graph_data_at(selected, index).unwrap()
+      let producer = @strategy.graph_task_unit_index(selected, edge.producer).unwrap()
+      let consumer = @strategy.graph_task_unit_index(selected, edge.consumer).unwrap()
+      guard edge.target is @pipeline.Step(target) &&
+        @strategy.data_edge_input_origin(edge)
+        is @execution.OperationOperand(step, operand) else {
+        fail("expected an exact checked producer Step and consumer operand")
+      }
+      let dependency = (producer, target, consumer, step, operand)
+      assert_true(dependencies.contains(dependency))
+      assert_false(seen.contains(dependency))
+      seen.insert(dependency)
       assert_eq(
-        (edge.producer, edge.consumer, edge.input, edge.target),
-        (producer, consumer, input, @pipeline.Step(step)),
+        @strategy.graph_stage_operation_task(selected, producer, target),
+        Some(edge.producer),
+      )
+      assert_eq(
+        @strategy.graph_stage_operation_task(selected, consumer, step),
+        Some(edge.consumer),
+      )
+      assert_eq(
+        @strategy.graph_task_input_origin_at(
+          selected,
+          edge.consumer,
+          edge.input,
+        ),
+        Some(@execution.OperationOperand(step, operand)),
       )
     }
+    assert_eq(seen.length(), dependencies.length())
+    let subgraph = @strategy.graph_stage_operation_task(selected, 2, 1).unwrap()
+    assert_eq(@strategy.graph_task_input_count(selected, subgraph), Some(2))
     assert_eq(@strategy.graph_control_count(selected), 2)
     assert_eq(@strategy.graph_result_count(selected), 1)
-    assert_eq(@strategy.graph_result_task(selected, 0), Some(5))
+    assert_eq(@strategy.graph_result_name(selected, 0), Some("answer"))
+    assert_eq(
+      @strategy.graph_result_task(selected, 0),
+      @strategy.graph_stage_operation_task(selected, 2, 2),
+    )
   }
+
+  let setup = @client_local_host.open_source_free_local_retained_host(
+    prepared,
+    registered_installed_sequence_contracts(),
+    @identity.stringify_value(registered_values(), 100000, 10000, 100),
+    1L,
+    0L,
+    0L,
+    0L,
+    fragment_body=Some(
+      @identity.stringify_value(registered_fragment(), 100000, 10000, 100),
+    ),
+    provider_factory=capacity => {
+      [
+        @local_sga_provider.provider(
+          carrier_graph_storage_limits(),
+          4096L,
+          capacity,
+        ),
+      ]
+    },
+  ).unwrap()
+  let run = @host_driver.dispatch_driver_run(
+    @builtin.configured_host_driver(setup),
+  )
+  assert_true(physical_equal(graph, @strategy.captured_dag_graph(run)))
+  let installed = @builtin.configured_local_module(
+    @builtin.configured_host_modules(setup),
+  ).unwrap()
+  let ledger = @strategy.captured_dag_ledger(run)
+  let before = @resources.ledger_usage(ledger)
+  let edges = Map([])
+  for index in 0..<@strategy.graph_data_count(graph) {
+    let edge = @strategy.graph_data_at(graph, index).unwrap()
+    edges[(edge.consumer, edge.input)] = edge.producer
+  }
+  let outputs : Map[Int32, @local_driver.LocalManagedAvailableOutput[Int32]] = Map([],
+  )
+  let rows : Map[Int32, Array[String]] = Map([])
+  let closes : Array[(Int32, () -> Unit)] = []
+  for _ in 0..<task_count {
+    let task = @strategy.next_captured_task(run).unwrap()
+    assert_false(outputs.contains(task))
+    let producers = Array::makei(
+      @strategy.graph_task_input_count(graph, task).unwrap(),
+      slot => edges.get((task, slot)).unwrap(),
+    )
+    let inputs = producers.map(producer => outputs.get(producer).unwrap())
+    let relation_rows = producers.filter_map(producer => rows.get(producer))
+    let obligations = graph_publication_obligations(run, true)
+    let owner = @strategy.graph_task_owner(graph, task).unwrap()
+    let target = @strategy.captured_task_target(run, task).unwrap()
+    let carrier = @lower.preparation_carrier_at(
+      @lower.bound_preparation(owner),
+      target,
+    ).unwrap()
+    if @carrier_contract.kind(carrier) is GraphKind {
+      let (operations, output, material) = run_local_managed_carrier_test_task(
+        installed,
+        run,
+        task,
+        inputs,
+        relation_rows,
+        obligations?,
+      )
+      outputs[task] = @local_driver.local_managed_carrier_output(
+        output, material,
+      )
+      closes.push(
+        (
+          task,
+          () => {
+            (operations.close)()
+            (operations.cleanup_refresh)() |> ignore
+          },
+        ),
+      )
+    } else {
+      let live = Ref(true)
+      let (operations, output) = run_local_managed_test_task(
+        installed,
+        run,
+        task,
+        [],
+        relation_rows,
+        task,
+        live,
+        obligations?,
+        ordered_outputs=Some(inputs),
+      )
+      outputs[task] = @local_driver.local_managed_relation_output(output)
+      rows[task] = local_managed_test_rows(operations)
+      closes.push(
+        (
+          task,
+          () => {
+            live.val = false
+            (operations.close)()
+            (operations.cleanup_refresh)() |> ignore
+          },
+        ),
+      )
+    }
+    assert_true(@strategy.captured_task_completed(run, task))
+  }
+  let result_task = @strategy.graph_result_task(graph, 0).unwrap()
+  assert_eq(rows.get(result_task), Some(["{\"id\":1}"]))
+  assert_eq(@strategy.next_captured_task(run), None)
+  assert_eq(
+    @resources.ledger_usage(ledger).attempts - before.attempts,
+    task_count,
+  )
+  for offset in 0..<closes.length() {
+    let (task, close) = closes[closes.length() - 1 - offset]
+    @strategy.close_captured_task_output(run, task)
+    close()
+  }
+  @strategy.stop_captured_dag(run)
+  @strategy.refresh_captured_retention(run)
+  let after = @resources.ledger_usage(ledger)
+  assert_eq(
+    (
+      after.held_bytes,
+      after.reserved_transfer_bytes,
+      after.reserved_retention_bytes,
+      after.reserved_execution_bytes,
+    ),
+    (0L, 0L, 0L, 0L),
+  )
 }

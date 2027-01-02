@@ -213,6 +213,8 @@ pub fn managed_provider_runs_numeric(ManagedProvider) -> Bool
 
 pub fn managed_provider_settling(Int32, Int64, Int64) -> ManagedProviderPoll
 
+pub fn managed_provider_snapshot_remaining_work(ManagedProviderExecution, Int32) -> Int64?
+
 pub fn managed_provider_stopped(ManagedProviderExecution) -> Bool
 
 pub fn managed_provider_stopped_poll(Int64, Int64) -> ManagedProviderPoll

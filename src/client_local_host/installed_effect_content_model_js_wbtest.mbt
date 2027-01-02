@@ -1,4 +1,11 @@
 ///|
+fn effect_model_terminal_content_policy() -> @publication.CapturedEffectDependencyBody {
+  @publication_host.admit_source_free_result_policy_body(
+    request_graph_policy_cid, request_graph_policy_wire, 10000, 1000, 20,
+  ).unwrap()
+}
+
+///|
 // Real Check, compilation, Content provider and combined Plan. Model/physical
 // ports do not execute here; this is not ordinary Host or cleanup acceptance.
 fn installed_effect_content_model_fixture(
@@ -15,18 +22,17 @@ fn installed_effect_content_model_fixture(
   ],
 ) raise {
   let (environment, document) = effect_model_plan_source()
+  // The installed Effect compiler binds terminal Content from the checked
+  // Model output. Both providers still belong to the same original Effect.
+  let before_join =
+    #|,{"join":{"with":"joined","kind":"inner","cardinality":"one_to_one","on":[{"left":"id","right":"id"}],"select":{"id":"right.id"}},"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}
+  let content_output =
+    #|,{"serialize":{"format":"jsonl","fields":["id"],"name":"out.jsonl","preserve_order":true,"bounds":{"max_rows":1,"max_bytes":128}},"as":"attachment"}],"results":{"rows":{"from":"attachment","fields":["name","content","media_type","size_bytes","row_count"]}}
   let document = document
+    .replace(old=before_join, new=content_output)
     .replace(
-      old="{\"assert_rows\":{\"unique_by\":[\"id\"]},\"as\":\"joined\"}",
-      new="{\"serialize\":{\"format\":\"jsonl\",\"fields\":[\"id\",\"text\"],\"name\":\"out.jsonl\",\"preserve_order\":true,\"bounds\":{\"max_rows\":1,\"max_bytes\":128}},\"as\":\"attachment\"},{\"assert_rows\":{\"unique_by\":[\"name\"]},\"as\":\"joined\"}",
-    )
-    .replace(
-      old="\"key\":\"id\",\"input\":{\"text\":{\"field\":\"text\"}}",
-      new="\"key\":\"name\",\"input\":{\"text\":{\"field\":\"name\"}}",
-    )
-    .replace(
-      old="\"on\":[{\"left\":\"id\",\"right\":\"id\"}],\"select\":{\"id\":\"right.id\"}",
-      new="\"on\":[{\"left\":\"name\",\"right\":\"name\"}],\"select\":{\"id\":\"right.row_count\"}",
+      old="\"id\":\"id\",\"set\":{\"Name\":{\"field\":\"id\"}}",
+      new="\"id\":\"row_count\",\"set\":{\"Name\":{\"field\":\"row_count\"}}",
     )
   let ordinary = client_local_preparation_initial_limits(
     client_local_resource_policy(),
@@ -67,21 +73,12 @@ fn installed_effect_content_model_fixture(
     parent.effect_capacity.unwrap(),
     input,
   ).unwrap()
-  let component = prepare_request_serialization_graph(
-    parent,
-    input,
-    0,
-    1,
-    request_graph_policy_cid,
-    request_graph_policy_wire,
-    1,
-    128,
-    false,
-    contracts,
-    manifests~,
-    compilation_limits~,
-    model_occurrence=Some(occurrence),
-  )
+  guard @publication_host.prepared_client_effect_serialization_occurrences(
+      prepared,
+    )
+    is [(content_task, content_step)] else {
+    fail("the original Effect must own one Content occurrence")
+  }
   let graph = prepare_request_model_graph(
     parent,
     input,
@@ -90,7 +87,6 @@ fn installed_effect_content_model_fixture(
     contracts,
     manifests~,
     compilation_limits~,
-    serialization=Some(component),
   )
   let after = @resources.preparation_capacity_working_extents(
     parent.effect_capacity.unwrap(),
@@ -100,8 +96,26 @@ fn installed_effect_content_model_fixture(
   assert_true(
     parent.compiled_program is None && parent.program_capacity is None,
   )
-  assert_true(physical_equal(component.owner, graph.owner))
-  let (_, request, _, model) = effect_model_plan_for_graph(prepared, graph)
+  let (_, request, _, model) = effect_model_plan_for_graph(
+    prepared,
+    graph,
+    content_policy=Some(effect_model_terminal_content_policy()),
+  )
+  let component = @publication_host.client_compiled_run_serialization(
+    model.compiled,
+  ).unwrap()
+  assert_eq((component.task, component.step), (content_task, content_step))
+  let (producer, producer_step) = @publication_host.client_serialization_relation_producer(
+    @strategy.checked_effect_computation_graph(
+      @publication_host.prepared_client_effect_computation_graph(prepared),
+    ),
+    content_task,
+    component.barrier,
+  ).unwrap()
+  let (model_task, _, model_step) = @publication_host.client_infer_occurrence_coordinates(
+    occurrence,
+  )
+  assert_eq((producer, producer_step), (model_task, model_step))
   let execution : @execution.SequenceExecutionLimits = {
     rows: {
       max_rows: 3,
@@ -160,7 +174,7 @@ test "Content Model Effect Plan retains one compiled original and simultaneous d
   assert_true(plan.limits.retained_bytes >= model.limits.retained_bytes)
   assert_true(plan.limits.execution_bytes >= model.limits.execution_bytes)
   assert_true(
-    @publication_host.client_infer_plan_graph_serialization(model.graph)
+    @publication_host.client_compiled_run_serialization(model.compiled)
     is Some(component) &&
     physical_equal(component, content.component),
   )
@@ -315,6 +329,7 @@ test "Content Model Effect Plan rejects an equal but independently compiled Mode
   let (_, _, _, other) = effect_model_plan_for_graph(
     content.prepared,
     model.graph,
+    content_policy=Some(effect_model_terminal_content_policy()),
   )
   let extent = prepare_installed_effect_operation_extent(
     "operation",

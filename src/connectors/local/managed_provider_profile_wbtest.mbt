@@ -110,13 +110,17 @@ test "bounded family recipe borrows actual module profile and preserves legacy h
   assert_eq(calls.val, 2)
   assert_eq(selections.val, before_selection + 1)
   let same_provider = local_module_managed_provider(installed, 0, sequence).unwrap()
-  assert_true(
-    selected_managed_provider_capacity(
-      same_provider, sequence, execution, measurement,
-    )
-    is Some(_),
+  let before_reprice = calls.val
+  let repriced = selected_managed_provider_capacity(
+    same_provider, sequence, execution, measurement,
+  ).unwrap()
+  assert_eq(
+    (repriced.retained_bytes, repriced.execution_bytes),
+    (cached.retained_bytes, cached.execution_bytes),
   )
+  assert_eq(calls.val, before_reprice + 1)
   assert_eq(selections.val, before_selection + 1)
+  let after_reprice = calls.val
   // The generic Local importer/exporter owns its own growth independently
   // of this injected compute provider. Preserve the complete selected family
   // quote and expose NO permission to meter the provider's constructor.
@@ -126,13 +130,13 @@ test "bounded family recipe borrows actual module profile and preserves legacy h
   assert_eq(provider_growth, None)
   assert_eq(transport.retained_bytes, cached.retained_bytes + 1752L)
   assert_eq(transport.execution_bytes, cached.execution_bytes + 1752L)
-  assert_eq(calls.val, 2)
+  assert_eq(calls.val, after_reprice)
   assert_true(
     local_module_metered_output_start_capacity(installed, 0, sequence) is None,
   )
   assert_true(local_module_materializing_start_capacity(installed, 1) is None)
   assert_true(local_module_capacity_for_sequence(installed, 0, foreign) is None)
-  assert_eq(calls.val, 2)
+  assert_eq(calls.val, after_reprice)
   let legacy = managed_provider_with_inputs(
     _ => true,
     _ => @execution.execution_capacity(1000L, 2000L),

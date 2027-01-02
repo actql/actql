@@ -141,10 +141,21 @@ test "Effect completed edges survive body reclamation under the same original co
 
 ///|
 test "pure captured tasks keep their original constructor and no historical Effect records" {
-  let value = captured_tasks_fixture()
+  // The capture and its remaining calculation belong to the same checked
+  // Unit. Cross-Unit Pure Results now have their own committed receipts.
+  let program =
+    #|{"version":"actql/0.1","id":"captured-one-unit-completion","stages":[{"id":"compute","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"steps":[{"filter":"id > 0"},{"select":["id"],"as":"captured"},{"from":"captured","filter":"id >= 2","as":"kept"},{"from":"kept","filter":"id < 3","as":"limited"},{"from":"limited","select":["id"],"as":"selected"}],"results":{"rows":{"from":"selected","fields":["id"]}}}],"results":{"answer":{"from":{"stage":"compute","result":"rows"}}}}
+  let value = captured_tasks_fixture(
+    original=Some(single_installed_prepared(document=program)),
+  )
   let run = @host_driver.dispatch_driver_run(
     @builtin.configured_host_driver(value.setup),
   )
+  let graph = @strategy.captured_dag_graph(run)
+  let tasks = @strategy.graph_task_count(graph)
+  assert_true(tasks > 1)
+  assert_true(@strategy.graph_data_count(graph) > 0)
+  assert_eq(@strategy.captured_task_completion_history_count(graph), 0)
   let execution = execute_captured_local_tasks_guarded(
     value.setup,
     value.capture,
@@ -154,7 +165,7 @@ test "pure captured tasks keep their original constructor and no historical Effe
     () => true,
   ).unwrap()
   assert_eq(execution.rows().unwrap(), ["{\"id\":2}"])
-  for task in 0..<3 {
+  for task in 0..<tasks {
     assert_eq(completion_reclamation_mask(run, task) & 1, 0)
   }
   assert_true(execution.close())

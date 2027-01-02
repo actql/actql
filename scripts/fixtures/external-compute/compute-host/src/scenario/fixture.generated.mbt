@@ -2346,12 +2346,9 @@ fn local_vector_nearest_program(variant : String) -> String {
   let filtered = variant == "nearest_filter" ||
     variant == "nearest_filter_reversed" ||
     variant == "nearest_vectors_filter"
-  let candidate_vectors = variant == "nearest_vectors" ||
-    variant == "nearest_vectors_filter" ||
-    variant == "nearest_vectors_relation"
-  let query_vectors = variant == "nearest_vectors" ||
-    variant == "nearest_vectors_filter" ||
-    variant == "nearest_relation_vectors"
+  let (candidate_vectors, query_vectors) = nearest_fixture_vector_inputs(
+    variant,
+  )
   let identity_type = if inferred { "string" } else { "number" }
   let vector_schema = "{\"id\":{\"type\":\"" +
     identity_type +
@@ -2639,6 +2636,16 @@ fn mock_strategy_limits() -> @mock.MockQueryLimits {
     source_admission: run_limits().input_values,
     computation: compute_test_limits(),
   }
+}
+
+///|
+/// Fixture owner: query_integration/local_carrier_vectors_wbtest.mbt
+fn nearest_fixture_vector_inputs(variant : String) -> (Bool, Bool) {
+  let both = variant == "nearest_vectors" || variant == "nearest_vectors_filter"
+  (
+    both || variant == "nearest_vectors_relation",
+    both || variant == "nearest_relation_vectors",
+  )
 }
 
 ///|

@@ -36,11 +36,16 @@ test "acquired Serialize prefix retains its checked Source port and common inter
   let producer_owner = @strategy.graph_task_owner(owner.graph, producer).unwrap()
   let ordered = @lower.bound_preparation(producer_owner)
   let filter = @lower.node_at(ordered, 0).unwrap()
-  guard @lower.node_input_target(filter, 0) is Some(@pipeline.Input(input_index)) else {
+  guard @lower.node_input_target(filter, 0)
+    is Some(@pipeline.Input(input_index)) else {
     fail("Expected checked Source operand of Filter")
   }
   let slot = @strategy_view.graph_task_operation_receiving_slot(
-    owner.graph, producer, producer_owner, 0, 0,
+    owner.graph,
+    producer,
+    producer_owner,
+    0,
+    0,
   ).unwrap()
   let origin = @strategy.graph_task_input_origin_at(owner.graph, producer, slot).unwrap()
   assert_eq(origin, @execution.OperationOperand(0, 0))

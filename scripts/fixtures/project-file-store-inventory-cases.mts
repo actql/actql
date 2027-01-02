@@ -318,7 +318,8 @@ export function projectFileStoreOrdinaryCases() {
     projectFileStoreEmptyContent(), projectFileStoreKeyedSource(), projectFileStoreSerializedListing(),
     projectFileStoreSerializedValuesCsv(),
     {...one, name: one.name + '-conflict', conflict: true},
-    {...one, name: one.name + '-without-write', refuse: true}];
+    {...one, name: one.name + '-without-write', refusedDestination: 'write-denied' as const},
+    {...one, name: one.name + '-without-destination', refusedDestination: 'absent' as const}];
 }
 
 export const projectFileStoreInventoryAcceptance=Object.freeze({

@@ -125,21 +125,26 @@ test "prepaid Relation quotes retain each checked output independently of child 
   let limits = scalar_count_text_chain_limits()
   let measurement = scalar_count_text_chain_measurement()
   let text_limit = limits.rows.output_values.max_text_bytes
-  for
-    (constraint, expected) in [(",\"max_utf8_bytes\":4", 16), ("", text_limit)] {
+  for (bounded, expected) in [(true, 16), (false, text_limit)] {
+    let source_steps = if bounded {
+      // chr supplies the checked four-byte bound for the same two values.
+      (
+        #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"codepoint":{"type":"number","nullable":false}},"rows":[{"id":1,"codepoint":128512},{"id":2,"codepoint":233}]},"as":"seed"},
+        #|{"from":"seed","derive":{"label":"chr(codepoint)"}},
+        #|{"select":["id","label"]}]
+      )
+    } else {
+      (
+        #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"label":{"type":"string","nullable":false}},"rows":[{"id":1,"label":"😀"},{"id":2,"label":"é"}]},"as":"seed"}]
+      )
+    }
     let (sequence, read, _) = chain_lifetime_fixture(
       (
         #|[{"from":"source","append":{"with":"source"},"as":"both"},
         #|{"from":"both","select":["id"],"as":"numeric"},
         #|{"from":"numeric","sort":[{"field":"id","dir":"asc","nulls":"last"}]}]
       ),
-      source_steps=(
-          #|[{"values":{"schema":{"id":{"type":"number","nullable":false},"label":{"type":"string","nullable":false
-        ) +
-        constraint +
-        (
-          #|}},"rows":[{"id":1,"label":"😀"},{"id":2,"label":"é"}]},"as":"seed"}]
-        ),
+      source_steps~,
     )
     let source_rows = @execution.producer_read_row_count(read)
     assert_eq(source_rows, 2)

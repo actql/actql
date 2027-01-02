@@ -319,118 +319,41 @@ fn run_standard_host_values_relation_step(
     limits,
   )
   configure_local_managed_test_output(installed, limits)
-  let values_live = Ref(true)
-  let values_advances = Ref(0)
-  let (values_ops, values) = run_local_managed_test_task(
-    installed,
-    run,
-    1,
-    [],
-    [],
-    1,
-    values_live,
-    execution_quantum=1,
-    execution_advances=Some(values_advances),
-  )
-  assert_true(values_advances.val > 1)
-  let values_rows = local_managed_test_rows(values_ops)
-  assert_eq(values_rows, [
+  let values = [
     "{\"id\":null,\"label\":\"none\"}", "{\"id\":1,\"label\":\"one\"}",
+  ]
+  let expected = match relation_variant {
+    "take" => ["{\"id\":null,\"label\":\"none\"}"]
+    "derive" =>
+      [
+        "{\"copy\":\"none\",\"id\":null,\"label\":\"none\"}", "{\"copy\":\"one\",\"id\":1,\"label\":\"one\"}",
+      ]
+    "select" | "distinct" => values
+    _ if assertion || unique => values
+    _ => ["{\"id\":1,\"label\":\"one\"}"]
+  }
+  let reversed = match relation_variant {
+    "take" => ["{\"label\":\"none\",\"id\":null}"]
+    "select" | "distinct" | "derive" =>
+      ["{\"label\":\"none\",\"id\":null}", "{\"label\":\"one\",\"id\":1}"]
+    _ if assertion || unique =>
+      ["{\"label\":\"none\",\"id\":null}", "{\"label\":\"one\",\"id\":1}"]
+    _ => ["{\"label\":\"one\",\"id\":1}"]
+  }
+  check_local_managed_graph_results(installed, run, [
+    ("values_a", "r", expected, 1),
+    (
+      "consumer_a",
+      "r",
+      if relation_variant == "derive" {
+        values
+      } else {
+        expected
+      },
+      0,
+    ),
+    ("consumer_b", "r", reversed, 0),
   ])
-  let relation_live = Ref(true)
-  let relation_advances = Ref(0)
-  let (relation_ops, relation_output) = run_local_managed_test_task(
-    installed,
-    run,
-    2,
-    [values],
-    [values_rows],
-    2,
-    relation_live,
-    execution_quantum=1,
-    execution_advances=Some(relation_advances),
-    require_provider=true,
-  )
-  assert_true(relation_advances.val > 1)
-  let relation_rows = local_managed_test_rows(relation_ops)
-  let expected = if relation_variant == "take" {
-    ["{\"id\":null,\"label\":\"none\"}"]
-  } else if relation_variant == "derive" {
-    [
-      "{\"copy\":\"none\",\"id\":null,\"label\":\"none\"}", "{\"copy\":\"one\",\"id\":1,\"label\":\"one\"}",
-    ]
-  } else if assertion ||
-    unique ||
-    relation_variant == "select" ||
-    relation_variant == "distinct" {
-    values_rows
-  } else {
-    ["{\"id\":1,\"label\":\"one\"}"]
-  }
-  assert_eq(relation_rows, expected)
-  let first_live = Ref(true)
-  let (first_ops, first) = run_local_managed_test_task(
-    installed,
-    run,
-    3,
-    [relation_output],
-    [relation_rows],
-    3,
-    first_live,
-  )
-  let second_live = Ref(true)
-  let (second_ops, second) = run_local_managed_test_task(
-    installed,
-    run,
-    4,
-    [relation_output],
-    [relation_rows],
-    4,
-    second_live,
-  )
-  assert_eq(
-    local_managed_test_rows(first_ops),
-    if relation_variant == "derive" {
-      values_rows
-    } else {
-      relation_rows
-    },
-  )
-  let expected_second = if relation_variant == "take" {
-    ["{\"label\":\"none\",\"id\":null}"]
-  } else if assertion ||
-    unique ||
-    relation_variant == "select" ||
-    relation_variant == "distinct" ||
-    relation_variant == "derive" {
-    ["{\"label\":\"none\",\"id\":null}", "{\"label\":\"one\",\"id\":1}"]
-  } else {
-    ["{\"label\":\"one\",\"id\":1}"]
-  }
-  assert_eq(local_managed_test_rows(second_ops), expected_second)
-  first_live.val = false
-  @strategy.close_captured_task_output(run, 3)
-  (first_ops.close)()
-  ignore((first_ops.cleanup_refresh)())
-  assert_false(@execution.managed_completed_output_available(first))
-  assert_true(@execution.managed_completed_output_available(second))
-  assert_true(@execution.managed_completed_output_available(relation_output))
-  second_live.val = false
-  relation_live.val = false
-  values_live.val = false
-  for
-    (task, operations) in [(4, second_ops), (2, relation_ops), (1, values_ops)] {
-    @strategy.close_captured_task_output(run, task)
-    (operations.close)()
-    ignore((operations.cleanup_refresh)())
-  }
-  @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
-  @strategy.refresh_captured_retention(run)
-  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-  assert_eq(usage.reserved_execution_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.held_bytes, 0L)
   @mock.close_mock_query_issuer(issuer)
 }
 
@@ -505,71 +428,14 @@ test "standard Host executes independent bounded Relation branches" {
     },
     None,
   ).unwrap()
-  let live = Array::makei(6, _ => Ref(true))
-  let operations = []
-  let outputs = []
-  let rows = []
-  for task in 1..<7 {
-    let inputs = if task == 2 {
-      [outputs[0]]
-    } else if task == 4 {
-      [outputs[2]]
-    } else if task == 5 {
-      [outputs[1]]
-    } else if task == 6 {
-      [outputs[3]]
-    } else {
-      []
-    }
-    let input_rows = if task == 2 {
-      [rows[0]]
-    } else if task == 4 {
-      [rows[2]]
-    } else if task == 5 {
-      [rows[1]]
-    } else if task == 6 {
-      [rows[3]]
-    } else {
-      []
-    }
-    let (ops, output) = run_local_managed_test_task(
-      installed,
-      run,
-      task,
-      inputs,
-      input_rows,
-      task,
-      live[task - 1],
-      execution_quantum=1,
-      require_provider=true,
-    )
-    operations.push(ops)
-    outputs.push(output)
-    rows.push(local_managed_test_rows(ops))
-  }
-  assert_eq(rows[1], ["{\"id\":1,\"label\":\"one\"}"])
-  assert_eq(rows[3], ["{\"id\":3,\"label\":\"three\"}"])
-  assert_eq(rows[4], rows[1])
-  assert_eq(rows[5], ["{\"label\":\"three\",\"id\":3}"])
-  live[4].val = false
-  @strategy.close_captured_task_output(run, 5)
-  (operations[4].close)()
-  ignore((operations[4].cleanup_refresh)())
-  assert_true(@execution.managed_completed_output_available(outputs[5]))
-  assert_true(@execution.managed_completed_output_available(outputs[1]))
-  for task in [6, 4, 3, 2, 1] {
-    live[task - 1].val = false
-    @strategy.close_captured_task_output(run, task)
-    (operations[task - 1].close)()
-    ignore((operations[task - 1].cleanup_refresh)())
-  }
-  @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
-  @strategy.refresh_captured_retention(run)
-  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-  assert_eq(usage.reserved_execution_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.held_bytes, 0L)
+  let left = ["{\"id\":1,\"label\":\"one\"}"]
+  let right = ["{\"id\":3,\"label\":\"three\"}"]
+  check_local_managed_graph_results(installed, run, [
+    ("values_a", "r", left, 1),
+    ("values_a", "s", right, 1),
+    ("consumer_a", "r", left, 0),
+    ("consumer_b", "r", ["{\"label\":\"three\",\"id\":3}"], 0),
+  ])
   @mock.close_mock_query_issuer(issuer)
 }
 
@@ -644,93 +510,13 @@ fn run_standard_host_values_sort_take(
     },
     None,
   ).unwrap()
-  let held = []
-  let operations = []
-  let live = []
-  let advances = []
-  let prefix_tasks = if filter_first || filter_stage { 4 } else { 3 }
-  let total_tasks = prefix_tasks + 2
-  for task in 1..<(total_tasks + 1) {
-    let task_live = Ref(true)
-    let task_advances = Ref(0)
-    let input = if task == 1 {
-      []
-    } else if task <= prefix_tasks {
-      [held[task - 2]]
-    } else {
-      [held[prefix_tasks - 1]]
-    }
-    let input_rows = if task == 1 {
-      []
-    } else if task <= prefix_tasks {
-      [local_managed_test_rows(operations[task - 2])]
-    } else {
-      [local_managed_test_rows(operations[prefix_tasks - 1])]
-    }
-    let (task_ops, output) = run_local_managed_test_task(
-      installed,
-      run,
-      task,
-      input,
-      input_rows,
-      task,
-      task_live,
-      execution_quantum=1,
-      execution_advances=Some(task_advances),
-    )
-    held.push(output)
-    operations.push(task_ops)
-    live.push(task_live)
-    advances.push(task_advances.val)
-  }
-  assert_true(advances[0] > 1)
-  assert_true(advances[1] > 1)
-  assert_true(advances[2] > 1)
-  let sort_index = if filter_first || filter_stage { 2 } else { 1 }
-  let take_index = if filter_first || filter_stage { 3 } else { 2 }
-  let consumer_a_index = prefix_tasks
-  let consumer_b_index = prefix_tasks + 1
-  assert_eq(local_managed_test_rows(operations[sort_index]), [
-    "{\"id\":1,\"label\":\"one\"}", "{\"id\":null,\"label\":\"none\"}",
+  let stage = if separate_stage { "ordered" } else { "values_a" }
+  let rows = ["{\"id\":1,\"label\":\"one\"}"]
+  check_local_managed_graph_results(installed, run, [
+    (stage, "r", rows, 1),
+    ("consumer_a", "r", rows, 0),
+    ("consumer_b", "r", ["{\"label\":\"one\",\"id\":1}"], 0),
   ])
-  assert_eq(local_managed_test_rows(operations[take_index]), [
-    "{\"id\":1,\"label\":\"one\"}",
-  ])
-  assert_eq(local_managed_test_rows(operations[consumer_a_index]), [
-    "{\"id\":1,\"label\":\"one\"}",
-  ])
-  assert_eq(local_managed_test_rows(operations[consumer_b_index]), [
-    "{\"label\":\"one\",\"id\":1}",
-  ])
-  live[consumer_a_index].val = false
-  @strategy.close_captured_task_output(run, prefix_tasks + 1)
-  (operations[consumer_a_index].close)()
-  ignore((operations[consumer_a_index].cleanup_refresh)())
-  assert_false(
-    @execution.managed_completed_output_available(held[consumer_a_index]),
-  )
-  assert_true(
-    @execution.managed_completed_output_available(held[consumer_b_index]),
-  )
-  assert_true(@execution.managed_completed_output_available(held[take_index]))
-  let remaining_tasks = if filter_first || filter_stage {
-    [6, 4, 3, 2, 1]
-  } else {
-    [5, 3, 2, 1]
-  }
-  for task in remaining_tasks {
-    live[task - 1].val = false
-    @strategy.close_captured_task_output(run, task)
-    (operations[task - 1].close)()
-    ignore((operations[task - 1].cleanup_refresh)())
-  }
-  @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
-  @strategy.refresh_captured_retention(run)
-  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-  assert_eq(usage.reserved_execution_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.held_bytes, 0L)
   @mock.close_mock_query_issuer(issuer)
 }
 
@@ -798,62 +584,12 @@ test "standard Host bounds supplied Relation chains and retains two consumers" {
     },
     None,
   ).unwrap()
-  let held = []
-  let operations = []
-  let live = []
-  for task in 1..<7 {
-    let task_live = Ref(true)
-    let source = if task <= 4 { task - 2 } else { 3 }
-    let inputs = if task == 1 { [] } else { [held[source]] }
-    let rows = if task == 1 {
-      []
-    } else {
-      [local_managed_test_rows(operations[source])]
-    }
-    let (task_ops, output) = run_local_managed_test_task(
-      installed,
-      run,
-      task,
-      inputs,
-      rows,
-      task,
-      task_live,
-      execution_quantum=1,
-      require_provider=true,
-    )
-    held.push(output)
-    operations.push(task_ops)
-    live.push(task_live)
-  }
-  assert_eq(local_managed_test_rows(operations[3]), [
-    "{\"id\":2,\"label\":\"two\"}",
+  let rows = ["{\"id\":2,\"label\":\"two\"}"]
+  check_local_managed_graph_results(installed, run, [
+    ("rows", "r", rows, 1),
+    ("consumer_a", "r", rows, 0),
+    ("consumer_b", "r", ["{\"label\":\"two\",\"id\":2}"], 0),
   ])
-  assert_eq(local_managed_test_rows(operations[4]), [
-    "{\"id\":2,\"label\":\"two\"}",
-  ])
-  assert_eq(local_managed_test_rows(operations[5]), [
-    "{\"label\":\"two\",\"id\":2}",
-  ])
-  live[4].val = false
-  @strategy.close_captured_task_output(run, 5)
-  (operations[4].close)()
-  ignore((operations[4].cleanup_refresh)())
-  assert_false(@execution.managed_completed_output_available(held[4]))
-  assert_true(@execution.managed_completed_output_available(held[5]))
-  assert_true(@execution.managed_completed_output_available(held[3]))
-  for task in [6, 4, 3, 2, 1] {
-    live[task - 1].val = false
-    @strategy.close_captured_task_output(run, task)
-    (operations[task - 1].close)()
-    ignore((operations[task - 1].cleanup_refresh)())
-  }
-  @strategy.stop_captured_dag(run)
-  @strategy.close_captured_task_output(run, 0)
-  @strategy.refresh_captured_retention(run)
-  let usage = @resources.ledger_usage(@strategy.captured_dag_ledger(run))
-  assert_eq(usage.reserved_execution_bytes, 0L)
-  assert_eq(usage.reserved_retention_bytes, 0L)
-  assert_eq(usage.held_bytes, 0L)
   @mock.close_mock_query_issuer(issuer)
 }
 

@@ -128,7 +128,7 @@ test "Saved Owners require the current HTTPS RunRead even for a cursor and canno
     .unwrap()
     .unwrap()
   }
-  let (original, selected, before, first, admissible, foreign) = capture
+  let (original, selected, before, first, decisions) = capture
     .with_original_read(_ => {
       let (authority, selected, _) = select(account).unwrap()
       let write = capture
@@ -138,28 +138,25 @@ test "Saved Owners require the current HTTPS RunRead even for a cursor and canno
           "selected-realization",
         )
         .unwrap()
-      let admissible = capture.observed_model_resolution_in_original_read(
-        authority,
-        selected,
-        ConfiguredSubmission(write),
-      )
-      let foreign = capture.observed_model_resolution_in_original_read(
-        authority,
-        { ..selected, scope: "different-original-scope", },
-        ConfiguredSubmission(write),
-      )
-      (
-        authority,
-        selected,
-        retained(),
-        observe(authority, selected),
-        admissible,
-        foreign,
-      )
+      let decisions = [LocalSubmission, ConfiguredSubmission(write)].map(submission => {
+        (
+          capture.observed_model_resolution_in_original_read(
+            authority, selected, submission,
+          ),
+          capture.observed_model_resolution_in_original_read(
+            authority,
+            { ..selected, scope: "different-original-scope", },
+            submission,
+          ),
+        )
+      })
+      (authority, selected, retained(), observe(authority, selected), decisions)
     })
     .unwrap()
-  assert_true(admissible is Ok(ObserveSavedModel))
-  assert_true(foreign is Err(Journal(AuthorizationDenied)))
+  for (admissible, foreign) in decisions {
+    assert_true(admissible is Ok(ObserveSavedModel))
+    assert_true(foreign is Err(Journal(AuthorizationDenied)))
+  }
   guard first is Ok(Ok(first)) else {
     fail("expected a saved Run observation with its original policy")
   }
@@ -174,13 +171,22 @@ test "Saved Owners require the current HTTPS RunRead even for a cursor and canno
     new="\"entry_id\":\"read-run\",\"outcome\":\"deny\"",
   )
   @authorization.admit_account_configuration_json(withdrawn).unwrap() |> ignore
-  let (denied, stale) = capture
+  let (denied, stale, stale_model) = capture
     .with_original_read(_ => {
-      (select(@utf8.encode(withdrawn)), observe(original, selected))
+      (
+        select(@utf8.encode(withdrawn)),
+        observe(original, selected),
+        capture.observed_model_resolution_in_original_read(
+          original,
+          selected,
+          LocalSubmission,
+        ),
+      )
     })
     .unwrap()
   assert_true(denied is Err(Journal(AuthorizationDenied)))
   assert_true(stale is Err(CustodyLost))
+  assert_true(stale_model is Err(Journal(AuthorizationDenied)))
   let (again, after) = capture
     .with_original_read(_ => {
       let (authority, current, _) = select(account).unwrap()

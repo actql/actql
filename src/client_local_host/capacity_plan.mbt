@@ -56,7 +56,8 @@ fn client_local_capacity_plan(
 ) -> ClientLocalCapacityPlan {
   let content_bounds : ClientInstalledContentSchemaBounds? = match content {
     BoundPureContent(original) => Some(original)
-    BoundEffectContent(original) => Some(installed_effect_content_schema_bounds(original))
+    BoundEffectContent(original) =>
+      Some(installed_effect_content_schema_bounds(original))
     NoEffectContent | CheckedModelInputContent(_) => None
   }
   let serialization_scope = match serialization_prefix {

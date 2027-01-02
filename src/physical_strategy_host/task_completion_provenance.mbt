@@ -239,13 +239,17 @@ fn captured_model_unit_outputs_fit_committed_result(
     guard visited.length() < slots else { return false }
     visited[result] = 0
     let mut found = false
-    // Checked graph builders emit all edges for a consumer together in
-    // increasing consumer order. Every producer precedes its consumer.
+    // The carrier builder can emit an unpartitioned downstream Unit's
+    // imports before it emits this Unit's split receiver edges. The reverse
+    // walk is ordered by consumer within this Unit.
     let mut previous_consumer = @graph.graph_task_count(graph)
     for index = @graph.graph_data_count(graph) - 1
         index >= 0
         index = index - 1 {
       let edge = @graph.graph_data_at(graph, index).unwrap()
+      if graph_task_unit_index(graph, edge.consumer) != Some(unit) {
+        continue
+      }
       guard edge.consumer <= previous_consumer else { return false }
       previous_consumer = edge.consumer
       if visited.get(edge.consumer) != Some(0) ||

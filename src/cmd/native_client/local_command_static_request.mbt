@@ -207,7 +207,7 @@ fn LocalCommandPreparationOriginal::prepare_static_request_read(
     root,
     operation: "check",
     arguments: child,
-    retained_intent: None,
+    computation: UnpreparedRequest,
   }
   command_preparation_result(
     self.prepare_business_request_capacity_read(

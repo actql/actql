@@ -253,9 +253,17 @@ test "epoch command reuses its actual custody and authentication without renewin
     database.read("client_submission_epoch", "authority").unwrap().revision,
     row.revision,
   )
+  let concurrent = epoch_test_database("epoch-command-once")
+  let other = open_native_client_epoch_authority(concurrent, crypto, 1000.0).unwrap()
+  other.issue_epoch(scope, true, 1001.0).unwrap() |> ignore
+  let advanced = concurrent
+    .read("client_submission_epoch", "authority")
+    .unwrap()
+  assert_eq(advanced.revision, row.revision + 1L)
+  concurrent.close_checked().unwrap()
   calls.clear()
-  // Advancing actual time still makes the original token expire, performs its
-  // one real CAS, and retains that successor only after actual COMMIT.
+  // Refresh in the same Write before advancing past the other connection.
+  // The original token still expires and COMMIT retains the successor.
   assert_eq(
     authority
     .verify_epoch_with_operations(epoch, scope, true, 1100.0, operations~)
@@ -268,7 +276,16 @@ test "epoch command reuses its actual custody and authentication without renewin
     .length(),
     1,
   )
-  assert_false(calls.any(call => call.has_prefix("read:")))
+  assert_eq(
+    calls
+    .filter(call => call == "read:client_submission_epoch:authority")
+    .length(),
+    1,
+  )
+  assert_eq(
+    database.read("client_submission_epoch", "authority").unwrap().revision,
+    advanced.revision + 1L,
+  )
   calls.clear()
   assert_eq(
     authority

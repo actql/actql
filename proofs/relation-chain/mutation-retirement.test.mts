@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 import {retirementCases, selectCases, retirementWitness, requireRetirementDetection, requireNormalLifetime} from './mutation-retirement.mjs';
 const root = new URL('../../', import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
-const old = ['reset-consumed-budget','omit-handoff-accounting','fresh-budget-for-next-child','cleanup-reenters-advance','handoff-failure-drops-children','pending-cleanup-reported-complete','cancel-not-forwarded-to-session','row-adapter-cumulative-as-delta','premature-chain-terminal'].map(id => [id] as const);
+const old = ['carry-work-through-completion','omit-handoff-accounting','subtract-handoff-from-child-limit','cleanup-reenters-advance','successor-failure-drops-children','pending-cleanup-reported-complete','cancel-not-forwarded-to-session','row-adapter-cumulative-as-delta','premature-chain-terminal'].map(id => [id] as const);
 const all = [...old, ...retirementCases];
 test('default mutation plan retains nine original and all three retirement obligations', () => {
   assert.deepEqual(selectCases(all, []), all);

@@ -297,14 +297,13 @@ async fn LocalCommandPreparationOriginal::run_original_model_resume(
     root: input_root,
     operation: command,
     arguments: child,
-    retained_intent: Some(intent),
+    computation: SavedComputation(intent),
   }
   command_preparation_result(
     self.prepare_business_request_capacity(
       capture,
       input,
       installation=Some(installation),
-      saved_computation=selected is CheckpointModelReplay(_),
     ),
   )
   self.begin_business_request(capture)

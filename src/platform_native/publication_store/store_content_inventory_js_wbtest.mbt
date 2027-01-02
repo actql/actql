@@ -135,13 +135,15 @@ test "a Store reopens 101 original Content receipts without rewriting or reservi
           identities[index],
         )
         let received : Array[Byte] = []
-        restored
-        .stage_effect_content(Captured(original), reference, 8, () => true, chunk => {
+        let current = () => true
+        let stage = fn(chunk : Bytes) {
           for byte in chunk {
             received.push(byte)
           }
           Ok(())
-        })
+        }
+        restored
+        .stage_effect_content(Captured(original), reference, 8, current, stage)
         .unwrap()
         assert_eq(Bytes::from_array(received), bytes)
         assert_true(restored.writer is None && restored.reader is None)
@@ -155,8 +157,38 @@ test "a Store reopens 101 original Content receipts without rewriting or reservi
           assert_true(restored.retry_cleanup().unwrap())
           assert_true(restored.retry_cleanup().unwrap())
           assert_eq(refused_routes.val, before_return)
-          assert_false(@admitted.reference_available(reference))
+          assert_true(restored.closed && restored.reader is None)
+          assert_true(restored.matches_confirmed(original))
+          received.clear()
+          assert_true(
+            restored.stage_effect_content(
+              Captured(original),
+              reference,
+              8,
+              current,
+              stage,
+            )
+            is Err(RecoveryRequired),
+          )
+          assert_true(received.is_empty())
+          assert_eq(refused_routes.val, before_return)
           refuse_route.val = false
+          let reopened = store
+            .prepare_captured_content_custody(original, holding)
+            .unwrap()
+          reopened.restore().unwrap()
+          reopened.confirm(8).unwrap()
+          reopened
+          .stage_effect_content(
+            Captured(original),
+            reference,
+            8,
+            current,
+            stage,
+          )
+          .unwrap()
+          assert_eq(Bytes::from_array(received), bytes)
+          assert_true(reopened.retry_cleanup().unwrap())
         } else {
           assert_true(restored.retry_cleanup().unwrap())
         }

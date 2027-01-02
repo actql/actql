@@ -832,7 +832,7 @@ jobs:
         run: |
           node proofs/bounded-session/check.mjs
           node proofs/events-bridge/check.mjs
-      - name: Check relation chain and retirement models
+      - name: Check relation operation work, stop and retirement models
         run: |
           node proofs/relation-chain/check.mjs
           node proofs/relation-chain/retirement-check.mjs
@@ -1621,6 +1621,7 @@ jobs:
             approvalConnector: 'kintone'});
           NODE
           cp --parents scripts/owned-scratch.mjs scripts/fixtures/committed-effect-approval.fixture.mjs \
+            scripts/fixtures/committed-model-settlement.fixture.mjs \
             adapters/store-local/local-sqlite-format.generated.mjs \
             adapters/connectors/kintone/test/{kintone-delete-rows,adopted-kintone-delete}.fixture.mjs "$approval"
           # Keep failures from a stuck Kintone fixture visible and let later connector checks run.

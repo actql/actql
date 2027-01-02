@@ -1652,6 +1652,12 @@ fn local_values_group_program(variant : String) -> String {
 
 ///|
 fn local_values_append_program(variant : String) -> String {
+  if variant == "imported_self" {
+    return local_values_append_program("imported").replace(
+      old="\"stage\":\"append_right\"",
+      new="\"stage\":\"append_left\"",
+    )
+  }
   if variant == "imported_filter" {
     return local_values_append_program("imported").replace(
       old="\"append\":{\"with\":\"r\"},\"as\":\"out\"}",

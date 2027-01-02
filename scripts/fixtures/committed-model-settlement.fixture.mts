@@ -176,16 +176,22 @@ export function stopAfterCommittedSourceReceipt({
   return () => { DatabaseSync.prototype.exec = original; };
 }
 
-export function readModelResponseCommits(path: string, runDefinitionCid: string) {
+export function readModelResponseCommits(path: string, selectedDefinition?: string) {
   const database = new DatabaseSync(path, {readOnly: true});
   try {
     database.exec('BEGIN');
-    const run = database.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS body, json_extract(json_extract(CAST(body AS TEXT),
-      '$.run_definition'), '$.run_id') AS runId FROM actql_records
-      WHERE namespace = 'client_runs'
-        AND json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?`)
-      .get(runDefinitionCid);
-    assert(typeof run?.runId === 'string' && typeof run.record_key === 'string');
+    const runs = database.prepare(`SELECT record_key, revision, CAST(body AS TEXT) AS body,
+      json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_id') AS runId,
+      json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') AS definition
+      FROM actql_records
+      WHERE namespace = 'client_runs' AND
+        (? IS NULL OR json_extract(json_extract(CAST(body AS TEXT), '$.run_definition'), '$.run_definition_cid') = ?)`)
+      .all(selectedDefinition ?? null, selectedDefinition ?? null);
+    assert.equal(runs.length, 1);
+    const run = runs[0]!;
+    const runDefinitionCid = run.definition;
+    assert(typeof runDefinitionCid === 'string' && typeof run.runId === 'string' &&
+      typeof run.record_key === 'string');
     const rows = database.prepare(`SELECT original.record_key, original.body, settlement.body AS settlement
       FROM actql_records AS original LEFT JOIN actql_records AS settlement
         ON settlement.namespace = 'client_model_call_settlements' AND settlement.record_key = original.record_key
@@ -231,7 +237,7 @@ export function readModelResponseCommits(path: string, runDefinitionCid: string)
       assert(typeof total === 'number' && Number.isSafeInteger(total) && total >= 0);
       return total;
     };
-    return {runId: run.runId, revision: Number(run.revision), checkpointId,
+    return {runId: run.runId, runDefinitionCid, revision: Number(run.revision), checkpointId,
       resolutionCid: current?.resolution_cid as string | undefined, expires, calls, publicIndex: count('public_index'),
       committedResults: count('committed_result')};
   } finally {database.close();}

@@ -1190,14 +1190,18 @@ test "funded warm INFER projection counts the original journal before the outer 
 }
 
 ///|
-fn measured_model_inventory_program(eight_model_stages : Int32) -> String {
+fn measured_model_inventory_program(
+  models_per_stage : Int32,
+  extended_stages : Int32,
+) -> String {
   let input =
     #|{"id":"input","inputs":{},"steps":[{"values":{"schema":{"id":{"type":"string","nullable":false}},"rows":[{"id":"a"}]},"as":"items"}],"results":{"rows":{"from":"items","fields":["id"]}}}
   let stages = [input]
   let mut previous = "input"
   for index in 0..<31 {
     let name = "model_" + index.to_string()
-    let models = if index < eight_model_stages { 8 } else { 7 }
+    let models = models_per_stage +
+      (if index < extended_stages { 1 } else { 0 })
     let steps = []
     let mut upstream = "rows"
     for model in 0..<models {
@@ -1229,8 +1233,14 @@ test "measured Model Plan keeps original CID across cold material admission at t
   let sequence = client_standard_values_sequence_limits()
   let preparation = client_standard_program_preparation_limits()
   let manifests = run_materials_manifests()
-  for (stages, models) in [(15, 232), (23, 240)] {
-    let authored = measured_model_inventory_program(stages)
+  for
+    (per_stage, extended, models) in [
+      (7, 15, 232),
+      (7, 23, 240),
+      (6, 18, 204),
+      (6, 19, 205),
+    ] {
+    let authored = measured_model_inventory_program(per_stage, extended)
     assert_true(
       @utf8.encode(authored).length() <=
       preparation.checking.input.source.max_input_bytes,
@@ -1275,6 +1285,11 @@ test "measured Model Plan keeps original CID across cold material admission at t
     assert_eq(explicit.plan.plan.cid, initial.plan.plan.cid)
     let short = { ..exact, max_executable_plan_bytes: bytes - 1, }
     assert_true(issue(measure(short)) is Err(Plan(Encoding)))
+    // The larger programs exercise the Plan writer. Only material that can
+    // enter the original first Write can proceed to Model execution.
+    if models >= 232 {
+      continue
+    }
     let compiled = issue_client_task_compiled_run(
       prepared,
       initial,
@@ -1282,11 +1297,95 @@ test "measured Model Plan keeps original CID across cold material admission at t
       "sha256:" + "b".repeat(64),
       "2099-01-01T00:00:00.000Z",
     ).unwrap()
+    let policy = source_free_policy_originals_fixture()
+    let compiled = with_client_infer_result_policy(
+      compiled,
+      @publication.captured_effect_dependency_body_cid(policy),
+      @publication.captured_effect_dependency_body_json(policy),
+      65536,
+      8192,
+      64,
+    ).unwrap()
     let definition = issue_client_compiled_run_definition(
       compiled, "complete-model-reads", "same-original", "2026-11-04T00:00:00.000Z",
       "2099-01-01T00:00:00.000Z",
     ).unwrap()
-    let wire = issue_infer_run_materials_fixture(compiled, definition)
+    let request = infer_run_materials_fixture_request(prepared)
+    let original = issue_original_client_captured_infer_run_materials(
+      request,
+      compiled,
+      definition,
+      None,
+      (_, _, _, _) => true,
+    ).unwrap()
+    let cap = @remote.REMOTE_RUN_MATERIALS_MAX_BYTES
+    let bytes = @utf8.encode(original.wire).length()
+    assert_eq(bytes <= cap, models == 204)
+    let funding_calls = Ref(0)
+    let first_write = prepare_client_local_node_infer_first_write_materials(
+      original,
+      (_, _) => {
+        funding_calls.val += 1
+        true
+      },
+      () => true,
+    )
+    if models == 205 {
+      // This result is required to stage acceptance and hand off to the
+      // installed Model driver. No resource construction or Write begins.
+      assert_true(first_write is Err(CapacityExceeded))
+      assert_eq(funding_calls.val, 0)
+      continue
+    }
+    let (policy_originals, cid, rows) = first_write
+      .unwrap()
+      .journal_inputs(request, compiled, definition)
+      .unwrap()
+    assert_true(funding_calls.val > 0)
+    assert_eq(policy_originals, source_free_policy_originals_wire)
+    let key = client_request_scope_cid(request)
+    check_client_first_task_material_slots(
+      key,
+      rows,
+      (_, _) => Ok(true),
+      "missing or foreign original material",
+    ).unwrap()
+    let original_observation = capture_client_run_observation_originals(
+      compiled, definition,
+    ).unwrap()
+    let accepted = prepare_client_run_journal_initial_append(
+      request,
+      definition,
+      (0, 0L),
+      run_observation_originals=Some(original_observation.wire().unwrap()),
+      task_materials_cid=Some(cid),
+      publication_policy_originals=Some(policy_originals),
+    ).unwrap()
+    let (_, saved_run) = accepted.admission_writes()
+    let (record, _, _) = decode_client_run_journal_row_with_retained_identity(
+      saved_run.physical().body,
+      request,
+      definition,
+      require_retained_identity=true,
+    ).unwrap()
+    assert_eq(record.task_materials_cid, Some(cid))
+    let wire = read_client_task_material_original(
+      key,
+      record.task_materials_cid.unwrap(),
+      (table, key) => {
+        if table != "client_task_run_materials" {
+          return Err("foreign material namespace")
+        }
+        Ok(
+          rows
+          .iter()
+          .find_first(row => row.0 == key)
+          .map(row => { key, body: row.1, revision: 0L, }),
+        )
+      },
+      "missing or foreign original material",
+    ).unwrap()
+    assert_eq(wire, original.wire)
     let measurement = Ref(0)
     let funding = Ref(0)
     let restored = admit_client_infer_run_materials(

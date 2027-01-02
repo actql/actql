@@ -98,14 +98,23 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   }
   // A retained original cannot be downgraded into this Native profile. Refuse
   // before configuration binding, input construction or the first compiler.
-  let retained_intent = match resumed_input {
-    Some(original) => Some(@local_host.native_client_submitted_intent(original))
-    None => original_input.map(value => value.1)
+  let computation = match (resumed_input, original_input) {
+    (Some(original), _) =>
+      SavedComputation(@local_host.native_client_submitted_intent(original))
+    (None, Some((_, intent))) => PreparedRequest(intent)
+    (None, None) => UnpreparedRequest
   }
-  if retained_intent is Some(intent) &&
-    @run_host.client_submitted_intent_execution_profile(intent) == Debug {
-    self.retain_primary(CommandApplication("LocalExecutionProfileUnsupported"))
-    stop("LocalExecutionProfileUnsupported")
+  match computation {
+    PreparedRequest(intent) | SavedComputation(intent) if @run_host.client_submitted_intent_execution_profile(
+        intent,
+      ) ==
+      Debug => {
+      self.retain_primary(
+        CommandApplication("LocalExecutionProfileUnsupported"),
+      )
+      stop("LocalExecutionProfileUnsupported")
+    }
+    _ => ()
   }
   let configuration_name = configuration.configuration_name
   let configuration_body = configuration.configuration_body
@@ -230,14 +239,13 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     root: input_root,
     operation,
     arguments: child,
-    retained_intent,
+    computation,
   }
   command_preparation_result(
     self.prepare_business_request_capacity(
       capture,
       producer,
       installation=Some(run_installation),
-      saved_computation=resumed_input is Some(_),
     ),
     stage=Some("business-request-capacity"),
   )
