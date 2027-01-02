@@ -1301,6 +1301,9 @@ async fn retained_effect_whole_source_export_control(
     )
     let inputs = @strategy.pin_captured_effect_sources(captured, 10).unwrap()
     assert_eq(@strategy.captured_effect_local_result_count(inputs), 2)
+    assert_true(@strategy.captured_effect_dependency_includes_unit(inputs, 0))
+    assert_true(@strategy.captured_effect_dependency_includes_unit(inputs, 1))
+    assert_false(@strategy.captured_effect_dependency_includes_unit(inputs, 2))
     let originals : Array[@strategy.CapturedEffectLocalResultExport] = []
     if verify_provenance {
       for index, original in identities {
@@ -1512,6 +1515,7 @@ async fn retained_effect_whole_source_export_control(
       owned.close()
     }
     assert_true(@strategy.release_captured_effect_inputs(inputs))
+    assert_false(@strategy.captured_effect_dependency_includes_unit(inputs, 0))
     if verify_provenance {
       for original in originals {
         let result = @strategy.captured_effect_local_result_export_result(

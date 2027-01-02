@@ -202,6 +202,8 @@ pub fn captured_effect_completed_input_matches(CapturedEffectRunDAG, Int32, Int3
 
 pub fn captured_effect_create_proposal_assignment_count(CapturedEffectProposalPlan) -> Int32?
 
+pub fn captured_effect_dependency_includes_unit(CapturedEffectInputs, Int32) -> Bool
+
 pub fn captured_effect_dependency_port_census_geometry(CapturedEffectDependencyPortCensus) -> (Int32, Int32, Int32, Int32, Int64)
 
 pub fn captured_effect_dependency_unit_count(CapturedEffectRunDAG) -> Int32

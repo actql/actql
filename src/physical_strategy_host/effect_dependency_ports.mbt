@@ -169,6 +169,33 @@ pub fn captured_effect_local_result_task(
 }
 
 ///|
+/// The pinned inventory is in the original Unit order. It excludes Units
+/// held only by ordinary Run publication.
+pub fn captured_effect_dependency_includes_unit(
+  value : CapturedEffectInputs,
+  unit : Int32,
+) -> Bool {
+  if !value.live || value.run.captured.stopped {
+    return false
+  }
+  let mut lower = 0
+  let mut upper = value.local_results.length()
+  while lower < upper {
+    let middle = lower + (upper - lower) / 2
+    let stage = value.local_results[middle].stage
+    if stage == unit {
+      return true
+    }
+    if stage < unit {
+      lower = middle + 1
+    } else {
+      upper = middle
+    }
+  }
+  false
+}
+
+///|
 /// Resolve a member to its exact checked local Result occurrence, not just
 /// another Result with the same shape or bytes.
 pub fn captured_effect_local_result_matches_member(

@@ -237,6 +237,12 @@ fn NativeLocalFileEffectWork::prepare_model_effect_dependency_inventory(
   if !self.model_source_units.is_empty() {
     let limits = self.first._retained_models[0]._retained_limits
     for unit in self.model_source_units {
+      if !@strategy.captured_effect_dependency_includes_unit(
+          proposals.inputs,
+          unit.unit,
+        ) {
+        continue
+      }
       guard unit.manifest is Some(manifest) && unit.original is Some(original) else {
         raise NativeLocalEffectPreviewIssue::DependencyInventoryUnavailable
       }
