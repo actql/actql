@@ -34,7 +34,8 @@ type Submission = {
   version: unknown; run_state_original?: unknown; run_state_revision?: unknown;
   run_state_key?: unknown; reference?: unknown; phase?: unknown; run_admission: string;
 };
-type Run = {run_definition: string; publication_binding: string; publication_policy_originals: unknown};
+type Run = {run_definition: string; publication_binding: string; publication_policy_originals: unknown;
+  source_progress?: string};
 type Definition = {run_id: string; run_definition_cid: string};
 type TerminalState = Record<string, unknown> & {revision: number; updated_at: string; result_availability: unknown};
 type CustodyOptions = {
@@ -42,6 +43,7 @@ type CustodyOptions = {
   authority: string; namespace: string; provider: string; expectedPolicyWire: string;
   expectedResponseViews: ReadonlyMap<string, string>; publicationContracts: readonly PublicationContract[];
   terminal?: TerminalModel | null; dependent?: DependentModel | null; enteredRawAbsent?: boolean;
+  capturedSources?: readonly (readonly [stage: number, input: number])[];
   providerByTask?: ReadonlyMap<string, string> | null; singleEffect?: boolean;
 };
 type EntryOwner = {run_definition_cid: string};
@@ -236,6 +238,7 @@ function inspectTerminalRun(journal: DatabaseSync, store: DatabaseSync,
 export async function inspectNativeModelCustody({
   journalPath, storePath, runId, attempts, tasks, authority, namespace, provider, expectedPolicyWire, expectedResponseViews,
   publicationContracts, terminal = null, dependent = null, enteredRawAbsent = false, providerByTask = null, singleEffect = false,
+  capturedSources = [],
 }: CustodyOptions) {
   assert(!(terminal && dependent));
   assert(!singleEffect || (!terminal && !dependent));
@@ -294,7 +297,8 @@ export async function inspectNativeModelCustody({
     try {
       const originalResultContracts = inspectRetainedResultContracts(store, publicationContracts);
       const cells = readRecords(store, 'model_evidence_custody',
-        settledCount * (settledRoles.length + 1) + (dependent ? 1 : 0) - Number(enteredRawAbsent),
+        capturedSources.length + settledCount * (settledRoles.length + 1) +
+        (dependent ? 1 : 0) - Number(enteredRawAbsent),
         evidenceRecordBytes);
       const claimedTasks = new Set();
       const scopes = new Set();
@@ -306,6 +310,23 @@ export async function inspectNativeModelCustody({
         cells.delete(key);
         return cid(row.body);
       };
+      const progress: unknown = capturedSources.length === 0 ? [] : JSON.parse(run.source_progress ?? 'null');
+      assert(Array.isArray(progress));
+      assert.equal(progress.length, capturedSources.length);
+      const sourceEvidence = capturedSources.map(([stage, input], slot) => {
+        const receipt: unknown = progress[slot];
+        assert(Array.isArray(receipt));
+        assert.equal(receipt.length, 6);
+        const [savedStage, savedInput, lookup, phase, captureCid, revision] = receipt;
+        assert.deepEqual([savedStage, savedInput, lookup, phase], [stage, input, null, 'received']);
+        requireCid(captureCid);
+        assert(typeof revision === 'string');
+        assert.match(revision, /^[1-9][0-9]*$/u);
+        const holding = cid(canonicalText({role: 'source_evidence',
+          run_definition_cid: definition.run_definition_cid, slot,
+          store_authority_cid: authority, version: 'actql-model-private-holding/0.1'}));
+        return {stage, input, captureCid, revision, holding, holdingBodyCid: takeCell(holding)};
+      });
       const observed: ObservedAttempt[] = [];
       let receiver: Receiver | null = null;
       for (const attempt of [...selectedAttempts].sort()) {
@@ -420,6 +441,7 @@ export async function inspectNativeModelCustody({
       assert.deepEqual(fileGeneration(journalPath), originalJournal);
       assert.deepEqual(fileGeneration(storePath), originalStore);
       return {runId, definition: definition.run_definition_cid, authority, policy, observed, originalResultContracts,
+        ...(sourceEvidence.length === 0 ? {} : {sourceEvidence}),
         ...(receiver === null ? {} : {receiver}), ...(terminalRun === null ? {} : {terminalRun}),
         ...(beforeReply ? {submissionBeforeReply} : {})};
     } finally { store.close(); }

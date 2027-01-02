@@ -1344,6 +1344,7 @@ export async function observeInstalledModel<Image extends {role: string}>({root,
       requireSends(0);
       const dependencyCustody = {
         ...custodyOptions, publicationContracts: [],
+        capturedSources: [[0, 0], [0, 1]] as const,
         expectedPolicyWire: canonicalText(joined.finalResultPolicy),
         expectedResponseViews: joined.modelRawResponseViews,
       };

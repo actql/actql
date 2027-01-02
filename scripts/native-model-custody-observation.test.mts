@@ -52,6 +52,7 @@ async function writeControlledRecords(t: TestContext,
     identity: knownCid(role), wire: JSON.stringify({fixture: role}),
   }));
   const records: [namespace: string, key: string, body: Uint8Array][] = [];
+  const capturedSources = dependent === 'lost-reply' ? [[0, 0], [0, 1]] as const : [];
   const store = new DatabaseSync(storePath);
   let rawKey;
   let storeBinding;
@@ -63,6 +64,11 @@ async function writeControlledRecords(t: TestContext,
     const putResult = store.prepare("INSERT INTO actql_records VALUES ('publication_contract', ?, 0, ?)");
     for (const {identity, wire} of publicationContracts) putResult.run(identity, Buffer.from(wire));
     const putCell = store.prepare("INSERT INTO actql_records VALUES ('model_evidence_custody', ?, 0, ?)");
+    for (const [slot] of capturedSources.entries()) {
+      const holding = knownCid(canonicalText({role: 'source_evidence', run_definition_cid: definition,
+        slot, store_authority_cid: authority, version: 'actql-model-private-holding/0.1'}));
+      putCell.run(holding, Buffer.from('sealed source evidence ' + slot));
+    }
     for (const [i, attempt] of attempts.entries()) {
       const slot = knownCid('slot ' + i), scope = knownCid('invocation scope ' + i);
       const fixed_request_cid = knownCid('request body ' + i);
@@ -127,6 +133,8 @@ async function writeControlledRecords(t: TestContext,
     journal.exec(recordTable);
     records.push(['client_runs', knownCid('journal run'), Buffer.from(JSON.stringify({
       publication_binding: storeBinding, run_definition: JSON.stringify({run_id: runId, run_definition_cid: definition}),
+      source_progress: canonicalText(capturedSources.map(([stage, input], slot) =>
+        [stage, input, null, 'received', knownCid('capture ' + slot), String(slot + 1)])),
       publication_policy_originals: JSON.stringify({
         bodies: [expectedPolicyWire, ...policyBodies.map(({body}) => body)]
           .map(body => ({body, cid: knownCid(body), kind: 'data_policy'})),
@@ -157,7 +165,7 @@ async function writeControlledRecords(t: TestContext,
     for (const record of records) putRecord.run(...record);
   } finally { journal.close(); }
   return {query: {journalPath, storePath, runId, attempts, tasks, authority, namespace, provider,
-    expectedPolicyWire, expectedResponseViews, publicationContracts,
+    expectedPolicyWire, expectedResponseViews, publicationContracts, capturedSources,
     ...(terminal ? {terminal: {submissionId, diagnostic}} : {}), ...(singleEffect ? {singleEffect} : {}),
     ...(dependent ? {dependent: {loss: dependent === 'lost-reply',
       receiverRateLimited: dependent === 'rate-limited', submissionId}, providerByTask} : {})}, rawKey};
@@ -344,6 +352,11 @@ test('dependent loss retains only the original producer settlement and a receivi
   assert.equal(before.terminalRun!.state.status, 'needs_reconciliation');
   assert.deepEqual(before.observed.map(({attempt}) => attempt), [query.attempts[0]]);
   assert.equal(before.receiver!.attempt, query.attempts[1]);
+  assert.deepEqual(before.sourceEvidence?.map(({stage, input, captureCid, holdingBodyCid}) =>
+    ({stage, input, captureCid, holdingBodyCid})), [0, 1].map(input => ({stage: 0, input,
+    captureCid: knownCid('capture ' + input), holdingBodyCid: knownCid('sealed source evidence ' + input)})));
+  await assert.rejects(inspectNativeModelCustody({...query, capturedSources: [[0, 1], [0, 0]]}),
+    {code: 'ERR_ASSERTION'});
   await withMissingNativeModelFixtureCell(query.storePath, rawKey!, async () => {
     await assert.rejects(inspectNativeModelCustody(query), /Unexpected record count/u);
     const omitted = await inspectNativeModelCustody({...query, enteredRawAbsent: true});
