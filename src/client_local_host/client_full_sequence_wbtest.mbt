@@ -103,34 +103,45 @@ test "split Local tasks prepare each original Fragment once and retain just the 
     assets.ordered,
   ).unwrap()
   for count in [10, 20, 50] {
-    let steps = [
+    let stages = [
       (
-        #|{"as":"a","values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]}}
+        #|{"id":"left","inputs":{},"steps":[{"as":"a","values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":1}]}}],"results":{"rows":{"from":"a","fields":["id"]}}}
       ),
       (
-        #|{"as":"b","values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":2}]}}
+        #|{"id":"right","inputs":{},"steps":[{"as":"b","values":{"schema":{"id":{"type":"number","nullable":false}},"rows":[{"id":2}]}}],"results":{"rows":{"from":"b","fields":["id"]}}}
       ),
       (
-        #|{"from":"a","append":{"with":"b"},"as":"s0"}
+        #|{"id":"s0","inputs":{"a":{"result":{"stage":"left","result":"rows"}},"b":{"result":{"stage":"right","result":"rows"}}},"steps":[{"from":"a","append":{"with":"b"},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id"]}}}
       ),
     ]
+    let fields = ["\"id\""]
     let mut field = "id"
     for index in 1..<=count {
-      let input = index - 1
-      if index % 2 == 1 {
-        steps.push(
-          "{\"from\":\"s\{input}\",\"derive\":{\"n\{index}\":\"\{field} + 1\"},\"as\":\"s\{index}\"}",
-        )
-        field = "n\{index}"
+      let previous = index - 1
+      let operation = if index % 2 == 1 {
+        let output = "n\{index}"
+        let operation = "{\"from\":\"r\",\"derive\":{\"\{output}\":\"\{field} + 1\"},\"as\":\"out\"}"
+        field = output
+        fields.push("\"\{field}\"")
+        operation
       } else {
-        steps.push(
-          "{\"from\":\"s\{input}\",\"filter\":\"\{field} >= 0\",\"as\":\"s\{index}\"}",
-        )
+        "{\"from\":\"r\",\"filter\":\"\{field} >= 0\",\"as\":\"out\"}"
       }
+      let projection = if index == count {
+        "\"\{field}\""
+      } else {
+        fields.join(",")
+      }
+      stages.push(
+        "{\"id\":\"s\{index}\",\"inputs\":{\"r\":{\"result\":{\"stage\":\"s\{previous}\",\"result\":\"rows\"}}},\"steps\":[\{operation}],\"results\":{\"rows\":{\"from\":\"out\",\"fields\":[\{projection}]}}}",
+      )
     }
-    let operations = steps.join(",")
-    let program = "{\"version\":\"actql/0.1\",\"id\":\"fragment-generation-count\",\"stages\":[{\"id\":\"source\",\"inputs\":{},\"steps\":[\{operations}],\"results\":{\"rows\":{\"from\":\"s\{count}\",\"fields\":[\"\{field}\"]}}}],\"results\":{\"answer\":{\"from\":{\"stage\":\"source\",\"result\":\"rows\"}}}}"
-    let prepared = single_installed_prepared(document=program)
+    let units = stages.join(",")
+    let program = "{\"version\":\"actql/0.1\",\"id\":\"fragment-generation-count\",\"stages\":[\{units}],\"results\":{\"answer\":{\"from\":{\"stage\":\"s\{count}\",\"result\":\"rows\"}}}}"
+    let prepared = single_installed_task_inventory_prepared(
+      program,
+      stages.length(),
+    )
     let graph = @publication_host.prepared_client_graph(prepared)
     assert_eq(@strategy.graph_task_count(graph), count + 3)
     let mut created = 0

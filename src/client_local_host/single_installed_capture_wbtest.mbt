@@ -3,6 +3,7 @@
 // installed Host ceiling is established by this portable owner test.
 fn single_installed_prepared(
   document~ : String = source_query_original_document,
+  limits~ : @publication_host.ClientProgramPreparationLimits = @publication_host.client_standard_program_preparation_limits(),
 ) -> @publication_host.PreparedClientProgram {
   let environment = @publication_host.admit_client_check_environment(
     source_query_original_environment,
@@ -15,8 +16,36 @@ fn single_installed_prepared(
     Json,
     environment,
     None,
-    @publication_host.client_standard_program_preparation_limits(),
+    limits,
   ).unwrap()
+}
+
+///|
+// These whiteboxes verify the physical Task inventory and resource lifetime.
+// Keep the usual checker whenever the fixture fits its authoring Stage limit.
+fn single_installed_task_inventory_prepared(
+  document : String,
+  authored_stages : Int32,
+) -> @publication_host.PreparedClientProgram {
+  let limits = @publication_host.client_standard_program_preparation_limits()
+  let checking = limits.checking
+  let input = checking.input
+  let compilation = checking.compilation
+  let structure = compilation.structure
+  let checking : @checked.CheckLimits = {
+    input: {
+      ..input,
+      max_stages: Int32::max(input.max_stages, authored_stages),
+    },
+    compilation: {
+      ..compilation,
+      structure: {
+        ..structure,
+        stages: Int32::max(structure.stages, authored_stages),
+      },
+    },
+  }
+  single_installed_prepared(document~, limits={ ..limits, checking, })
 }
 
 ///|
