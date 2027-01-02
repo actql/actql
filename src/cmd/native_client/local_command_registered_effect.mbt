@@ -81,7 +81,6 @@ fn LocalCommandPreparationOriginal::registered_create_transport(
       Some(_) => false
     }
   }
-  self.http_sources.retain(close)
   let sizing = native_registered_create_sizing()
   {
     sizing,
@@ -92,13 +91,21 @@ fn LocalCommandPreparationOriginal::registered_create_transport(
         physical,
         sizing.secret_bytes,
         returned,
+        close,
         operation,
       )
     },
     unsent: @http.Closed,
     return_transport: () => {
-      returned.val is None ||
-      operation.return_original_work_http_transport(close)
+      if returned.val is None {
+        true
+      } else {
+        let confirmed = operation.return_original_work_http_transport(close)
+        if returned.val is None {
+          self.http_sources.acknowledge_returned(close)
+        }
+        confirmed
+      }
     },
   }
 }
@@ -111,6 +118,7 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
   physical : @local_host.NativeRegisteredCreateHttp,
   secret_bytes : Int32,
   returned : Ref[(() -> Bool)?],
+  close : () -> Bool,
   operation : @local_host.NativeLocalStoreOperation,
 ) -> Result[
   @raw_resource.NativeLocalCredentialExchange[@http.NativeHttpIssue],
@@ -159,24 +167,25 @@ fn LocalCommandPreparationOriginal::lend_registered_effect_http(
     guard returned.val is None else {
       return Err(@effect.DefinitelyNotSent(@http.Closed))
     }
-    let client = match
-      library.create_authenticated_client_with_custody(
-        "",
-        RequestBearer,
-        physical.max_response_bytes.to_int64(),
-        5000,
-        30000,
-        system_roots=true,
-      ) {
-      Ok(value) => value
-      Err(CleanupRequired(pending)) => {
-        returned.val = Some(() => pending.retry_cleanup() is Ok(_))
-        return Err(@effect.DefinitelyNotSent(@http.Closed))
-      }
+    let acquired = library.create_authenticated_client_with_custody(
+      "",
+      RequestBearer,
+      physical.max_response_bytes.to_int64(),
+      5000,
+      30000,
+      system_roots=true,
+    )
+    returned.val = match acquired {
+      Ok(client) => Some(() => client.close_checked() is Ok(_))
+      Err(CleanupRequired(pending)) =>
+        Some(() => pending.retry_cleanup() is Ok(_))
       Err(RefusedBeforeAcquisition(issue)) =>
         return Err(@effect.DefinitelyNotSent(issue))
     }
-    returned.val = Some(() => client.close_checked() is Ok(_))
+    self.http_sources.retain(close)
+    guard acquired is Ok(client) else {
+      return Err(@effect.DefinitelyNotSent(@http.Closed))
+    }
     @raw_resource.native_credential_http_exchange(
       client,
       secret_bytes,

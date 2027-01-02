@@ -18,9 +18,22 @@ pub fn NativeLocalHttpSourceCleanup::retain(
 }
 
 ///|
-pub fn NativeLocalHttpSourceCleanup::close(self : Self) -> Bool {
-  // A Site return can remain pending while the Journal is still open.
-  self.closing = true
+/// Remove the same loan after the caller has its actual physical return ACK.
+pub fn NativeLocalHttpSourceCleanup::acknowledge_returned(
+  self : Self,
+  close : () -> Bool,
+) -> Unit {
+  for index, original in self.returns {
+    if physical_equal(original, close) {
+      ignore(self.returns.remove(index))
+      return
+    }
+  }
+}
+
+///|
+/// Return the outstanding loans without retiring the enclosing Read owner.
+pub fn NativeLocalHttpSourceCleanup::return_children(self : Self) -> Bool {
   while self.returns.last() is Some(close) {
     if !close() {
       return false
@@ -28,6 +41,13 @@ pub fn NativeLocalHttpSourceCleanup::close(self : Self) -> Bool {
     ignore(self.returns.pop())
   }
   true
+}
+
+///|
+pub fn NativeLocalHttpSourceCleanup::close(self : Self) -> Bool {
+  // A Site return can remain pending while the Journal is still open.
+  self.closing = true
+  self.return_children()
 }
 
 ///|

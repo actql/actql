@@ -848,7 +848,9 @@ fn LocalCommandPreparationOriginal::close_checked(
     }
     self.cleanup_stage = "business-execution"
     command_preparation_value(self.close_business_execution())
-    if !self.http_sources.returned() {
+    if self.http_sources.returned() {
+      ignore(self.http_sources.close())
+    } else {
       self.cleanup_stage = "source-http-originals"
       command_preparation_value(
         self.with_host_read_cleanup(() => {

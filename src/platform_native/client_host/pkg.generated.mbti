@@ -3090,11 +3090,13 @@ pub async fn[T] NativeLocalHttpSourceAccess::with_physical_stop(Self, () -> Unit
 pub struct NativeLocalHttpSourceCleanup {
   // private fields
 }
+pub fn NativeLocalHttpSourceCleanup::acknowledge_returned(Self, () -> Bool) -> Unit
 pub fn[Issue] NativeLocalHttpSourceCleanup::assemble_sources(Self, NativeLocalJournalCapture, NativeLocalPackagedRuntime, Array[NativeLocalHttpSourceOriginal], @signature.Library, Int32, (NativeLocalHttpSourcePhysical) -> Result[() -> NativeLocalHttpSourceTransport[Issue], NativeLocalAdoptionIssue], sources~ : Array[@connector_read.InstalledSource[NativeLocalSiteProfile, NativeLocalSiteReadRequest, NativeLocalSiteReadOutcome, NativeLocalSiteKeyedRequest, NativeLocalSiteKeyedOutcome, @client_source_publication.AdoptedPublishedStoreReference]], discoveries? : Array[NativeLocalHttpDiscoverySite], host_resolver? : Bool, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[Unit, NativeLocalAdoptionIssue]
 pub fn NativeLocalHttpSourceCleanup::close(Self) -> Bool
 pub fn NativeLocalHttpSourceCleanup::new() -> Self
 pub fn NativeLocalHttpSourceCleanup::read_configured_file(Self, NativeLocalJournalCapture, String, Int64?, Int32, primitives? : @physical_ports.LocalFilesystemPrimitives[@filesystem.NativeFilesystemIssue]) -> Result[Bytes, NativeLocalAdoptionIssue]
 pub fn NativeLocalHttpSourceCleanup::retain(Self, () -> Bool) -> Unit
+pub fn NativeLocalHttpSourceCleanup::return_children(Self) -> Bool
 pub fn NativeLocalHttpSourceCleanup::returned(Self) -> Bool
 
 pub(all) enum NativeLocalHttpSourceEffects {

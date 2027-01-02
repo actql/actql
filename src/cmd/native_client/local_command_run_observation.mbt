@@ -280,12 +280,15 @@ fn LocalCommandPreparationOriginal::close_run_observation(
     Ok(false) => ()
   }
   if original.saved_effect_answer is Some(answer) {
+    // The terminal write needs the original Read and Store after the children
+    // return. Retire the enclosing owner only during command cleanup.
     if self.registered_effect_stop is Some(_) && !self.http_sources.returned() {
       guard self.journal is Some(capture) else {
         return Err(CommandRunObservationPending)
       }
       self.cleanup_stage = "registered-effect-transport"
-      match capture.with_original_read(_ => self.http_sources.close()) {
+      match
+        capture.with_original_read(_ => self.http_sources.return_children()) {
         Err(issue) => return Err(CommandAdoption(issue))
         Ok(false) => return Err(CommandRemoteHttpCleanup)
         Ok(true) => ()
