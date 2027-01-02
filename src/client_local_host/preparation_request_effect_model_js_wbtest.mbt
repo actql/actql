@@ -746,6 +746,186 @@ test "plural Effect Scopes bind and adopt complete order on the same finite Requ
 }
 
 ///|
+test "computed Effect Unit feeds the original Model before Result publication starts" {
+  let (environment, document) = effect_model_plan_source(plural=true)
+  let (parent, input, prepared) = original_keyed_effect_request_parent(
+    document, environment,
+  )
+  let operation = @resources.begin_preparation_io(
+    parent.effect_capacity.unwrap(),
+    input,
+    2L,
+  ).unwrap()
+  @resources.charge_preparation_io(operation, 1L).unwrap()
+  @resources.finish_preparation_io_after_cleanup(operation).unwrap()
+  let preparation = borrow_request_effect_plan_input(parent, input).unwrap()
+  let (request, contracts, model, _) = effect_models_plan_for_prepared(prepared)
+  let extent = prepare_installed_effect_operation_extent(
+    "operation",
+    @execution.execution_capacity(3L, 5L).unwrap(),
+    7L,
+    true,
+  ).unwrap()
+  let operation = prepare_installed_effect_operation_demand(
+    prepared,
+    3,
+    "save",
+    [extent],
+    [extent],
+  ).unwrap()
+  let plan = prepare_installed_effect_managed_source_plan(
+    prepared,
+    request,
+    [],
+    "",
+    "",
+    [],
+    [],
+    contracts,
+    source_query_original_values,
+    Some(source_query_original_fragment),
+    None,
+    [operation],
+    model=Some(model),
+    provider_factory=_ => [],
+  ).unwrap()
+  let scopes = prepare_request_effect_models_read_scopes(
+    parent,
+    input,
+    plan,
+    quantity_limits=Some({ tokens: 128L, cost_units: 0L, duration_ms: 1000L, }),
+  ).unwrap()
+  complete_request_effect_preparation(parent, input, plan).unwrap()
+  @resources.return_preparation_body_borrow(preparation).unwrap() |> ignore
+  let run = begin_request_effect_model_managed_run(
+    parent,
+    request,
+    scopes[0],
+    scopes=Some(scopes),
+  ).unwrap()
+  let allowed = @publication_host.issue_client_effect_allowed_run(
+    model._compilation,
+    "sha256:" + "a".repeat(64),
+    "sha256:" + "b".repeat(64),
+    @publication.run_definition_lifetime(model.definition).unwrap().1,
+  ).unwrap()
+  let bound = @publication_host.bind_client_effect_compiled_run(
+    prepared,
+    allowed,
+    model.definition,
+  ).unwrap()
+  let (host, captured, _) = open_installed_effect_managed_host(run, bound, [])
+    .unwrap()
+    .unwrap()
+  let tasks = open_retained_effect_local_tasks_guarded(
+    host,
+    captured,
+    64,
+    10000,
+    () => true,
+    receive_input=(_, _, _, _) => Err(UnsupportedGraph),
+  ).unwrap()
+  let dag = @strategy.captured_effect_run_dag(captured)
+  let slots = @strategy.host_task_steps(tasks.first, tasks.count)
+  let (model_task, _, _) = @publication_host.client_infer_occurrence_coordinates(
+    model._occurrence,
+  )
+  assert_true(
+    advance_original_keyed_fixture(tasks, slots, NextTask, model_task)
+    is AwaitAuthorization(_),
+  )
+  let selected = @strategy.checked_captured_effect_result_units(
+    captured, 65536, 64,
+  ).unwrap()
+  let pins = @strategy.pin_captured_completed_unit_results(dag, 0, 2, 65536).unwrap()
+  let inputs = borrow_installed_effect_model_unit_results(
+    run, plan, request, captured, 0, pins, selected,
+  ).unwrap()
+  let limits = installed_effect_unit_publication_limits(run, plan, request).unwrap()
+  let exported = @strategy.start_captured_effect_local_unit_result_export(
+    inputs,
+    0,
+    {
+      max_fields: limits.max_result_fields,
+      max_mapping_work: limits.max_result_mapping_work,
+      max_order_work: limits.max_result_order_work,
+      max_workspace_entries: limits.max_result_workspace_entries,
+    },
+    limits.max_rows,
+    limits.values,
+    limits.payload_wire,
+    limits.logical_wire,
+    limits.schema,
+    limits.max_batch_bytes,
+  ).unwrap()
+  let export_preparation = @strategy.captured_effect_local_result_export_preparation(
+    exported,
+  )
+  let mut complete = false
+  for _ in 0..<100 {
+    if @execution.advance_completed_result_relation_export(
+        export_preparation, 64,
+      ).unwrap().0 {
+      complete = true
+      break
+    }
+  }
+  assert_true(complete)
+  let stream = @execution.finish_completed_result_relation_export_preparation(
+    export_preparation,
+  ).unwrap()
+  while @execution.next_completed_output_export(stream).unwrap() is Some(_) {
+    ()
+  }
+  let (receipt, _) = @execution.finish_completed_relation_export(stream).unwrap()
+  let results = [(exported, receipt)]
+  let retention = original_composed_keyed_metadata_retention()
+  let before = @resources.ledger_usage(parent.ledger)
+  assert_true(run.publication_definition is None)
+  assert_true(
+    prepare_installed_effect_computed_unit_artifacts(
+      run,
+      plan,
+      request,
+      model.compiled,
+      PublishedResult(selected),
+      inputs,
+      results,
+      retention,
+      100000,
+      10000,
+      64,
+      imported=None,
+    )
+    is Err(Run(ForeignOriginal)),
+  )
+  assert_eq(@resources.ledger_usage(parent.ledger), before)
+  let (_, artifacts, _) = prepare_installed_effect_computed_unit_artifacts(
+    run,
+    plan,
+    request,
+    model.compiled,
+    ModelInput(model.graph),
+    inputs,
+    results,
+    retention,
+    100000,
+    10000,
+    64,
+    imported=None,
+  ).unwrap()
+  assert_eq(artifacts.length(), 1)
+  assert_false(@strategy.captured_task_completed(dag, model_task))
+  assert_true(run.publication_definition is None)
+  @execution.cancel_completed_relation_export_receipt(receipt)
+  assert_true(@strategy.release_captured_effect_local_unit_inputs(inputs))
+  assert_true(@strategy.release_captured_completed_unit_results(pins))
+  assert_true(close_retained_effect_task_scope(tasks))
+  retire_installed_managed_run(run).unwrap()
+  assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+}
+
+///|
 // Actual original preparation/adoption/Resource current and retirement. The
 // finite byte pair is an explicit constructor component port, not a row-body
 // recipe, whole ordinary backing claim, provider or publication permission.
