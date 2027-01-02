@@ -2463,9 +2463,9 @@ export function registerSalesforceRecoveryTests() {
         };
         const refFile = 'reconcile-run.json';
         if (cli) await writeFile(join(staging, refFile), JSON.stringify(run.ref), {flag: 'wx'});
-        const cliObservation = async (operation: 'reconcile' | 'status') => {
+        const cliObservation = async (...args: string[]) => {
           assert(cli);
-          const child = cli.run(operation, '--ref-file', refFile, '--json');
+          const child = cli.run(...args, '--json');
           const pid = child.child.pid;
           assert(pid !== undefined && Number.isSafeInteger(pid));
           const {stdout} = await child;
@@ -2473,7 +2473,7 @@ export function registerSalesforceRecoveryTests() {
         };
         let application: {pid: number; state: RunState};
         if (entry === 'CLI') {
-          application = await cliObservation('reconcile');
+          application = await cliObservation('reconcile', '--ref-file', refFile);
         } else {
           const host = await open('local');
           try {
@@ -2529,10 +2529,10 @@ export function registerSalesforceRecoveryTests() {
         }
         assert.equal(previous?.cid, unknown.cid);
         if (entry === 'CLI') {
-          const cold = await cliObservation('reconcile');
+          const cold = await cliObservation('reconcile', '--ref-file', refFile);
           assert.notEqual(cold.pid, application.pid);
           assertUnresolved(cold.state);
-          assertUnresolved((await cliObservation('status')).state);
+          assertUnresolved((await cliObservation('status', held.run_id)).state);
         } else {
           assert.notEqual(await verifyColdUpdate({host: hostInput, ref: run.ref, expectedRunId: held.run_id,
             transport: 'local', status: 'needs_reconciliation', result: 'answer', physicalStop: 'confirmed',
