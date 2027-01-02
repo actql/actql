@@ -185,3 +185,72 @@ test "Run policy keeps the same checked occurrences through a repeated Source im
   assert_eq(foreign.cid, joined.cid)
   assert_false(client_publication_policy_contains_result(joined, foreign))
 }
+
+///|
+test "mixed Result policy covers zero Source occurrences only with the original classification" {
+  let environment = admit_client_check_environment(
+    mixed_known_policy_environment,
+    "sha256:a789489e096d742e32125c57801a7b8662174befe3c3b2a6369e19533a471115",
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  ).unwrap()
+  for conservative in [false, true] {
+    let predicate = if conservative { "id >= 0" } else { "id = id" }
+    let document =
+      $|{"id":"fixture.source-and-zero-source-results","results":{"a_three":{"from":{"stage":"authored","result":"rows"}},"z_captured":{"from":{"stage":"capture","result":"rows"}}},"stages":[{"id":"capture","inputs":{"remote":{"connector":"crm/main","resource":"r"}},"results":{"rows":{"fields":["id"],"from":"captured"}},"steps":[{"as":"filtered","filter":"\{predicate}"},{"as":"captured","select":["id"]}]},{"id":"authored","inputs":{},"steps":[{"values":{"schema":{"label":{"type":"string","nullable":false}},"rows":[{"label":"alpha"},{"label":"beta"},{"label":"gamma"}]},"as":"literal_rows"}],"results":{"rows":{"from":"literal_rows","fields":["label"]}}}],"version":"actql/0.1"}
+    let prepared = prepare_effect_free_client_program(
+      document,
+      Json,
+      environment,
+      None,
+      client_standard_program_preparation_limits(),
+    ).unwrap()
+    let program = @strategy.graph_program(prepared.graph)
+    let captured = @checked.publication_source_policy(
+      @checked.unit_publication_at(program, 0, 0).unwrap(),
+    ).unwrap()
+    let authored = @checked.publication_source_policy(
+      @checked.unit_publication_at(program, 1, 0).unwrap(),
+    ).unwrap()
+    assert_eq(@checked.effective_policy_occurrence_count(captured.effective), 1)
+    assert_eq(@checked.effective_policy_occurrence_count(authored.effective), 0)
+    assert_true(authored.unknown_provenance)
+    assert_eq(
+      @checked.publication_policy_classification(authored),
+      @environment.Unknown,
+    )
+    assert_eq(captured.unknown_provenance, conservative)
+    let classification = if conservative {
+      @environment.Unknown
+    } else {
+      @environment.Public
+    }
+    assert_eq(
+      @checked.publication_policy_classification(captured),
+      classification,
+    )
+    assert_true(
+      client_publication_policy_covers_source_responses(program, captured),
+    )
+    assert_false(
+      client_publication_policy_covers_source_responses(program, authored),
+    )
+    assert_false(client_publication_policy_contains_result(authored, captured))
+    assert_eq(
+      client_publication_policy_contains_result(captured, authored),
+      conservative,
+    )
+    assert_eq(
+      prepared_client_publication_data_policy_cid(prepared),
+      if conservative {
+        Some(captured.cid)
+      } else {
+        None
+      },
+    )
+    assert_eq(
+      client_checked_source_publication_policy_available(program),
+      conservative,
+    )
+  }
+}

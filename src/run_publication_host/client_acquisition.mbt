@@ -469,8 +469,7 @@ fn client_publication_policy_contains_result(
   let covering_sources = @checked.effective_policy_source_count(
     candidate.effective,
   )
-  if count < 1 ||
-    count > covering_count ||
+  if count > covering_count ||
     sources > covering_sources ||
     (original.unknown_provenance && !candidate.unknown_provenance) ||
     @checked.combine_classification(
