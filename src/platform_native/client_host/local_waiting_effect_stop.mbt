@@ -423,16 +423,27 @@ pub fn NativeLocalSavedEffectAnswer::retain_effect_stop_before_store_return(
           Err(issue) => return Err(issue)
         }
       }
-      if self.returned_effect_stop is Some(stopped) &&
-        self.has_returned_registered_unsent_refusal(stopped) &&
-        capture.retire_selected_terminal_effect_in_original_read(
+      let stopped_refusal = self.returned_effect_stop.filter(stopped => {
+        self.has_returned_registered_unsent_refusal(stopped)
+      })
+      let retirement = if stopped_refusal is Some(_) {
+        Some((selected, namespace_id))
+      } else {
+        self.terminal_review
+      }
+      // The required stop is durable before maintenance can consume Read
+      // capacity. The existing retirement checks the current Run and locator.
+      if retirement is Some((selected, namespace_id)) {
+        let retired = capture.retire_selected_terminal_effect_in_original_read(
           owner.store,
           namespace_id,
           selected,
-          stopped_refusal=Some(stopped),
+          stopped_refusal~,
         )
-        is Err(issue) {
-        return Err(issue)
+        if stopped_refusal is Some(_) && retired is Err(issue) {
+          return Err(issue)
+        }
+        self.terminal_review = None
       }
       self.terminal_source = None
       self.registered_unsent_stop = None
@@ -462,6 +473,9 @@ fn NativeLocalSavedEffectAnswer::retain_original_effect_stop(
   let capture = owner.capture
   let unsent = self.registered_unsent_stop
   let terminal = self.registered_terminal
+  if unsent is None && terminal is None {
+    return Ok(None)
+  }
   capture
   .prepare_unpublished_terminal_state_construction(65536, 8192, 64)
   .bind(_ => {

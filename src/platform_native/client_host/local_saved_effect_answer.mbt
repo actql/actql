@@ -1417,7 +1417,8 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
   if self.terminal_source is None &&
     (
       self.registered_unsent_stop is Some(_) ||
-      self.registered_terminal is Some(_)
+      self.registered_terminal is Some(_) ||
+      self.terminal_review is Some(_)
     ) {
     guard self.review is Some(review) &&
       physical_equal(review.capture, journal) &&
@@ -1455,8 +1456,7 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
     )
   if !application_children &&
     self.recovered_publication is None &&
-    self.registered_store_cleanup is None &&
-    self.terminal_review is None {
+    self.registered_store_cleanup is None {
     // A failed restoration may leave only aliases and a Store-owned reader.
     // Retire the aliases before returning the Store through its cleanup route.
     self.retire_effect_read_aliases()
@@ -1517,16 +1517,6 @@ pub fn NativeLocalSavedEffectAnswer::return_effect_children(
         }
       }
       self.retire_effect_read_aliases()
-      if self.terminal_review is Some((selected, namespace_id)) {
-        self.terminal_review = None
-        // The original outcome is already committed. Maintenance can revisit
-        // the exact review if retirement cannot finish on this Store.
-        if store is Some(owner) {
-          let _ = journal.retire_selected_terminal_effect_in_original_read(
-            owner, namespace_id, selected,
-          )
-        }
-      }
       Ok(())
     } catch {
       NativeLocalSavedEffectAnswerStop(issue) => Err(issue)
