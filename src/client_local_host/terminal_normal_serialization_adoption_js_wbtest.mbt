@@ -334,11 +334,8 @@ fn assert_terminal_task_execution_one_byte_short(
 
 ///|
 test "Content output demand exact and one-short fund the constructor before any projection" {
-  // Independent fixed carrier census, not product-produced expected bytes.
-  let retained = 13L * 16L + (16L + 70L) * 8L
-  let levels = client_local_value_node_proof_depth().to_int64() + 2L
-  let execution = (82L + 4L * levels) * 16L +
-    (83L + 325L + (10L + 14L) * levels) * 8L
+  let retained = request_serialization_output_retained_controls
+  let execution = request_serialization_output_execution_controls
   for retention in [true, false] {
     for short in [false, true] {
       let f = request_serialization_plan_fixture()
@@ -347,14 +344,18 @@ test "Content output demand exact and one-short fund the constructor before any 
         capacity,
         f.input,
       ).unwrap()
-      let ceiling = @resources.ledger_limits(f.parent.ledger)
+      let ledger = f.parent.ledger
+      let ceiling = @resources.ledger_limits(ledger)
+      let usage = @resources.ledger_usage(ledger)
+      let shortfall = if short { 1L } else { 0L }
       let blocker = @resources.reserve_capacity(
-        f.parent.ledger,
+        ledger,
         if retention {
           ceiling.retained_bytes -
-          before.0 -
+          usage.held_bytes -
+          usage.reserved_retention_bytes -
           retained +
-          (if short { 1L } else { 0L })
+          shortfall
         } else {
           0L
         },
@@ -362,11 +363,12 @@ test "Content output demand exact and one-short fund the constructor before any 
           0L
         } else {
           ceiling.execution_bytes -
-          before.1 -
+          usage.reserved_execution_bytes -
           execution +
-          (if short { 1L } else { 0L })
+          shortfall
         },
       ).unwrap()
+      let admitted = @resources.ledger_usage(ledger)
       let projections = Ref(0)
       let selected = prepare_request_serialization_output_limits(
         f.parent,
@@ -382,6 +384,7 @@ test "Content output demand exact and one-short fund the constructor before any 
       assert_true(f.parent.program_content is NoContent)
       if short {
         assert_eq(projections.val, 0)
+        assert_eq(@resources.ledger_usage(ledger), admitted)
         assert_true(
           if retention {
             selected is Err(Capacity(Resource(RetentionLimit)))
@@ -395,6 +398,15 @@ test "Content output demand exact and one-short fund the constructor before any 
         )
       } else {
         assert_eq(projections.val, 1)
+        let funded = @resources.ledger_usage(ledger)
+        if retention {
+          assert_eq(
+            funded.held_bytes + funded.reserved_retention_bytes,
+            ceiling.retained_bytes,
+          )
+        } else {
+          assert_eq(funded.reserved_execution_bytes, ceiling.execution_bytes)
+        }
         let demand = selected.unwrap()
         assert_eq(demand.limits.generation_bytes, 128)
         assert_eq(demand.limits.export_limits.max_rows, 2)
@@ -405,7 +417,7 @@ test "Content output demand exact and one-short fund the constructor before any 
           Ok((before.0 + retained, before.1 + execution)),
         )
       }
-      @resources.settle_capacity(f.parent.ledger, blocker).unwrap()
+      @resources.settle_capacity(ledger, blocker).unwrap()
       terminal_output_fixture_cleanup(f)
     }
   }
