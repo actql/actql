@@ -794,7 +794,7 @@ function registerSalesforceSourceEffectTest(
       on: [{left: 'record_key', right: 'Id'}],
       select: {id: 'left.id', proposed_name: 'left.proposed_name', source_key: 'right.External_Key__c'}}};
     const nextName = model ? {property: {value: {field: 'value'}, name: 'risk'}} :
-      projectCsv ? 'SUBSTR(payload, 1, 20)' :
+      projectCsv ? 'substring(payload, 1, 20)' :
       mixed ? "concat(proposed_name, '-', source_key)" :
       fromFile ? {field: 'proposed_name'} : "CASE WHEN id = 1 THEN 'from-duckdb' ELSE 'unexpected' END";
     const document = JSON.stringify({
