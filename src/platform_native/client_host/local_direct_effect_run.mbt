@@ -2388,7 +2388,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::run_direct_in_original_read(
       store,
       installation,
       [],
-      installations,
       max_bytes,
       ports,
       registered,

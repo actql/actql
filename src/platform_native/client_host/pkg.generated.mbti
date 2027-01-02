@@ -2339,6 +2339,7 @@ pub(all) struct NativeLocalEffectPreview {
   _retained_local_sources : Array[@actql/actql/run_publication.CapturedLocalEffectSourceEvidence]
   mut _retained_dependency_inventory : @actql/actql/run_publication.CapturedEffectDependencyInventory?
   mut _retained_dependency_geometry : @encode_core.EncodingConstructionGeometry?
+  // private fields
 }
 pub fn NativeLocalEffectPreview::prepare_direct_effect_dependencies(Self, @client_local_host.ClientInstalledManagedRun, NativeLocalEffectCompilation, @client_local_host.ClientInstalledEffectManagedPlan, NativeLocalEffectProposals, NativeLocalFileEffectEvidence, Array[@actql/actql/run_publication.CapturedEffectDependencyBody], String, Int32, (NativeLocalEffectProposalIssue) -> Unit, values_installation? : @client_local_host.ClientLocalValuesInstallationData?) -> Unit raise NativeLocalEffectPreviewIssue
 

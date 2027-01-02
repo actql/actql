@@ -66,14 +66,12 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
   policy : NativeLocalRunPolicyBinding,
   namespace_id : String,
   preview : NativeLocalEffectPreview,
-  installations : Array[LocalProjectMockWriteInstallation],
   registered : Array[NativeLocalRegisteredEffectPreviewTarget]?,
 ) -> NativeLocalEffectCommitRoute raise Error {
   let request = self.first.request
   let denied = NativeLocalDirectFileEffectIssue::Authority(AuthorizationDenied)
-  let prepared = self._retained_prepared
   let headers = @checked.effect_program_static_headers(
-    @host.prepared_client_effect_computation_candidate(prepared),
+    @host.prepared_client_effect_computation_candidate(self._retained_prepared),
   )
   let identity = @strategy.captured_effect_preview_ledger_identity(
     preview.inputs,
@@ -94,54 +92,21 @@ async fn NativeLocalFileEffectWork::effect_commit_route_in_original_read(
     })
   }
   guard reads_current() else { raise denied }
-  let count = @syntax.effect_header_count(headers)
+  let count = preview.destinations.length()
   guard count > 0 &&
+    count == @syntax.effect_header_count(headers) &&
     @publication.effect_preview_member_count(identity) == count &&
     registered.map(targets => targets.length() == count).unwrap_or(true) else {
     raise denied
   }
   let mut route = ApplyWithCurrentAccount(account.configuration_cid())
-  for index in 0..<count {
-    let (connection, resource, commit_policy) = match registered {
-      Some(targets) => {
-        let target = targets[index]
-        guard @publication.effect_preview_member_source_binding_cid(
-            identity, index,
-          ) ==
-          Some(target.binding) else {
-          raise denied
-        }
-        (target.connection, target.resource, target.commit_policy)
-      }
-      None => {
-        guard @syntax.effect_header_at(headers, index) is Some(header) &&
-          @host.client_effect_member_descriptor(
-            prepared,
-            @syntax.effect_header_stage(header),
-            @syntax.effect_header_id(header),
-            @host.client_standard_effect_computation_limits().effects.max_work,
-          )
-          is Ok(descriptor) &&
-          select_native_local_file_effect_installation(
-            installations,
-            descriptor.2,
-            descriptor.3,
-            descriptor.4,
-            descriptor.5,
-            binding_cid=@publication.effect_preview_member_source_binding_cid(
-              identity, index,
-            ),
-          )
-          is Some(selected) else {
-          raise denied
-        }
-        (
-          selected._retained_source._retained_connection,
-          selected.write.mapping.resource,
-          @installed_effect.AccountDecision,
-        )
-      }
+  for index, destination in preview.destinations {
+    guard @syntax.effect_header_at(headers, index) is Some(original_header) &&
+      physical_equal(destination.header, original_header) &&
+      destination.matches_preview(identity, index) else {
+      raise denied
     }
+    let (connection, resource, commit_policy) = destination.commit_subject()
     let tuple : @authorization.AccessTuple = {
       principal: policy.principal,
       connection,

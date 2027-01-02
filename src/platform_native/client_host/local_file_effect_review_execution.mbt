@@ -229,9 +229,9 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_model_effect_in_original_
     })
   }
   self.finish_file_effect_in_original_read(
-    journal, run, policy, operation, store, installation, models, installations,
-    max_bytes, ports, registered, reference, proposals, preview, registered_targets,
-    captures, progress, current,
+    journal, run, policy, operation, store, installation, models, max_bytes, ports,
+    registered, reference, proposals, preview, registered_targets, captures, progress,
+    current,
   )
 }
 
@@ -261,7 +261,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
   store : @publication_store.Store,
   installation : @local.ClientLocalRunInstallationData,
   models : Array[NativeClientMockModelWork],
-  installations : Array[LocalProjectMockWriteInstallation],
   max_bytes : Int32,
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   registered : NativeLocalRegisteredEffectPorts?,
@@ -279,7 +278,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
     policy,
     installation.namespace_id,
     preview,
-    installations,
     registered_targets,
   )
   let connector_recovery = seal_effect_connector_recovery_in_original_read(
@@ -348,7 +346,7 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::finish_file_effect_in_original_r
     }
     return self.apply_and_publish_direct_effect(
       journal, operation, store, installation, policy, reference, run, account_cid,
-      registered, installations, connector_recovery, ports, current,
+      registered, connector_recovery, ports, current,
     )
   }
   let (principal, connection) = policy.subjects()

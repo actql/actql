@@ -284,9 +284,49 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_effect_file_rows_in_origin
   guard self.subject is Some(SavedSigningSubject(read)) else {
     raise NativeLocalSavedEffectFileRowsIssue::CheckpointUnavailable
   }
-  read.owner.capture.prepare_effect_file_rows_in_original_read(
-    original.application_evidence(),
-    installations,
+  let evidence = original.application_evidence()
+  let journal = read.owner.capture
+  let count = @publication.effect_preview_member_count(evidence.preview)
+  guard retained_rows.is_empty() else {
+    raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
+  }
+  if count == 0 {
+    return None
+  }
+  guard journal.prepare_model_entry_construction(
+      None,
+      additional_controls=Some(
+        native_effect_member_destination_construction(count),
+      ),
+      retain_output=true,
+    )
+    is Ok(_) else {
+    raise NativeLocalSavedEffectFileRowsIssue::CapacityUnavailable
+  }
+  let headers = @checked.effect_program_static_headers(
+    @host.prepared_client_effect_computation_candidate(
+      evidence.materials.prepared,
+    ),
+  )
+  let max_work = @host.client_standard_effect_computation_limits().effects.max_work
+  let destinations = Array(capacity=count)
+  for index in 0..<count {
+    guard bind_saved_file_effect_destination(
+        evidence.materials.prepared,
+        headers,
+        evidence.preview,
+        index,
+        installations,
+        max_work,
+      )
+      is Some(destination) else {
+      raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
+    }
+    destinations.push(destination)
+  }
+  journal.prepare_effect_file_rows_in_original_read(
+    evidence,
+    destinations[:],
     retained_rows,
     () => {
       !self.retired &&
@@ -302,19 +342,15 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_effect_file_rows_in_origin
 fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
   self : Self,
   original : NativeEffectApplicationEvidence,
-  installations : Array[LocalProjectMockWriteInstallation],
+  destinations : ArrayView[NativeLocalEffectMemberDestination],
   retained_rows : Array[NativeLocalSavedEffectFileRow],
   current : () -> Bool,
 ) -> (@execution.ExecutionCapacity, Int64)? raise NativeLocalSavedEffectFileRowsIssue {
-  guard retained_rows.is_empty() else {
+  let preview = original.preview
+  guard retained_rows.is_empty() &&
+    destinations.length() == @publication.effect_preview_member_count(preview) else {
     raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
   }
-  let materials = original.materials
-  let preview = original.preview
-  let headers = @checked.effect_program_static_headers(
-    @host.prepared_client_effect_computation_candidate(materials.prepared),
-  )
-  let policy = @host.client_standard_effect_computation_limits()
   let request_limits : @checkpoint.WireLimits = {
     max_wire_bytes: local_project_mock_relation_wire_bytes,
     max_nodes: local_project_mock_relation_wire_nodes,
@@ -322,48 +358,15 @@ fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
   }
   let mut demand : (@execution.ExecutionCapacity, Int64)? = None
   let mut retained_units = 0L
-  for member_index in 0..<@publication.effect_preview_member_count(preview) {
-    guard @publication.effect_preview_member_effect_id(preview, member_index)
-      is Some(effect_id) &&
-      @syntax.effect_header_at(headers, member_index) is Some(header) &&
-      @syntax.effect_header_id(header) == effect_id &&
+  for member_index, destination in destinations {
+    guard destination.destination is FileDestination(installation) &&
+      destination.matches_preview(preview, member_index) &&
+      installation.target_row() is Some(row_binding) &&
       @publication.effect_preview_row_count(preview, member_index) is Some(rows) else {
       raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
     }
-    let descriptor = @host.client_effect_member_descriptor(
-      materials.prepared,
-      @syntax.effect_header_stage(header),
-      effect_id,
-      policy.effects.max_work,
-    ).unwrap_or_else(() => {
-      raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
-    })
-    let deleting = descriptor.2 == "delete"
-    guard descriptor.0 == member_index &&
-      @publication.effect_preview_member_kind(preview, member_index) ==
-      Some(descriptor.2) &&
-      @publication.effect_preview_member_source_binding_cid(
-        preview, member_index,
-      )
-      is Some(binding_cid) &&
-      @publication.effect_preview_member_resolved_contract(
-        preview, member_index,
-      )
-      is Some(@publication.Mapping(reference, mapping_cid)) &&
-      reference == descriptor.4 &&
-      mapping_cid == descriptor.5 &&
-      select_native_local_file_effect_installation(
-        installations,
-        descriptor.2,
-        descriptor.3,
-        reference,
-        mapping_cid,
-        binding_cid=Some(binding_cid),
-      )
-      is Some(installation) &&
-      installation.target_row() is Some(row_binding) else {
-      raise NativeLocalSavedEffectFileRowsIssue::InstallationUnavailable
-    }
+    let kind = installation.write.operation
+    let deleting = kind == "delete"
     if rows == 0 {
       continue
     }
@@ -414,7 +417,7 @@ fn NativeLocalJournalCapture::prepare_effect_file_rows_in_original_read(
         }
       }
       let target = @canonical.object_field(original_row, "target_row_identity")
-      let selector = if descriptor.2 == "create" {
+      let selector = if kind == "create" {
         // The restored key is the fixed ASCII digest derived from this same
         // Preview. Its content/occurrence remains the logical row identity.
         "\"" + identity + "\""

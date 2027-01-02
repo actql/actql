@@ -877,7 +877,6 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_rows(
   original : NativeLocalEffectReviewMaterials,
   account_cid : String,
   registered : NativeLocalRegisteredEffectPorts?,
-  installations : Array[LocalProjectMockWriteInstallation],
 ) -> Result[NativeDirectEffectRows, NativeLocalSavedEffectAnswerIssue] {
   let limits = native_checkpoint_limits()
   let preview = original.preview_identity
@@ -923,9 +922,18 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_rows(
     connector_recovery: original.connector_recovery,
   }
   let members = @publication.effect_preview_member_count(preview)
+  guard current_preview.destinations.length() == members else {
+    return Err(SavedEffectAnswerAdoption(CustodyLost))
+  }
   let live = () => self.read_lifetime.is_live()
   let delivery : NativeDirectEffectDelivery = match registered {
     Some(ports) => {
+      for index, destination in current_preview.destinations {
+        guard destination.destination is RegisteredDestination(_, _, _, _) &&
+          destination.matches_preview(preview, index) else {
+          return Err(SavedEffectAnswerAdoption(CustodyLost))
+        }
+      }
       let ready = match
         journal.prepare_registered_effect_application(
           evidence,
@@ -944,7 +952,10 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_rows(
     None => {
       let rows = []
       let _ = journal.prepare_effect_file_rows_in_original_read(
-        evidence, installations, rows, live,
+        evidence,
+        current_preview.destinations[:],
+        rows,
+        live,
       ) catch {
         CapacityUnavailable =>
           return Err(
@@ -1105,7 +1116,6 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
   policy : NativeLocalRunPolicyBinding,
   account_cid : String,
   registered : NativeLocalRegisteredEffectPorts?,
-  installations : Array[LocalProjectMockWriteInstallation],
   connector_recovery : Array[@host.EffectConnectorRecovery],
   current : () -> Bool,
 ) -> Result[NativeDirectEffectPrepared, NativeDirectEffectPreparationIssue] {
@@ -1131,9 +1141,7 @@ fn NativeLocalFileEffectWork::prepare_direct_effect_capture(
     Err(issue) => return Err(DirectPreparationOriginal(issue))
   }
   let application = match
-    self.prepare_direct_effect_rows(
-      journal, original, account_cid, registered, installations,
-    ) {
+    self.prepare_direct_effect_rows(journal, original, account_cid, registered) {
     Ok(value) => value
     Err(issue) => return Err(DirectPreparationInput(issue))
   }
@@ -1588,7 +1596,6 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
   run : @local.ClientInstalledManagedRun,
   account_cid : String,
   registered : NativeLocalRegisteredEffectPorts?,
-  installations : Array[LocalProjectMockWriteInstallation],
   connector_recovery : Array[@host.EffectConnectorRecovery],
   ports : NativeLocalFileEffectPorts[ScopeIssue],
   current : () -> Bool,
@@ -1614,8 +1621,8 @@ async fn[ScopeIssue] NativeLocalFileEffectWork::apply_and_publish_direct_effect(
   }
   let prepared = match
     self.prepare_direct_effect_capture(
-      journal, store, installation, policy, account_cid, registered, installations,
-      connector_recovery, current,
+      journal, store, installation, policy, account_cid, registered, connector_recovery,
+      current,
     ) {
     Ok(value) => value
     Err(DirectLedgerReservationRefused) =>

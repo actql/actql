@@ -189,6 +189,7 @@ pub(all) struct NativeLocalEffectPreview {
   _retained_local_sources : Array[
     @publication.CapturedLocalEffectSourceEvidence,
   ]
+  priv destinations : Array[NativeLocalEffectMemberDestination]
   mut _retained_dependency_inventory : @publication.CapturedEffectDependencyInventory?
   mut _retained_dependency_geometry : @encode.EncodingConstructionGeometry?
 }
@@ -479,6 +480,14 @@ fn build_native_local_effect_preview(
   let checked_preview = @checked.effect_program_static_headers(
     @host.prepared_client_effect_computation_candidate(materials.prepared),
   )
+  construction
+  .prepare_body_result(
+    @execution.preparation_representation_cost(
+      native_effect_member_destination_construction(proposals.members.length()),
+    ).bind(bytes => @execution.execution_capacity(bytes, bytes)),
+  )
+  .require_native_local_preview_proposal(report)
+  let destinations = Array(capacity=proposals.members.length())
   // Result width is a per-member limit. The static inventory spends the
   // checked selector and change fields across the entire Effect Set.
   let mut plan_fields = 0L
@@ -553,7 +562,7 @@ fn build_native_local_effect_preview(
         entry._retained_artifact is Some(artifact) else {
         fail_native_local_effect_preview(TargetMapping)
       }
-      let (target, binding, permissions) = match registered_targets {
+      let (target, destination, permissions) = match registered_targets {
         Some(originals) => {
           guard (
               creating ||
@@ -568,7 +577,12 @@ fn build_native_local_effect_preview(
           }
           (
             RegisteredPreviewTarget(selected),
-            selected.binding,
+            RegisteredDestination(
+              selected.binding,
+              selected.connection,
+              selected.resource,
+              selected.commit_policy,
+            ),
             Json::array(selected.permissions.map(value => Json::string(value))),
           )
         }
@@ -589,11 +603,17 @@ fn build_native_local_effect_preview(
           }
           (
             FilePreviewTarget(selected, owner, mapping),
-            selected.binding,
+            FileDestination(selected),
             permissions,
           )
         }
       }
+      let selected_member : NativeLocalEffectMemberDestination = {
+        header,
+        destination,
+      }
+      destinations.push(selected_member)
+      let binding = selected_member.binding()
       let source = @host.issue_client_effect_local_source_artifact(
           materials,
           proposals.inputs,
@@ -1098,12 +1118,12 @@ fn build_native_local_effect_preview(
       raise NativeLocalEffectPreviewIssue::ProposalUnavailable
     }
   }
-  // Keep the eventual geometry reference on this same Preview record.
+  // Keep the eventual geometry and destination array on this Preview record.
   construction
   .prepare_body_result(
     @execution.preparation_representation_cost({
       record_headers: 1L,
-      reference_slots: 2L,
+      reference_slots: 3L,
       scalar_words: 2L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
@@ -1125,6 +1145,7 @@ fn build_native_local_effect_preview(
     proofs: [],
     _retained_captured_sources: [],
     _retained_local_sources: [],
+    destinations,
     _retained_dependency_inventory: None,
     _retained_dependency_geometry: None,
   }
