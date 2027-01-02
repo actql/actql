@@ -460,18 +460,8 @@ fn start_occurrence(
     @input.ClientInferInputIssue,
   ],
   composed_sources~ : @publication_host.ClientInferComposedSources? = None,
-  root~ : (
-    @relation.GeneratedSequence,
-    @relation.GeneratedSequence?,
-    @resources.Ledger,
-  )? = None,
   prior_input_work~ : Int64 = 0L,
 ) -> Result[Execution, Issue] {
-  // A caller-supplied Ledger/root tuple is not the original read/consumer.
-  // The checked generated branch enters that same Owner before construction.
-  if root is Some(_) {
-    return Err(OriginalCapacity(@publication_host.ForeignInput))
-  }
   let (_, _, step) = @publication_host.client_infer_occurrence_coordinates(
     occurrence,
   )
@@ -537,7 +527,7 @@ fn start_occurrence(
     model: None,
     capture: None,
     output: None,
-    suffix_sequence: root.bind(value => value.1),
+    suffix_sequence: None,
     suffix: None,
     completed: None,
     phase: Phase::Input,
@@ -594,7 +584,6 @@ pub fn start_composed(
   provider : @model.ModelProvider,
   limits : Limits,
   sources~ : @publication_host.ClientInferComposedSources? = None,
-  root~ : (@relation.GeneratedSequence?, @resources.Ledger)? = None,
   prior_input_work~ : Int64 = 0L,
 ) -> Result[Execution, Issue] {
   if sources is Some(value) &&
@@ -635,7 +624,6 @@ pub fn start_composed(
     },
     composed_sources=sources,
     prior_input_work~,
-    root=root.map(value => (prefix, value.0, value.1)),
   )
 }
 

@@ -271,7 +271,6 @@ pub fn start_restored_composed_input(
   sources~ : @publication_host.ClientInferComposedSources? = None,
   saved_scope~ : @publication_host.ClientInferSavedCallScope? = None,
   reference_issuer? : @admitted.ReferenceIssuer,
-  root~ : (@relation.GeneratedSequence?, @resources.Ledger)? = None,
   original_read~ : @input.ClientInferOriginalInputRead? = None,
 ) -> Result[Execution, Issue] {
   start_restored_composed_input_rows(
@@ -288,7 +287,6 @@ pub fn start_restored_composed_input(
     sources~,
     saved_scope~,
     reference_issuer?,
-    root~,
     original_read~,
   )
 }
@@ -308,7 +306,6 @@ pub fn[R : @input.ClientInferRetainedRows] start_restored_composed_input_rows(
   sources~ : @publication_host.ClientInferComposedSources? = None,
   saved_scope~ : @publication_host.ClientInferSavedCallScope? = None,
   reference_issuer? : @admitted.ReferenceIssuer,
-  root~ : (@relation.GeneratedSequence?, @resources.Ledger)? = None,
   original_read~ : @input.ClientInferOriginalInputRead? = None,
 ) -> Result[Execution, Issue] {
   if sources is Some(value) &&
@@ -349,7 +346,6 @@ pub fn[R : @input.ClientInferRetainedRows] start_restored_composed_input_rows(
       )
     },
     composed_sources=sources,
-    root=root.map(value => (prefix, value.0, value.1)),
   ).map(active => {
     active.durable_calls = true
     active.saved_call_scope = saved_scope
