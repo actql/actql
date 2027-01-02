@@ -149,7 +149,7 @@ test "Pure keyed Content family retains the actual checked boundary without ente
     let terminal = prepare_request_terminal_content_provider(
       parent, input, prepared, (request, compiled, definition), contracts, ports,
     )
-    assert_true(physical_equal(terminal.component, graph))
+    assert_true(physical_equal(terminal.output_bounds.component, graph))
     let (values, fragment, ordered) = installed_sequence_bodies(contracts)
     let sequences = prepare_client_local_sequences(
       prepared, contracts, values, fragment, ordered,
