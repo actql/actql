@@ -524,7 +524,7 @@ test "Effect plans retain a same-stage Source before either a successor Model or
         )
       }
       if following {
-        assert_eq(client_infer_occurrence_result_import_count(plans[1]), 1)
+        assert_eq(client_infer_occurrence_result_import_bound(plans[1]), 1)
       }
     }
   }

@@ -185,7 +185,7 @@ test "source-free Graph preconsumer borrows the original Run Result policy only"
   let (_, missing, model) = model_local_invocation_for(
     compiled, receiver, occurrence,
   )
-  assert_eq(client_infer_occurrence_result_import_count(occurrence), 3)
+  assert_eq(client_infer_occurrence_result_import_bound(occurrence), 3)
   assert_true(
     issue_source_free_model_client_effect_evidence(
       compiled, missing, model, retention, 10000, 1000, 20,

@@ -504,11 +504,15 @@ test "same Request retains Content component before the original serialized Mode
   let manifests = request_program_module_manifests()
   let compilation_limits = @publication_host.client_standard_pure_compilation_limits()
   let capacity = parent.program_capacity.unwrap()
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    fail("the original checked Content task and step")
+  }
   let component = prepare_request_serialization_graph(
     parent,
     input,
-    0,
-    2,
+    task,
+    step,
     request_graph_policy_cid,
     request_graph_policy_wire,
     1,
@@ -583,11 +587,15 @@ test "same Request serialized Model Graph current refusal retains its original C
   let contracts = request_program_module_contracts()
   let manifests = request_program_module_manifests()
   let compilation_limits = @publication_host.client_standard_pure_compilation_limits()
+  guard @publication_host.prepared_client_serialization_occurrences(prepared)
+    is [(task, step)] else {
+    fail("the original checked Content task and step")
+  }
   let component = prepare_request_serialization_graph(
     parent,
     input,
-    0,
-    2,
+    task,
+    step,
     request_graph_policy_cid,
     request_graph_policy_wire,
     1,
