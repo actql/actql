@@ -2,7 +2,6 @@ supported_targets = "+js+wasm+native"
 
 import {
   "actql/actql/bounded_execution" @bounded,
-  "actql/actql/carrier_projection",
   "actql/actql/connector_sdk" @connector,
   "actql/actql/carrier_contract" @carrier,
   "actql/actql/connectors/local",
@@ -14,5 +13,4 @@ import {
   "actql/actql/managed_carrier_runtime" @lifecycle,
   "actql/actql/managed_record_storage" @storage,
   "actql/actql/pipeline_typing" @pipeline,
-  "actql/actql/vector_typing" @vector,
 }

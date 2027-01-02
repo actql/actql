@@ -92,29 +92,30 @@ fn checked_vectors_task(
     return None
   }
   let placement = @lower.node_managed_operation(node).placement
-  let task = match @lower.payload(node) {
-    @lower.VectorValue(vector) if placement is CarrierOperation =>
-      match @vector.operation(vector) {
-        @vector.ToVectors => BuildVectors
-        @vector.NormalizeVectors => NormalizeVectors
-        @vector.ScoreVectors => ScoreVectors
-      }
-    @lower.CarrierProjection(projection) if placement is CarrierOperation &&
-      @carrier_projection.operation(projection) is Vectors => ProjectVectors
-    @lower.PoolValue(_) if placement is CarrierOperation =>
-      match
-        @lower.node_input_target(node, 0)
-        .bind(target => @lower.preparation_carrier_at(prepared, target))
-        .map(@carrier.kind) {
-        Some(RelationKind) => PoolRelationVectors
-        Some(VectorsKind) => PoolCarrierVectors
+  let task = match kernel {
+    @lower.VectorStep(_) =>
+      match (@lower.operation(node), placement) {
+        ("BRIDGE.rows.to_vectors", CarrierOperation) => BuildVectors
+        ("VEC.normalize_l2", CarrierOperation) => NormalizeVectors
+        ("VEC.score_sort", CarrierOperation) => ScoreVectors
+        ("VEC.pool", CarrierOperation) =>
+          match
+            @lower.node_input_target(node, 0)
+            .bind(target => @lower.preparation_carrier_at(prepared, target))
+            .map(@carrier.kind) {
+            Some(RelationKind) => PoolRelationVectors
+            Some(VectorsKind) => PoolCarrierVectors
+            _ => return None
+          }
+        ("VEC.knn_join", _) => CompareNearest
+        ("VEC.merge_rankings", FamilyRelationInterval) => MergeRankings
         _ => return None
       }
-    @lower.NearestValue(_) => CompareNearest
-    @lower.RankingValue(_) if placement is FamilyRelationInterval =>
-      MergeRankings
-    _ if kernel is @lower.RowStep(binding) &&
-      @lower.kernel_has_veca_bindings(binding) => BindVectorRows
+    @lower.CarrierProjectionStep(projection) if placement is CarrierOperation &&
+      @lower.carrier_projection_operation(projection) is Vectors =>
+      ProjectVectors
+    @lower.RowStep(binding) if @lower.kernel_has_veca_bindings(binding) =>
+      BindVectorRows
     _ => return None
   }
   Some((step, task))

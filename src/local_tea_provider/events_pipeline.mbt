@@ -69,30 +69,25 @@ fn checked_events_task(
   )
   guard @execution.generated_sequence_step_count(sequence) == 1 &&
     @execution.generated_sequence_step_index_at(sequence, 0) is Some(step) &&
+    @execution.generated_sequence_step_at(sequence, 0) is Some(kernel) &&
     @lower.node_at(prepared, step) is Some(node) else {
     return None
   }
   let placement = @lower.node_managed_operation(node).placement
-  let task = match @lower.payload(node) {
-    @lower.EventValue(event) =>
-      match @event.options(event) {
-        @event.ToEvents if placement is CarrierOperation => BuildEvents
-        @event.Watermark(_, _) if placement is CarrierOperation =>
-          LabelWatermark
-        @event.Dedupe(_) if placement is CarrierOperation => DeduplicateEvents
-        @event.Session(_) =>
-          match placement {
-            CarrierOperation => SessionEvents
-            FamilyRelationInterval => SessionRows
-            _ => return None
-          }
+  let task = match kernel {
+    @lower.EventStep(_) =>
+      match (@lower.operation(node), placement) {
+        ("BRIDGE.rows.to_events", CarrierOperation) => BuildEvents
+        ("TEA.watermark.label", CarrierOperation) => LabelWatermark
+        ("TEA.dedupe", CarrierOperation) => DeduplicateEvents
+        ("TEA.window.session_assign", CarrierOperation) => SessionEvents
+        ("TEA.window.session_assign", FamilyRelationInterval) => SessionRows
         _ => return None
       }
-    @lower.RowWindow(_) if placement is CarrierOperation &&
-      @carrier.kind(@lower.node_output_carrier(node)) is EventsKind =>
-      WindowEvents
-    @lower.CarrierProjection(projection) if placement is CarrierOperation &&
-      @carrier_projection.operation(projection) is Events => ExportEvents
+    @lower.WindowStep(window) if placement is CarrierOperation &&
+      @lower.window_preserves_events(window) => WindowEvents
+    @lower.CarrierProjectionStep(projection) if placement is CarrierOperation &&
+      @lower.carrier_projection_operation(projection) is Events => ExportEvents
     _ => return None
   }
   Some((step, task))
