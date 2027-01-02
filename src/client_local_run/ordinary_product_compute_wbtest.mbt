@@ -597,6 +597,7 @@ fn exercise_packaged_compute(
   max_tasks : Int32,
   minimum_tasks~ : Int32 = 2,
   unordered~ : Bool = false,
+  // Expected cause and original checked (Unit, step), before Task partition.
   expected_failure~ : (String, Int32, Int32)? = None,
   expected_start_refusal~ : (String, Int32)? = None,
   current~ : @authorization.AdmittedAccountConfiguration = account(Allow),
@@ -725,14 +726,20 @@ fn exercise_packaged_compute(
         Ok(advance) => advance
         Err(issue) => {
           let observed = @managed.local_managed_failure_cause(issue)
-          guard expected_failure is Some((cause, failed_task, failed_step)) else {
+          guard expected_failure is Some((cause, failed_unit, failed_step)) else {
             fail(
               "unexpected managed advance refusal: " +
               observed.unwrap_or("unclassified"),
             )
           }
           assert_eq(observed, Some(cause))
-          assert_eq(task, failed_task)
+          let graph = @strategy.captured_dag_graph(run)
+          assert_eq(
+            @strategy.graph_stage_operation_task(
+              graph, failed_unit, failed_step,
+            ),
+            Some(task),
+          )
           assert_eq(@managed.local_managed_failure_row_step(issue), failed_step)
           refused = true
           break

@@ -306,7 +306,7 @@ test "S7 original compat-27 refuses at its original managed advance without publ
     #|WITH r AS (SELECT 1 AS id, 10 AS v UNION ALL SELECT 2, 20 UNION ALL SELECT 3, 20) FROM r |> ASSERT UNIQUE BY (v) |> SELECT v
   exercise_original_s7_memory_refusal(
     source_text,
-    expected_failure=Some(("assertion.duplicate_key", 11, 11)),
+    expected_failure=Some(("assertion.duplicate_key", 0, 11)),
   )
 }
 
@@ -316,7 +316,7 @@ test "S7 original compat-29 refuses at its original managed advance without publ
     #|WITH r AS (SELECT 1 AS id, 10 AS v UNION ALL SELECT 2, 20 UNION ALL SELECT 3, 20) SELECT (SELECT v FROM r) AS scalar
   exercise_original_s7_memory_refusal(
     source_text,
-    expected_failure=Some(("assertion.predicate_failed", 13, 13)),
+    expected_failure=Some(("assertion.predicate_failed", 0, 13)),
   )
 }
 
@@ -336,7 +336,7 @@ test "S7 original compat-37 refuses at its original managed advance without publ
     #|SELECT a.n AS l, b.m AS r FROM (SELECT 1 AS n UNION ALL SELECT 2) a CROSS JOIN (SELECT 3 AS m UNION ALL SELECT 4) b MAX_OUTPUT_ROWS 2
   exercise_original_s7_memory_refusal(
     source_text,
-    expected_failure=Some(("rows.row_limit", 14, 14)),
+    expected_failure=Some(("rows.row_limit", 0, 14)),
   )
 }
 
