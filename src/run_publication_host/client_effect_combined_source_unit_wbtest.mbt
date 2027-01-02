@@ -1900,20 +1900,17 @@ fn combined_source_unit_completed_fixture(
     let producer_pins = @strategy.pin_captured_completed_unit_results(
       dag, 0, max_pins, 65536,
     ).unwrap()
+    let result_units = @strategy.checked_captured_effect_result_units(
+      run, 65536, 64,
+    ).unwrap()
+    assert_false(result_units.matches(@strategy.captured_dag_graph(dag)))
+    assert_true(result_units.matches_run_original(run))
     let unit = @strategy.borrow_captured_effect_acquired_unit_results(
-      run,
-      0,
-      producer_pins,
-      @strategy.checked_captured_effect_result_units(run, 65536, 64).unwrap(),
-      max_pins,
+      run, 0, producer_pins, result_units, max_pins,
     ).unwrap()
     if finished_result_loan {
       let cancelled = @strategy.borrow_captured_effect_acquired_unit_results(
-        run,
-        0,
-        producer_pins,
-        @strategy.checked_captured_effect_result_units(run, 65536, 64).unwrap(),
-        max_pins,
+        run, 0, producer_pins, result_units, max_pins,
       ).unwrap()
       let pin = @strategy.captured_completed_unit_result_at(producer_pins, 0).unwrap()
       for borrower in [cancelled, unit] {
@@ -2019,6 +2016,14 @@ fn combined_source_unit_completed_fixture(
         other_captures,
         ledger,
       ).unwrap()
+      let before_foreign = @resources.ledger_usage(ledger)
+      assert_true(
+        @strategy.borrow_captured_effect_acquired_unit_results(
+          other, 0, producer_pins, result_units, max_pins,
+        )
+        is Err(ForeignCandidate),
+      )
+      assert_eq(@resources.ledger_usage(ledger), before_foreign)
       assert_true(
         client_effect_preconsumer_input_provenance(prepared, unit, other, 0)
         is Err(ForeignCapturedInput),

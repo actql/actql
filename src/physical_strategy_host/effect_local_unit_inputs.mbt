@@ -27,7 +27,7 @@ pub fn borrow_captured_effect_acquired_unit_results(
       ),
     ),
   )
-  guard selected.matches(graph) &&
+  guard selected.matches_run_original(run) &&
     selected.requires_results(unit) &&
     captured_completed_unit_results_match(original, run.captured, unit) &&
     @results.wiring_stage_at(wiring, unit) is Some(stage) else {

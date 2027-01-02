@@ -276,6 +276,16 @@ pub fn CheckedEffectResultUnits::matches(
 }
 
 ///|
+/// The capture also owns an execution view with bound Source decisions.
+/// Unit selection belongs to the exact checked graph admitted for this Run.
+pub fn CheckedEffectResultUnits::matches_run_original(
+  self : Self,
+  run : CapturedEffectRunDAG,
+) -> Bool {
+  self.matches(run.checked.computation.graph_value())
+}
+
+///|
 pub fn CheckedEffectResultUnits::requires_results(
   self : Self,
   unit : Int32,

@@ -770,7 +770,7 @@ fn NativeLocalFileEffectWork::completed_effect_publication_unit(
   let dag = @strategy.captured_effect_run_dag(captured)
   let graph = @strategy.captured_dag_graph(dag)
   let units = self.first.result_units
-  guard units.matches(graph) &&
+  guard units.matches_run_original(captured) &&
     @strategy.graph_task_unit_index(graph, task) is Some(unit) &&
     units.requires_public_result_evidence(unit) &&
     graph.stage_tasks_iter_at(unit) is Some(tasks) &&

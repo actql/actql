@@ -1646,6 +1646,7 @@ pub(all) enum CapturedTaskControlPhase {
 type CheckedEffectResultUnits
 pub fn CheckedEffectResultUnits::has_results(Self) -> Bool
 pub fn CheckedEffectResultUnits::matches(Self, @physical_strategy.CheckedDAG) -> Bool
+pub fn CheckedEffectResultUnits::matches_run_original(Self, CapturedEffectRunDAG) -> Bool
 pub fn CheckedEffectResultUnits::requires_public_result_evidence(Self, Int32) -> Bool
 pub fn CheckedEffectResultUnits::requires_results(Self, Int32) -> Bool
 pub fn CheckedEffectResultUnits::shares_effect_and_public_result_evidence(Self, Int32) -> Bool
